@@ -162,6 +162,44 @@ test('seeking uses the loaded duration and playback state follows media events',
   assert.equal(state.duration, 120);
   state.seek(1);
   state.onTimeUpdate({ target: audio });
-  assert.equal(audio.currentTime, 120);
+  assert.equal(audio.currentTime, 119.95);
   assert.equal(state.playing, true);
+});
+
+test('manual seeks silence a fading song and publish the new position after seeked', () => {
+  const { state, media } = player(async () => {});
+  let stopped = false;
+  media.tail = { key: 'previous', src: { stop() { stopped = true; }, disconnect() {} }, gain: { disconnect() {} } };
+  const audio = { currentTime: 8, duration: 120, seeking: true, paused: false };
+  state._audioEl = audio;
+  state.time = 8;
+  state.duration = 120;
+  state.playing = true;
+  state.seek(1);
+  assert.equal(stopped, true);
+  assert.equal(media.tail, null);
+  assert.equal(audio.currentTime, 119.95);
+  assert.equal(state._xfSeekEndKey, 'current');
+  state.onTimeUpdate({ target: audio });
+  assert.equal(state.time, 8);
+  audio.seeking = false;
+  state.onSeeked({ target: audio });
+  assert.equal(state.time, 119.95);
+  state.seek(0.25);
+  assert.equal(state._xfSeekEndKey, '');
+  assert.equal(state.time, 30);
+});
+
+test('a reused audio element cannot seek or update the next song using the previous source', () => {
+  const { state } = player(async () => {});
+  state.audioUrl = 'http://pimedia.test/next';
+  state.duration = 180;
+  const audio = { currentTime: 90, duration: 120, currentSrc: 'http://pimedia.test/previous' };
+  state._audioEl = audio;
+  state.seek(0.25);
+  state.onDurationChange({ target: audio });
+  state.onSeeked({ target: audio });
+  assert.equal(state.duration, 180);
+  assert.equal(state.time, 0);
+  assert.equal(audio.currentTime, 90);
 });

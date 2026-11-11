@@ -635,13 +635,12 @@
   // bar and times follow the finger; the song jumps when you let go.
   let scrub = null, scrubbedAt = 0;
   function scrubPaint(e) {
-    const g = scrub, pp = store('previewPlayer');
-    const r = g.el.getBoundingClientRect();
-    if (!r.width || !Number.isFinite(e.clientX)) return;
-    g.f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+    const g = scrub;
+    if (!Number.isFinite(e.clientX)) return;
+    g.f = Math.max(0, Math.min(1, (e.clientX - g.left) / g.width));
     const bar = g.el.querySelector('[data-npbar]');
     if (bar) bar.style.width = (g.f * 100).toFixed(2) + '%';
-    const d = (pp && pp.duration) || 0, t = g.f * d;
+    const d = g.duration, t = g.f * d;
     const tt = g.el.querySelector('[data-npt]'), rm = g.el.querySelector('[data-npr]');
     if (tt) tt.textContent = fmtT(t);
     if (rm && d) rm.textContent = '-' + fmtT(d - t);
@@ -652,8 +651,12 @@
     const el = e.composedPath().find(n => n.nodeType === 1 && n.classList && n.classList.contains('npsc'));
     const pp = store('previewPlayer');
     if (!el || scrub || !pp?.openKey) return;
-    scrub = { el, id: e.pointerId, f: 0, key: pp.openKey };
+    const duration = pp.seekDuration();
+    const { left, width } = el.getBoundingClientRect();
+    if (!duration || !width) return;
+    scrub = { el, id: e.pointerId, f: 0, key: pp.openKey, duration, left, width };
     pp._phoneScrubKey = pp.openKey;
+    pp._stopSeekOverlap();
     try { el.setPointerCapture(e.pointerId); } catch { /* gone */ }
     el.classList.add('scrub');
     scrubPaint(e);
@@ -671,9 +674,8 @@
     if (pp) pp._phoneScrubKey = '';
     g.el.classList.remove('scrub');
     try { g.el.releasePointerCapture(e.pointerId); } catch { /* gone */ }
-    if (e.type === 'pointercancel') { npTick(); return; }
     scrubbedAt = Date.now();
-    if (pp?.openKey === g.key) pp.seek(g.f);
+    if (e.type === 'pointerup' && pp?.openKey === g.key) pp.seek(g.f);
     npTick();
   }
   function npTick() {
@@ -1268,6 +1270,9 @@
     const oldSheet = !S.sheet ? ph.querySelector('.app:not(.txo) > .shw:not(.out)') : null;
     const oldTop = oldApp ? (oldApp.querySelector(':scope > .scroll') || {}).scrollTop || 0 : 0;
     const c = cur();
+    if (scrub && (c.r !== 'nowplaying' || store('previewPlayer')?.openKey !== scrub.key || !scrub.el.isConnected)) {
+      onScrubUp({ type: 'pointercancel', pointerId: scrub.id });
+    }
     const old = scroller();
     const y = keep && old ? old.scrollTop : (c.y || 0);
     const shb = ph.querySelector('.shb');
@@ -1356,6 +1361,7 @@
       if (!o) { oldP.appendChild(n); return; }
       if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) { o.replaceWith(n); return; }
       if (o.nodeType !== 1) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; return; }
+      if (o === scrub?.el) return;
       if (o.nodeName === 'IMG') {
         const src = n.getAttribute('src');
         if (src !== o.getAttribute('src') && src !== o.dataset.fail) o.replaceWith(n);
@@ -4469,9 +4475,10 @@
     if (drag) { if (drag.axis === 'page') pageEnd(true); else dragEnd(true); swipe = null; return; }
     const tgt = e.composedPath()[0];
     mswipe = null;
+    if (tgt?.closest?.('.npsc')) { swipe = null; return; }
     const mini = t && e.touches.length === 1 && t.clientX >= 24 && !S.sheet ? tgt?.closest?.('.mini, .amini') : null;
     if (mini) { swipe = null; mswipe = { x: t.clientX, y: t.clientY, el: mini, parts: miniParts(mini), w: mini.clientWidth || 300, dx: 0, v: 0, t: Date.now(), on: false }; return; }
-    const np = t && (R[cur().r] || {}).imm && !S.sheet && !(tgt?.closest?.('.npsc'));
+    const np = t && (R[cur().r] || {}).imm && !S.sheet;
     const qs = np ? tgt?.closest?.('.npc.q') : null;
     swipe = t && e.touches.length === 1 && (np || (t.clientX < 24 && !!backTarget() && !S.sheet))
       ? { x: t.clientX, y: t.clientY, at: Date.now(), down: !!np && t.clientX >= 24, qs } : null;
@@ -4580,6 +4587,8 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     shadow.addEventListener('pointermove', onScrubMove);
     shadow.addEventListener('pointerup', onScrubUp);
     shadow.addEventListener('pointercancel', onScrubUp);
+    shadow.addEventListener('lostpointercapture', onScrubUp);
+    document.querySelector('[data-pm-global-audio]')?.addEventListener('seeked', npTick);
     shadow.addEventListener('touchstart', onTouchStart, { passive: true });
     shadow.addEventListener('touchend', onTouchEnd, { passive: true });
     shadow.addEventListener('touchmove', onTouchMove, { passive: false });
