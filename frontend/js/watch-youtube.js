@@ -93,11 +93,13 @@
       });
       this.ui.account.addEventListener('click', () => this.account?.connected ? this.switchView('subscriptions') : this.connect());
       this.ui['player-back'].addEventListener('click', () => this.backToBrowse());
+      this.onFocus = () => { if (!this.account?.connected && !this.connecting) this.refreshAccount(); };
     }
 
     connectedCallback() {
       const app = window.Alpine?.store('app');
       this.identity = app?.user?.jellyfin_id || app?.user?.username || '';
+      window.addEventListener('focus', this.onFocus);
       this.renderBrowse();
       this.refreshAccount();
       this.loadSuggestions();
@@ -107,6 +109,7 @@
       this.stop();
       this.request++;
       clearTimeout(this.accountPoll);
+      window.removeEventListener('focus', this.onFocus);
     }
 
     get historyKey() { return this.identity ? `pimedia.youtube.history:${this.identity}` : ''; }
@@ -170,7 +173,7 @@
             this.status('');
             return;
           }
-          if (Date.now() < deadline && !popup.closed) this.accountPoll = setTimeout(check, 4000);
+          if (Date.now() < deadline) this.accountPoll = setTimeout(check, 4000);
           else {
             this.connecting = false;
             this.status('Connect YouTube to try again.');
