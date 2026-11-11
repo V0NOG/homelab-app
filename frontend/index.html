@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '556';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '557';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -2458,7 +2458,7 @@
               </div>
             </section>
             <section x-show="section==='discover'" x-cloak>
-              <div class="pmMusicHead"><h1 x-text="musicGreeting()"></h1><nav><button type="button" class="on">All</button><button type="button" @click="setSection('library');desktopSetLibraryMode('albums')">Albums</button><button type="button" @click="setSection('playlists')">Playlists</button><button type="button" @click="setSection('library');desktopSetLibraryMode('artists')">Artists</button></nav></div>
+              <div class="pmMusicHead"><h1 x-text="musicGreeting()"></h1></div>
               <div class="pmMusicQuick">
                 <button type="button" x-show="$store.previewPlayer.active" @click="desktopPlayerOpen=true"><span :style="$store.previewPlayer.artStyle()"></span><b><small>Continue listening</small><strong x-text="$store.previewPlayer.item?.title"></strong></b><i class="pp"><svg viewBox="0 0 24 24"><path x-show="!$store.previewPlayer.playing" d="m9 7 9 5-9 5Z"/><path x-show="$store.previewPlayer.playing" d="M9 7v10M15 7v10"/></svg></i></button>
                 <template x-for="row in musicRecentAlbums($store.previewPlayer.active ? 5 : 6)" :key="'quick-'+row.key"><button type="button" @click="musicOpenCollection(row)"><span :style="coverStyle(row.item)"></span><b><strong x-text="row.label"></strong></b><i class="pp" @click.stop="musicOpenCollection(row); $nextTick(() => musicPlayList(musicAlbumTracks()))"><svg viewBox="0 0 24 24"><path d="m9 7 9 5-9 5Z"/></svg></i></button></template>
