@@ -268,37 +268,42 @@
 .booksImmersiveReader.is-open .booksReaderExit.is-shown:focus-visible { opacity: 1; background: var(--rhover); }
 .booksImmersiveReader.is-open .booksReaderExit svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
-/* Edge arrows on devices with a mouse */
+/* Edge arrows on devices with a mouse: tall columns down each side with a
+   large chevron, the same size as the manga reader's page-turn zones. */
 .booksImmersiveReader.is-open .booksReaderTap {
   position: absolute !important;
-  top: 50% !important;
-  bottom: auto !important;
+  top: 72px !important;
+  bottom: 90px !important;
   z-index: 3;
-  width: 48px !important;
-  height: 96px !important;
-  margin-top: -48px;
+  width: min(14vw, 160px) !important;
+  height: auto !important;
+  transform: none !important;
+  margin: 0 !important;
   padding: 0 !important;
   border: 0 !important;
-  border-radius: 16px !important;
+  border-radius: 0 !important;
   background: transparent !important;
-  color: var(--rmute) !important;
-  opacity: 0;
+  color: var(--rfg) !important;
+  opacity: .45;
   cursor: pointer;
-  transition: opacity .2s ease, background-color .2s ease;
+  transition: opacity .2s ease, background .2s ease;
 }
-.booksImmersiveReader.is-open .booksReaderTapPrev { left: 10px !important; right: auto !important; }
-.booksImmersiveReader.is-open .booksReaderTapNext { right: 10px !important; left: auto !important; }
+.booksImmersiveReader.is-open .booksReaderTapPrev { left: 0 !important; right: auto !important; }
+.booksImmersiveReader.is-open .booksReaderTapNext { right: 0 !important; left: auto !important; }
 .booksImmersiveReader.is-open .booksReaderTap::after {
   content: "" !important;
   position: absolute; left: 50%; top: 50%;
-  width: 12px; height: 12px;
-  border: solid currentColor; border-width: 0 0 2px 2px;
+  width: 22px; height: 22px;
+  border: solid currentColor; border-width: 0 0 3px 3px;
+  border-radius: 0 0 0 3px;
   background: none !important;
   transform: translate(-30%, -50%) rotate(45deg);
 }
 .booksImmersiveReader.is-open .booksReaderTapNext::after { transform: translate(-70%, -50%) rotate(-135deg); }
-.booksImmersiveReader.is-open:hover .booksReaderTap:not(:disabled) { opacity: .55; }
-.booksImmersiveReader.is-open .booksReaderTap:hover:not(:disabled) { opacity: 1 !important; background: var(--rhover) !important; }
+.booksImmersiveReader.is-open.chrome-hidden .booksReaderTap:not(:hover) { opacity: 0; }
+.booksImmersiveReader.is-open .booksReaderTap:hover:not(:disabled) { opacity: 1 !important; }
+.booksImmersiveReader.is-open .booksReaderTapPrev:hover:not(:disabled) { background: linear-gradient(90deg, var(--rhover), transparent) !important; }
+.booksImmersiveReader.is-open .booksReaderTapNext:hover:not(:disabled) { background: linear-gradient(-90deg, var(--rhover), transparent) !important; }
 .booksImmersiveReader.is-open .booksReaderTap:disabled { opacity: 0 !important; pointer-events: none; }
 @media (hover: none) {
   .booksImmersiveReader.is-open .booksReaderTap { display: none !important; }
@@ -398,15 +403,33 @@
 .booksReaderAaLinks button.is-confirming { text-decoration: underline; }
 .booksReaderAaLinks button:disabled { opacity: .4; }
 
-/* Chapters: a dropdown under the title, like the manga reader's chapter pill */
-.booksImmersiveReader.is-open .booksReaderIdentity small {
+/* Chapters: a pill at the top middle (like the manga reader's chapter pill)
+   that opens a dropdown chapter list under it */
+.booksImmersiveReader.is-open .booksReaderIdentity.booksReaderChapterTrigger {
+  flex: 0 1 auto !important;
+  width: auto !important;
+  max-width: min(560px, calc(100% - 210px)) !important;
+  margin: 0 auto !important;
   display: inline-flex !important;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 10px;
+  padding: 7px 14px 7px 18px !important;
+  border: 1px solid var(--rline) !important;
+  border-radius: 999px !important;
+  background: var(--rchrome) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.4) !important;
+  backdrop-filter: blur(24px) saturate(1.4) !important;
+  box-shadow: 0 8px 24px rgba(0,0,0,.18) !important;
+  cursor: pointer;
 }
-.booksImmersiveReader.is-open .booksReaderIdentity small > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.booksReaderChapterChevron { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s ease; }
+.booksImmersiveReader.is-open .booksReaderIdentity.booksReaderChapterTrigger:hover:not(:disabled),
+.booksImmersiveReader.is-open .booksReaderIdentity.booksReaderChapterTrigger[aria-expanded="true"] { background: var(--rhover) !important; }
+.booksImmersiveReader.is-open .booksReaderIdentity.booksReaderChapterTrigger:disabled { cursor: default; box-shadow: none !important; }
+.booksReaderPillText { min-width: 0; display: grid; justify-items: center; gap: 1px; }
+.booksImmersiveReader.is-open .booksReaderPillText strong,
+.booksImmersiveReader.is-open .booksReaderPillText small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.booksReaderChapterChevron { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: .8; transition: transform .2s ease; }
 .booksReaderChapterChevron.is-open { transform: rotate(180deg); }
 .booksImmersiveReader.is-open .booksReaderChapterScrim {
   position: absolute !important;
@@ -419,7 +442,7 @@
 }
 .booksImmersiveReader.is-open .booksReaderChapterDrawer {
   position: absolute !important;
-  top: calc(env(safe-area-inset-top, 0px) + 66px) !important;
+  top: calc(env(safe-area-inset-top, 0px) + 72px) !important;
   left: 50% !important;
   right: auto !important;
   bottom: auto !important;
