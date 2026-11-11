@@ -95,11 +95,9 @@
 .ios .nt { position: absolute; left: 90px; right: 90px; bottom: 14px; text-align: center; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .2s; pointer-events: none; }
 .ios .nav.haslt .nt, .ios.hero .nt { opacity: 0; }
 .ios.scrolled .nav .nt { opacity: 1; }
-/* Top strip under the status bar and nav bar: a flat page colour with a hard
-   bottom edge, always on (hero pages show it once they scroll). Nothing ever
-   scrolls under the status bar, so the iPhone home-screen app has no blurred
-   or half-faded band at the top. It used to fade in only after 24px of scroll
-   and fade out over 12px below the bar, which read as a blur. */
+/* The status bar stays opaque even on hero pages and during page transitions.
+   Keep it separate from the navigation edge, which fades over hero artwork. */
+.ios::after { content: ""; position: absolute; z-index: 100; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: var(--page); pointer-events: none; }
 .ios .edge { position: absolute; z-index: 19; top: 0; left: 0; right: 0; height: calc(var(--sat) + 52px); pointer-events: none; background: var(--page); }
 .ios.hero .edge { opacity: 0; transition: opacity .12s; }
 .ios.hero.scrolled .edge { opacity: 1; }

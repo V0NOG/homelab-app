@@ -33,12 +33,12 @@
   <link rel="stylesheet" href="/css/library.css?v=9" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
   <link rel="stylesheet" href="/css/books.css?v=4" />
-  <link rel="stylesheet" href="/css/audiobooks.css?v=6" />
+  <link rel="stylesheet" href="/css/audiobooks.css?v=7" />
   <link rel="stylesheet" href="/css/polish.css?v=7" />
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '551';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '552';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -9217,6 +9217,10 @@
          x-show="$store.previewPlayer.active && $store.previewPlayer.expanded" x-cloak
          x-transition.opacity.duration.220ms
          role="dialog" aria-label="Audiobook player"
+         @touchstart.passive="p.startExpandedSwipe($event)"
+         @touchmove="p.moveExpandedSwipe($event)"
+         @touchend="p.endExpandedSwipe($event)"
+         @touchcancel="p.endExpandedSwipe($event)"
          @keydown.escape.window="if (p.expanded) { p.menu ? p.menu='' : p.closeExpanded() }"
          @click="p.menu && !$event.target.closest('.pmAbMenuWrap') && (p.menu='')">
   <div class="pmAbPlayerBackdrop" :style="p.artStyle()"></div>
@@ -9554,7 +9558,7 @@
 <script defer src="/js/shader.js?v=327"></script>
 <script defer src="/js/api.js?v=529"></script>
 <script defer src="/js/offline.js?v=418"></script>
-<script defer src="/js/app.js?v=482"></script>
+<script defer src="/js/app.js?v=483"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=454"></script>

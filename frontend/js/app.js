@@ -2137,6 +2137,38 @@ document.addEventListener('alpine:init', () => {
 
     closeExpanded() {
       this.expanded = false;
+      this.menu = '';
+      this._expandedSwipe = null;
+    },
+
+    startExpandedSwipe(event) {
+      this._expandedSwipe = null;
+      const surface = event.currentTarget;
+      if (!this.expanded || event.touches?.length !== 1 || surface.scrollTop > 0 ||
+          event.target.closest('button, input, select, a, .pmAbScrub, .pmAbBookBar, .pmAbChapters, .pmAbMenuWrap')) return;
+      const touch = event.touches[0];
+      this._expandedSwipe = { x: touch.clientX, y: touch.clientY, id: touch.identifier, at: Date.now() };
+    },
+
+    moveExpandedSwipe(event) {
+      const start = this._expandedSwipe;
+      if (!start) return;
+      if (event.touches?.length !== 1) { this._expandedSwipe = null; return; }
+      const touch = event.touches[0];
+      const dx = Math.abs(touch.clientX - start.x), dy = touch.clientY - start.y;
+      if (dy < -12 || dx > 60) { this._expandedSwipe = null; return; }
+      // Keep a downward dismissal from becoming iOS rubber-band scrolling.
+      if (dy > 12 && dy > dx && event.cancelable) event.preventDefault();
+    },
+
+    endExpandedSwipe(event) {
+      const start = this._expandedSwipe;
+      this._expandedSwipe = null;
+      if (!start || event.type === 'touchcancel') return;
+      const touch = Array.from(event.changedTouches || []).find(t => t.identifier === start.id);
+      if (!touch) return;
+      const dx = Math.abs(touch.clientX - start.x), dy = touch.clientY - start.y;
+      if (dy > 90 && dy > dx * 1.5 && Date.now() - start.at < 1000) this.closeExpanded();
     },
 
     formatTime(value) {
