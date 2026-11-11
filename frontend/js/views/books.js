@@ -6626,8 +6626,12 @@ function booksView() {
           this.bookDeliveryStatus = `Kindle delivery partially completed: ${failed} failed.`;
           Alpine.store('app').toast(`Sent to ${count} Kindle account${count === 1 ? '' : 's'}; ${failed} failed`, 'warn', 6000);
         } else {
-          this.bookDeliveryStatus = count > 1 ? `Sent to ${count} Kindle addresses.` : `Sent to ${target}.`;
-          Alpine.store('app').toast(count > 1 ? `Sent to ${count} Kindle accounts: ${item.title}` : `Sent to Kindle: ${item.title}`, 'ok', 5000);
+          // Library items carry name/filename, not title, so use the same
+          // title we sent to the server and the address it actually used.
+          const title = this.bookTitle(item) || item.title || item.name || 'book';
+          const sentTo = res.kindle_email || (Array.isArray(res.kindle_emails) && res.kindle_emails[0]) || target;
+          this.bookDeliveryStatus = count > 1 ? `Sent to ${count} Kindle addresses.` : `Sent to ${sentTo}.`;
+          Alpine.store('app').toast(count > 1 ? `Sent “${title}” to ${count} Kindles` : `Sent “${title}” to ${sentTo}`, 'ok', 5000);
         }
         await this._loadRecentlyAdded().catch(() => {});
         return failed === 0;

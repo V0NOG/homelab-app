@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v562';
+const CACHE_NAME = 'pimedia-shell-v564';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v6';
 const ARTWORK_MAX_ENTRIES = 900;
