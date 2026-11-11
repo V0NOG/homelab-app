@@ -343,7 +343,6 @@ function torrentsView() {
     mobileTorrentManualMode: false,
     mobileTorrentAppSwitcherOpen: false,
     desktopTorrentSection: 'home',
-    youtubeQuery: '',
     _torrentDesktopPrevSection: '',
     desktopTorrentFilter: 'all',
     desktopTorrentHistoryFilter: 'all',

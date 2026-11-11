@@ -175,6 +175,9 @@ async def open_session(binary: str, video_id: str, owner: str) -> dict:
         "token": token, "kind": "hls", "url": f"/api/v1/youtube/playback/{token}/index.m3u8",
         "title": info.get("title") or "", "channel": info.get("channel") or "",
         "channel_id": info.get("channel_id") or "", "duration": info.get("duration") or 0,
+        "description": str(info.get("description") or "")[:6000],
+        "views": info.get("view_count"), "upload_date": info.get("upload_date") or "",
+
     }
 
 

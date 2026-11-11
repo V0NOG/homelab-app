@@ -156,12 +156,15 @@ async def youtube_account_feed(req: Request):
     return JSONResponse(data, headers={"Cache-Control": "no-store"})
 
 
-async def _public_catalog(target: str, limit: int) -> dict:
+async def _public_catalog(target: str, limit: int, *, comments=False) -> dict:
+    options = ("--js-runtimes", "node", "--skip-download", "--get-comments", "--no-playlist",
+               "--ignore-no-formats-error", "--extractor-args", f"youtube:max_comments={limit},{limit},0,0;comment_sort=top") if comments else (
+                   "--flat-playlist", "--playlist-end", str(limit))
     async with _YT_SEARCH_SLOTS:
         try:
             proc = await asyncio.create_subprocess_exec(
-                _ytdlp(), "--ignore-config", "--dump-single-json", "--flat-playlist",
-                "--socket-timeout", "8", "--retries", "0", "--playlist-end", str(limit), "--", target,
+                _ytdlp(), "--ignore-config", "--dump-single-json", "--socket-timeout", "8", "--retries", "0",
+                *options, "--", target,
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
             )
         except OSError as exc:
@@ -305,6 +308,25 @@ async def youtube_channel_uploads(req: Request, channel_id: str):
         raise HTTPException(400, "Invalid YouTube channel")
     url = f"https://www.youtube.com/channel/{channel_id}/videos"
     return {"items": await _cached_public_videos(url, 12)}
+
+
+async def _video_comments(video_id: str) -> dict:
+    data = await _public_catalog(f"https://www.youtube.com/watch?v={video_id}", 12, comments=True)
+    return {"items": [
+        {"author": str(row.get("author") or "YouTube viewer")[:150],
+         "avatar": _channel_art(row.get("author_thumbnail")),
+         "text": str(row["text"])[:4000], "likes": row.get("like_count"),
+         "date": str(row.get("_time_text") or "")[:100]}
+        for row in (data.get("comments") or [])[:12] if isinstance(row, dict) and row.get("text")
+    ]}
+
+
+@router.get("/videos/{video_id}/comments")
+async def youtube_comments(req: Request, video_id: str):
+    require_auth(req)
+    if not playback.VIDEO_ID.fullmatch(video_id):
+        raise HTTPException(400, "Invalid YouTube video ID.")
+    return await _cached_public_data(f"comments:{video_id}", lambda: _video_comments(video_id))
 
 
 @router.post("/playback/{video_id}")
