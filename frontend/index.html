@@ -28,17 +28,17 @@
   <link rel="stylesheet" href="/css/glass-pages.css?v=19" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=21" />
-  <link rel="stylesheet" href="/css/watch.css?v=10" />
+  <link rel="stylesheet" href="/css/watch.css?v=11" />
   <link rel="stylesheet" href="/css/streaming.css?v=7" />
   <link rel="stylesheet" href="/css/library.css?v=10" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
   <link rel="stylesheet" href="/css/books.css?v=4" />
-  <link rel="stylesheet" href="/css/audiobooks.css?v=8" />
-  <link rel="stylesheet" href="/css/polish.css?v=8" />
+  <link rel="stylesheet" href="/css/audiobooks.css?v=9" />
+  <link rel="stylesheet" href="/css/polish.css?v=9" />
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '568';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '569';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -9423,7 +9423,7 @@
 
 <!-- In-app player (Watch). Opened from anywhere with $store.player.play(id). -->
 <div id="pmPlayer" class="pmPlayer" x-data="{ get p() { return $store.player } }" x-show="p.open" x-cloak
-     :class="{ idle: !p.controls && !p.notice, paused: p.paused, local: p.local, noticing: !!p.notice, ['sub-'+p.subSize]: true }"
+     :class="{ idle: !p.controls && !p.notice && !p.closing, paused: p.paused, local: p.local, noticing: !!p.notice, ['sub-'+p.subSize]: true }"
      @mousemove="p.poke()" @touchstart.passive="p.poke()" role="dialog" aria-modal="true" :aria-label="'Playing ' + p.title()">
   <video id="pmPlayerVideo" playsinline preload="auto" x-webkit-airplay="allow" @click="p.menu ? (p.menu='') : p.toggle()" @dblclick="p.toggleFullscreen()"
          @timeupdate="p.onTime()" @progress="p.onTime()" @play="p.onPlay()" @pause="p.onPause()" @waiting="p.onWaiting()"
@@ -9432,7 +9432,7 @@
 
   <div class="pmPCaption" x-show="p.caption" :style="{ bottom: p.controls ? '128px' : '56px' }"><span x-text="p.caption"></span></div>
 
-  <div class="pmPCenter" x-show="(p.loading || p.waiting) && !p.error && !p.notice"><span class="pmPSpin"></span></div>
+  <div class="pmPCenter" x-show="(p.loading || p.waiting) && !p.error && !p.notice && !p.closing"><span class="pmPSpin"></span></div>
 
   <!-- A saved copy that is still being made playable, or one this device cannot play. -->
   <section class="pmPNotice" x-show="p.notice" x-cloak>
@@ -9443,18 +9443,20 @@
     <small x-show="p.notice?.progressLabel" x-text="p.notice?.progressLabel"></small>
     <div class="pmPNoticeActs">
       <template x-for="a in (p.notice?.actions || [])" :key="a.label"><button type="button" class="pmPBtn" :class="{ primary: a.primary }" @click="p.runNoticeAction(a)" x-text="a.label"></button></template>
-      <button type="button" class="pmPBtn" @click="p.close()" :disabled="p.closing" >Close</button>
+      <button type="button" class="pmPBtn pmPExit" data-no-press @click="p.close()" :disabled="p.closing" :aria-busy="p.closing"><span :class="{'pmPExitHidden': p.closing}">Close</span><span class="pmPExitSpin" x-show="p.closing" x-cloak aria-hidden="true"></span></button>
     </div>
   </section>
 
   <div class="pmPError" x-show="p.error" x-cloak>
     <strong>Couldn't play this</strong><p x-text="p.error"></p>
-    <div><button type="button" class="pmPBtn" @click="p.close()" :disabled="p.closing">Close</button><button type="button" class="pmPBtn primary" x-show="p.canRetry()" @click="p.retry()">Try again</button></div>
+    <div><button type="button" class="pmPBtn pmPExit" data-no-press @click="p.close()" :disabled="p.closing" :aria-busy="p.closing"><span :class="{'pmPExitHidden': p.closing}">Close</span><span class="pmPExitSpin" x-show="p.closing" x-cloak aria-hidden="true"></span></button><button type="button" class="pmPBtn primary" x-show="p.canRetry()" @click="p.retry()">Try again</button></div>
   </div>
 
   <header class="pmPTop">
-    <span class="pmPClosing" role="status" x-show="p.closing" x-cloak>Closing player…</span>
-    <button type="button" class="pmPIcon glass" @click="p.close()" :disabled="p.closing" :aria-label="p.closing ? 'Closing player' : 'Close player'"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <button type="button" class="pmPIcon glass pmPExit" data-no-press @click="p.close()" :disabled="p.closing" :aria-busy="p.closing" aria-label="Close player">
+      <svg x-show="!p.closing" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+      <span x-show="p.closing" x-cloak class="pmPExitSpin" aria-hidden="true"></span>
+    </button>
     <div class="pmPTitle"><b x-text="p.title()"></b><small x-text="p.subtitle()"></small></div>
     <span class="pmPChip" :class="{ local: p.local }" x-show="p.kind && !p.notice" x-text="p.chipLabel()"></span>
     <button type="button" class="pmPPill" x-show="p.item?.series_id && !p.local" @click="p.openMenu('episodes')"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Episodes</button>
@@ -9470,7 +9472,7 @@
 
   <section class="pmPEnded" x-show="p.ended && !p.upNextVisible()" x-cloak>
     <button type="button" class="pmPBtn primary" @click="p.toggle()"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"/></svg>Watch again</button>
-    <button type="button" class="pmPBtn" @click="p.close()" :disabled="p.closing">Back to library</button>
+    <button type="button" class="pmPBtn pmPExit" data-no-press @click="p.close()" :disabled="p.closing" :aria-busy="p.closing"><span :class="{'pmPExitHidden': p.closing}">Back to library</span><span class="pmPExitSpin" x-show="p.closing" x-cloak aria-hidden="true"></span></button>
   </section>
 
   <footer class="pmPBottom">
@@ -9580,7 +9582,7 @@
 <script defer src="/js/glass-shell.js?v=11"></script>
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
-<script defer src="/js/phone/pm3.js?v=542"></script>
+<script defer src="/js/phone/pm3.js?v=543"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>

@@ -458,4 +458,3 @@ html.gs-glass[data-theme="light"] .musicSongMenu.desktop,
 html.gs-glass[data-theme="light"] .filesPage .fmContextMenu {
   background: #fafbff !important;
 }
-.pmPClosing { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 66px); left: 16px; padding: 8px 12px; border-radius: 8px; background: #141922; color: white; }
