@@ -1,9 +1,12 @@
 (() => {
   const videoId = /^[\w-]{11}$/;
+  const channelId = /^UC[\w-]{22}$/;
+  const topics = [['featured', 'Explore'], ['film', 'Film & TV'], ['music', 'Music'], ['tech', 'Technology']];
   const icons = {
     brand: '<rect x="2" y="5" width="20" height="14" rx="4" fill="#ff5b54"/><path d="m10 9 6 3-6 3z" fill="#fff"/>',
     account: '<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
     search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
+    clear: '<path d="m8 8 8 8m0-8-8 8"/>',
     back: '<path d="m14 5-7 7 7 7"/>',
   };
   const icon = name => `<svg viewBox="0 0 24 24" class="${name}" aria-hidden="true">${icons[name]}</svg>`;
@@ -50,11 +53,11 @@
       super();
       this.attachShadow({ mode: 'open' });
       this.shadowRoot.innerHTML = `
-        <link rel="stylesheet" href="/css/watch-youtube.css?v=1">
+        <link rel="stylesheet" href="/css/watch-youtube.css?v=2">
         <section class="surface">
           <div class="browse">
             <div class="heading"><div>${icon('brand')}<h1>YouTube</h1></div><button class="account quiet" type="button" hidden>${icon('account')}<span></span></button></div>
-            <form class="search">${icon('search')}<input type="search" aria-label="Search YouTube" placeholder="Search YouTube or paste a link" maxlength="500" required><button>Search</button></form>
+            <form class="search-field">${icon('search')}<input type="search" aria-label="Search YouTube" placeholder="Search YouTube or paste a link" enterkeyhint="search" autocomplete="off" maxlength="500" required><button class="clear-search" type="button" aria-label="Clear search" hidden>${icon('clear')}</button></form>
             <nav class="segments" aria-label="YouTube views">
               <button type="button" data-view="home" aria-pressed="true">Home</button>
               <button type="button" data-view="subscriptions" aria-pressed="false">Subscriptions</button>
@@ -67,13 +70,13 @@
             <button class="player-back" type="button">${icon('back')} YouTube</button>
             <div class="player-layout">
               <article><div class="frame"></div><h1 class="video-title"></h1>
-                <div class="video-details"><p></p><a class="quiet" target="_blank" rel="noopener noreferrer">Open in YouTube ↗</a></div>
+                <div class="video-details"><p></p><div class="video-actions"><button class="quiet follow" type="button" hidden></button><a class="quiet" target="_blank" rel="noopener noreferrer">Open in YouTube ↗</a></div></div>
               </article>
               <aside class="next"><h2 class="list-title">Up next</h2><div class="results"></div></aside>
             </div>
           </section>
         </section>`;
-      this.ui = Object.fromEntries(['.browse','.account','.search','input','.segments','.status','.content','.player','.frame','.video-title','.video-details','.next','.player-back']
+      this.ui = Object.fromEntries(['.browse','.account','.search-field','input','.clear-search','.follow','.segments','.status','.content','.player','.frame','.video-title','.video-details','.next','.player-back']
         .map(selector => [selector.replace('.', ''), this.shadowRoot.querySelector(selector)]));
       this.view = 'home';
       this.query = '';
@@ -82,9 +85,20 @@
       this.feed = null;
       this.suggestions = [];
       this.searchResults = [];
+      this.topic = 'featured';
+      this.discovery = new Map();
+      this.channelUploads = new Map();
       this.ui.input.addEventListener('keydown', event => event.stopPropagation());
-      this.ui.search.addEventListener('submit', event => {
+      this.ui['search-field'].addEventListener('click', event => { if (event.target === this.ui['search-field']) this.ui.input.focus(); });
+      this.ui.input.addEventListener('input', () => { this.ui['clear-search'].hidden = !this.ui.input.value; });
+      this.ui['clear-search'].addEventListener('click', () => {
+        this.switchView(this.view);
+        this.ui.input.focus({ preventScroll: true });
+      });
+      this.ui.follow.addEventListener('click', () => this.toggleFollow());
+      this.ui['search-field'].addEventListener('submit', event => {
         event.preventDefault();
+        this.ui.input.blur();
         this.search(this.ui.input.value.trim());
       });
       this.ui.segments.addEventListener('click', event => {
@@ -103,6 +117,7 @@
       this.renderBrowse();
       this.refreshAccount();
       this.loadSuggestions();
+      this.loadDiscovery();
     }
 
     disconnectedCallback() {
@@ -127,6 +142,63 @@
         const history = [{ ...item, position }, ...this.history().filter(row => row.id !== item.id)].slice(0, 40);
         localStorage.setItem(this.historyKey, JSON.stringify(history));
       } catch { /* Private browsing may disable storage. */ }
+    }
+
+    get followsKey() { return this.identity ? `pimedia.youtube.follows:${this.identity}` : ''; }
+
+    follows() {
+      try {
+        const rows = this.followsKey && JSON.parse(localStorage.getItem(this.followsKey) || '[]');
+        return Array.isArray(rows) ? rows.filter(row => channelId.test(row?.id)) : [];
+      } catch { return []; }
+    }
+
+    toggleFollow() {
+      const current = this.current;
+      if (!this.followsKey || !channelId.test(current?.channel_id)) return;
+      const follows = this.follows();
+      const exists = follows.some(row => row.id === current.channel_id);
+      const next = exists ? follows.filter(row => row.id !== current.channel_id)
+        : [{ id: current.channel_id, title: current.channel || 'YouTube channel' }, ...follows].slice(0, 100);
+      try { localStorage.setItem(this.followsKey, JSON.stringify(next)); }
+      catch { return; }
+      this.updateFollowButton();
+    }
+
+    updateFollowButton() {
+      const id = this.current?.channel_id;
+      this.ui.follow.hidden = !this.followsKey || !channelId.test(id);
+      const follows = this.follows().some(row => row.id === id);
+      this.ui.follow.textContent = follows ? 'Following' : 'Follow channel';
+      this.ui.follow.setAttribute('aria-pressed', String(follows));
+    }
+
+    async loadDiscovery() {
+      const topic = this.topic;
+      if (this.discovery.has(topic)) return;
+      this.discovery.set(topic, { loading: true });
+      if (!this.query && this.view === 'home') this.renderBrowse();
+      try {
+        const { items } = await API.ytDiscover(topic);
+        this.discovery.set(topic, { items: items || [] });
+      } catch (error) {
+        this.discovery.set(topic, { error: error.message || 'YouTube could not load videos.' });
+      }
+      if (this.isConnected && !this.query && this.view === 'home' && this.topic === topic) this.renderBrowse();
+    }
+
+    async loadChannel(id) {
+      this.localChannel = id;
+      if (this.channelUploads.has(id)) { this.renderBrowse(); return; }
+      this.channelUploads.set(id, { loading: true });
+      this.renderBrowse();
+      try {
+        const { items } = await API.ytChannelUploads(id);
+        this.channelUploads.set(id, { items: items || [] });
+      } catch (error) {
+        this.channelUploads.set(id, { error: error.message || 'Could not load channel uploads.' });
+      }
+      if (this.isConnected && !this.query && this.view === 'subscriptions' && this.localChannel === id) this.renderBrowse();
     }
 
     async refreshAccount() {
@@ -207,10 +279,16 @@
       this.view = view;
       this.query = '';
       this.ui.input.value = '';
+      this.ui['clear-search'].hidden = true;
       this.request++;
       this.status('');
       this.renderBrowse();
-      if (view === 'home') this.loadSuggestions();
+      if (view === 'home') { this.loadSuggestions(); this.loadDiscovery(); }
+      if (view === 'subscriptions') {
+        const follows = this.follows();
+        const selected = follows.find(row => row.id === this.localChannel) || follows[0];
+        if (selected) this.loadChannel(selected.id);
+      }
     }
 
     async loadSuggestions() {
@@ -260,7 +338,7 @@
     list(container, title, items) {
       const videos = (items || []).filter(item => videoId.test(item.id));
       if (!videos.length) return;
-      container.append(node('h2', 'list-title', title));
+      if (title) container.append(node('h2', 'list-title', title));
       const grid = node('div', 'results');
       grid.append(...videos.map(item => this.card(item, videos)));
       container.append(grid);
@@ -271,6 +349,40 @@
       panel.append(node('h2', '', title), node('p', '', body));
       container.append(panel);
       return panel;
+    }
+
+    renderLocalSubscriptions(content) {
+      const follows = this.follows();
+      if (!follows.length) {
+        if (!this.account?.connected) this.empty(content, 'Follow your favourite channels', 'Open a video and tap Follow channel to find its uploads here.');
+        return;
+      }
+      content.append(node('h2', 'list-title', 'Channels you follow'));
+      const strip = node('div', 'channel-row topics');
+      for (const row of follows) {
+        const button = this.makeButton(row.title, () => this.loadChannel(row.id));
+        button.setAttribute('aria-pressed', String(this.localChannel === row.id));
+        strip.append(button);
+      }
+      content.append(strip);
+      const channel = this.channelUploads.get(this.localChannel);
+      if (channel?.items?.length) this.list(content, 'Recent uploads', channel.items);
+      else if (channel?.error) this.empty(content, 'Uploads unavailable', channel.error)
+        .append(this.makeButton('Retry', () => { this.channelUploads.delete(this.localChannel); this.loadChannel(this.localChannel); }));
+      else if (channel?.loading) this.loadingGrid(content);
+      else if (channel) content.append(node('p', 'status', 'No uploads available.'));
+    }
+
+    loadingGrid(container) {
+      const grid = node('div', 'results skeleton');
+      grid.setAttribute('role', 'status');
+      grid.setAttribute('aria-label', 'Loading videos');
+      for (let index = 0; index < 4; index++) {
+        const card = node('div', 'video');
+        card.append(node('div', 'thumb'), node('div', 'skeleton-line'));
+        grid.append(card);
+      }
+      container.append(grid);
     }
 
     renderBrowse() {
@@ -296,11 +408,10 @@
         return;
       }
       if (this.view === 'subscriptions') {
+        this.renderLocalSubscriptions(content);
         if (!this.account?.connected) {
-          const panel = this.empty(content, 'See your subscriptions', this.account?.configured
-            ? 'Connect your YouTube account to see new uploads from your channels.'
-            : 'Your PiMedia admin can enable Google sign-in.');
-          if (this.account?.configured) panel.append(this.makeButton('Connect YouTube', () => this.connect()));
+          if (this.account?.configured) this.empty(content, 'YouTube account', 'Connect to bring over your Google subscriptions.')
+            .append(this.makeButton('Connect YouTube', () => this.connect()));
           return;
         }
         if (this.loadingFeed) { this.empty(content, 'Loading subscriptions', 'Getting recent uploads from YouTube…'); return; }
@@ -343,18 +454,18 @@
       }
       this.list(content, 'Latest from subscriptions', this.feed?.items);
       this.list(content, 'Related to what you watched', this.suggestions);
-      if (!resumable && !this.feed?.items?.length && !this.suggestions.length) {
-        if (this.loadingFeed) this.empty(content, 'Loading subscriptions', 'Getting recent uploads from YouTube…');
-        else {
-          const panel = this.empty(content, 'Explore YouTube', 'Search for a video or paste a YouTube link.');
-          const topics = node('div', 'channel-row');
-          for (const [label, query] of [['Film & TV', 'film and tv behind the scenes'], ['Music', 'live music sessions'], ['Technology', 'technology explainers']]) {
-            topics.append(this.makeButton(label, () => this.search(query)));
-          }
-          panel.append(topics);
-          if (this.account?.configured && !this.account.connected) panel.append(this.makeButton('Connect YouTube', () => this.connect()));
-        }
+      const row = node('div', 'channel-row topics');
+      for (const [topic, title] of topics) {
+        const button = this.makeButton(title, () => { this.topic = topic; this.renderBrowse(); this.loadDiscovery(); });
+        button.setAttribute('aria-pressed', String(topic === this.topic));
+        row.append(button);
       }
+      content.append(node('h2', 'list-title', 'Discover'), row);
+      const discovery = this.discovery.get(this.topic);
+      if (!discovery || discovery.loading) this.loadingGrid(content);
+      else if (discovery.items?.length) this.list(content, '', discovery.items);
+      else this.empty(content, 'Discovery unavailable', discovery.error || 'No videos were found for this topic.')
+        .append(this.makeButton('Try again', () => { this.discovery.delete(this.topic); this.loadDiscovery(); }));
     }
 
     stop() {
@@ -378,15 +489,20 @@
       this.stop();
       this.renderBrowse();
       if (!this.query && this.view === 'home') this.loadSuggestions();
+      const scroller = this.closest('.scroll, .torrentDesktopV3Body');
+      if (scroller) scroller.scrollTop = this.browseScroll || 0;
       return true;
     }
 
     play(item, queue = this.feed?.items || this.searchResults) {
       if (!videoId.test(item.id)) return;
+      const scroller = this.closest('.scroll, .torrentDesktopV3Body');
+      if (!this.current) this.browseScroll = scroller?.scrollTop || 0;
       this.stop();
       const previous = this.history().find(row => row.id === item.id);
       const start = Math.floor(item.position ?? previous?.position ?? 0);
       this.current = { ...item, position: start };
+      this.updateFollowButton();
       this.saveHistory(this.current);
       const frame = node('iframe');
       frame.title = item.title;
@@ -406,7 +522,7 @@
       this.ui.frame.append(frame);
       this.ui.browse.hidden = true;
       this.ui.player.hidden = false;
-      this.scrollIntoView({ block: 'start' });
+      if (scroller) scroller.scrollTop = 0;
       youtubePlayerApi().then(YT => {
         if (!YT?.Player || !frame.isConnected || this.ui.frame.firstChild !== frame) return;
         try {

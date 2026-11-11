@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '585';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '586';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -1984,7 +1984,7 @@
 
           <main class="torrentDesktopV3Body">
             <template x-if="desktopTorrentSection==='youtube' && $store.app.activeTab==='torrent_cinema'">
-              <pm-youtube workspace></pm-youtube>
+              <section class="pmWatch"><pm-youtube workspace></pm-youtube></section>
             </template>
             <section class="pmWatch" x-data="pmWatch()" x-init="wInit(); $watch('desktopTorrentSection', v => wSync(v)); wSync(desktopTorrentSection)" x-show="['home','movies','shows'].includes(desktopTorrentSection) && section!=='detail'" x-cloak>
 
@@ -9570,7 +9570,7 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=327"></script>
-<script defer src="/js/api.js?v=532"></script>
+<script defer src="/js/api.js?v=533"></script>
 <script defer src="/js/offline.js?v=418"></script>
 <script defer src="/js/app.js?v=491"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
@@ -9594,8 +9594,8 @@
 <script defer src="/js/glass-shell.js?v=11"></script>
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
-<script defer src="/js/watch-youtube.js?v=2"></script>
-<script defer src="/js/phone/pm3.js?v=555"></script>
+<script defer src="/js/watch-youtube.js?v=3"></script>
+<script defer src="/js/phone/pm3.js?v=556"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>

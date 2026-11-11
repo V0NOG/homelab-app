@@ -741,7 +741,7 @@
     const grp = acts.length ? `<div class="ggrp glass">${acts.map(a => `<button class="gi${a.txt ? ' txt' : ''}"${tap(a)}${r === 'read' && a.ic === 'plus' ? ' data-read-add' : ''} aria-label="${esc(a.l || a.txt || a.ic)}">${a.ic ? ic(a.ic) : ''}${a.txt ? `<span>${esc(a.txt)}</span>` : ''}${a.badge ? `<span class="nb">${esc(a.badge)}</span>` : ''}</button>`).join('')}</div>` : '';
     const av = root ? `<button class="gbtn avb"${go('account')} aria-label="Account">${avatar()}</button>` : '';
     const title = typeof d.title === 'function' ? d.title(p) : (d.title || '');
-    return `<div class="pwaStatus" aria-hidden="true"></div><header class="nav${d.large ? ' haslt' : ''}"><div class="nl">${left}</div><div class="nt">${esc(title)}</div><div class="nr">${grp}${av}</div></header>`;
+    return `<div class="pwaStatus" aria-hidden="true"></div><header class="nav${d.large || d.hideTitleAtTop ? ' haslt' : ''}"><div class="nl">${left}</div><div class="nt">${esc(title)}</div><div class="nr">${grp}${av}</div></header>`;
   }
   function andHeader(r, p, d, root) {
     const title = typeof d.title === 'function' ? d.title(p) : (d.title || '');
@@ -1498,8 +1498,8 @@
 
   /* ---------- Watch ---------- */
   R.youtube = {
-    tab: 'watch', title: 'YouTube',
-    body: () => '<div class="cpad"><pm-youtube></pm-youtube></div>',
+    tab: 'watch', title: 'YouTube', hideTitleAtTop: true,
+    body: () => `<div class="pad"><pm-youtube${ios() ? ' ios' : ''}></pm-youtube></div>`,
   };
   R.watch = {
     tab: 'watch', root: true, title: 'Watch',

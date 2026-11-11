@@ -546,6 +546,8 @@ const API = (() => {
     ytConnect: () => post('/api/v1/youtube/account/connect', {}),
     ytDisconnect: () => del('/api/v1/youtube/account'),
     ytFeed: () => get('/api/v1/youtube/account/feed', { cache: 'no-store', timeoutMs: 45000 }),
+    ytDiscover: (topic) => get(`/api/v1/youtube/discover?${qs({ topic })}`, { timeoutMs: 30000 }),
+    ytChannelUploads: (id) => get(`/api/v1/youtube/channels/${encodeURIComponent(id)}/uploads`, { timeoutMs: 30000 }),
     ytSearch: (q) => get(`/api/v1/youtube/search?${qs({ q })}`, { timeoutMs: 22000 }),
     ytQueue:       () => get('/api/v1/youtube/queue', { cache: 'no-store', timeoutMs: 10000 }),
     ytCheck:       (url) => get(`/api/v1/youtube/check?${qs({ url })}`),
