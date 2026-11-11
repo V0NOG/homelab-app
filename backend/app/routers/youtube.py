@@ -265,8 +265,10 @@ async def youtube_playback_track(token: str, track: str):
     return Response(playlist, media_type=playback.M3U, headers={"Cache-Control": "private, no-store"})
 
 
-@router.get("/playback/{token}/{track}/segments/{index}.ts")
-async def youtube_playback_segment(req: Request, token: str, track: str, index: int):
+@router.get("/playback/{token}/{track}/segments/{index}.{suffix}")
+async def youtube_playback_segment(req: Request, token: str, track: str, index: int, suffix: str):
+    if (track, suffix) not in {("video", "ts"), ("audio", "aac")}:
+        raise HTTPException(404, "Unknown YouTube media track.")
     try:
         return await playback.segment(token, track, index, req.headers.get("range", ""))
     except httpx.HTTPError as exc:

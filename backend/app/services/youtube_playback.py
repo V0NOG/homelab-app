@@ -64,7 +64,8 @@ def rewrite_playlist(text: str, source: str, track: str = "video") -> tuple[str,
             lines.append(line)
         else:
             segments.append(media_url(urljoin(source, line)))
-            lines.append(f"{track}/segments/{len(segments) - 1}.ts")
+            suffix = "aac" if track == "audio" else "ts"
+            lines.append(f"{track}/segments/{len(segments) - 1}.{suffix}")
     if not segments or len(segments) > 10000:
         raise HTTPException(422, "This video is unavailable in the PiMedia player.")
     return "\n".join(lines) + "\n", tuple(segments)

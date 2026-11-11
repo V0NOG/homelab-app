@@ -325,13 +325,18 @@
         v.volume = this.volume;
         v.muted = this.muted;
         v.playbackRate = this.speed;
-        const native = kind === 'file' || v.canPlayType('application/vnd.apple.mpegurl');
-        if (native) {
+        const nativeHls = v.canPlayType('application/vnd.apple.mpegurl');
+        // Prefer the MSE path for YouTube's separate HLS renditions where
+        // supported. Safari can still use its native HLS stack.
+        const preferMse = kind !== 'file' && this.external && !!window.MediaSource;
+        let Hls = preferMse ? await loadHls().catch(() => null) : null;
+        if (attachment !== this._attachSerial) return;
+        if (kind === 'file' || (nativeHls && !Hls?.isSupported())) {
           v.src = url;
           const seek = () => { if (start > 1) v.currentTime = start; v.removeEventListener('loadedmetadata', seek); };
           v.addEventListener('loadedmetadata', seek);
         } else {
-          const Hls = await loadHls();
+          Hls ||= await loadHls();
           if (attachment !== this._attachSerial) return;
           if (!Hls?.isSupported()) throw new Error('This browser cannot play streamed video.');
           const hls = new Hls({ startPosition: start > 1 ? start : -1, enableWorker: false, maxBufferLength: 40, backBufferLength: 60 });

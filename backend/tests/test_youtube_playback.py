@@ -65,5 +65,5 @@ async def test_split_hls_builds_one_master_with_local_audio_and_video(monkeypatc
     assert 'URI="audio.m3u8"' in active.playlist
     assert 'AUDIO="audio"' in active.playlist
     assert "video.m3u8" in active.playlist
-    assert "audio/segments/0.ts" in playback.track_data(active, "audio")[0]
+    assert "audio/segments/0.aac" in playback.track_data(active, "audio")[0]
     assert "video/segments/0.ts" in playback.track_data(active, "video")[0]
