@@ -380,6 +380,27 @@ function queueView() {
       if (row?.phase === 'active' || row?.phase === 'queued') return row?.type === 'music' ? 'purple' : 'blue';
       return 'green';
     },
+    // Cover art for a Downloads row: TMDB poster for movies/TV, album cover
+    // for songs, thumbnail for videos, catalogue cover for books. Served by
+    // /api/v1/downloads/cover, which answers within ~1.5 s (PR #98 rule) and
+    // 404s when there is nothing, so the icon tile stays.
+    lkArtBad: {},
+    lkArt(row) {
+      const item = row?.item || {};
+      let url = '';
+      if (row?.type === 'torrent' && item.id) url = API.downloadCoverUrl({ kind: 'torrent', id: item.id });
+      else if (row?.type === 'music') url = API.downloadCoverUrl({ kind: 'music', title: item.title || item.requested_name || '', artist: item.artist || '', url: item.url || item.sourceUrl || '' });
+      else if (row?.type === 'video' && /youtu/i.test(item.url || '')) url = API.downloadCoverUrl({ kind: 'video', url: item.url });
+      return url && !this.lkArtBad[url] ? url : '';
+    },
+    lkArtShape(row) {
+      if (row?.type !== 'torrent') return 'sq';
+      const cat = String(row?.item?.category || '').toLowerCase();
+      return /audio/.test(cat) ? 'sq' : /book/.test(cat) ? 'b' : 'p';
+    },
+    lkArtFail(url) {
+      if (url) this.lkArtBad = { ...this.lkArtBad, [url]: 1 };
+    },
     lkIcon(row) {
       const paths = {
         music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',

@@ -705,6 +705,22 @@ const API = (() => {
     naviPlaylistCreate:    (name) => post('/api/v1/navidrome/playlists', { name }),
     naviPlaylistUpdate:    (id, body) => post(`/api/v1/navidrome/playlists/${encodeURIComponent(id)}`, body),
     naviPlaylistDelete:    (id) => del(`/api/v1/navidrome/playlists/${encodeURIComponent(id)}`),
+    // Downloads page row art (posters, album covers, video thumbnails).
+    // <img> can't send the Authorization header, so sign in with a cookie
+    // scoped to this endpoint (and /books, which book rows redirect to).
+    downloadCoverUrl:      (params = {}) => {
+      const t = token();
+      const state = (globalThis.__pimediaDlCoverAuth ||= { at: 0, token: '' });
+      const now = Date.now();
+      if (t && !(state.at && now - state.at < 300000 && state.token === t)) {
+        state.at = now;
+        state.token = t;
+        document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=3600; SameSite=Lax; Path=/api/v1/downloads`;
+        document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=3600; SameSite=Lax; Path=/api/v1/books`;
+      }
+      const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ''));
+      return '/api/v1/downloads/cover?' + qs(clean);
+    },
     naviCoverUrl:          (id) => {
       const t = token();
       if (t) {
