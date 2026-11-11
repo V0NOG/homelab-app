@@ -8,6 +8,7 @@ POST /playlist-info — get playlist title + entry list
 GET  /folders       — list top-level YouTube directories
 """
 import asyncio
+import json
 import logging
 import os
 import re
@@ -27,6 +28,7 @@ router = APIRouter()
 
 _YT_QUEUE: list[dict] = []
 _YT_QUEUE_LOCK = asyncio.Lock()
+_YT_SEARCH_SLOTS = asyncio.Semaphore(2)
 
 
 def _ytdlp() -> str:
@@ -70,6 +72,47 @@ def _resolve_youtube_dest(base: Path, subfolder: str) -> Path:
 def _safe_output_title(title: str) -> str:
     """Strip path separators and other dangerous chars from a yt-dlp output title."""
     return re.sub(r'[/\\]', '_', title).strip(" .")[:200]
+
+
+@router.get("/search")
+async def youtube_search(req: Request, q: str):
+    require_auth(req)
+    query = q.strip()
+    if not query or len(query) > 200 or "\x00" in query:
+        raise HTTPException(400, "Enter a search of 1 to 200 characters")
+    if _YT_SEARCH_SLOTS.locked():
+        raise HTTPException(503, "YouTube search is busy. Try again shortly.")
+    async with _YT_SEARCH_SLOTS:
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                _ytdlp(), "--ignore-config", "--dump-single-json", "--flat-playlist",
+                "--socket-timeout", "8", "--retries", "0", "--", f"ytsearch18:{query}",
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+            )
+        except OSError as exc:
+            raise HTTPException(503, "YouTube search is unavailable") from exc
+        try:
+            output, _ = await asyncio.wait_for(proc.communicate(), timeout=18)
+        except (asyncio.TimeoutError, asyncio.CancelledError) as exc:
+            if proc.returncode is None:
+                proc.kill()
+            await proc.communicate()
+            if isinstance(exc, asyncio.TimeoutError):
+                raise HTTPException(504, "YouTube search timed out") from exc
+            raise
+    if proc.returncode:
+        raise HTTPException(502, "YouTube search failed. You can still open a video link.")
+    try:
+        data = json.loads(output)
+    except ValueError as exc:
+        raise HTTPException(502, "YouTube returned invalid results") from exc
+    return {"items": [
+        {"id": item["id"], "title": item.get("title") or "Untitled video",
+         "channel": item.get("channel") or item.get("uploader") or "",
+         "duration": item.get("duration")}
+        for item in (data.get("entries") or [])
+        if isinstance(item, dict) and re.fullmatch(r"[A-Za-z0-9_-]{11}", str(item.get("id", "")))
+    ]}
 
 
 @router.post("/download")
