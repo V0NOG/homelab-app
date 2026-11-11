@@ -1095,7 +1095,7 @@
     const { options } = PAGE_TABS[r];
     const active = selectedPageTab(r, p);
     const index = options.findIndex(([key]) => key === active);
-    return `<div class="pageTabs" role="group" aria-label="${r === 'read' ? 'Read collections' : 'Watch library'}"><div class="${ios() ? 'seg' : 'cbg'}" style="--tab-count:${options.length};--tab-index:${index}">${options.map(([key, label]) =>
+    return `<div class="pageTabs" role="group" aria-label="${r === 'read' ? 'Read collections' : 'Watch library'}"><div class="${ios() ? 'seg' : 'cbg'}" style="--tab-count:${options.length};--tab-index:${index}">${ios() ? '<i class="pageTabMarker" aria-hidden="true"></i>' : ''}${options.map(([key, label]) =>
       `<button type="button" class="${key === active ? 'on' : ''}" aria-pressed="${key === active}"${act('pagetab:' + key)}>${label}</button>`).join('')}</div></div>`;
   }
 
@@ -1107,91 +1107,111 @@
     const config = PAGE_TABS[c.r];
     if (!ph || !config || S.sheet) return false;
     const index = config.options.findIndex(([key]) => key === selectedPageTab(c.r, c.p));
-    const k = target || config.options[index + s]?.[0];
+    const nextIndex = target ? config.options.findIndex(([key]) => key === target) : index + s;
+    const k = config.options[nextIndex]?.[0];
     if (!k) return false;
     settleMotion();
     const sc = ph.querySelector('.app:not(.txo) > .scroll');
     const stage = sc?.querySelector('.pageStage');
-    const pane = stage?.querySelector('.pagePane');
+    const track = stage?.querySelector('.pageTrack');
+    const pane = track?.firstElementChild;
     if (!pane) return false;
     const np = { ...c.p, [config.param]: k };
-    const tpl = document.createElement('template');
-    try { tpl.innerHTML = R[c.r].body(np); } catch { return false; }
-    const incoming = document.createElement('div');
-    incoming.className = 'pagePane incoming';
-    incoming.appendChild(tpl.content);
     const tabs = sc.querySelector('.pageTabs');
     const header = sc.parentElement.querySelector('.nav, .atb, .asb');
     const tabScroll = tabs.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - (header?.offsetHeight || 0);
     const nextScroll = Math.min(sc.scrollTop, Math.max(0, Math.round(tabScroll)));
+    const size = stage.clientWidth || window.innerWidth;
+    const minHeight = Math.max(160, sc.scrollTop + sc.clientHeight - stage.offsetTop);
+    const incoming = document.createElement('div');
+    incoming.className = 'pagePane incoming';
+    try { incoming.innerHTML = R[c.r].body(np); } catch { return false; }
     incoming.style.top = `${sc.scrollTop - nextScroll}px`;
+    incoming.style.left = `${s * 100}%`;
     incoming.inert = true;
-    stage.style.minHeight = `${Math.max(160, sc.scrollTop + sc.clientHeight - stage.offsetTop)}px`;
-    stage.appendChild(incoming);
-    sc.style.overflowY = 'hidden';
-    const size = sc.clientWidth || window.innerWidth;
-    drag = { axis: 'page', entry: c, s, np, sc, tabs, stage, pane, incoming, size, nextScroll, d: 0, t: Date.now(), v: 0, dirty: false };
-    pagePaint(0);
+    stage.style.minHeight = `${minHeight}px`;
+    track.classList.add('moving');
+    track.appendChild(incoming);
+    drag = {
+      axis: 'page', entry: c, s, np, sc, tabs, stage, track, pane, incoming, size, nextScroll,
+      marker: tabs.querySelector('.pageTabMarker'), index, nextIndex,
+      distance: 0, sampledAt: 0, speed: 0, frame: 0, animate: canAnimate(),
+    };
     return true;
   }
-  function pagePaint(d) {
+  const pageTransform = (g, distance) => `translate3d(${-g.s * distance}px,0,0)`;
+  const markerTransform = (g, distance) =>
+    `translate3d(${100 * (g.index + (g.nextIndex - g.index) * distance / g.size)}%,0,0)`;
+  function pageMove(dx, at) {
     const g = drag;
-    g.pane.style.transform = `translate3d(${d}px,0,0)`;
-    g.incoming.style.transform = `translate3d(${d + g.s * g.size}px,0,0)`;
+    if (g.ending) return;
+    const distance = Math.max(0, Math.min(g.size, -g.s * dx));
+    const elapsed = at - g.sampledAt;
+    if (g.sampledAt && elapsed > 0) {
+      g.speed = elapsed > 100 ? 0 : 0.65 * ((distance - g.distance) / elapsed) + 0.35 * g.speed;
+    }
+    g.distance = distance;
+    g.sampledAt = at;
+    if (!g.animate || g.frame) return;
+    g.frame = requestAnimationFrame(() => {
+      g.frame = 0;
+      g.track.style.transform = pageTransform(g, g.distance);
+      if (g.marker) g.marker.style.transform = markerTransform(g, g.distance);
+    });
   }
-  function pageMove(d) {
-    const g = drag;
-    // Progress toward the neighbour, 0..size, whichever way it lies.
-    const pr = Math.max(0, Math.min(g.size, -g.s * d));
-    const now = Date.now();
-    if (now > g.t) g.v = 0.8 * ((pr - g.d) / (now - g.t)) + 0.2 * g.v;
-    g.d = pr;
-    g.t = now;
-    pagePaint(-g.s * pr);
-  }
-  function pageEnd(cancelled, force) {
+  function pageEnd(cancelled, force, at = performance.now()) {
     const g = drag;
     if (!g || g.ending) return;
     g.ending = true;
-    const commit = force || (!cancelled && (g.d > g.size * 0.3 || (g.v > 0.35 && g.d > 24)));
-    const to = commit ? -g.s * g.size : 0;
-    const left = Math.abs(Math.abs(to) - g.d) / g.size;
-    const o = { duration: Math.max(100, Math.round(250 * left)), easing: 'cubic-bezier(.25, .8, .3, 1)', fill: 'forwards' };
+    cancelAnimationFrame(g.frame);
+    const speed = at - g.sampledAt < 90 ? g.speed : 0;
+    const commit = force || (!cancelled && (g.distance > g.size * 0.28 || (speed > 0.38 && g.distance > 24)));
+    const to = commit ? g.size : 0;
+    const remaining = Math.abs(to - g.distance);
+    const duration = Math.round(Math.max(120, Math.min(310, 100 + remaining * 0.52 - Math.min(1, Math.abs(speed)) * 34)));
     if (commit) {
-      const index = PAGE_TABS[g.entry.r].options.findIndex(([key]) => key === selectedPageTab(g.entry.r, g.np));
-      g.tabs.firstElementChild.style.setProperty('--tab-index', index);
       Array.from(g.tabs.querySelectorAll('button')).forEach((button, i) => {
-        button.classList.toggle('on', i === index);
-        button.setAttribute('aria-pressed', String(i === index));
+        button.classList.toggle('on', i === g.nextIndex);
+        button.setAttribute('aria-pressed', String(i === g.nextIndex));
       });
     }
-    const list = [];
-    try {
-      list.push(g.pane.animate([{ transform: g.pane.style.transform || 'none' }, { transform: `translate3d(${to}px,0,0)` }], o));
-      list.push(g.incoming.animate([{ transform: g.incoming.style.transform || 'none' }, { transform: `translate3d(${to + g.s * g.size}px,0,0)` }], o));
-    } catch { /* old engine: snap */ }
+    const animations = [];
     const finish = () => {
       if (drag !== g) return;
       drag = null;
-      list.forEach(animation => animation.cancel());
-      g.sc.style.overflowY = '';
-      g.stage.style.minHeight = '';
-      if (commit && cur() === g.entry) {
+      const current = cur() === g.entry;
+      const accepted = commit && current;
+      if (accepted) {
         cur().p = g.np;
         cur().y = g.nextScroll;
+        g.tabs.firstElementChild.style.setProperty('--tab-index', g.nextIndex);
         g.incoming.classList.remove('incoming');
         g.incoming.removeAttribute('style');
         g.incoming.inert = false;
         g.pane.remove();
         g.sc.scrollTop = g.nextScroll;
-        render(true);
-        return;
+      } else {
+        g.incoming.remove();
       }
-      g.incoming.remove();
-      g.pane.style.transform = '';
-      if (commit || g.dirty) render(cur() === g.entry);
+      g.stage.style.minHeight = '';
+      g.track.classList.remove('moving');
+      g.track.style.removeProperty('transform');
+      g.marker?.style.removeProperty('transform');
+      animations.forEach(animation => animation.cancel());
+      if (accepted || g.dirty || !current) render(current);
     };
-    if (list.length) Promise.all(list.map(x => x.finished)).then(finish, finish); else finish();
+    if (!g.animate || remaining < 1) { finish(); return; }
+    const options = { duration, easing: 'cubic-bezier(.22,.78,.24,1)', fill: 'both' };
+    try {
+      const transform = g.track.style.transform || pageTransform(g, 0);
+      animations.push(g.track.animate([{ transform }, { transform: pageTransform(g, to) }], options));
+      if (g.marker) {
+        const transform = g.marker.style.transform || markerTransform(g, 0);
+        animations.push(g.marker.animate([{ transform }, { transform: markerTransform(g, to) }], options));
+      }
+    } catch { /* old engine: snap */ }
+    if (animations.length) Promise.all(animations.map(animation => animation.finished)).then(finish, finish);
+    else finish();
   }
   function pageTabGo(k) {
     const c = cur();
@@ -1215,7 +1235,7 @@
     const root = !!d.root;
     let main;
     try { main = d.body(p); } catch (e) { console.error('[pm3]', r, e); main = errState(); }
-    if (PAGE_TABS[r]) main = pageTabs(r, p) + `<div class="pageStage"><div class="pagePane">${main}</div></div>`;
+    if (PAGE_TABS[r]) main = pageTabs(r, p) + `<div class="pageStage"><div class="pageTrack"><div class="pagePane">${main}</div></div></div>`;
     const large = typeof d.large === 'function' ? d.large(p) : d.large;
     const lt = ios() && large ? LT(large) : '';
     const off = app()?.browserOnline === false ? banner({ k: 'warn', ic: 'wifix', t: "You're offline", s: `Saved items still work. Open Saved on this ${phoneName()} from Account.` }) : '';
@@ -4471,13 +4491,13 @@
     const dx = t.clientX - swipe.x, dy = t.clientY - swipe.y;
     if (swipe.page) {
       if (!drag) {
-        if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
-        // Vertical scrolling wins unless the finger is clearly sideways.
-        if (Math.abs(dx) < 12 || Math.abs(dy) * 1.4 > Math.abs(dx) || !canAnimate() || !pageStart(dx < 0 ? 1 : -1)) { swipe = null; return; }
-        swipe.from = t.clientX;
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        // Let vertical scrolling win, and consume only the initial slop.
+        if (Math.abs(dx) < 8 || Math.abs(dy) * 1.4 > Math.abs(dx) || !pageStart(dx < 0 ? 1 : -1)) { swipe = null; return; }
+        swipe.from = swipe.x + Math.sign(dx) * 8;
       }
       if (e.cancelable) e.preventDefault();
-      pageMove(t.clientX - swipe.from);
+      pageMove(t.clientX - swipe.from, e.timeStamp);
       return;
     }
     // Keep iOS from scrolling or rubber-banding underneath the card: once a
@@ -4505,7 +4525,7 @@
   }
   function onTouchEnd(e) {
     if (mswipe) { const m = mswipe; mswipe = null; if (m.on) miniEnd(m, e.type === 'touchcancel'); return; }
-    if (drag && drag.axis === 'page') { swipe = null; pageEnd(e.type === 'touchcancel'); return; }
+    if (drag && drag.axis === 'page') { swipe = null; pageEnd(e.type === 'touchcancel', false, e.timeStamp); return; }
     if (drag) { swipe = null; dragEnd(e.type === 'touchcancel'); return; }
     if (!swipe || e.type === 'touchcancel') { swipe = null; return; }
     const t = e.changedTouches[0];
