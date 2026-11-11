@@ -16,6 +16,7 @@ RUN apt-get update \
         ca-certificates \
         curl \
         ffmpeg \
+        nodejs \
         beets \
         python3-requests \
         transmission-cli \
@@ -24,7 +25,7 @@ RUN apt-get update \
 COPY backend/requirements.txt backend/constraints.txt /app/backend/
 # yt-dlp stays unpinned on purpose: YouTube breaks old releases within weeks.
 RUN pip install --no-cache-dir -r /app/backend/requirements.txt -c /app/backend/constraints.txt \
-    && pip install --no-cache-dir -U yt-dlp
+    && pip install --no-cache-dir -U 'yt-dlp[default]'
 
 # Run as an unprivileged user by default; compose files pick the UID that owns
 # the media (user: PUID:PGID). /home/von stays writable for any UID so yt-dlp

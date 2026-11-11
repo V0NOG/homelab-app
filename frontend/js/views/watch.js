@@ -114,6 +114,10 @@
       fullscreen: false,
       // A copy saved on this device is playing (or waiting to play).
       local: false,
+      external: null,
+      _externalRelease: null,
+      _loadSerial: 0,
+      _attachSerial: 0,
       // A message shown in place of the video, for saved copies that are not
       // ready yet: { message, progress, progressLabel, actions: [{ label, primary, run }] }.
       notice: null,
@@ -141,10 +145,12 @@
       subtitle() {
         const it = this.item || {};
         if (it.type === 'episode') return [it.code, it.title].filter(Boolean).join(' · ');
+        if (it.type === 'youtube') return it.channel || 'YouTube';
         const line = [it.year, runtimeLabel(it.runtime_seconds)].filter(Boolean).join(' · ');
         return line || (this.local ? 'Saved on this device' : '');
       },
       chipLabel() {
+        if (this.external) return 'YouTube';
         if (this.local) return 'On this device';
         return this.kind === 'file' ? 'Direct play' : (this.quality === 'auto' ? 'Streaming' : this.qualityLabel());
       },
@@ -177,11 +183,13 @@
 
       async play(itemId, opts = {}) {
         if (!itemId || this.closing) return;
-        if (this.open && (this.token || this.local)) {
+        if (this.open && (this.token || this.local || this.external)) {
           await this._stop('stop');
           if (!this.open || this.closing) return;
         }
         this._clearLocal();
+        const load = ++this._loadSerial;
+        this.external = opts.external || null;
         Object.assign(this, {
           open: true, loading: true, error: '', item: opts.item || null, ended: false, upNext: 0, upNextDismissed: false,
           menu: '', current: Number(opts.start || 0), duration: 0, buffered: 0, cues: [], caption: '', segments: [], next: null,
@@ -195,10 +203,17 @@
           if (opts.audio_index != null) body.audio_index = opts.audio_index;
           if (opts.start != null) body.start_seconds = opts.start;
           if (opts.replace_token) body.replace_token = opts.replace_token;
-          const data = await API.watchPlay(itemId, body);
-          if (!this.open || this.closing) return;
+          const data = opts.external ? await opts.external.resolve(Number(opts.start || 0)) : await API.watchPlay(itemId, body);
+          if (!this.open || this.closing || load !== this._loadSerial) {
+            if (opts.external) data.release?.();
+            return;
+          }
           this.item = data.item;
-          this.token = data.token;
+          this.token = opts.external ? '' : data.token;
+          if (opts.external) {
+            this._externalRelease = data.release;
+            this.external.subscribed = !!data.subscribed;
+          }
           this.kind = data.kind;
           this.duration = Number(data.duration || 0);
           this.audio = data.audio || [];
@@ -207,10 +222,12 @@
           this.trickplay = data.trickplay || null;
           this.next = data.next || null;
           await this._attach(data.url, data.kind, Number(data.start_seconds || 0));
+          if (!this.open || this.closing || load !== this._loadSerial) return;
           if (opts.keepSub != null) this.setSub(opts.keepSub, false);
           else this._autoSub();
           if (!this.subtitles.length && data.can_fetch_subtitles) this._fetchMissingSubs(data.token);
         } catch (e) {
+          if (load !== this._loadSerial || this.closing) return;
           this.loading = false;
           this.error = e?.message || 'This title could not be played.';
         }
@@ -267,6 +284,10 @@
       },
       canRetry() { return !this.local || !!this._localRetry; },
       retry() {
+        if (this.external) {
+          this.play(this.item?.id, { item: this.item, start: this.current, external: this.external });
+          return;
+        }
         if (this.local) {
           const again = this._localRetry;
           if (again) { this.error = ''; again(); }
@@ -300,6 +321,7 @@
         const v = this.video();
         if (!v) throw new Error('Player is not ready');
         this._detach();
+        const attachment = this._attachSerial;
         v.volume = this.volume;
         v.muted = this.muted;
         v.playbackRate = this.speed;
@@ -310,6 +332,7 @@
           v.addEventListener('loadedmetadata', seek);
         } else {
           const Hls = await loadHls();
+          if (attachment !== this._attachSerial) return;
           if (!Hls?.isSupported()) throw new Error('This browser cannot play streamed video.');
           const hls = new Hls({ startPosition: start > 1 ? start : -1, enableWorker: false, maxBufferLength: 40, backBufferLength: 60 });
           this._hls = hls;
@@ -322,11 +345,12 @@
           hls.loadSource(url);
           hls.attachMedia(v);
         }
-        try { await v.play(); } catch { this.paused = true; }
-        this._startProgress();
+        try { await v.play(); } catch { if (attachment === this._attachSerial) this.paused = true; }
+        if (attachment === this._attachSerial) this._startProgress();
       },
 
       _detach() {
+        this._attachSerial++;
         const v = this.video();
         if (this._hls) { try { this._hls.destroy(); } catch {} this._hls = null; }
         if (v) { v.removeAttribute('src'); try { v.load(); } catch {} }
@@ -531,7 +555,8 @@
         this.advancing = true;
         this.cancelUpNext();
         try {
-          await this.play(next.id, { item: next, start: 0, keepSub: this.subIndex });
+          if (this.external?.playNext) await this.external.playNext();
+          else await this.play(next.id, { item: next, start: 0, keepSub: this.subIndex });
         } finally {
           this.advancing = false;
         }
@@ -670,10 +695,14 @@
       },
 
       _report(event) {
-        if (!this.token) return Promise.resolve();
+        if (!this.token && !this.external) return Promise.resolve();
         const now = Date.now();
         if (event === 'progress' && now - this._lastReport < 5000) return Promise.resolve();
         this._lastReport = now;
+        if (this.external) {
+          this.external.onProgress?.(event, this.video()?.currentTime || this.current, this.duration);
+          return Promise.resolve();
+        }
         return API.watchProgress({
           token: this.token, event, position: this.video()?.currentTime || this.current,
           paused: this.paused, subtitle_index: this.subIndex >= 0 ? this.subIndex : null,
@@ -683,11 +712,16 @@
       async _stop(event) {
         clearInterval(this._progressTimer);
         clearInterval(this._upNextTimer); this._upNextTimer = null;
+        this._loadSerial++;
         const token = this.token;
-        if (token && !this.ended) await this._report(event || 'stop');
+        if ((token || this.external) && !this.ended) await this._report(event || 'stop');
         this._saveLocalPosition();
         this.token = '';
+        const release = this._externalRelease;
+        this.external = null;
+        this._externalRelease = null;
         this._detach();
+        release?.();
       },
 
       async close() {

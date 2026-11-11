@@ -28,7 +28,7 @@
   <link rel="stylesheet" href="/css/glass-pages.css?v=19" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=21" />
-  <link rel="stylesheet" href="/css/watch.css?v=11" />
+  <link rel="stylesheet" href="/css/watch.css?v=12" />
   <link rel="stylesheet" href="/css/streaming.css?v=7" />
   <link rel="stylesheet" href="/css/library.css?v=10" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '586';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '587';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -9461,7 +9461,7 @@
 
   <div class="pmPError" x-show="p.error" x-cloak>
     <strong>Couldn't play this</strong><p x-text="p.error"></p>
-    <div><button type="button" class="pmPBtn pmPExit" data-no-press @click="p.close()" :disabled="p.closing" :aria-busy="p.closing"><span :class="{'pmPExitHidden': p.closing}">Close</span><span class="pmPExitSpin" x-show="p.closing" x-cloak aria-hidden="true"></span></button><button type="button" class="pmPBtn primary" x-show="p.canRetry()" @click="p.retry()">Try again</button></div>
+    <div><button type="button" class="pmPBtn pmPExit" data-no-press @click="p.close()" :disabled="p.closing" :aria-busy="p.closing"><span :class="{'pmPExitHidden': p.closing}">Close</span><span class="pmPExitSpin" x-show="p.closing" x-cloak aria-hidden="true"></span></button><button type="button" class="pmPBtn primary" x-show="p.canRetry()" @click="p.retry()">Try again</button><button type="button" class="pmPBtn" x-show="p.external?.open" @click="p.external?.open?.()">Open in YouTube</button></div>
   </div>
 
   <header class="pmPTop">
@@ -9471,6 +9471,10 @@
     </button>
     <div class="pmPTitle"><b x-text="p.title()"></b><small x-text="p.subtitle()"></small></div>
     <span class="pmPChip" :class="{ local: p.local }" x-show="p.kind && !p.notice" x-text="p.chipLabel()"></span>
+    <button type="button" class="pmPPill pmPSubscribe" x-show="p.external && p.item?.channel_id" x-cloak
+      :class="{ primary: !p.external?.subscribed }" :aria-pressed="!!p.external?.subscribed"
+      @click.stop="if (p.external?.subscribe) p.external.subscribed = p.external.subscribe()"
+      x-text="p.external?.subscribed ? 'Subscribed' : 'Subscribe'"></button>
     <button type="button" class="pmPPill" x-show="p.item?.series_id && !p.local" @click="p.openMenu('episodes')"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Episodes</button>
   </header>
 
@@ -9532,7 +9536,7 @@
   </section>
 
   <section class="pmPMenu settings" x-show="p.menu === 'settings'" x-cloak @click.outside="p.menu=''">
-    <div class="col" x-show="!p.local"><h6>Quality</h6>
+    <div class="col" x-show="!p.local && !p.external"><h6>Quality</h6>
       <template x-for="q in p.QUALITIES" :key="q[0]"><button type="button" :class="{ on: p.quality === q[0] }" @click="p.setQuality(q[0])"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span x-text="q[1]"></span></button></template>
     </div>
     <div class="col"><h6>Speed</h6>
@@ -9570,13 +9574,13 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=327"></script>
-<script defer src="/js/api.js?v=533"></script>
+<script defer src="/js/api.js?v=534"></script>
 <script defer src="/js/offline.js?v=418"></script>
 <script defer src="/js/app.js?v=491"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=456"></script>
-<script defer src="/js/views/watch.js?v=10"></script>
+<script defer src="/js/views/watch.js?v=11"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=435"></script>
 <script defer src="/js/views/music-cinema.js?v=463"></script>
@@ -9594,8 +9598,8 @@
 <script defer src="/js/glass-shell.js?v=11"></script>
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
-<script defer src="/js/watch-youtube.js?v=3"></script>
-<script defer src="/js/phone/pm3.js?v=556"></script>
+<script defer src="/js/watch-youtube.js?v=4"></script>
+<script defer src="/js/phone/pm3.js?v=557"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>
