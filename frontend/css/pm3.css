@@ -101,6 +101,13 @@
 .ios .edge { position: absolute; z-index: 19; top: 0; left: 0; right: 0; height: calc(var(--sat) + 52px); pointer-events: none; background: var(--page); }
 .ios.hero .edge { opacity: 0; transition: opacity .12s; }
 .ios.hero.scrolled .edge { opacity: 1; }
+/* Nav bar buttons: flat and sharp, no frosted glass. The backdrop blur, soft
+   30px shadow and inner glow made the whole top of the iPhone home-screen app
+   look hazy. They sit on the solid strip above, so blur adds nothing there. */
+.ios .nav .glass { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 .5px var(--sep); }
+.ios .nav .glass::before { display: none; }
+.ios.hero:not(.scrolled) .nav .glass { background: rgba(0, 0, 0, .5); color: #fff; box-shadow: none; }
+
 
 /* iOS tab bar */
 .tabbar { position: absolute; z-index: 30; left: 0; right: 0; bottom: max(calc(var(--sab) - 12px), 10px); padding: 0 20px; display: flex; gap: 10px; align-items: center; }
