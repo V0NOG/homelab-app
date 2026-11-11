@@ -1550,6 +1550,7 @@ document.addEventListener('alpine:init', () => {
   const pmXf = { tail: null, buf: null, ctx: null, el: null, elGain: null, next: null, playbackBlob: null, start: null };
   Alpine.store('previewPlayer', {
     openKey: '',
+    _phoneScrubKey: '',
     audioUrl: '',
     item: null,
     queue: [],
@@ -2244,10 +2245,16 @@ document.addEventListener('alpine:init', () => {
     },
 
     seek(frac) {
-      const a = this._audioEl;
-      const t = Math.max(0, Math.min(1, frac || 0)) * (this.duration || 0);
-      this.time = t;
-      if (a) { try { a.currentTime = t; } catch {} }
+      const audio = this._audioEl;
+      if (!audio) return;
+      const duration = this.item?.mediaKind === 'audiobook' ? this.duration
+        : Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : this.duration;
+      if (!duration) return;
+      try {
+        audio.currentTime = Math.max(0, Math.min(1, Number(frac) || 0)) * duration;
+        this.time = audio.currentTime;
+        this._syncMediaPosition();
+      } catch {}
     },
 
     seekBy(seconds) {
@@ -2448,7 +2455,8 @@ document.addEventListener('alpine:init', () => {
     onMetadata(e) {
       this._audioEl = e?.target || this._audioEl;
       this._applyRate();
-      if (!this.duration && e?.target && isFinite(e.target.duration) && e.target.duration > 8) {
+      if (Number.isFinite(e?.target?.duration) && e.target.duration > 0
+          && (this.item?.mediaKind !== 'audiobook' || (!this.duration && e.target.duration > 8))) {
         this.duration = e.target.duration;
       }
       if (this._resumeTime > 0 && e?.target) {
@@ -2524,6 +2532,7 @@ document.addEventListener('alpine:init', () => {
 
     onTimeUpdate(e) {
       const a = e?.target;
+      if (a !== this._audioEl) return;
       this.time = a?.currentTime || 0;
       this._syncMediaPosition();
       if (this.item?.mediaKind === 'audiobook' && Date.now() - this._lastResumeSavedAt > 5000) {
@@ -2560,10 +2569,7 @@ document.addEventListener('alpine:init', () => {
         }
       }
       if (this._xfFadeIn) this._xfApply();
-      else this._maybeCrossfade(a);
-      if (this.duration && this.time >= this.duration - 0.2) {
-        this.playing = false;
-      }
+      else if (!this._scrubbing && !this._phoneScrubKey && !a?.seeking) this._maybeCrossfade(a);
     },
 
     _loadAudiobookResume(key) {

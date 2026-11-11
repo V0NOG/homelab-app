@@ -147,3 +147,21 @@ test('empty radio fallback does not wrap and replay the previous queue', async (
   await new Promise(setImmediate);
   assert.equal(state.playing, false);
 });
+
+test('seeking uses the loaded duration and playback state follows media events', () => {
+  const { state } = player(async () => {});
+  const audio = { currentTime: 0, duration: 120 };
+  state._audioEl = audio;
+  state.duration = 100;
+  state.playing = true;
+  state.prebufferNext = () => {};
+  state.seek(0.5);
+  assert.equal(audio.currentTime, 60);
+  assert.equal(state.time, 60);
+  state.onMetadata({ target: audio });
+  assert.equal(state.duration, 120);
+  state.seek(1);
+  state.onTimeUpdate({ target: audio });
+  assert.equal(audio.currentTime, 120);
+  assert.equal(state.playing, true);
+});
