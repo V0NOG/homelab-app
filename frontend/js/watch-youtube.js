@@ -43,7 +43,7 @@
         <section class="surface">
           <div class="browse">
             <div class="heading"><div>${icon('brand')}<h1>YouTube</h1></div><button class="account quiet" type="button" hidden>${icon('account')}<span></span></button></div>
-            <form class="search-field">${icon('search')}<input type="search" aria-label="Search YouTube" placeholder="Search YouTube or paste a link" enterkeyhint="search" autocomplete="off" maxlength="500" required><button class="clear-search" type="button" aria-label="Clear search" hidden>${icon('clear')}</button></form>
+            <form class="search-field" hidden>${icon('search')}<input type="search" aria-label="Search YouTube" placeholder="Search YouTube or paste a link" enterkeyhint="search" autocomplete="off" maxlength="500" required><button class="clear-search" type="button" aria-label="Clear search" hidden>${icon('clear')}</button></form>
             <nav class="segments" aria-label="YouTube views">
               <button type="button" data-view="home" aria-pressed="true">Home</button>
               <button type="button" data-view="subscriptions" aria-pressed="false">Subscriptions</button>
@@ -130,6 +130,7 @@
     }
 
     connectedCallback() {
+      this.ui['search-field'].hidden = this.hasAttribute('workspace');
       const app = window.Alpine?.store('app');
       this.identity = app?.user?.jellyfin_id || app?.user?.username || '';
       window.addEventListener('focus', this.onFocus);
