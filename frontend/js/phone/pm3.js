@@ -638,7 +638,7 @@
   function scrubPaint(e) {
     const g = scrub, pp = store('previewPlayer');
     const r = g.el.getBoundingClientRect();
-    if (!r.width) return;
+    if (!r.width || !Number.isFinite(e.clientX)) return;
     g.f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
     const bar = g.el.querySelector('[data-npbar]');
     if (bar) bar.style.width = (g.f * 100).toFixed(2) + '%';
@@ -651,8 +651,10 @@
   function onScrubDown(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const el = e.composedPath().find(n => n.nodeType === 1 && n.classList && n.classList.contains('npsc'));
-    if (!el) return;
-    scrub = { el, id: e.pointerId, f: 0 };
+    const pp = store('previewPlayer');
+    if (!el || scrub || !pp?.openKey) return;
+    scrub = { el, id: e.pointerId, f: 0, key: pp.openKey };
+    pp._phoneScrubKey = pp.openKey;
     try { el.setPointerCapture(e.pointerId); } catch { /* gone */ }
     el.classList.add('scrub');
     scrubPaint(e);
@@ -664,30 +666,37 @@
   }
   function onScrubUp(e) {
     if (!scrub || e.pointerId !== scrub.id) return;
-    const g = scrub;
+    const g = scrub, pp = store('previewPlayer');
+    if (e.type === 'pointerup') scrubPaint(e);
     scrub = null;
+    if (pp) pp._phoneScrubKey = '';
     g.el.classList.remove('scrub');
     try { g.el.releasePointerCapture(e.pointerId); } catch { /* gone */ }
     if (e.type === 'pointercancel') { npTick(); return; }
     scrubbedAt = Date.now();
-    store('previewPlayer')?.seek?.(g.f);
+    if (pp?.openKey === g.key) pp.seek(g.f);
     npTick();
   }
   function npTick() {
     clearInterval(npTimer);
     npTimer = 0;
     if (!S.on || cur().r !== 'nowplaying') return;
-    npTimer = setInterval(() => {
+    const paint = () => {
       const pp = store('previewPlayer');
       const ph = shadow && shadow.getElementById('phone');
       if (!pp || !ph || cur().r !== 'nowplaying') { clearInterval(npTimer); npTimer = 0; return; }
       if (scrub) return;
       const bar = ph.querySelector('.app:not(.txo) .np [data-npbar]');
-      if (bar) bar.style.width = npPct(pp).toFixed(2) + '%';
+      if (bar) {
+        bar.style.width = npPct(pp).toFixed(2) + '%';
+        bar.closest('.npsc')?.setAttribute('aria-valuenow', String(Math.round(npPct(pp))));
+      }
       const t = ph.querySelector('.app:not(.txo) .np [data-npt]'), rm = ph.querySelector('.app:not(.txo) .np [data-npr]');
       if (t) t.textContent = fmtT(pp.time);
       if (rm) rm.textContent = pp.duration ? '-' + fmtT(pp.duration - pp.time) : '';
-    }, 500);
+    };
+    paint();
+    npTimer = setInterval(paint, 250);
   }
   function openPlayer() {
     const pp = store('previewPlayer');
