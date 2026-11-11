@@ -33,7 +33,7 @@
       super();
       this.attachShadow({ mode: 'open' });
       this.shadowRoot.innerHTML = `
-        <link rel="stylesheet" href="/css/watch-youtube.css?v=3">
+        <link rel="stylesheet" href="/css/watch-youtube.css?v=4">
         <section class="surface">
           <div class="browse">
             <div class="heading"><div>${icon('brand')}<h1>YouTube</h1></div><button class="account quiet" type="button" hidden>${icon('account')}<span></span></button></div>
@@ -56,6 +56,8 @@
       this.feed = null;
       this.suggestions = [];
       this.searchResults = [];
+      this.searchChannels = [];
+      this.channelDetails = new Map();
       this.topic = 'featured';
       this.discovery = new Map();
       this.channelUploads = new Map();
@@ -167,7 +169,61 @@
       } catch (error) {
         this.channelUploads.set(id, { error: error.message || 'Could not load channel uploads.' });
       }
-      if (this.isConnected && !this.query && this.view === 'subscriptions' && this.localChannel === id) this.renderBrowse();
+      if (this.isConnected && (this.channelView?.id === id || (!this.query && this.view === 'subscriptions' && this.localChannel === id))) this.renderBrowse();
+    }
+
+    async loadChannelDetails(id) {
+      if (!channelId.test(id) || this.channelDetails.has(id)) return;
+      this.channelDetails.set(id, null);
+      try { this.channelDetails.set(id, await API.ytChannel(id)); }
+      catch { this.channelDetails.delete(id); return; }
+      if (this.isConnected && (this.channelView?.id === id || this.searchChannels.some(row => row.id === id))) this.renderBrowse();
+    }
+
+    openChannel(channel) {
+      if (!channelId.test(channel.id)) return;
+      this.channelView = channel;
+      this.status('');
+      this.loadChannel(channel.id);
+      this.loadChannelDetails(channel.id);
+    }
+
+    closeChannel() {
+      if (!this.channelView) return false;
+      this.channelView = null;
+      this.renderBrowse();
+      return true;
+    }
+
+    channelCard(channel, details = false) {
+      const info = this.channelDetails.get(channel.id) || channel;
+      const card = node('div', details ? 'channel-card channel-page' : 'channel-card');
+      if (info.banner) {
+        const banner = node('img', 'channel-banner');
+        banner.src = info.banner;
+        banner.alt = '';
+        card.append(banner);
+      }
+      const body = node('div', 'channel-card-body');
+      const identity = details ? node('div', 'channel-identity') : node('button', 'channel-identity');
+      if (!details) {
+        identity.type = 'button';
+        identity.addEventListener('click', () => this.openChannel(channel));
+      }
+      const avatar = info.avatar ? node('img', 'channel-avatar') : node('span', 'channel-avatar', (info.title || 'Y').charAt(0));
+      if (info.avatar) { avatar.src = info.avatar; avatar.alt = ''; }
+      const labels = node('span', 'channel-labels');
+      const count = typeof info.subscribers === 'number' ? new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(info.subscribers) + ' subscribers' : '';
+      labels.append(node(details ? 'h1' : 'strong', '', info.title), node('small', '', [info.handle, count].filter(Boolean).join(' · ')));
+      identity.append(avatar, labels);
+      const subscribed = this.isSubscribed(info.id);
+      const button = this.makeButton(subscribed ? 'Subscribed' : 'Subscribe', () =>
+        this.toggleFollow({ channel_id: info.id, channel: info.title }));
+      button.classList.add('channel-subscribe');
+      button.setAttribute('aria-pressed', String(subscribed));
+      body.append(identity, button);
+      card.append(body);
+      return card;
     }
 
     async refreshAccount() {
@@ -246,6 +302,7 @@
 
     switchView(view) {
       this.view = view;
+      this.channelView = null;
       this.query = '';
       this.ui.input.value = '';
       this.ui['clear-search'].hidden = true;
@@ -359,7 +416,19 @@
       content.replaceChildren();
       this.ui.segments.querySelectorAll('button').forEach(button =>
         button.setAttribute('aria-pressed', String(!this.query && button.dataset.view === this.view)));
+      if (this.channelView) {
+        const channel = this.channelView;
+        const uploads = this.channelUploads.get(channel.id);
+        content.append(this.makeButton('Back', () => this.closeChannel()), this.channelCard(channel, true));
+        if (uploads?.items?.length) this.list(content, 'Uploads', uploads.items);
+        else if (!uploads || uploads.loading) this.loadingGrid(content);
+        else if (uploads.error) this.empty(content, 'Uploads unavailable', uploads.error)
+          .append(this.makeButton('Try again', () => { this.channelUploads.delete(channel.id); this.loadChannel(channel.id); }));
+        else content.append(node('p', 'status', 'No uploads available.'));
+        return;
+      }
       if (this.query) {
+        for (const channel of this.searchChannels) content.append(this.channelCard(channel));
         this.list(content, 'Search results', this.searchResults);
         return;
       }
@@ -397,11 +466,7 @@
           const channels = node('div', 'channel-row');
           for (const channel of this.feed.channels) {
             if (!/^UC[\w-]{22}$/.test(channel.id)) continue;
-            const link = node('a', 'quiet', channel.title);
-            link.href = 'https://www.youtube.com/channel/' + channel.id;
-            link.target = '_blank';
-            link.rel = 'noopener noreferrer';
-            channels.append(link);
+            channels.append(this.makeButton(channel.title, () => this.openChannel(channel)));
           }
           content.append(channels);
           if (this.feed.channels.length > this.feed.feed_channel_limit) {
@@ -483,6 +548,7 @@
     async search(query) {
       if (!query) return;
       const request = ++this.request;
+      this.channelView = null;
       const id = idFromLink(query);
       if (id) {
         this.status('');
@@ -495,13 +561,16 @@
       }
       this.query = query;
       this.searchResults = [];
+      this.searchChannels = [];
       this.renderBrowse();
       this.status('Searching YouTube…');
       try {
-        const { items } = await API.ytSearch(query);
+        const { items, channels } = await API.ytSearch(query);
         if (request !== this.request) return;
         this.searchResults = items || [];
+        this.searchChannels = channels || [];
         this.renderBrowse();
+        this.searchChannels.forEach(channel => this.loadChannelDetails(channel.id));
         this.status(this.searchResults.length ? '' : 'No videos found.');
       } catch (error) {
         if (request === this.request) this.status(error.message || 'YouTube search failed.');
