@@ -103,16 +103,20 @@
 .ios .nt { position: absolute; left: 90px; right: 90px; bottom: 14px; text-align: center; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .2s; pointer-events: none; }
 .ios .nav.haslt .nt, .ios.hero .nt { opacity: 0; }
 .ios.scrolled .nav .nt { opacity: 1; }
-/* Keep the floating iOS controls crisp against scrolling artwork. */
-.ios .nav .glass {
-  background: color-mix(in srgb, var(--card) 94%, transparent);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  box-shadow: 0 0 0 .5px var(--sep);
+/* A short scroll-edge fade below the solid system safe area. The controls
+   above it use the same glass surface and appearance tokens as the tab bar. */
+.ios .nav::before {
+  content: ""; position: absolute; z-index: 0; inset: var(--sat) 0 auto;
+  height: 18px; pointer-events: none; opacity: 0;
+  background: color-mix(in srgb, var(--page) 24%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(var(--gsat));
+  backdrop-filter: blur(12px) saturate(var(--gsat));
+  -webkit-mask-image: linear-gradient(#000 15%, transparent);
+  mask-image: linear-gradient(#000 15%, transparent);
+  transition: opacity .18s ease;
 }
-.ios .nav .glass::before { display: none; }
-.ios.hero:not(.scrolled) .nav .glass { background: rgba(16, 18, 22, .88); color: #fff; }
-
+.ios.under-nav .nav::before { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .ios .nav::before { transition: none; } }
 
 /* iOS tab bar */
 .tabbar { position: absolute; z-index: 30; left: 0; right: 0; bottom: max(calc(var(--sab) - 12px), 10px); padding: 0 20px; display: flex; gap: 10px; align-items: center; }

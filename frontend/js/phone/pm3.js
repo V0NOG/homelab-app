@@ -1293,8 +1293,12 @@
     const sc = scroller();
     if (sc) {
       sc.scrollTop = y;
-      sc.closest('.app').classList.toggle('scrolled', sc.scrollTop > 24);
-      sc.onscroll = () => sc.closest('.app').classList.toggle('scrolled', sc.scrollTop > 24);
+      const syncScroll = () => {
+        live.classList.toggle('scrolled', sc.scrollTop > 24);
+        live.classList.toggle('under-nav', sc.scrollTop > 0);
+      };
+      syncScroll();
+      sc.onscroll = syncScroll;
     }
     const nb = ph.querySelector('.shb');
     if (nb) nb.scrollTop = sheetY;
