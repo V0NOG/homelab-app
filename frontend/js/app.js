@@ -1547,7 +1547,7 @@ document.addEventListener('alpine:init', () => {
   // the store so Alpine doesn't wrap it in proxies (identity checks below).
   const isApplePhoneMedia = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const pmXf = { tail: null, buf: null, ctx: null, el: null, elGain: null, next: null, playbackBlob: null };
+  const pmXf = { tail: null, buf: null, ctx: null, el: null, elGain: null, next: null, playbackBlob: null, start: null };
   Alpine.store('previewPlayer', {
     openKey: '',
     audioUrl: '',
@@ -1712,6 +1712,7 @@ document.addEventListener('alpine:init', () => {
       this.close(false);
       this._audioEl = reusableAudio;
       this._xfAdvancing = false;
+      this._xfSkipKey = '';
       // A crossfade starts the new song silent and fades it in (onTimeUpdate).
       // Any other change of song plays at full volume straight away.
       this._xfFadeIn = crossfadeIn && this.crossfadeVolume && normalised.mediaKind !== 'audiobook' && normalised.mediaKind !== 'video';
@@ -1759,16 +1760,7 @@ document.addEventListener('alpine:init', () => {
       // Keep one media element alive across tracks. On iOS this preserves the
       // lock-screen playback session and lets an ended track advance without a
       // fresh user gesture.
-      if (reusableAudio) {
-        try {
-          const resolved = this.audioUrl;
-          if (reusableAudio.src !== resolved) {
-            reusableAudio.src = resolved;
-            reusableAudio.load();
-          }
-          reusableAudio.play().catch(() => {});
-        } catch {}
-      }
+      if (reusableAudio) this._startAudio(reusableAudio);
       try { Alpine.store('nowPlaying').surface = 'preview'; } catch {}
       this._maybeAutoplay();
     },
@@ -2124,6 +2116,7 @@ document.addEventListener('alpine:init', () => {
       if (this.item?.mediaKind === 'audiobook') this._saveAudiobookResume();
       const a = this._audioEl;
       if (a) { try { a.pause(); } catch {} }
+      pmXf.start = null;
       this._dropNextMedia();
       this._releasePlaybackBlob();
       // During a crossfade the old song keeps fading out on its own element.
@@ -2380,6 +2373,42 @@ document.addEventListener('alpine:init', () => {
       }));
     },
 
+    _startAudio(audio = this._audioEl) {
+      if (!audio || !this.audioUrl || !this._shouldAutoplay) return;
+      const url = new URL(this.audioUrl, location.href).href;
+      const key = this.openKey;
+      if (pmXf.start?.audio === audio && pmXf.start.key === key && pmXf.start.url === url) return;
+      const attempt = { audio, key, url };
+      pmXf.start = attempt;
+      const failed = error => {
+        if (pmXf.start !== attempt) return;
+        pmXf.start = null;
+        if (this.openKey !== key || this.audioUrl !== url || !this._shouldAutoplay || error?.name === 'AbortError') return;
+        if (this._tryFallback()) return;
+        if (error?.name === 'NotAllowedError') {
+          this._shouldAutoplay = false;
+          this.loading = false;
+          this.playing = false;
+          clearTimeout(this._loadTimer);
+          try { Alpine.store('app').toast('Tap Play to continue listening', 'info'); } catch {}
+          return;
+        }
+        if (this._retryCurrent()) return;
+        // Keep the normal startup deadline active so a rejected play attempt
+        // can't leave a track stuck silently in the ready state.
+        this._armLoadTimeout();
+      };
+      try {
+        if (audio.src !== url) {
+          audio.src = url;
+          audio.load();
+        }
+        Promise.resolve(audio.play()).then(() => {
+          if (pmXf.start === attempt) pmXf.start = null;
+        }, failed);
+      } catch (error) { failed(error); }
+    },
+
     onMetadata(e) {
       this._audioEl = e?.target || this._audioEl;
       this._applyRate();
@@ -2397,14 +2426,17 @@ document.addEventListener('alpine:init', () => {
       this._syncMediaSession();
       this._syncMediaPosition();
       if (this._shouldAutoplay && e?.target?.paused) {
-        e.target.play().catch(() => {});
+        this._startAudio(e.target);
       }
     },
 
     onReady(e) {
-      clearTimeout(this._loadTimer);
-      this._loadTimer = null;
-      this.loading = false;
+      // canplay means media is buffered. Only playing confirms it started.
+      if (!this._shouldAutoplay) {
+        clearTimeout(this._loadTimer);
+        this._loadTimer = null;
+        this.loading = false;
+      }
       this.onMetadata(e);
     },
 
@@ -2999,9 +3031,9 @@ document.addEventListener('alpine:init', () => {
         this._shouldAutoplay = true;
         this._ignoreErrorsUntil = Date.now() + 900;
         try {
-          this._audioEl.src = new URL(url, location.href).href;
+          pmXf.start = null;
           this._audioEl.load();
-          this._audioEl.play().catch(() => {});
+          this._startAudio();
         } catch {}
         this._armLoadTimeout();
       }, delay);
@@ -3014,7 +3046,9 @@ document.addEventListener('alpine:init', () => {
         this._releasePlaybackBlob();
         this.audioUrl = stream;
         this._shouldAutoplay = true;
+        this.loading = true;
         this._armLoadTimeout();
+        this._startAudio();
         return true;
       }
       const fallback = String(this.item?.fallbackStreamUrl || '').trim();
@@ -3022,8 +3056,10 @@ document.addEventListener('alpine:init', () => {
       this._fallbackTried = true;
       this.loading = true;
       this.error = '';
-      this.audioUrl = fallback;
+      this.audioUrl = new URL(fallback, location.href).href;
+      this._shouldAutoplay = true;
       this._armLoadTimeout();
+      this._startAudio();
       return true;
     },
 
@@ -3104,7 +3140,7 @@ document.addEventListener('alpine:init', () => {
       if (!ready) {
         if (ctx && ctx.state !== 'running') { try { ctx.resume().catch(() => {}); } catch {} }
         // Not ready in time: this song ends normally.
-        if (remaining < D - 1.5) this._xfFail(this.openKey, ctx?.state !== 'running' ? 'Audio was locked: tap play or pause once.' : 'The end of the song wasn\'t ready in time.');
+        if (remaining < 1.5) this._xfFail(this.openKey, ctx?.state !== 'running' ? 'Audio was locked: tap play or pause once.' : 'The end of the song wasn\'t ready in time.');
         return;
       }
       this._xfStart(a, buf);
