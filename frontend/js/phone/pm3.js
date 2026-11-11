@@ -2416,6 +2416,14 @@
       });
     },
   };
+  function kindleSentToMe(book) {
+    const username = String(app()?.user?.username || '').trim().toLowerCase();
+    return !!username && (book?.book_activity?.kindle_users || []).some(user =>
+      String(user.username || '').trim().toLowerCase() === username);
+  }
+  function kindleSendKey(book, email) {
+    return JSON.stringify([app()?.user?.username, book.rel || book.path, email]);
+  }
   R.book = {
     tab: 'read', kind: 'detail', title: p => { const it = items(val('books'))[+p.i]; return (it && it.title) || 'Book'; },
     body(p) {
@@ -2432,8 +2440,14 @@
         h += `<div class="dbody">${btn('Read', { full: 1, ic: 'book', act: 'readbook', p: { i: p.i }, cls: 'big' })}`;
         if (it.description) h += `<p class="ov">${esc(it.description)}</p>`;
         h += '</div>';
+        const sent = kindleSentToMe(it);
         const send = [
-          ...kindles.map(e => row({ tile: ['tablet', '#ff8d28'], t: 'Send to Kindle', s: e, act: 'kindle', p: { i: p.i, e } })),
+          ...(sent ? [row({ icon: 'check', t: 'Sent to your Kindle' })] : []),
+          ...kindles.map(e => {
+            const busy = S.ui[kindleSendKey(it, e)] === 'sending';
+            return row({ tile: ['tablet', '#ff8d28'], t: busy ? 'Sending…' : sent ? 'Send again' : 'Send to Kindle', s: e,
+              ...(busy ? {} : { act: 'kindle', p: { i: p.i, e } }) });
+          }),
           ...kobos.map(d => row({ tile: ['tablet', '#6155f5'], t: `Send to ${d.label || 'Kobo'}`, s: d.kepubify ? 'Converted to KEPUB first' : 'EPUB', act: 'kobo', p: { i: p.i, d: d.id } })),
         ];
         h += send.length ? group(send, { h: 'Send to e-reader' }) : group([row({ tile: ['tablet', '#8e8e93'], t: 'Set up Kindle or Kobo', s: 'Add your Kindle address or pair a Kobo once', chev: 1, go: 'ereaders' })], { h: 'Send to e-reader' });
@@ -3785,10 +3799,21 @@
         const it = items(val('books'))[+p.i];
         if (!it) break;
         if ((val('kindle') || {}).configured === false) { toast('Send to Kindle isn’t set up on this server yet. The admin needs to add the email (SMTP) settings.'); break; }
-        toast('Sending to Kindle…');
+        const key = kindleSendKey(it, p.e);
+        if (S.ui[key] === 'sending') break;
+        S.ui[key] = 'sending';
+        const user = app()?.user;
+        render(true);
         API.bookSendToKindle(it.rel ? { library_rel: it.rel } : { path: it.path }, it.title, p.e ? { kindle_email: p.e } : {})
-          .then(r => toast(r && r.failed && r.failed.length ? `Sent to ${(r.kindle_emails || []).length}, ${r.failed.length} failed: ${r.failed[0].error}` : 'Sent. It shows up on your Kindle in a few minutes'))
-          .catch(e => toast(e.status === 503 ? 'Send to Kindle isn’t set up on this server yet. The admin needs to add the email (SMTP) settings.' : (e.message || "Couldn't send to Kindle")));
+          .then(r => {
+            if ((r.kindle_emails || []).length && user?.username) {
+              it.book_activity = { ...it.book_activity, kindle_users: [...(it.book_activity?.kindle_users || []), { username: user.username }] };
+              API.invalidateCache?.('/api/v1/books/recently-added');
+            }
+            toast(r.failed?.length ? `Sent to ${(r.kindle_emails || []).length}, ${r.failed.length} failed: ${r.failed[0].error}` : 'Sent. It shows up on your Kindle in a few minutes');
+          })
+          .catch(e => toast(e.status === 503 ? 'Send to Kindle isn’t set up on this server yet. The admin needs to add the email (SMTP) settings.' : (e.message || "Couldn't send to Kindle")))
+          .finally(() => { delete S.ui[key]; render(true); });
         break;
       }
       case 'kobo': {
@@ -4456,7 +4481,7 @@ html.pm3-on { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html.pm3-on, html.pm3-on body { overflow: hidden !important; overscroll-behavior: none; }
 #pm3top { display: none; position: fixed; z-index: 151; left: 0; right: 0; top: 0; height: env(safe-area-inset-top, 0px); pointer-events: none; background: #000; }
 html.pm3-on #pm3top { display: block; }
-html.pm3-on.pm3-pwa #pm3top { height: calc(env(safe-area-inset-top, 0px) + 16px); }
+
 html.pm3-on .app-shell, html.pm3-on .mobileDock, html.pm3-on .gsInstallHint, html.pm3-on .miniPlayer, html.pm3-on .toastHost { visibility: hidden !important; }
 #pm3back { position: fixed; z-index: 400; right: 14px; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); height: 44px; padding: 0 16px 0 12px; border-radius: 22px; border: 1px solid rgba(255,255,255,.22);
   display: none; align-items: center; gap: 6px; font: 600 15px/1 -apple-system, BlinkMacSystemFont, Roboto, system-ui, sans-serif; color: #fff; background: rgba(20,24,32,.62);

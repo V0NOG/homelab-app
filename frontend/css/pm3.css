@@ -10,11 +10,6 @@
 .app img { display: block; max-width: 100%; }
 .app [role="button"] { cursor: pointer; }
 .app.bare { --sat: max(env(safe-area-inset-top, 0px), 10px); --sab: max(env(safe-area-inset-bottom, 0px), 10px); }
-/* iPhone home-screen app: iOS soft-blurs the top edge of the screen, a band a
-   little taller than the status bar. Start the nav bar and content 16px lower
-   so nothing sits in that band; #pm3top (in pm3.js) keeps it a solid colour. */
-.app.ios.pwa.bare { --sat: calc(max(env(safe-area-inset-top, 0px), 10px) + 16px); }
-
 /* iOS tokens */
 .app.ios {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif; font-size: 17px; line-height: 22px; letter-spacing: -.2px;
@@ -99,18 +94,17 @@
 .ios .nt { position: absolute; left: 90px; right: 90px; bottom: 14px; text-align: center; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .2s; pointer-events: none; }
 .ios .nav.haslt .nt, .ios.hero .nt { opacity: 0; }
 .ios.scrolled .nav .nt { opacity: 1; }
-/* The status bar stays opaque even on hero pages and during page transitions.
-   Keep it separate from the navigation edge, which fades over hero artwork. */
+/* Keep the system status bar solid. The navigation edge below it becomes
+   translucent as content scrolls behind the controls. */
 .ios::after { content: ""; position: absolute; z-index: 100; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: var(--page); pointer-events: none; }
-.ios .edge { position: absolute; z-index: 19; top: 0; left: 0; right: 0; height: calc(var(--sat) + 52px); pointer-events: none; background: var(--page); }
-.ios.hero .edge { opacity: 0; transition: opacity .12s; }
-.ios.hero.scrolled .edge { opacity: 1; }
-/* Nav bar buttons: flat and sharp, no frosted glass. The backdrop blur, soft
-   30px shadow and inner glow made the whole top of the iPhone home-screen app
-   look hazy. They sit on the solid strip above, so blur adds nothing there. */
-.ios .nav .glass { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 .5px var(--sep); }
-.ios .nav .glass::before { display: none; }
-.ios.hero:not(.scrolled) .nav .glass { background: rgba(0, 0, 0, .5); color: #fff; box-shadow: none; }
+.ios .edge { position: absolute; z-index: 19; top: var(--sat); left: 0; right: 0; height: 52px; pointer-events: none; opacity: 0; transition: opacity .15s; }
+.ios.scrolled .edge {
+  opacity: 1;
+  background: color-mix(in srgb, var(--page) 68%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  backdrop-filter: blur(16px) saturate(1.6);
+}
+.ios.hero:not(.scrolled) .nav .glass { color: #fff; }
 
 
 /* iOS tab bar */
