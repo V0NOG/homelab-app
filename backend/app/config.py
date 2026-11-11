@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     final_music_dir: Path = Path("/mnt/media/Music")
     final_audiobooks_dir: Path = Path("/mnt/media/Audiobooks")
     final_books_dir: Path = Path("/mnt/media/Books")
+    youtube_oauth_client_id: str = ""
+    youtube_oauth_client_secret: str = ""
+    youtube_oauth_redirect_uri: str = ""
     youtube_base_dir: Path = Path("/mnt/media/YouTube")
     user_media_root: Path = Path("/mnt/media/Music/Users")
 
@@ -142,6 +145,9 @@ ENV_OVERRIDES_FILENAME = "env_overrides.json"
 # access on the host.
 ENV_OVERRIDE_LOCKED = frozenset({
     "app_user_data_dir",
+    "youtube_oauth_client_id",
+    "youtube_oauth_client_secret",
+    "youtube_oauth_redirect_uri",
     "musicreq_ytdlp",
     "musicreq_beets",
     "music_beet_bin",

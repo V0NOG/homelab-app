@@ -152,7 +152,7 @@ def create_app() -> FastAPI:
                 return response
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self'; "
-                "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; "
+                "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://www.youtube.com https://s.ytimg.com; "
                 "style-src 'self' 'unsafe-inline'; "
                 "frame-src 'self' blob: https://www.youtube-nocookie.com; "
                 "media-src 'self' blob:; "

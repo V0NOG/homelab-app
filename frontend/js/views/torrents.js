@@ -343,6 +343,7 @@ function torrentsView() {
     mobileTorrentManualMode: false,
     mobileTorrentAppSwitcherOpen: false,
     desktopTorrentSection: 'home',
+    youtubeQuery: '',
     _torrentDesktopPrevSection: '',
     desktopTorrentFilter: 'all',
     desktopTorrentHistoryFilter: 'all',
@@ -620,7 +621,7 @@ function torrentsView() {
       // Watch no longer has its own History page; finished requests live in
       // Downloads, so old links open its history section.
       if (name === 'history') return Alpine.store('app')?.showTab?.('queue');
-      const next = ['home', 'movies', 'shows', 'discover', 'browse', 'search'].includes(name) ? name : 'home';
+      const next = ['home', 'movies', 'shows', 'discover', 'browse', 'search', 'youtube'].includes(name) ? name : 'home';
       // Remember where the user came from so the search page's Back button
       // returns there rather than always to Home.
       if (next !== this.desktopTorrentSection) this._torrentDesktopPrevSection = this.desktopTorrentSection;
@@ -647,6 +648,7 @@ function torrentsView() {
     },
 
     torrentDesktopSectionLabel() {
+      if (this.desktopTorrentSection === 'youtube') return 'YouTube';
       if (this.section === 'detail' || this.desktopTorrentSection === 'detail') {
         return this.torrentMediaKind(this.selectedTorrent) === 'movie' ? 'Movie detail' : 'Series detail';
       }

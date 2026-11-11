@@ -3845,7 +3845,7 @@
     switch (k) {
       case 'noop': break;
       case 'toastgo': { const t = S.toast; S.toast = null; clearTimeout(toastTimer); render(true); if (t && t.run) t.run(); break; }
-      case 'back': if (!back()) switchTab('home'); break;
+      case 'back': if (cur().r === 'youtube' && scroller()?.querySelector('pm-youtube')?.backToBrowse()) break; if (!back()) switchTab('home'); break;
       case 'close': back(); break;
       case 'retry': retryAll(); break;
       case 'clr': S.ui[v] = ''; S.ui[v + 'Run'] = ''; render(true); break;
@@ -4681,6 +4681,10 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     sync();
     if (S.on && (deep === 'queue' || deep === 'torrents')) navTo('dl');
     else if (S.on && deep === 'settings') navTo('settings');
+    else if (S.on && deep === 'torrent_cinema' && new URLSearchParams(location.search).get('watch') === 'youtube') {
+      switchTab('watch');
+      navTo('youtube');
+    }
     try {
       window.Alpine.effect(() => {
         const s = window.Alpine.store('app');
