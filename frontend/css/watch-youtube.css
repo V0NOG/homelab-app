@@ -91,3 +91,14 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 @media (max-width: 900px) {
   :host([workspace]) .results { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
+
+.channel-card { overflow: hidden; margin: 12px 0 17px; border-radius: 17px; background: var(--yt-fill); border: 1px solid var(--yt-line); }
+.channel-banner { display: block; width: 100%; height: clamp(64px, 12vw, 126px); object-fit: cover; }
+.channel-card-body { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 12px; }
+.channel-identity { display: flex; align-items: center; text-align: left; gap: 10px; min-width: 0; }
+.channel-avatar { display: grid; place-items: center; width: 45px; height: 45px; border-radius: 50%; object-fit: cover; background: var(--yt-fill); font-weight: 700; flex: none; }
+.channel-labels { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.channel-labels small { color: var(--yt-muted); font-size: 12px; }
+.channel-page .channel-labels h1 { font-size: clamp(18px, 2.1vw, 28px); }
+.channel-subscribe { flex: none; min-height: 36px; }
+.channel-subscribe[aria-pressed=false] { background: #f1f3f5; color: #15181c; border-color: transparent; font-weight: 650; }

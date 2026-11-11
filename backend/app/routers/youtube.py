@@ -14,7 +14,8 @@ import os
 import re
 import secrets
 import time
-from collections import OrderedDict
+from collections import Counter, OrderedDict
+from difflib import SequenceMatcher
 import urllib.parse
 from html import escape
 
@@ -155,7 +156,7 @@ async def youtube_account_feed(req: Request):
     return JSONResponse(data, headers={"Cache-Control": "no-store"})
 
 
-async def _public_videos(target: str, limit: int) -> list[dict]:
+async def _public_catalog(target: str, limit: int) -> dict:
     async with _YT_SEARCH_SLOTS:
         try:
             proc = await asyncio.create_subprocess_exec(
@@ -182,24 +183,30 @@ async def _public_videos(target: str, limit: int) -> list[dict]:
         raise HTTPException(502, "YouTube returned invalid results") from exc
     if not isinstance(data, dict):
         raise HTTPException(502, "YouTube returned invalid results")
+    return data
+
+
+async def _public_videos(target: str, limit: int) -> list[dict]:
+    data = await _public_catalog(target, limit)
     return [
         {"id": item["id"], "title": item.get("title") or "Untitled video",
          "channel": item.get("channel") or item.get("uploader") or "",
          "channel_id": item.get("channel_id") or item.get("uploader_id") or data.get("channel_id", ""),
+         "channel_handle": item.get("uploader_id") or "",
          "duration": item.get("duration")}
         for item in (data.get("entries") or [])
         if isinstance(item, dict) and re.fullmatch(r"[A-Za-z0-9_-]{11}", str(item.get("id", "")))
     ]
 
 
-async def _cached_public_videos(target: str, limit: int) -> list[dict]:
+async def _cached_public_data(target: str, load):
     async with _YT_PUBLIC_LOCKS[hash(target) % len(_YT_PUBLIC_LOCKS)]:
         cached = _YT_PUBLIC_CACHE.get(target)
         if cached and time.monotonic() < cached[0]:
             _YT_PUBLIC_CACHE.move_to_end(target)
             return cached[1]
         try:
-            items = await _public_videos(target, limit)
+            items = await load()
         except HTTPException:
             if cached:
                 return cached[1]
@@ -211,6 +218,57 @@ async def _cached_public_videos(target: str, limit: int) -> list[dict]:
         return items
 
 
+async def _cached_public_videos(target: str, limit: int) -> list[dict]:
+    return await _cached_public_data(target, lambda: _public_videos(target, limit))
+
+
+def _channel_matches(query: str, videos: list[dict]) -> list[dict]:
+    def normalized(text):
+        return "".join(char for char in str(text or "").casefold() if char.isalnum())
+
+    key = normalized(query)
+    if len(key) < 3:
+        return []
+    counts = Counter(row.get("channel_id") for row in videos)
+    matches = {}
+    for row in videos:
+        ident = str(row.get("channel_id") or "")
+        title = row.get("channel")
+        if ident in matches or not _CHANNEL_ID.fullmatch(ident) or not title:
+            continue
+        score = max(SequenceMatcher(None, key, normalized(name)).ratio()
+                    for name in (title, row.get("channel_handle")))
+        if score >= 0.82:
+            matches[ident] = (score, {"id": ident, "title": title, "handle": row.get("channel_handle") or ""})
+    return [info for score, info in sorted(matches.values(), key=lambda row: (row[0], counts[row[1]["id"]]), reverse=True)[:2]]
+
+
+def _channel_art(value) -> str:
+    try:
+        parsed = urllib.parse.urlsplit(str(value or ""))
+        if (parsed.scheme == "https" and parsed.hostname in {"yt3.googleusercontent.com", "yt3.ggpht.com", "i.ytimg.com"}
+                and parsed.port in (None, 443) and not parsed.username):
+            return parsed.geturl()
+    except ValueError:
+        pass
+    return ""
+
+
+async def _channel_details(channel_id: str) -> dict:
+    data = await _public_catalog(f"https://www.youtube.com/channel/{channel_id}/videos", 1)
+    thumbs = [row for row in data.get("thumbnails", []) if isinstance(row, dict)]
+    avatar = next((row.get("url") for row in thumbs if row.get("id") == "avatar_uncropped"), None)
+    if not avatar:
+        avatar = next((row.get("url") for row in reversed(thumbs) if row.get("width") and row.get("width") == row.get("height")), None)
+    banner = next((row.get("url") for row in thumbs if row.get("id") == "banner_uncropped"), None)
+    count = data.get("channel_follower_count")
+    return {
+        "id": channel_id, "title": data.get("channel") or data.get("uploader") or "YouTube channel",
+        "handle": data.get("uploader_id") or "", "subscribers": count if isinstance(count, int) and count >= 0 else None,
+        "avatar": _channel_art(avatar), "banner": _channel_art(banner),
+    }
+
+
 @router.get("/search")
 async def youtube_search(req: Request, q: str):
     require_auth(req)
@@ -219,7 +277,8 @@ async def youtube_search(req: Request, q: str):
         raise HTTPException(400, "Enter a search of 1 to 200 characters")
     if _YT_SEARCH_SLOTS.locked():
         raise HTTPException(503, "YouTube search is busy. Try again shortly.")
-    return {"items": await _public_videos(f"ytsearch18:{query}", 18)}
+    videos = await _public_videos(f"ytsearch18:{query}", 18)
+    return {"items": videos, "channels": _channel_matches(query, videos)}
 
 
 @router.get("/discover")
@@ -229,6 +288,14 @@ async def youtube_discover(req: Request, topic: str = "featured"):
     if not query:
         raise HTTPException(400, "Unknown YouTube topic")
     return {"items": await _cached_public_videos(f"ytsearch12:{query}", 12)}
+
+
+@router.get("/channels/{channel_id}")
+async def youtube_channel(req: Request, channel_id: str):
+    require_auth(req)
+    if not _CHANNEL_ID.fullmatch(channel_id):
+        raise HTTPException(400, "Invalid YouTube channel")
+    return await _cached_public_data(f"channel:{channel_id}", lambda: _channel_details(channel_id))
 
 
 @router.get("/channels/{channel_id}/uploads")

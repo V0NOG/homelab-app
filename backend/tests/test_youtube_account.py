@@ -140,3 +140,17 @@ def test_public_discovery_and_uploads_need_only_a_pimedia_session(monkeypatch):
         assert client.get(f"/api/v1/youtube/channels/{channel_id}/uploads").json() == {"items": [item]}
         assert client.get("/api/v1/youtube/channels/invalid/uploads").status_code == 400
     assert targets == ["ytsearch12:short documentary films", f"https://www.youtube.com/channel/{channel_id}/videos"]
+
+
+def test_channel_search_matches_a_misspelled_name_and_keeps_unrelated_channels_out():
+    from app.routers.youtube import _channel_matches
+
+    owner = "UCmGSJVG3mCRXVOP4yZrU1Dw"
+    rows = [
+        {"channel_id": owner, "channel": "Johnny Harris", "channel_handle": "@johnnyharris"},
+        {"channel_id": "UCabcdefghijklmnopqrstuv", "channel": "Independent Films"},
+    ]
+    assert _channel_matches("johny harris", rows) == [
+        {"id": owner, "title": "Johnny Harris", "handle": "@johnnyharris"},
+    ]
+    assert _channel_matches("a documentary about railways", rows) == []
