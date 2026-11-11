@@ -7,7 +7,7 @@ function player() {
   let store;
   vm.runInNewContext(source.slice(source.indexOf("  Alpine.store('previewPlayer', {"), source.indexOf('  // Now Playing —')), {
     Alpine: { store: (_, value) => { store = value; } },
-    localStorage: { getItem: () => null }, window: {},
+    localStorage: { getItem: () => null }, window: {}, isApplePhoneMedia: false,
     document: { createElement: () => ({ volume: 1 }) },
   });
   store.expanded = true;
