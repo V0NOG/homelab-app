@@ -97,7 +97,7 @@ async def _resolve(binary: str, video_id: str) -> dict:
                 raise
             raise HTTPException(504, "YouTube took too long to start.") from exc
     if proc.returncode:
-        raise HTTPException(422, "PiMedia couldn't open this video. You can still open it in YouTube.")
+        raise HTTPException(422, "PiMedia couldn't stream this YouTube video.")
     try:
         info = json.loads(output)
     except ValueError as exc:
