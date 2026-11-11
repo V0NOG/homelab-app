@@ -9,8 +9,9 @@ function player(fetch) {
   const ctx = vm.createContext({
     Alpine: { store: (_, value) => { if (value) state = value; return state; } },
     localStorage: { getItem: () => null }, navigator: { userAgent: 'iPhone' }, window: {},
+    location: { href: 'http://pimedia.test/' }, API: {},
     document: { createElement: () => ({ get volume() { return 1; }, set volume(_) {} }) },
-    fetch, AbortController, URL, setTimeout, clearTimeout,
+    fetch, AbortController, URL, setTimeout, clearTimeout, setInterval, clearInterval,
   });
   vm.runInContext(source.slice(source.indexOf('  const isApplePhoneMedia ='), source.indexOf('  // Now Playing —')), ctx);
   state.openKey = 'current';
@@ -49,4 +50,64 @@ test('source-switch pause keeps the outgoing fade, normal pause stops it', () =>
   state._shouldAutoplay = false;
   state.onPause();
   assert.equal(media.tail, null);
+});
+
+test('two consecutive ended events advance through the same audio element', async () => {
+  const { state, media } = player(async () => {});
+  const starts = [];
+  const audio = {
+    src: 'http://pimedia.test/first', paused: false, volume: 1, load() {},
+    pause() { this.paused = true; },
+    async play() { starts.push(this.src); this.paused = false; state.onPlaying({ target: this }); },
+  };
+  state._audioEl = audio;
+  state.autoplay = false;
+  state._armLoadTimeout = () => {};
+  state._syncMediaSession = () => {};
+  const queue = ['first', 'second', 'third'].map(key => ({ key, url: '/' + key, streamUrl: '/' + key, provider: 'navidrome' }));
+  state.item = queue[0];
+  state.openKey = 'first';
+  state.queue = queue;
+  for (const track of queue.slice(1)) {
+    media.next = { trackKey: track.key, url: track.streamUrl, controller: new AbortController(), blob: new Blob(['track'], { type: 'audio/mpeg' }) };
+    state.onEnded();
+    await new Promise(setImmediate);
+    assert.equal(state.openKey, track.key);
+    assert.equal(state._audioEl, audio);
+    assert.equal(state.playing, true);
+    assert.match(audio.src, /^blob:/);
+  }
+  assert.equal(starts.length, 2);
+  state.close(false);
+});
+
+test('canplay keeps the startup deadline and a rejected prepared track immediately uses its original stream', async () => {
+  const { state, media } = player(async () => {});
+  const blob = URL.createObjectURL(new Blob(['prepared'], { type: 'audio/mpeg' }));
+  const stream = 'http://pimedia.test/track';
+  const starts = [];
+  const audio = {
+    src: blob, paused: true, duration: 100, load() {},
+    async play() {
+      starts.push(this.src);
+      if (this.src === blob) throw Object.assign(new Error('Unsupported media'), { name: 'NotSupportedError' });
+      this.paused = false;
+      state.onPlaying({ target: this });
+    },
+  };
+  media.playbackBlob = { url: blob, stream };
+  state.audioUrl = blob;
+  state._audioEl = audio;
+  state._shouldAutoplay = true;
+  state.loading = true;
+  state._armLoadTimeout = () => {};
+  state._syncMediaSession = () => {};
+  state._syncMediaPosition = () => {};
+  state.onReady({ target: audio });
+  assert.equal(state.loading, true);
+  state.onReady({ target: audio });
+  await new Promise(setImmediate);
+  assert.deepEqual(starts, [blob, stream]);
+  assert.equal(state.playing, true);
+  assert.equal(state.loading, false);
 });
