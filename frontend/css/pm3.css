@@ -10,6 +10,10 @@
 .app img { display: block; max-width: 100%; }
 .app [role="button"] { cursor: pointer; }
 .app.bare { --sat: max(env(safe-area-inset-top, 0px), 10px); --sab: max(env(safe-area-inset-bottom, 0px), 10px); }
+/* iPhone home-screen app: iOS soft-blurs the top edge of the screen, a band a
+   little taller than the status bar. Start the nav bar and content 16px lower
+   so nothing sits in that band; #pm3top (in pm3.js) keeps it a solid colour. */
+.app.ios.pwa.bare { --sat: calc(max(env(safe-area-inset-top, 0px), 10px) + 16px); }
 
 /* iOS tokens */
 .app.ios {
