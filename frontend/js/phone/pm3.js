@@ -721,7 +721,7 @@
     const grp = acts.length ? `<div class="ggrp glass">${acts.map(a => `<button class="gi${a.txt ? ' txt' : ''}"${tap(a)} aria-label="${esc(a.l || a.txt || a.ic)}">${a.ic ? ic(a.ic) : ''}${a.txt ? `<span>${esc(a.txt)}</span>` : ''}${a.badge ? `<span class="nb">${esc(a.badge)}</span>` : ''}</button>`).join('')}</div>` : '';
     const av = root ? `<button class="gbtn avb"${go('account')} aria-label="Account">${avatar()}</button>` : '';
     const title = typeof d.title === 'function' ? d.title(p) : (d.title || '');
-    return `<header class="nav${d.large ? ' haslt' : ''}"><div class="nl">${left}</div><div class="nt">${esc(title)}</div><div class="nr">${grp}${av}</div></header>`;
+    return `<div class="pwaStatus" aria-hidden="true"></div><header class="nav${d.large ? ' haslt' : ''}"><div class="nl">${left}</div><div class="nt">${esc(title)}</div><div class="nr">${grp}${av}</div></header>`;
   }
   function andHeader(r, p, d, root) {
     const title = typeof d.title === 'function' ? d.title(p) : (d.title || '');
@@ -1301,9 +1301,10 @@
     const meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) return;
     const dark = theme() === 'dark' || (R[cur().r] || {}).dark;
-    meta.content = ios() ? (dark ? '#000000' : '#ffffff') : (dark ? '#111418' : '#f8f9ff');
     const page = shadow?.querySelector('.app:not(.txo)');
-    const color = ios() && page ? getComputedStyle(page).backgroundColor : meta.content;
+    const fallback = ios() ? (dark ? '#000000' : '#ffffff') : (dark ? '#111418' : '#f8f9ff');
+    const color = ios() && page ? getComputedStyle(page).backgroundColor : fallback;
+    meta.content = color;
     if (host) host.style.backgroundColor = color;
     document.documentElement.style.backgroundColor = S.on ? color : '';
   }
