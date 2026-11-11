@@ -217,14 +217,28 @@ class DemoData:
         }
 
     def music_queue(self) -> dict:
-        return {
-            "processing": {"request_id": "music-active", "id": "music-active", "title": "Breathe Deeper", "artist": "Tame Impala", "status": "PROCESSING", "progress": 74, "stage": "tagging"},
-            "queued": self.extra_music,
-            "history": [
-                {"request_id": "music-done", "id": "music-done", "title": "Space Song", "artist": "Beach House", "status": "IMPORTED", "finished_at": NOW - 4000},
-                {"request_id": "music-done-2", "id": "music-done-2", "title": "Intro", "artist": "The xx", "status": "IMPORTED", "finished_at": NOW - 9000},
-            ],
-        }
+        # Same shape as backend/app/services/music/queue.py to_item().
+        def item(rid, title, artist, status, ts, **extra):
+            return {"request_id": rid, "title": title, "track": title, "artist": artist, "status": status,
+                    "updated_at": ts, "archived": False, "provider": "youtube", "providerDisplayName": "YouTube",
+                    "type": "MUSIC", "message": extra.pop("message", ""), **extra}
+        paused = set(getattr(self, "paused_music", set()))
+        cancelled = set(getattr(self, "cancelled_music", set()))
+        queued = [dict(x, status="PAUSED") if x["request_id"] in paused else x
+                  for x in self.extra_music if x["request_id"] not in cancelled]
+        history = [
+            item("music-failed", "Glory Box", "Portishead", "FAILED", NOW - 1800, message="Download failed: video unavailable"),
+            item("music-done", "Space Song", "Beach House", "DONE", NOW - 4000, message="Imported to user folder"),
+            item("music-done-2", "Intro", "The xx", "DONE", NOW - 9000, message="Imported to user folder"),
+        ]
+        history += [dict(x, status="FAILED", message="Cancelled by user.") for x in self.extra_music if x["request_id"] in cancelled]
+        processing = None if "music-active" in cancelled else item(
+            "music-active", "Breathe Deeper", "Tame Impala", "PAUSED" if "music-active" in paused else "PROCESSING", NOW,
+            downloadStatus="downloading", downloadPercent=74)
+        if processing and processing["status"] == "PAUSED":
+            queued.insert(0, processing)
+            processing = None
+        return {"worker": {"running": bool(processing)}, "processing": processing, "queued": queued, "history": history}
 
     def dashboard(self) -> dict:
         return {
@@ -347,9 +361,19 @@ class DemoData:
         if path in {"/api/v1/music/search", "/api/v1/music/catalog/search"}: return 200, {"results": TRACKS, "items": TRACKS, "provider": "demo"}
         if path == "/api/v1/music/library/search": return 200, {"items": TRACKS[:4], "cached": True}
         if path == "/api/v1/music/queue": return 200, self.music_queue()
+        if path in {"/api/v1/music/queue/pause", "/api/v1/music/queue/resume", "/api/v1/music/queue/cancel", "/api/v1/music/retry"} and method == "POST":
+            rid = str(body.get("request_id") or "")
+            with self.lock:
+                self.paused_music = getattr(self, "paused_music", set())
+                self.cancelled_music = getattr(self, "cancelled_music", set())
+                if path.endswith("/pause"): self.paused_music.add(rid)
+                elif path.endswith("/resume"): self.paused_music.discard(rid)
+                elif path.endswith("/cancel"): self.cancelled_music.add(rid)
+                else: self.cancelled_music.discard(rid)
+            return 200, {"ok": True, "request_id": rid}
         if path == "/api/v1/music/request" and method == "POST":
             with self.lock:
-                item = {"request_id": f"demo-music-{len(self.extra_music)+1}", "id": f"demo-music-{len(self.extra_music)+1}", "title": body.get("custom_title") or "New music request", "artist": body.get("artist") or "Demo artist", "status": "QUEUED", "progress": 0}
+                item = {"request_id": f"demo-music-{len(self.extra_music)+1}", "id": f"demo-music-{len(self.extra_music)+1}", "title": body.get("custom_title") or "New music request", "track": body.get("custom_title") or "New music request", "artist": body.get("artist") or "Demo artist", "status": "QUEUED", "updated_at": time.time(), "archived": False, "provider": "youtube", "type": "MUSIC"}
                 self.extra_music.insert(0, item)
             return 200, {"success": True, "request_id": item["id"], "message": "Added to the demo import queue"}
         if path == "/api/v1/navidrome/songs": return 200, {"items": TRACKS[:4], "cached": True, "viewer": "demo"}

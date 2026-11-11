@@ -1659,16 +1659,50 @@
   }
   // Song lists rendered on screen, so a tap can play the list in order.
   const LISTS = {};
-  function musicRequests() {
+  // Music requests use the same row on Downloads, Music and Your requests:
+  // live progress while downloading, pause/resume, cancel, retry, album art.
+  const mreqId = x => x.request_id || x.id || '';
+  const mreqSt = x => String(x.status || '').toUpperCase();
+  const mreqDone = x => /IMPORTED|DONE|COMPLETE/.test(mreqSt(x));
+  const mreqFailed = x => /FAILED|RETRY_LATER/.test(mreqSt(x));
+  const mreqActive = x => ['PROCESSING', 'QUEUED', 'PAUSED'].includes(mreqSt(x));
+  const mreqTs = x => Number(x.updated_at || x.created_at || 0);
+  function mreqArt(x) {
+    const yt = x.youtube_id ? `https://i.ytimg.com/vi/${encodeURIComponent(x.youtube_id)}/mqdefault.jpg` : '';
+    return songImg({ ...x, provider: x.provider || 'youtube', clean_title: x.track || x.title || x.requested_name || '', artist: x.artist || '', thumbnail: yt });
+  }
+  function mreqRow(x) {
+    const st = mreqSt(x), id = mreqId(x);
+    const pct = Math.max(0, Math.min(100, Math.round(Number(x.downloadPercent || 0))));
+    const title = x.track || x.title || x.requested_name || 'Song';
+    const by = x.artist && !String(title).toLowerCase().includes(String(x.artist).toLowerCase()) ? x.artist : '';
+    const s = st === 'PROCESSING' ? [by, x.downloadStatus === 'converting' ? 'Adding to Music' : pct ? `${pct}%` : 'Starting'].filter(Boolean).join(' · ')
+      : st === 'QUEUED' ? [by, 'Waiting'].filter(Boolean).join(' · ')
+      : st === 'PAUSED' ? [by, 'Paused'].filter(Boolean).join(' · ')
+      : mreqDone(x) ? [by, 'Added to Music', ago(mreqTs(x))].filter(Boolean).join(' · ')
+      : [by, x.message || 'Failed'].filter(Boolean).join(' · ');
+    const xBtn = (aria, a) => btn('', { sm: 1, k: softK(), cls: 'icon', ic: 'x', aria, act: a, p: { id } });
+    let right = '';
+    if (mreqActive(x)) {
+      const paused = st === 'PAUSED';
+      right = `<span class="mreqacts"><button class="ib sm tqpz${paused ? ' on' : ''}"${act('mpause', { id, op: paused ? 'resume' : 'pause' })} aria-label="${paused ? 'Resume' : 'Pause'} ${esc(title)}">${ic(paused ? 'play' : 'pause')}</button>${xBtn('Cancel ' + title, 'mcancel')}</span>`;
+    } else if (mreqFailed(x)) {
+      right = `<span class="mreqacts">${btn('Retry', { sm: 1, k: softK(), act: 'mretry', p: { id } })}${xBtn('Remove this request', 'mremove')}</span>`;
+    } else if (mreqDone(x)) right = pill('Added', 'ok');
+    const bar$ = st === 'PROCESSING' ? bar(pct || 3, { wavy: 1 }) : st === 'PAUSED' ? bar(pct) : '';
+    return row({ ...mreqArt(x), t: title, s, x: bar$, right, go: 'musicreqs' });
+  }
+  // Everything in the music queue that hasn't been archived, newest first.
+  function mreqAll() {
     const q = val('musicQueue') || {};
-    const rows = [];
-    if (q.processing) rows.push(row({ ...songImg(q.processing), t: q.processing.title || 'Song', s: [q.processing.artist, q.processing.stage || 'Downloading'].filter(Boolean).join(' · '), x: bar(q.processing.progress || 5, { wavy: 1 }), go: 'musicreqs' }));
-    (q.queued || []).slice(0, 3).forEach(x => rows.push(row({ ...songImg(x), t: x.title || 'Song', s: [x.artist, 'Waiting'].filter(Boolean).join(' · '), right: pill('Queued'), go: 'musicreqs' })));
-    (q.history || []).slice(0, 3).forEach(x => {
-      const ok = /IMPORTED|DONE|COMPLETE/i.test(x.status || '');
-      rows.push(row({ ...songImg(x), t: x.title || 'Song', s: [x.artist, ago(x.finished_at)].filter(Boolean).join(' · '), right: pill(ok ? 'Added' : 'Failed', ok ? 'ok' : 'bad'), go: 'musicreqs' }));
-    });
-    return rows;
+    const list = [...(q.processing ? [q.processing] : []), ...(q.queued || []), ...(q.history || [])];
+    return list.filter(x => !x.archived);
+  }
+  function musicRequests(limit = 4) {
+    const all = mreqAll();
+    const live = all.filter(mreqActive);
+    const rest = all.filter(x => !mreqActive(x)).sort((a, b) => mreqTs(b) - mreqTs(a));
+    return [...live, ...rest].slice(0, Math.max(limit, live.length)).map(mreqRow);
   }
   R.music = {
     tab: 'music', root: true, large: 'Music', title: 'Music',
@@ -1939,12 +1973,18 @@
         const by = s => q.filter(t => String(t.ui_state || '') === s);
         const needs = [...by('review'), ...by('failed')];
         const active = [...by('active'), ...by('paused')];
-        const done = q.filter(t => !['review', 'failed', 'active', 'paused'].includes(String(t.ui_state || ''))).slice(0, 8);
-        let b = group(needs.map(torrentRow), { h: 'Needs you' });
-        b += group(active.map(torrentRow), { h: 'Downloading' });
-        b += group(musicRequests(), { h: 'Music requests' });
-        b += group(done.map(torrentRow), { h: 'Finished' });
-        if (!needs.length && !active.length && !done.length) b += empty({ ic: 'dl', t: 'Nothing downloading', s: 'Things you get show up here until they are ready.' });
+        const music = mreqAll();
+        const tTs = t => Number(t.updated_at || t.moved_at || t.completed_at || t.created_at || 0);
+        const done = [
+          ...q.filter(t => !['review', 'failed', 'active', 'paused'].includes(String(t.ui_state || ''))).map(t => [tTs(t), torrentRow(t)]),
+          ...music.filter(mreqDone).map(x => [mreqTs(x), mreqRow(x)]),
+        ].sort((a, b) => b[0] - a[0]).slice(0, 8).map(x => x[1]);
+        const mNeeds = music.filter(mreqFailed).sort((a, b) => mreqTs(b) - mreqTs(a)).slice(0, 10);
+        const mActive = music.filter(mreqActive);
+        let b = group([...needs.map(torrentRow), ...mNeeds.map(mreqRow)], { h: 'Needs you' });
+        b += group([...active.map(torrentRow), ...mActive.map(mreqRow)], { h: 'Downloading' });
+        b += group(done, { h: 'Finished' });
+        if (!needs.length && !active.length && !done.length && !mNeeds.length && !mActive.length) b += empty({ ic: 'dl', t: 'Nothing downloading', s: 'Things you get show up here until they are ready.' });
         b += group([row({ icon: 'list', t: 'Full history and recovery', s: 'Older downloads and advanced repair', chev: 1, act: 'classic:queue' })]);
         return b;
       });
@@ -2297,17 +2337,12 @@
     body() {
       need('musicQueue', null, 8000);
       return gate(['musicQueue'], 'list', 'requests', () => {
-        const q = val('musicQueue') || {};
-        const proc = q.processing ? [q.processing] : [];
-        const queued = q.queued || [], hist = q.history || [];
-        let h = group(proc.map(x => row({ ...songImg(x), t: x.title || 'Song', s: [x.artist, x.stage || 'Downloading'].filter(Boolean).join(' · '), x: bar(x.progress || 5, { wavy: 1 }) })), { h: 'Now' });
-        h += group(queued.map(x => row({ ...songImg(x), t: x.title || 'Song', s: [x.artist, 'Waiting'].filter(Boolean).join(' · '), right: btn('Cancel', { sm: 1, k: softK(), act: 'mcancel', p: { id: x.request_id || x.id } }) })), { h: 'Waiting' });
-        h += group(hist.slice(0, 30).map(x => {
-          const ok = /IMPORTED|DONE|COMPLETE/i.test(x.status || '');
-          return row({ ...songImg(x), t: x.title || 'Song', s: [x.artist, ok ? 'Added' : (x.error || 'Failed'), ago(x.finished_at)].filter(Boolean).join(' · '),
-            right: ok ? pill('Added', 'ok') : `<span class="mreqacts">${btn('Retry', { sm: 1, k: softK(), act: 'mretry', p: { id: x.request_id || x.id } })}${btn('', { sm: 1, k: softK(), cls: 'icon', ic: 'x', aria: 'Remove this request', act: 'mremove', p: { id: x.request_id || x.id } })}</span>` });
-        }), { h: 'Earlier' });
-        if (!proc.length && !queued.length && !hist.length) h = empty({ ic: 'note', t: 'No requests yet', s: 'Songs you ask for show up here while they download.', b: btn('Request music', { go: 'musicfind' }) });
+        const all = mreqAll();
+        const now = all.filter(mreqActive);
+        const hist = all.filter(x => !mreqActive(x)).sort((a, b) => mreqTs(b) - mreqTs(a));
+        let h = group(now.map(mreqRow), { h: 'Downloading' });
+        h += group(hist.slice(0, 30).map(mreqRow), { h: 'Earlier' });
+        if (!now.length && !hist.length) h = empty({ ic: 'note', t: 'No requests yet', s: 'Songs you ask for show up here while they download.', b: btn('Request music', { go: 'musicfind' }) });
         return h + group([row({ tile: ['plus', '#ff2d55'], t: 'Request music', chev: 1, go: 'musicfind' })]);
       });
     },
@@ -3633,7 +3668,7 @@
         if (!r) break;
         const extra = r.provider === 'soulseek_slskd' ? { sourceRef: r.sourceRef, filename: r.filename || r.title || '' } : {};
         API.musicRequest(r.url || r.webpage_url || '', r.clean_title || r.title || '', r.provider || 'youtube', extra)
-          .then(() => { refresh('musicQueue'); toast('Requested. It will appear in Music'); })
+          .then(() => { refresh('musicQueue'); toast('Requested. Follow it in Downloads'); })
           .catch(e => toast(e.message || "Couldn't request that"));
         break;
       }
@@ -3644,7 +3679,10 @@
       }
       case 'mcancel': API.musicCancel(p.id).then(() => { refresh('musicQueue'); render(true); toast('Cancelled'); }).catch(e => toast(e.message || "Couldn't cancel")); break;
       case 'mremove': API.musicCancel(p.id).then(() => { refresh('musicQueue'); render(true); toast('Removed'); }).catch(e => toast(e.message || "Couldn't remove it")); break;
-      case 'mretry': API.musicRestore(p.id).then(() => { refresh('musicQueue'); render(true); toast('Trying again'); }).catch(e => toast(e.message || "Couldn't retry")); break;
+      case 'mretry': API.musicRetry(p.id).then(() => { refresh('musicQueue'); render(true); toast('Trying again'); }).catch(e => toast(e.message || "Couldn't retry")); break;
+      case 'mpause': (p.op === 'resume' ? API.musicResume(p.id) : API.musicPause(p.id))
+        .then(() => { refresh('musicQueue'); render(true); toast(p.op === 'resume' ? 'Resumed' : 'Paused'); })
+        .catch(e => toast(e.message || (p.op === 'resume' ? "Couldn't resume it" : "Couldn't pause it"))); break;
       case 'bookq': S.ui.bqRun = S.ui.bq || ''; render(true); break;
       case 'bookget': {
         const b = (LISTS.bsearch || [])[+p.i];

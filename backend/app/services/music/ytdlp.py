@@ -7,9 +7,10 @@ import json
 import logging
 import re
 import subprocess
+import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Optional
 
 logger = logging.getLogger("services.music.ytdlp")
 
@@ -108,11 +109,87 @@ def _resolve_url_sync(url: str) -> dict[str, Any]:
     }
 
 
-def _download_sync(url: str, output_dir: Path, filename_template: str = "%(title)s.%(ext)s") -> tuple[bool, str]:
+# Running yt-dlp downloads by key (the music request id), so Downloads can
+# pause or cancel the one that is going right now.
+_RUNNING: dict[str, subprocess.Popen] = {}
+_STOPPED: set[str] = set()
+_RUNNING_LOCK = threading.Lock()
+_PROGRESS_RE = re.compile(r"\[download\]\s+(\d{1,3}(?:\.\d+)?)%")
+
+
+def stop_download(key: str) -> bool:
+    """Kill the yt-dlp process for `key`. Returns True if one was running."""
+    with _RUNNING_LOCK:
+        _STOPPED.add(key)
+        proc = _RUNNING.get(key)
+    if not proc:
+        return False
+    try:
+        proc.kill()
+    except Exception:
+        pass
+    return True
+
+
+def _run_with_progress(cmd: list[str], key: str, on_progress: Optional[Callable[[float], None]], timeout: float) -> tuple[int, str]:
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    if key:
+        with _RUNNING_LOCK:
+            _RUNNING[key] = proc
+            if key in _STOPPED:
+                proc.kill()
+    timed_out = threading.Event()
+
+    def _expire() -> None:
+        timed_out.set()
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+    watchdog = threading.Timer(timeout, _expire)
+    watchdog.daemon = True
+    watchdog.start()
+    tail: list[str] = []
+    last_pct = -1.0
+    last_report = 0.0
+    try:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            line = line.rstrip()
+            if line:
+                tail.append(line)
+                del tail[:-20]
+            m = _PROGRESS_RE.search(line)
+            if m and on_progress:
+                pct = min(100.0, float(m.group(1)))
+                now = time.time()
+                # Write at most once a second, plus the final 100%.
+                if pct >= 100 or (pct - last_pct >= 1 and now - last_report >= 1):
+                    last_pct, last_report = pct, now
+                    try:
+                        on_progress(pct)
+                    except Exception:
+                        pass
+        proc.wait(timeout=30)
+    finally:
+        watchdog.cancel()
+        if key:
+            with _RUNNING_LOCK:
+                if _RUNNING.get(key) is proc:
+                    _RUNNING.pop(key, None)
+    if timed_out.is_set():
+        raise subprocess.TimeoutExpired(cmd, timeout)
+    return proc.returncode, "\n".join(tail)
+
+
+def _download_sync(url: str, output_dir: Path, filename_template: str = "%(title)s.%(ext)s",
+                   key: str = "", on_progress: Optional[Callable[[float], None]] = None) -> tuple[bool, str]:
     """
     Download audio from URL to output_dir using yt-dlp.
     Retries up to 3 times with exponential backoff on transient errors.
-    Returns (success, error_message).
+    Returns (success, error_message). `key` lets stop_download() kill it;
+    `on_progress(percent)` is called as the download moves.
     """
     output_dir.mkdir(parents=True, exist_ok=True)
     cmd = [
@@ -123,32 +200,45 @@ def _download_sync(url: str, output_dir: Path, filename_template: str = "%(title
         "--embed-thumbnail",
         "--add-metadata",
         "--no-playlist",
+        "--newline",
         "-o", str(output_dir / filename_template),
         url,
     ]
     max_attempts = 3
     backoff_base = 2  # seconds
+    if key:
+        with _RUNNING_LOCK:
+            _STOPPED.discard(key)
 
-    for attempt in range(1, max_attempts + 1):
-        try:
-            p = subprocess.run(cmd, capture_output=True, text=True, timeout=300, check=False)
-        except subprocess.TimeoutExpired:
-            if attempt < max_attempts:
+    try:
+        for attempt in range(1, max_attempts + 1):
+            try:
+                code, out = _run_with_progress(cmd, key, on_progress, 300)
+            except subprocess.TimeoutExpired:
+                if attempt < max_attempts:
+                    time.sleep(backoff_base * (2 ** (attempt - 1)))
+                    continue
+                return False, "Download timed out"
+
+            if key and key in _STOPPED:
+                return False, "Stopped"
+            if code == 0:
+                return True, ""
+
+            lines = (out or "").splitlines()
+            errors = [ln for ln in lines if "ERROR" in ln] or [ln for ln in lines if not ln.startswith("[download]")]
+            err = "\n".join(errors).strip()[-300:]
+            if attempt < max_attempts and _RETRYABLE_RE.search(err):
                 time.sleep(backoff_base * (2 ** (attempt - 1)))
                 continue
-            return False, "Download timed out"
 
-        if p.returncode == 0:
-            return True, ""
+            return False, err or "yt-dlp exited with non-zero status"
 
-        err = (p.stderr or p.stdout or "").strip()[-300:]
-        if attempt < max_attempts and _RETRYABLE_RE.search(err):
-            time.sleep(backoff_base * (2 ** (attempt - 1)))
-            continue
-
-        return False, err or "yt-dlp exited with non-zero status"
-
-    return False, "Download failed after retries"
+        return False, "Download failed after retries"
+    finally:
+        if key:
+            with _RUNNING_LOCK:
+                _STOPPED.discard(key)
 
 
 async def search(query: str, limit: int = 10) -> list[dict[str, Any]]:
@@ -228,5 +318,6 @@ async def resolve_audio_url(url: str) -> dict[str, Any]:
     return info
 
 
-async def download(url: str, output_dir: Path, filename_template: str = "%(title)s.%(ext)s") -> tuple[bool, str]:
-    return await asyncio.to_thread(_download_sync, url, output_dir, filename_template)
+async def download(url: str, output_dir: Path, filename_template: str = "%(title)s.%(ext)s",
+                   key: str = "", on_progress: Optional[Callable[[float], None]] = None) -> tuple[bool, str]:
+    return await asyncio.to_thread(_download_sync, url, output_dir, filename_template, key, on_progress)

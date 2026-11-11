@@ -1464,7 +1464,7 @@ function musicCinemaView() {
             ...this.downloadIdentity(result),
           },
         );
-        Alpine.store('app').toast('Music queued', 'ok');
+        Alpine.store('app').toast('Music queued. Follow it in Downloads', 'ok');
         Alpine.store('queue')?.poll?.();
         await this.loadQueue();
       } catch (e) {

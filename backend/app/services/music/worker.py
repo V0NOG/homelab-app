@@ -792,10 +792,14 @@ async def _process_url_request(request_id: str, inbox_file: Path) -> bool:
         _update_status(request_id, "FAILED", "No URL in request file")
         return False
 
-    _update_status(request_id, "PROCESSING", f"Downloading: {url[:80]}")
+    _update_status(request_id, "PROCESSING", f"Downloading: {url[:80]}",
+                   extra={"downloadStatus": "downloading", "downloadPercent": 0})
     logger.info("Worker: downloading %s provider=%s", url[:80], provider)
 
-    ok, err = await ytdlp.download(url, staging_dir)
+    ok, err = await ytdlp.download(url, staging_dir, key=request_id,
+                                   on_progress=_progress_writer(request_id))
+    if request_id in _STOP_REQUESTS:
+        raise asyncio.CancelledError()
     if not ok:
         _update_status(request_id, "FAILED", f"Download failed: {err[:200]}")
         logger.warning("Worker: download failed for %s: %s", request_id, err[:100])
@@ -1004,7 +1008,9 @@ async def _process_csv_request(request_id: str, inbox_file: Path) -> bool:
             continue
 
         track_staging = staging_dir / mq._safe_filename(f"{artist}_{title}"[:60])
-        ok, err = await ytdlp.download(str(match.result.get("url") or ""), track_staging)
+        ok, err = await ytdlp.download(str(match.result.get("url") or ""), track_staging, key=request_id)
+        if request_id in _STOP_REQUESTS:
+            raise asyncio.CancelledError()
         if not ok:
             logger.warning("Worker: CSV download failed id=%s track=%s: %s", request_id, label, err[:120])
             failed_tracks.append(label)
@@ -1118,6 +1124,11 @@ async def _process_request(request_id: str, inbox_file: Path) -> None:
             d["failed"].mkdir(parents=True, exist_ok=True)
             inbox_file.replace(d["failed"] / inbox_file.name)
 
+    except asyncio.CancelledError:
+        action = _STOP_REQUESTS.pop(request_id, "")
+        if not action:
+            raise
+        _finish_stopped(request_id, inbox_file, action)
     except Exception as e:
         logger.exception("Worker: unhandled error processing %s", request_id)
         _update_status(request_id, "FAILED", f"Internal error: {e}")
@@ -1128,7 +1139,61 @@ async def _process_request(request_id: str, inbox_file: Path) -> None:
         except Exception:
             pass
     finally:
+        _STOP_REQUESTS.pop(request_id, None)
         _clear_current()
+
+
+# ── Pause / cancel from Downloads ─────────────────────────────────────────────
+# request_id -> "pause" | "cancel" for the request the worker is running now.
+_STOP_REQUESTS: dict[str, str] = {}
+_CURRENT: dict[str, asyncio.Task] = {}
+
+
+def _progress_writer(request_id: str):
+    """yt-dlp progress callback (runs in a worker thread)."""
+    def write(percent: float) -> None:
+        data = mq.read_status(request_id) or {}
+        if (data.get("status") or "") != "PROCESSING":
+            return
+        data["downloadPercent"] = round(float(percent), 1)
+        data["downloadStatus"] = "downloading" if percent < 100 else "converting"
+        data["updated_at"] = time.time()
+        mq.write_status(request_id, data)
+    return write
+
+
+def stop_current(request_id: str, action: str) -> bool:
+    """Pause or cancel the request the worker is processing right now.
+
+    Kills its yt-dlp download (or stops waiting on Soulseek) and moves the
+    request to paused/ (pause) or failed/ as "Cancelled by user." (cancel).
+    Returns False when that request isn't the one running.
+    """
+    task = _CURRENT.get(request_id)
+    if not task or task.done():
+        return False
+    _STOP_REQUESTS[request_id] = "pause" if action == "pause" else "cancel"
+    ytdlp.stop_download(request_id)
+    task.cancel()
+    return True
+
+
+def _finish_stopped(request_id: str, inbox_file: Path, action: str) -> None:
+    d = mq._dirs()
+    shutil.rmtree(d["staging"] / request_id, ignore_errors=True)
+    if action == "pause":
+        d["paused"].mkdir(parents=True, exist_ok=True)
+        if inbox_file.exists():
+            inbox_file.replace(d["paused"] / inbox_file.name)
+        _update_status(request_id, "PAUSED", "Paused. It starts again from the beginning when you resume.",
+                       extra={"downloadPercent": None, "downloadStatus": "paused"})
+    else:
+        d["failed"].mkdir(parents=True, exist_ok=True)
+        if inbox_file.exists():
+            inbox_file.replace(d["failed"] / inbox_file.name)
+        _update_status(request_id, "FAILED", "Cancelled by user.",
+                       extra={"downloadPercent": None, "downloadStatus": "cancelled"})
+    logger.info("Worker: %s request %s", "paused" if action == "pause" else "cancelled", request_id)
 
 
 async def _worker_loop() -> None:
@@ -1147,7 +1212,17 @@ async def _worker_loop() -> None:
             if result:
                 request_id, inbox_file = result
                 logger.info("Worker: picked up request %s", request_id)
-                await _process_request(request_id, inbox_file)
+                task = asyncio.create_task(_process_request(request_id, inbox_file))
+                _CURRENT[request_id] = task
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    # Our own task was stopped from Downloads: keep going.
+                    # The loop itself being cancelled still stops the worker.
+                    if not task.cancelled() or asyncio.current_task().cancelling():
+                        raise
+                finally:
+                    _CURRENT.pop(request_id, None)
             else:
                 await asyncio.sleep(_POLL_INTERVAL)
         except asyncio.CancelledError:

@@ -1247,7 +1247,7 @@ document.addEventListener('alpine:init', () => {
         if (item.archived || item.archived_at) return 'idle';
         const status = String(item.status || '').toUpperCase();
         if (status === 'FAILED' || status === 'RETRY_LATER') return 'attention';
-        if (status === 'PROCESSING') return 'active';
+        if (status === 'PROCESSING' || status === 'PAUSED') return 'active';
         if (status === 'QUEUED') return 'queued';
         if (status === 'DONE' || status === 'IMPORTED') return 'recent';
         return 'idle';
