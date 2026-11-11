@@ -95,13 +95,14 @@
 .ios .nt { position: absolute; left: 90px; right: 90px; bottom: 14px; text-align: center; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .2s; pointer-events: none; }
 .ios .nav.haslt .nt, .ios.hero .nt { opacity: 0; }
 .ios.scrolled .nav .nt { opacity: 1; }
-/* Scroll edge under the status bar and nav bar. The strip is solid from the
-   top of the screen to the bottom of the nav bar, so the buttons and title
-   always sit on a flat page colour; only the 12px below the bar fades. The old
-   fade started 10px under the status bar, so scrolled content showed half-faded
-   behind the top of the buttons, which read as a blurry top. */
-.ios .edge { position: absolute; z-index: 19; top: 0; left: 0; right: 0; height: calc(var(--sat) + 64px); pointer-events: none; background: linear-gradient(var(--page) 0, var(--page) calc(var(--sat) + 52px), transparent); opacity: 0; transition: opacity .2s; }
-.ios.scrolled .edge { opacity: 1; }
+/* Top strip under the status bar and nav bar: a flat page colour with a hard
+   bottom edge, always on (hero pages show it once they scroll). Nothing ever
+   scrolls under the status bar, so the iPhone home-screen app has no blurred
+   or half-faded band at the top. It used to fade in only after 24px of scroll
+   and fade out over 12px below the bar, which read as a blur. */
+.ios .edge { position: absolute; z-index: 19; top: 0; left: 0; right: 0; height: calc(var(--sat) + 52px); pointer-events: none; background: var(--page); }
+.ios.hero .edge { opacity: 0; transition: opacity .12s; }
+.ios.hero.scrolled .edge { opacity: 1; }
 
 /* iOS tab bar */
 .tabbar { position: absolute; z-index: 30; left: 0; right: 0; bottom: max(calc(var(--sab) - 12px), 10px); padding: 0 20px; display: flex; gap: 10px; align-items: center; }
