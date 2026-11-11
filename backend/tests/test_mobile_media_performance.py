@@ -143,7 +143,7 @@ def test_mobile_media_startup_and_manga_mock_regressions():
     assert "this.libraryLoading = false;" in music
     assert "maxActive = window.matchMedia?.('(max-width: 760px)')?.matches ? 2 : 3" in music
     assert "trustedArtwork" in music
-    assert "musicRecommendations: ()        => get('/api/v1/music/recommendations', { timeoutMs: 10000 })" in api
+    assert "musicRecommendations: (options = {}) => get('/api/v1/music/recommendations', { timeoutMs: 10000, ...options })" in api
     assert "mobile ? 12 : 24" in manga
     assert "fastPriority = ['asurascans', 'mgeko', 'mangakatana']" in manga
     assert "recommendations.slice(0,6)" in html
