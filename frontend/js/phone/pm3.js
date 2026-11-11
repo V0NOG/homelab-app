@@ -43,7 +43,7 @@
   };
   const R = {}, SH = {};
   const D = {};
-  let host = null, shadow = null, back$ = null, top$ = null;
+  let host = null, shadow = null, back$ = null;
 
   /* ---------- app bridges ---------- */
   const app = () => (window.Alpine && window.Alpine.store('app')) || null;
@@ -1302,21 +1302,10 @@
     if (!meta) return;
     const dark = theme() === 'dark' || (R[cur().r] || {}).dark;
     meta.content = ios() ? (dark ? '#000000' : '#ffffff') : (dark ? '#111418' : '#f8f9ff');
-    // iOS 26 Safari tints the status bar from a fixed element's solid background
-    // and blurs page content there when it can't find one. The #pm3 host is that
-    // fixed element, so give it (and the page) the same solid colour.
-    if (host) host.style.backgroundColor = meta.content;
-    document.documentElement.style.backgroundColor = S.on ? meta.content : '';
-    // #pm3top is a solid, fixed bar over the status bar in the page itself (not
-    // in the shadow root). iOS 26 home-screen apps soft-blur whatever is drawn at
-    // the top edge unless a fixed element with an opaque background sits there,
-    // so this gives iOS a hard edge in the page colour instead of a blur.
-    document.documentElement.classList.toggle('pm3-pwa', !!S.on && ios() && standalone());
-    if (top$) {
-      const a = shadow && shadow.querySelector('#phone > .app');
-      const bg = a ? getComputedStyle(a).backgroundColor : '';
-      top$.style.backgroundColor = bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent' ? bg : meta.content;
-    }
+    const page = shadow?.querySelector('.app:not(.txo)');
+    const color = ios() && page ? getComputedStyle(page).backgroundColor : meta.content;
+    if (host) host.style.backgroundColor = color;
+    document.documentElement.style.backgroundColor = S.on ? color : '';
   }
 
   /* =====================================================================
@@ -4479,9 +4468,6 @@
   const HOST_CSS = `
 html.pm3-on { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html.pm3-on, html.pm3-on body { overflow: hidden !important; overscroll-behavior: none; }
-#pm3top { display: none; position: fixed; z-index: 151; left: 0; right: 0; top: 0; height: env(safe-area-inset-top, 0px); pointer-events: none; background: #000; }
-html.pm3-on #pm3top { display: block; }
-
 html.pm3-on .app-shell, html.pm3-on .mobileDock, html.pm3-on .gsInstallHint, html.pm3-on .miniPlayer, html.pm3-on .toastHost { visibility: hidden !important; }
 #pm3back { position: fixed; z-index: 400; right: 14px; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); height: 44px; padding: 0 16px 0 12px; border-radius: 22px; border: 1px solid rgba(255,255,255,.22);
   display: none; align-items: center; gap: 6px; font: 600 15px/1 -apple-system, BlinkMacSystemFont, Roboto, system-ui, sans-serif; color: #fff; background: rgba(20,24,32,.62);
@@ -4502,10 +4488,6 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     host.id = 'pm3';
     host.hidden = true;
     document.body.appendChild(host);
-    top$ = document.createElement('div');
-    top$.id = 'pm3top';
-    top$.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(top$);
     shadow = host.attachShadow({ mode: 'open' });
     const v = window.PIMEDIA_ASSET_VERSION || '1';
     shadow.innerHTML = `<link rel="stylesheet" href="/css/pm3.css?v=${v}"><div id="phone"></div>`;

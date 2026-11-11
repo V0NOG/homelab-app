@@ -539,7 +539,7 @@ html[data-theme="light"] .pmAbSegThumb { background: #fff; }
 
 .pmAbGrabber { display: none; }
 @media (max-width: 700px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
-  .pmAbPlayerTop { justify-content: center; padding-top: env(safe-area-inset-top, 0px); }
+  .pmAbPlayerTop { position: relative; justify-content: center; padding-top: env(safe-area-inset-top, 0px); background: transparent; }
   .pmAbPlayerTop > span,
   .pmAbPlayerTop > .pmAbIconBtn[aria-label="Minimise player"] { display: none; }
   .pmAbGrabber { display: grid; place-items: center; width: 64px; height: 44px; border: 0; background: none; cursor: pointer; }

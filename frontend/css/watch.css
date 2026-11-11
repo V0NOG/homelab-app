@@ -357,3 +357,22 @@ html .torrentDesktopV3Rail.pmDiscoverRail {
   .pmBrowse, .pmBrowseBill, .pmBrowseBill img.bd, .pmBrowseBill .txt > *, .pmBrowseGrid .pmCard { animation: none; }
   .pmBrowseGrid .pmCard .art img { opacity: 1; animation: none; }
 }
+
+/* Keep the exit control the same size while the player shuts down. */
+.pmPExit { position: relative; }
+.pmPExitHidden { visibility: hidden; }
+.pmPExit:disabled { cursor: default; }
+.pmPExitSpin {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 15px;
+  height: 15px;
+  box-sizing: border-box;
+  border: 2px solid rgba(255,255,255,.26);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: pmPExitRotate .7s linear infinite;
+}
+@keyframes pmPExitRotate { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pmPExitSpin { animation: none; } }

@@ -54,6 +54,8 @@
 
 /* scroll + content */
 .scroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: none; }
+/* Reserve the system status area before compositing scrolling content. */
+.ios:not(.imm):not(.startpage) > .scroll { clip-path: inset(var(--sat) 0 0); }
 .scroll::-webkit-scrollbar { display: none; }
 .content { padding-top: calc(var(--sat) + 52px); padding-bottom: calc(var(--sab) + 96px); min-height: 100%; }
 .ios.hasmini .content { padding-bottom: calc(var(--sab) + 150px); }
@@ -102,7 +104,6 @@
   box-shadow: 0 0 0 .5px var(--sep);
 }
 .ios .nav .glass::before { display: none; }
-.ios::after { content: ""; position: absolute; z-index: 100; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: var(--page); pointer-events: none; }
 .ios.hero:not(.scrolled) .nav .glass { background: rgba(16, 18, 22, .88); color: #fff; }
 
 
