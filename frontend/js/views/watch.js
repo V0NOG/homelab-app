@@ -218,11 +218,12 @@
           if (!this.open || this.closing) return;
         }
         this._clearLocal();
+        this._youtubeRecovered = !!opts.recovering;
         const load = ++this._loadSerial;
         this.external = opts.external || null;
         Object.assign(this, {
-          open: true, loading: true, error: '', item: opts.item || null, ended: false, upNext: 0, upNextDismissed: false,
-          menu: '', current: Number(opts.start || 0), duration: 0, buffered: 0, cues: [], caption: '', subIndex: -1, segments: [], next: null,
+          open: true, loading: true, waiting: false, error: '', item: opts.item || null, ended: false, upNext: 0, upNextDismissed: false,
+          menu: '', current: Number(opts.start || 0), duration: 0, buffered: 0, cues: [], caption: '', subtitles: [], subIndex: -1, segments: [], next: null,
           subDelay: 0, speed: 1, episodes: [], episodesSeason: '', trickplay: null, hover: null, scrubbing: false, subsFetching: false,
         });
         if (opts.external?.inlineSlot) this.presentExternal(opts.external.inlineSlot);
@@ -276,9 +277,9 @@
         let start = 0;
         try { start = Number(JSON.parse(localStorage.getItem(LOCAL_POS_KEY) || '{}')[key] || 0); } catch {}
         Object.assign(this, {
-          open: true, loading: true, error: '', item: opts.item || { title: 'Offline video' }, ended: false, upNext: 0, upNextDismissed: true,
+          open: true, loading: true, waiting: false, error: '', item: opts.item || { title: 'Offline video' }, ended: false, upNext: 0, upNextDismissed: true,
           menu: '', current: start, duration: 0, buffered: 0, cues: [], caption: '', segments: [], next: null,
-          subDelay: 0, speed: 1, episodes: [], episodesSeason: '', token: '', kind: 'file', audio: [], subtitles: [],
+          subDelay: 0, speed: 1, episodes: [], episodesSeason: '', token: '', kind: 'file', audio: [], subtitles: opts.subtitles || [], subIndex: -1,
           trickplay: null, hover: null, scrubbing: false, subsFetching: false, local: true, notice: null,
         });
         this._local = { key, url };
@@ -289,6 +290,7 @@
         this.poke();
         try {
           await this._attach(url, 'file', start);
+          if (this.local && this._local?.url === url) this._autoSub();
         } catch (e) {
           this.loading = false;
           this.error = e?.message || 'This video could not be played.';
@@ -363,6 +365,7 @@
         const preferMse = kind !== 'file' && this.external && !!window.MediaSource;
         let Hls = preferMse ? await loadHls().catch(() => null) : null;
         if (attachment !== this._attachSerial) return;
+        if (this._youtubeRecovered) this._youtubeRecovering = false;
         if (kind === 'file' || (nativeHls && !Hls?.isSupported())) {
           v.src = url;
           const seek = () => { if (start > 1) v.currentTime = start; v.removeEventListener('loadedmetadata', seek); };
@@ -374,7 +377,8 @@
           const hls = new Hls({ startPosition: start > 1 ? start : -1, enableWorker: false, maxBufferLength: 40, backBufferLength: 60 });
           this._hls = hls;
           hls.on(Hls.Events.ERROR, (_e, d) => {
-            if (!d.fatal) return;
+            if (!d.fatal || attachment !== this._attachSerial) return;
+            if (this.item?.type === 'youtube' && this.external) { this.recoverYoutube(); return; }
             if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
             this.error = d.type === Hls.ErrorTypes.NETWORK_ERROR ? 'The video stopped loading. Check the server and try again.' : 'This video could not be played.';
             this.loading = false;
@@ -382,11 +386,21 @@
           hls.loadSource(url);
           hls.attachMedia(v);
         }
-        try { await v.play(); } catch { if (attachment === this._attachSerial) this.paused = true; }
+        this.armYoutubeStall();
+        try { await v.play(); } catch (error) {
+          if (attachment === this._attachSerial) {
+            this.paused = true;
+            if (error?.name === 'NotAllowedError') {
+              this.loading = this.waiting = false;
+              this.clearYoutubeStall();
+            }
+          }
+        }
         if (attachment === this._attachSerial) this._startProgress();
       },
 
       _detach() {
+        this.clearYoutubeStall();
         this.clearNativeCaptions();
         this._attachSerial++;
         const v = this.video();
@@ -420,10 +434,13 @@
         const sub = this.selectedSub();
         if (!sub) return;
         try {
-          const res = await fetch(sub.url, { cache: 'no-store' });
-          if (!res.ok) throw new Error();
-          const text = await res.text();
-          if (this.subIndex !== index || this.selectedSub()?.url !== sub.url) return;
+          let text = sub.text;
+          if (!text) {
+            const res = await fetch(sub.url, { cache: 'no-store' });
+            if (!res.ok) throw new Error();
+            text = await res.text();
+          }
+          if (this.subIndex !== index || this.selectedSub() !== sub) return;
           this.cues = parseVtt(text);
           this._tickCaption();
         } catch {
@@ -582,14 +599,17 @@
           element.kind = 'captions';
           element.label = track.label;
           element.srclang = track.language;
-          element.src = track.url;
+          element.src = track.text ? URL.createObjectURL(new Blob([track.text], { type: 'text/vtt' })) : track.url;
           video.append(element);
           element.track.mode = track.index === this.subIndex ? 'showing' : 'disabled';
           return { element, track };
         });
       },
       clearNativeCaptions() {
-        this._nativeCaptionTracks?.forEach(({ element }) => element.remove());
+        this._nativeCaptionTracks?.forEach(({ element, track }) => {
+          if (track.text) URL.revokeObjectURL(element.src);
+          element.remove();
+        });
         this._nativeCaptionTracks = null;
       },
       openNativeFullscreen(video) {
@@ -714,7 +734,7 @@
         this._report('progress');
         this._syncMediaSession();
       },
-      onPause() { this.paused = true; this.controls = true; this._report('pause'); this._setSessionState('paused'); },
+      onPause() { if (!this.loading) { this.clearYoutubeStall(); this.waiting = false; } this.paused = true; this.controls = true; this._report('pause'); this._setSessionState('paused'); },
 
       // Lock screen, Control Center, keyboard media keys, AirPods and car
       // controls: the music player already had this; videos now do too.
@@ -768,8 +788,40 @@
           try { ms.setActionHandler(action, null); } catch {}
         }
       },
-      onWaiting() { this.waiting = true; },
-      onPlaying() { this.waiting = false; this.loading = false; },
+      clearYoutubeStall() {
+        clearTimeout(this._youtubeStall);
+        this._youtubeStall = null;
+      },
+      armYoutubeStall() {
+        if (!this.external || this.item?.type !== 'youtube' || this._youtubeStall || this.error) return;
+        const attachment = this._attachSerial;
+        this._youtubeStall = setTimeout(() => {
+          this._youtubeStall = null;
+          if (attachment === this._attachSerial && (this.waiting || this.loading)) this.recoverYoutube();
+        }, 12000);
+      },
+      recoverYoutube() {
+        if (!this.open || this.closing || this.ended || this._youtubeRecovering) return;
+        this.clearYoutubeStall();
+        if (this._youtubeRecovered || !this.external) {
+          this.loading = this.waiting = false;
+          this.error = 'The YouTube stream stopped. Try again to resume.';
+          return;
+        }
+        const start = Math.max(0, this.video()?.currentTime || this.current || 0);
+        this._youtubeRecovering = true;
+        const promise = this.play(this.item.id, { item: this.item, start, external: this.external, recovering: true });
+        this._youtubeRecoveryPromise = promise;
+        promise.finally(() => {
+          if (this._youtubeRecoveryPromise === promise) this._youtubeRecovering = false;
+        });
+      },
+      onWaiting() {
+        if (this.error || this.ended || this.video()?.paused && !this.loading) return;
+        this.waiting = true;
+        this.armYoutubeStall();
+      },
+      onPlaying() { this.clearYoutubeStall(); this.waiting = false; this.loading = false; },
       onEnded() {
         if (this.ended || this.closing || this.advancing) return;
         this.ended = true; this.paused = true; this.controls = true;
@@ -780,6 +832,7 @@
         if (this._hls) return;
         const v = this.video();
         if (!v?.error) return;
+        if (this.item?.type === 'youtube' && this.external) { this.recoverYoutube(); return; }
         this.loading = false;
         const notice = this.local && this._localFailed ? this._localFailed(v.error.code) : null;
         if (notice) {

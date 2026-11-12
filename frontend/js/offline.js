@@ -658,7 +658,7 @@ const PiMediaOffline = (() => {
     const root = String(item?.root || item?.rootName || item?.sourceRoot || 'files');
     const stableUrl = offlineFileBlobKey(root, rel);
     onProgress?.({ saved: 0, total: Number(item?.size || 1), bytes: 0 });
-    const res = await fetch(url, { cache: 'reload', credentials: 'same-origin' });
+    const res = await fetch(url, { cache: 'reload', credentials: 'same-origin', headers: options.headers });
     if (!res.ok) {
       let detail = '';
       try {
@@ -721,6 +721,8 @@ const PiMediaOffline = (() => {
       original_ext: item?.original_ext || '',
       original_filename: item?.original_filename || '',
       jellyfin_id: item?.jellyfin_id || '',
+      ...(item?.youtube_id ? { youtube_id: item.youtube_id, youtube_owner: item.youtube_owner,
+        youtube_subtitles: item.youtube_subtitles || [] } : {}),
       series_title: item?.series_title || '',
       poster_url: item?.poster_url || '',
       url: stableUrl,
@@ -1028,7 +1030,7 @@ const PiMediaOffline = (() => {
 
   async function listFiles() {
     return await storeOp(FILE_STORE, 'readonly', store => requestResult(store.getAll()))
-      .then(rows => (rows || []).sort((a, b) => Number(b.saved_at || 0) - Number(a.saved_at || 0)));
+      .then(rows => (rows || []).filter(row => !row.youtube_owner || row.youtube_owner === API.cacheIdentity()).sort((a, b) => Number(b.saved_at || 0) - Number(a.saved_at || 0)));
   }
 
   async function removeFile(rootOrId, path = '') {

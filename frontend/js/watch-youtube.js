@@ -99,10 +99,8 @@
           </div>
           <section class="watch-page" aria-label="YouTube video" hidden>
             <div class="watch-layout">
+              <div class="watch-player"><div class="video-slot"></div></div>
               <article>
-                <div class="watch-player">
-                  <div class="video-slot"></div>
-                </div>
                 <div class="watch-info"></div>
                 <details class="watch-comments"><summary><span class="comments-heading">Comments</span><span class="comment-preview" hidden></span></summary><div class="watch-comment-list"></div></details>
               </article>
@@ -128,6 +126,13 @@
       this.searchResults = [];
       this.searchChannels = [];
       this.channelDetails = new Map();
+      this.offlineBusy = new Set();
+      try {
+        const stored = JSON.parse(localStorage.getItem('pimedia.youtube.channel-art.v1') || '[]');
+        for (const [id, entry] of stored) {
+          if (channelId.test(id) && entry.expires > Date.now()) this.channelDetails.set(id, entry);
+        }
+      } catch {}
       this.topic = 'featured';
       this.discovery = new Map();
       this.channelUploads = new Map();
@@ -167,7 +172,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=11'].map(href => {
+      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=12'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -370,11 +375,20 @@
     async loadChannelDetails(id) {
       if (!channelId.test(id) || this.channelDetails.has(id)) return;
       this.channelDetails.set(id, null);
-      try { this.channelDetails.set(id, await API.ytChannel(id)); }
+      try {
+        const info = await API.ytChannel(id);
+        this.channelDetails.set(id, { ...info, expires: Date.now() + 24 * 60 * 60_000 });
+        try {
+          const cache = [...this.channelDetails].filter(([, row]) => row?.expires > Date.now()).slice(-120);
+          localStorage.setItem('pimedia.youtube.channel-art.v1', JSON.stringify(cache));
+        } catch {}
+      }
       catch { this.channelDetails.set(id, false); }
       if (!this.isConnected) return;
-      const visibleFollow = this.view === 'subscriptions' && this.follows().some(row => row.id === id);
-      if (this.channelView?.id === id || this.searchChannels.some(row => row.id === id) || visibleFollow) this.renderBrowse();
+      const tile = this.followedStrip?.querySelector(`[data-channel-id="${id}"]`);
+      const followed = this.follows().find(row => row.id === id);
+      if (tile && followed) this.updateFollowedTile(tile, followed);
+      if (this.channelView?.id === id || this.query && this.searchChannels.some(row => row.id === id)) this.renderBrowse();
       if (this.watchCurrent?.channel_id === id) this.renderWatchInfo();
     }
 
@@ -651,7 +665,7 @@
       for (const id of pending) {
         this.subscriptionUploads.set(id, { ...this.subscriptionUploads.get(id), loading: true });
       }
-      if (active()) this.renderBrowse();
+      if (active()) this.renderRecentUploads();
       const worker = async () => {
         while (pending.length && active()) {
           const id = pending.shift();
@@ -662,7 +676,7 @@
             const previous = this.subscriptionUploads.get(id);
             this.subscriptionUploads.set(id, { items: previous?.items || [], expires: Date.now() + 60_000 });
           }
-          if (active()) this.renderBrowse();
+          if (active()) this.renderRecentUploads();
         }
       };
       await worker();
@@ -802,7 +816,7 @@
       if (uploaded) byline.append(document.createTextNode(' · '), uploaded);
       meta.append(node('strong', '', item.title), byline);
       button.append(thumb, meta);
-      button.addEventListener('click', () => this.play(item, queue));
+      button.addEventListener('click', () => this.play(item, typeof queue === 'function' ? queue() : queue));
       return button;
     }
 
@@ -822,6 +836,15 @@
       return panel;
     }
 
+    updateFollowedTile(button, row) {
+      const info = this.channelDetails.get(row.id) || row;
+      const pending = this.channelDetails.get(row.id) == null;
+      const art = node('span', 'followed-art');
+      if (info.banner || pending) art.append(this.channelArtwork('followed-banner', info.banner, pending));
+      art.append(this.channelArtwork('channel-avatar', info.avatar, pending, (info.title || 'Y').charAt(0)));
+      button.replaceChildren(art, node('strong', '', info.title));
+    }
+
     renderLocalSubscriptions(content) {
       const follows = this.follows();
       if (!follows.length) {
@@ -829,24 +852,54 @@
         return;
       }
       content.append(node('h2', 'list-title', 'Channels you follow'));
-      const strip = node('div', 'followed-channels');
-      for (const row of follows) {
-        const info = this.channelDetails.get(row.id) || row;
+      const strip = this.followedStrip ||= node('div', 'followed-channels');
+      const existing = new Map([...strip.children].map(button => [button.dataset.channelId, button]));
+      const buttons = follows.map(row => {
+        if (existing.has(row.id)) return existing.get(row.id);
         const button = node('button', 'followed-channel');
         button.type = 'button';
-        button.addEventListener('click', () => this.openChannel(info));
-        const pending = this.channelDetails.get(row.id) == null;
-        const art = node('span', 'followed-art');
-        if (info.banner || pending) art.append(this.channelArtwork('followed-banner', info.banner, pending));
-        art.append(this.channelArtwork('channel-avatar', info.avatar, pending, (info.title || 'Y').charAt(0)));
-        button.append(art, node('strong', '', info.title));
-        strip.append(button);
-        if (!this.channelDetails.has(row.id)) {
-          button.dataset.channelId = row.id;
-          this.followedArtwork.observe(button);
-        }
+        button.dataset.channelId = row.id;
+        button.addEventListener('click', () => this.openChannel(this.channelDetails.get(row.id) || row));
+        this.updateFollowedTile(button, row);
+        return button;
+      });
+      if (buttons.length !== strip.children.length || buttons.some((button, index) => button !== strip.children[index])) {
+        strip.replaceChildren(...buttons);
       }
       content.append(strip);
+      for (const button of buttons) {
+        if (!this.channelDetails.has(button.dataset.channelId)) this.followedArtwork.observe(button);
+      }
+    }
+
+    renderRecentUploads(container = this.ui.content.querySelector('.subscription-recent')) {
+      if (!container) return;
+      const recent = this.recentSubscriptionUploads();
+      this.recentCards = recent;
+      let grid = container.querySelector('.results');
+      if (recent.length) {
+        if (!grid) {
+          grid = node('div', 'results');
+          container.replaceChildren(node('h2', 'list-title', 'Recent uploads'), grid);
+        }
+        const existing = new Map([...grid.children].map(card => [card.dataset.videoId, card]));
+        recent.forEach((item, index) => {
+          let card = existing.get(item.id);
+          existing.delete(item.id);
+          if (!card || card.videoItem !== item) {
+            card?.remove();
+            card = this.card(item, () => this.recentCards);
+            card.dataset.videoId = item.id;
+            card.videoItem = item;
+          }
+          if (grid.children[index] !== card) grid.insertBefore(card, grid.children[index] || null);
+        });
+        existing.forEach(card => card.remove());
+        return;
+      }
+      container.replaceChildren();
+      if (this.loadingFeed || this.recommendationFollows().some(row => this.subscriptionUploads.get(row.id)?.loading)) this.showLoading(container);
+      else if (this.follows().length) container.append(node('p', 'status', 'No recent uploads available.'));
     }
 
     showLoading(container) {
@@ -908,9 +961,9 @@
         const followed = content.querySelector('.followed-channels');
         if (followed) followed.scrollLeft = followScroll;
         const recent = this.recentSubscriptionUploads();
-        if (recent.length) this.list(content, 'Recent uploads', recent);
-        else if (this.loadingFeed || this.recommendationFollows().some(row => this.subscriptionUploads.get(row.id)?.loading)) this.showLoading(content);
-        else if (this.follows().length) content.append(node('p', 'status', 'No recent uploads available.'));
+        const uploads = node('div', 'subscription-recent');
+        content.append(uploads);
+        this.renderRecentUploads(uploads);
         if (!this.account?.connected) {
           if (this.account?.configured) this.empty(content, 'YouTube account', 'Connect to bring over your Google subscriptions.')
             .append(this.makeButton('Connect YouTube', () => this.connect()));
@@ -1066,6 +1119,57 @@
       }
     }
 
+    offlineRoot() { return 'youtube-' + API.cacheIdentity(); }
+
+    async saveOffline(item, button) {
+      const offline = window.PiMediaOffline;
+      const owner = API.cacheIdentity();
+      if (!offline?.saveFile || !owner || this.offlineBusy.has(item.id)) return;
+      const rel = item.id + '.mp4';
+      const root = this.offlineRoot();
+      const job = 'youtube-offline:' + owner + ':' + item.id;
+      const downloads = window.Alpine?.store('offlineDownloads');
+      const app = window.Alpine?.store('app');
+      this.offlineBusy.add(item.id);
+      button.disabled = true;
+      button.textContent = 'Preparing…';
+      downloads?.upsert({ id: job, kind: 'video', title: item.title, subtitle: 'Preparing an offline copy', status: 'active', total: 100, progress: 1 });
+      try {
+        const tracks = [...(this.player()?.subtitles || [])].sort((a, b) =>
+          Number(b.index === this.player()?.subIndex) - Number(a.index === this.player()?.subIndex)).slice(0, 4);
+        const captions = await Promise.all(tracks.map(async track => {
+          try {
+            const response = await fetch(track.url, { signal: AbortSignal.timeout(8000) });
+            if (!response.ok) return null;
+            const text = await response.text();
+            return text.length <= 500000 ? { index: track.index, label: track.label, language: track.language, text } : null;
+          } catch { return null; }
+        }));
+        if (API.cacheIdentity() !== owner) throw new Error('Sign in again to save this video.');
+        const token = localStorage.getItem('hl_token');
+        await offline.saveFile({
+          root, rel, filename: rel, title: item.title, ext: 'mp4', browser_playable: true,
+          youtube_id: item.id, youtube_owner: owner, youtube_subtitles: captions.filter(Boolean),
+          poster_url: `https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`,
+        }, `/api/v1/youtube/offline/${item.id}`, progress => {
+          const percent = progress.total > 1 ? Math.min(100, Math.round(progress.saved * 100 / progress.total)) : 0;
+          if (progress.saved) button.textContent = percent ? `Saving ${percent}%` : 'Saving…';
+          downloads?.upsert({ id: job, kind: 'video', title: item.title, status: 'active',
+            subtitle: progress.saved ? 'Saving to this device' : 'Preparing an offline copy', progress: percent || 1 });
+        }, { headers: { Authorization: 'Bearer ' + token }, contentType: 'video/mp4',
+          streamToCache: true, minBytes: 1, blockedContentTypes: ['text/', 'application/json'] });
+        downloads?.complete(job, { title: item.title, subtitle: 'Ready offline' });
+        app?.toast?.('YouTube video saved offline.', 'ok');
+      } catch (error) {
+        const message = error?.message || 'Could not save the YouTube video.';
+        downloads?.fail(job, message);
+        app?.toast?.(message, 'bad');
+      } finally {
+        this.offlineBusy.delete(item.id);
+        if (this.watchCurrent?.id === item.id) this.renderWatchInfo();
+      }
+    }
+
     renderWatchInfo() {
       const item = this.watchCurrent;
       if (!item) return;
@@ -1099,6 +1203,12 @@
         row.append(channel, button);
         content.append(row);
       }
+      const save = this.makeButton('Save offline', () => this.saveOffline(item, save));
+      save.classList.add('watch-save');
+      if (this.offlineBusy.has(item.id)) { save.disabled = true; save.textContent = 'Saving…'; }
+      else if (window.PiMediaOffline?.getFile) window.PiMediaOffline.getFile(this.offlineRoot(), item.id + '.mp4')
+        .then(record => { if (record) { save.textContent = 'Saved offline'; save.disabled = true; } }).catch(() => {});
+      content.append(save);
       if (item.description || item.views != null || item.upload_date) {
         const about = node('details', 'watch-description');
         const parts = [];

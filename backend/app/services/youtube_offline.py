@@ -1,0 +1,79 @@
+"""Prepare a portable copy for PiMedia's device-local video downloads."""
+import asyncio
+import os
+import signal
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from fastapi import HTTPException, Request
+from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
+
+from app.services.youtube_playback import VIDEO_ID
+
+_slots = asyncio.Semaphore(2)
+_max_bytes = 512 * 1024 * 1024
+_format = (
+    "bestvideo[ext=mp4][vcodec^=avc1][height<=720]+bestaudio[ext=m4a][acodec^=mp4a]"
+    "/best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<=720]"
+)
+
+
+def working_size(folder: Path) -> int:
+    size = 0
+    for file in folder.iterdir():
+        try:
+            size += file.stat().st_size
+        except FileNotFoundError:
+            continue
+    return size
+
+
+async def prepare(binary: str, video_id: str, request: Request) -> FileResponse:
+    if not VIDEO_ID.fullmatch(video_id):
+        raise HTTPException(400, "Invalid YouTube video ID.")
+    if _slots.locked():
+        raise HTTPException(503, "YouTube downloads are busy. Try again in a moment.")
+    folder = TemporaryDirectory(prefix="pimedia-youtube-")
+    path = Path(folder.name) / "video.mp4"
+    proc = None
+    try:
+        async with _slots:
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    binary, "--ignore-config", "--js-runtimes", "node", "--no-playlist",
+                    "--match-filter", "!is_live & live_status!=is_upcoming",
+                    "--socket-timeout", "12", "--retries", "1", "--max-filesize", str(_max_bytes),
+                    "--format", _format, "--merge-output-format", "mp4",
+                    "--output", str(path), "--", f"https://www.youtube.com/watch?v={video_id}",
+                    stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL, start_new_session=True,
+                )
+            except OSError as exc:
+                raise HTTPException(503, "YouTube downloads are unavailable.") from exc
+            try:
+                async with asyncio.timeout(240):
+                    while proc.returncode is None:
+                        try:
+                            await asyncio.wait_for(proc.wait(), 1)
+                        except TimeoutError:
+                            if await request.is_disconnected():
+                                raise HTTPException(499, "The device disconnected.")
+                            if working_size(path.parent) > _max_bytes * 2:
+                                raise HTTPException(413, "This video is too large to save offline.")
+            except TimeoutError as exc:
+                raise HTTPException(504, "YouTube took too long to prepare this video.") from exc
+        if proc.returncode or not path.is_file() or not path.stat().st_size:
+            raise HTTPException(422, "PiMedia could not prepare an offline copy of this YouTube video.")
+        if path.stat().st_size > _max_bytes:
+            raise HTTPException(413, "This video is too large to save offline.")
+        return FileResponse(path, media_type="video/mp4", filename=f"{video_id}.mp4",
+                            headers={"Cache-Control": "private, no-store"}, background=BackgroundTask(folder.cleanup))
+    except BaseException:
+        if proc and proc.returncode is None:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            await proc.wait()
+        folder.cleanup()
+        raise
