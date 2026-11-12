@@ -1596,6 +1596,7 @@ document.addEventListener('alpine:init', () => {
     _xfSwitchedAt: 0,
     _xfTimer: null,
     _shouldAutoplay: false,
+    _pausedForVideo: false,
     _ignoreErrorsUntil: 0,
     _warmPromises: {},
     _warmed: {},
@@ -1890,7 +1891,7 @@ document.addEventListener('alpine:init', () => {
       this._radioContinueKey = endedKey;
       const before = this.queue.length;
       (this._autoplayPromise || this._maybeAutoplay(true)).then(added => {
-        if (this.openKey !== endedKey) return;
+        if (this.openKey !== endedKey || this._radioContinueKey !== endedKey || this._pausedForVideo) return;
         const next = added && this.queue.slice(before).find(row => this._isDifferentSong(row));
         if (next) this.play(next, this.queue);
         else this.playing = false;
@@ -2120,6 +2121,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     onEnded(event) {
+      if (this._pausedForVideo) return;
       const audio = event?.target;
       if (audio && (!this._isCurrentAudio(audio) || !audio.ended)) return;
       if (this.item?.mediaKind === 'audiobook') {
@@ -2181,6 +2183,7 @@ document.addEventListener('alpine:init', () => {
       this.duration = 0;
       this.error = '';
       this._shouldAutoplay = false;
+      this._pausedForVideo = false;
       this._fallbackTried = false;
       this._resumeTime = 0;
       if (resetSurface) this.expanded = false;
@@ -2189,11 +2192,29 @@ document.addEventListener('alpine:init', () => {
       }
     },
 
+    pauseForVideo() {
+      if (!this._isMusic() || this._pausedForVideo) return;
+      this._pausedForVideo = true;
+      this._radioContinueKey = '';
+      this._shouldAutoplay = false;
+      pmXf.start = null;
+      clearTimeout(this._loadTimer);
+      clearTimeout(this._retryTimer);
+      this._loadTimer = this._retryTimer = null;
+      this._xfStop(true);
+      try { this._audioEl?.pause(); } catch {}
+      this.playing = false;
+      this.loading = false;
+    },
+
     toggle() {
       const a = this._audioEl;
       if (!a) return;
       this._xfUnlock();
-      if (a.paused) a.play().catch(() => {});
+      if (a.paused) {
+        this._pausedForVideo = false;
+        a.play().catch(() => {});
+      }
       else a.pause();
     },
 
@@ -2392,7 +2413,10 @@ document.addEventListener('alpine:init', () => {
       } catch {}
       const set = (action, fn) => { try { ms.setActionHandler(action, fn); } catch {} };
       const audio = () => this._audioEl;
-      set('play', () => audio()?.play?.().catch(() => {}));
+      set('play', () => {
+        this._pausedForVideo = false;
+        audio()?.play?.().catch(() => {});
+      });
       set('pause', () => audio()?.pause?.());
       set('stop', () => audio()?.pause?.());
       set('seekto', detail => {
@@ -2539,6 +2563,10 @@ document.addEventListener('alpine:init', () => {
     },
 
     onPlaying(e) {
+      if (this._pausedForVideo) {
+        try { (e?.target || this._audioEl)?.pause(); } catch {}
+        return;
+      }
       clearTimeout(this._loadTimer);
       this._loadTimer = null;
       this._retryCount = 0;
@@ -3504,6 +3532,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     onError(e) {
+      if (this._pausedForVideo) return;
       const eventUrl = String(e?.target?.currentSrc || '').trim();
       const activeUrl = this.audioUrl ? new URL(this.audioUrl, location.href).href : '';
       if (eventUrl && activeUrl && eventUrl !== activeUrl) return;
