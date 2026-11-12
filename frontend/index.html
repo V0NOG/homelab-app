@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '590';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '591';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -9434,9 +9434,9 @@
 </div>
 
 <!-- In-app player (Watch). Opened from anywhere with $store.player.play(id). -->
-<div id="pmPlayer" class="pmPlayer" x-data="{ get p() { return $store.player } }" x-show="p.open && !p.inline" x-cloak
+<div id="pmPlayer" class="pmPlayer" x-data="{ get p() { return $store.player } }" x-show="p.open" x-cloak
      :class="{ idle: !p.controls && !p.notice && !p.closing, paused: p.paused, local: p.local, noticing: !!p.notice, ['sub-'+p.subSize]: true }"
-     @mousemove="p.poke()" @touchstart.passive="p.poke()" role="dialog" aria-modal="true" :aria-label="'Playing ' + p.title()">
+     @mousemove="p.poke()" @touchstart.passive="p.poke()" :role="p.inline ? 'region' : 'dialog'" :aria-modal="p.inline ? null : 'true'" :aria-label="'Playing ' + p.title()">
   <video id="pmPlayerVideo" playsinline preload="auto" x-webkit-airplay="allow" @click="p.menu ? (p.menu='') : p.toggle()" @dblclick="p.inline ? p.expandExternal() : p.toggleFullscreen()"
          @timeupdate="p.onTime()" @progress="p.onTime()" @play="p.onPlay()" @pause="p.onPause()" @waiting="p.onWaiting()"
          @playing="p.onPlaying()" @ended="p.onEnded()" @error="p.onError()" @loadedmetadata="p.onTime()"></video>
@@ -9471,7 +9471,7 @@
     </button>
     <div class="pmPTitle"><b x-text="p.title()"></b><small x-text="p.subtitle()"></small></div>
     <span class="pmPChip" :class="{ local: p.local }" x-show="p.kind && !p.notice" x-text="p.chipLabel()"></span>
-    <button type="button" class="pmPIcon glass" x-show="p.external && p.external.inlineSlot" x-cloak
+    <button type="button" class="pmPIcon glass" x-show="p.external && p.external.inlineSlot && !p.inline" x-cloak
       @click.stop="p.collapseExternal()" aria-label="Return to inline player"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm7 8h5v5h-5z"/></svg></button>
     <button type="button" class="pmPPill pmPSubscribe" x-show="p.external && p.item?.channel_id" x-cloak
       :class="{ primary: !p.external?.subscribed }" :aria-pressed="!!p.external?.subscribed"
@@ -9522,7 +9522,7 @@
       <button type="button" class="pmPIcon" @click="p.openMenu('settings')" aria-label="Playback settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A8 8 0 0 0 15 6l-.3-2.6h-4L10.5 6A8 8 0 0 0 9 7.1l-2.4-1-2 3.4L6.7 11a7 7 0 0 0 0 2l-2.1 1.5 2 3.4 2.4-1A8 8 0 0 0 10.5 18l.2 2.6h4L15 18a8 8 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1Z"/></svg></button>
       <button type="button" class="pmPIcon pmCastBtn" x-show="$store.remote?.available.video || $store.remote?.active.video" :class="{'is-active': $store.remote?.active.video}" @click="$store.remote.prompt('video')" :aria-label="$store.remote?.label('video')" :title="$store.remote?.label('video')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><path d="m12 15 5 6H7Z"/></svg></button><button type="button" class="pmPIcon" x-show="p.canPip()" @click="p.pip()" aria-label="Picture in picture"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1" class="fillr"/></svg></button>
       <button type="button" class="pmPIcon" @click="p.openMenu('help')" aria-label="Keyboard shortcuts"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h1M9.5 10h1M13 10h1M16.5 10h1M7 14h10"/></svg></button>
-      <button type="button" class="pmPIcon" @click="p.toggleFullscreen()" :aria-label="p.fullscreen ? 'Exit full screen' : 'Full screen'"><svg viewBox="0 0 24 24"><path x-show="!p.fullscreen" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path x-show="p.fullscreen" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
+      <button type="button" class="pmPIcon" @click="p.inline ? p.expandExternal() : p.toggleFullscreen()" :aria-label="p.inline ? 'Expand player' : p.fullscreen ? 'Exit full screen' : 'Full screen'"><svg viewBox="0 0 24 24"><path x-show="!p.fullscreen" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path x-show="p.fullscreen" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
     </div>
   </footer>
 
@@ -9576,13 +9576,13 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=327"></script>
-<script defer src="/js/api.js?v=536"></script>
+<script defer src="/js/api.js?v=537"></script>
 <script defer src="/js/offline.js?v=418"></script>
 <script defer src="/js/app.js?v=491"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=457"></script>
-<script defer src="/js/views/watch.js?v=12"></script>
+<script defer src="/js/views/watch.js?v=13"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=435"></script>
 <script defer src="/js/views/music-cinema.js?v=463"></script>
@@ -9600,7 +9600,7 @@
 <script defer src="/js/glass-shell.js?v=11"></script>
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
-<script defer src="/js/watch-youtube.js?v=7"></script>
+<script defer src="/js/watch-youtube.js?v=8"></script>
 <script defer src="/js/phone/pm3.js?v=558"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>

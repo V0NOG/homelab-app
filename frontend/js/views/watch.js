@@ -139,11 +139,19 @@
       video() { return this._videoElement ||= document.getElementById('pmPlayerVideo'); },
       presentExternal(slot) {
         const video = this.video();
-        const parent = slot || this.root();
-        if (!video || !parent) return;
+        const root = this.root();
+        if (!video || !root) return;
         const resume = !video.paused && !video.ended;
-        if (video.parentElement !== parent) Alpine.mutateDom(() => parent.prepend(video));
+        Alpine.mutateDom(() => {
+          if (!this._playerAnchor) {
+            this._playerAnchor = document.createComment('PiMedia player');
+            root.before(this._playerAnchor);
+          }
+          if (slot && root.parentElement !== slot) slot.append(root);
+          if (!slot && this._playerAnchor.nextSibling !== root) this._playerAnchor.after(root);
+        });
         this.inline = !!slot;
+        this.menu = '';
         document.documentElement.classList.toggle('pm-player-open', this.open && !this.inline);
         if (resume && video.paused) video.play().catch(() => {});
         this.poke();
@@ -155,7 +163,7 @@
         if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch {} }
         if (this.open && this.external?.inlineSlot === slot) this.presentExternal(slot);
       },
-      root() { return document.getElementById('pmPlayer'); },
+      root() { return this._rootElement ||= document.getElementById('pmPlayer'); },
       fmt, runtimeLabel,
 
       title() {
