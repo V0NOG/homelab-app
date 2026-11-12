@@ -156,12 +156,11 @@
         if (resume && video.paused) video.play().catch(() => {});
         this.poke();
       },
-      expandExternal() { if (this.external?.inlineSlot && this.inline) this.presentExternal(null); },
-      async collapseExternal() {
-        const slot = this.external?.inlineSlot;
-        if (!slot?.isConnected) return;
-        if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch {} }
-        if (this.open && this.external?.inlineSlot === slot) this.presentExternal(slot);
+      toggleTheater() {
+        const external = this.external;
+        if (!external?.setTheater || this.fullscreen) return;
+        external.theater = !external.theater;
+        external.setTheater(external.theater);
       },
       root() { return this._rootElement ||= document.getElementById('pmPlayer'); },
       fmt, runtimeLabel,
@@ -213,7 +212,8 @@
       async play(itemId, opts = {}) {
         if (!itemId || this.closing) return;
         if (this.open && (this.token || this.local || this.external)) {
-          await this._stop('stop');
+          const keepInline = !!opts.external?.inlineSlot && opts.external.inlineSlot === this.external?.inlineSlot;
+          await this._stop('stop', keepInline);
           if (!this.open || this.closing) return;
         }
         this._clearLocal();
@@ -224,7 +224,7 @@
           menu: '', current: Number(opts.start || 0), duration: 0, buffered: 0, cues: [], caption: '', segments: [], next: null,
           subDelay: 0, speed: 1, episodes: [], episodesSeason: '', trickplay: null, hover: null, scrubbing: false, subsFetching: false,
         });
-        if (opts.external?.inlineSlot && !opts.external.startExpanded) this.presentExternal(opts.external.inlineSlot);
+        if (opts.external?.inlineSlot) this.presentExternal(opts.external.inlineSlot);
         else this.presentExternal(null);
         this._bindKeys();
         this.poke();
@@ -563,17 +563,39 @@
         const el = this.video(); if (el) el.muted = this.muted;
         const p = readPrefs(); p.muted = this.muted; writePrefs(p);
       },
+      syncFullscreen() {
+        const root = this.root();
+        this.fullscreen = !!(root && (root.getRootNode().fullscreenElement === root ||
+          document.webkitFullscreenElement === root || root.matches(':fullscreen')) ||
+          this.video()?.webkitDisplayingFullscreen);
+        this.poke();
+      },
+      async exitFullscreen() {
+        const video = this.video();
+        if (video?.webkitDisplayingFullscreen && video.webkitExitFullscreen) {
+          video.webkitExitFullscreen();
+        } else if (document.fullscreenElement || document.webkitFullscreenElement) {
+          await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+        }
+      },
       async toggleFullscreen() {
-        const root = this.root(), v = this.video();
+        const root = this.root(), video = this.video();
         try {
-          if (document.fullscreenElement || document.webkitFullscreenElement) {
-            await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-          } else if (root?.requestFullscreen) {
-            await root.requestFullscreen();
-          } else if (v?.webkitEnterFullscreen) {
-            v.webkitEnterFullscreen();
+          if (this.fullscreen || document.fullscreenElement || document.webkitFullscreenElement) {
+            await this.exitFullscreen();
+          } else if (root?.requestFullscreen && (document.fullscreenEnabled || !video?.webkitEnterFullscreen)) {
+            try { await root.requestFullscreen(); }
+            catch (error) {
+              if (!video?.webkitEnterFullscreen) throw error;
+              video.webkitEnterFullscreen();
+            }
+          } else if (root?.webkitRequestFullscreen && document.webkitFullscreenEnabled) {
+            root.webkitRequestFullscreen();
+          } else if (video?.webkitEnterFullscreen) {
+            video.webkitEnterFullscreen();
           }
         } catch {}
+        this.syncFullscreen();
       },
       async pip() {
         const v = this.video();
@@ -744,19 +766,23 @@
         }).catch(() => {});
       },
 
-      async _stop(event) {
+      async _stop(event, keepInline = false) {
         clearInterval(this._progressTimer);
         clearInterval(this._upNextTimer); this._upNextTimer = null;
         this._loadSerial++;
         const token = this.token;
         if ((token || this.external) && !this.ended) await this._report(event || 'stop');
         this._saveLocalPosition();
+        if (!keepInline && this.fullscreen) {
+          try { await this.exitFullscreen(); } catch {}
+          this.fullscreen = false;
+        }
         this.token = '';
         const release = this._externalRelease;
         this.external = null;
         this._externalRelease = null;
         this._detach();
-        if (this.inline) this.presentExternal(null);
+        if (this.inline && !keepInline) this.presentExternal(null);
         release?.();
       },
 
@@ -772,7 +798,6 @@
           this.open = false;
           this.closing = false;
         }
-        if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch {} }
         this.open = false;
         this.menu = '';
         this._clearMediaSession();
@@ -789,31 +814,41 @@
         this._keyHandler = (e) => {
           const path = e.composedPath();
           if (!this.open || path[0]?.closest?.('input,textarea,select')) return;
-          if (this.inline && (!path.includes(this.external?.inlineSlot?.parentElement) || path[0]?.closest?.('button'))) return;
+          if (this.inline && !this.fullscreen && (!path.includes(this.external?.inlineSlot?.parentElement) || path[0]?.closest?.('button'))) return;
           const k = e.key;
           const handled = {
             ' ': () => this.toggle(), k: () => this.toggle(),
             ArrowLeft: () => this.seekBy(-10), ArrowRight: () => this.seekBy(10), j: () => this.seekBy(-10), l: () => this.seekBy(10),
             ArrowUp: () => this.setVolume(this.volume + 0.1), ArrowDown: () => this.setVolume(this.volume - 0.1),
-            m: () => this.toggleMute(), f: () => this.inline ? this.expandExternal() : this.toggleFullscreen(), c: () => this.toggleSubs(),
+            m: () => this.toggleMute(), f: () => this.toggleFullscreen(), t: () => this.toggleTheater(), c: () => this.toggleSubs(),
             n: () => this.playNext(), s: () => this.skipSegment(), p: () => this.pip(),
             '>': () => this.setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(this.speed) + 1)]),
             '<': () => this.setSpeed(SPEEDS[Math.max(0, SPEEDS.indexOf(this.speed) - 1)]),
             '?': () => this.openMenu('help'),
-            Escape: () => { if (this.menu) this.menu = ''; else if (!document.fullscreenElement) this.close(); },
+            Escape: () => {
+              if (this.menu) this.menu = '';
+              else if (this.fullscreen) this.toggleFullscreen();
+              else if (!this.inline) this.close();
+            },
           }[k];
-          if (!handled) return;
+          if (!handled || (k === 't' && !this.external?.setTheater) ||
+              (k === 'Escape' && this.inline && !this.fullscreen && !this.menu)) return;
           e.preventDefault();
           e.stopPropagation();
           handled();
           this.poke();
         };
         document.addEventListener('keydown', this._keyHandler, true);
-        document.addEventListener('fullscreenchange', this._fsHandler = () => { this.fullscreen = !!document.fullscreenElement; });
+        this._fsHandler = () => this.syncFullscreen();
+        document.addEventListener('fullscreenchange', this._fsHandler);
+        document.addEventListener('webkitfullscreenchange', this._fsHandler);
       },
       _unbindKeys() {
         if (this._keyHandler) document.removeEventListener('keydown', this._keyHandler, true);
-        if (this._fsHandler) document.removeEventListener('fullscreenchange', this._fsHandler);
+        if (this._fsHandler) {
+          document.removeEventListener('fullscreenchange', this._fsHandler);
+          document.removeEventListener('webkitfullscreenchange', this._fsHandler);
+        }
         this._keyHandler = null;
       },
     });
