@@ -35,7 +35,7 @@
       this.attachShadow({ mode: 'open' });
       this.shadowRoot.innerHTML = `
         <link rel="stylesheet" href="/css/watch.css?v=12">
-        <link rel="stylesheet" href="/css/watch-youtube.css?v=7">
+        <link rel="stylesheet" href="/css/watch-youtube.css?v=8">
         <section class="surface">
           <div class="browse">
             <div class="heading"><div><h1>YouTube</h1></div><button class="account quiet" type="button" hidden>${icon('account')}<span></span></button></div>
@@ -115,6 +115,9 @@
       this.ui['search-field'].hidden = this.hasAttribute('workspace');
       const app = window.Alpine?.store('app');
       this.identity = app?.user?.jellyfin_id || app?.user?.username || '';
+      let theater = false;
+      try { theater = !!this.viewModeKey && localStorage.getItem(this.viewModeKey) === 'theater'; } catch {}
+      this.setTheater(theater);
       window.addEventListener('focus', this.onFocus);
       this.renderBrowse();
       this.refreshAccount();
@@ -132,6 +135,16 @@
       this.followedArtwork.disconnect();
       clearInterval(this.watchTimer);
       if (this.player()?.external?.inlineSlot === this.ui['video-slot']) this.player().close();
+    }
+
+    get viewModeKey() { return this.identity ? `pimedia.youtube.view-mode:${this.identity}` : ''; }
+
+    setTheater(theater, remember = false) {
+      this.theater = theater;
+      this.ui['watch-page'].toggleAttribute('data-theater', theater);
+      if (remember && this.viewModeKey) {
+        try { localStorage.setItem(this.viewModeKey, theater ? 'theater' : 'inline'); } catch {}
+      }
     }
 
     get historyKey() { return this.identity ? `pimedia.youtube.history:${this.identity}` : ''; }
@@ -888,7 +901,6 @@
       const start = Math.floor(item.position ?? previous?.position ?? 0);
       const current = { ...item };
       const slot = this.ui['video-slot'];
-      const startExpanded = player.open && !player.inline && player.external?.inlineSlot === slot;
       const candidates = [...queue, ...this.suggestions, ...(this.feed?.items || [])];
       const rank = rows => recommendations.rank({
         current, history: this.history(), follows: this.recommendationFollows(), candidates: rows,
@@ -901,7 +913,8 @@
         runtime_seconds: row.duration, thumb: thumb(row.id),
       });
       const external = {
-        inlineSlot: slot, startExpanded, onClose: () => this.closeWatch(),
+        inlineSlot: slot, onClose: () => this.closeWatch(),
+        theater: this.theater, setTheater: theater => this.setTheater(theater, true),
         subscribed: this.isSubscribed(item.channel_id),
         subscribe: () => this.toggleFollow(current),
         playNext: () => {
