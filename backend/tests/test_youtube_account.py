@@ -78,7 +78,13 @@ async def test_feed_reads_linked_subscriptions_and_sorts_public_uploads(oauth, m
     assert [row["id"] for row in result["channels"]] == ["one", "two"]
     assert [row["title"] for row in result["items"]] == ["Newer", "Older"]
     assert await account.feed(user, oauth) == result
-    assert calls == ["subscriptions", "subscriptions", "channels", "playlistItems"]
+    assert await account.feed(user, oauth, refresh=True) == result
+    expected = ["subscriptions", "subscriptions", "channels", "playlistItems"]
+    assert calls == expected
+    expires, cached = account._feed_cache[user]
+    account._feed_cache[user] = (expires - account._FEED_REFRESH_INTERVAL - 1, cached)
+    assert await account.feed(user, oauth, refresh=True) == result
+    assert calls == expected * 2
 
 
 def test_callback_only_links_the_browser_that_started_google_sign_in(oauth, monkeypatch):
@@ -138,6 +144,11 @@ def test_public_discovery_and_uploads_need_only_a_pimedia_session(monkeypatch):
         discover = "/api/v1/youtube/discover?topic=featured"
         assert client.get(discover).json() == {"items": [item]}
         assert client.get(discover).json() == {"items": [item]}
+        assert client.get(discover + "&refresh=true").json() == {"items": [item]}
+        discover_key = "ytsearch12:short documentary films"
+        expires, cached = youtube._YT_PUBLIC_CACHE[discover_key]
+        youtube._YT_PUBLIC_CACHE[discover_key] = (expires - youtube._YT_PUBLIC_REFRESH_INTERVAL - 1, cached)
+        assert client.get(discover + "&refresh=true").json() == {"items": [item]}
         candidates = "/api/v1/youtube/recommendation-candidates"
         assert client.get(candidates, params={"q": " short documentary films "}).json() == {"items": [item]}
         assert client.get(candidates, params={"q": "   "}).status_code == 400
@@ -152,7 +163,7 @@ def test_public_discovery_and_uploads_need_only_a_pimedia_session(monkeypatch):
         assert client.get(f"{uploads}?page=0").status_code == 422
         assert client.get("/api/v1/youtube/channels/invalid/uploads").status_code == 400
     channel_url = f"https://www.youtube.com/channel/{channel_id}/videos"
-    assert targets == [("ytsearch12:short documentary films", 1), (channel_url, 1), (channel_url, 13)]
+    assert targets == [(discover_key, 1), (discover_key, 1), (channel_url, 1), (channel_url, 13)]
 
 
 def test_channel_search_matches_a_misspelled_name_and_keeps_unrelated_channels_out():

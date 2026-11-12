@@ -22,6 +22,8 @@ SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
 COOKIE = "pimedia_yt_oauth"
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 _feed_cache: dict[str, tuple[float, dict]] = {}
+_FEED_TTL = 900
+_FEED_REFRESH_INTERVAL = 60
 _feed_locks = [asyncio.Lock() for _ in range(16)]
 
 
@@ -152,10 +154,10 @@ def channel_rows(data: dict) -> list[dict]:
     ]
 
 
-async def feed(user: str, config) -> dict:
+async def feed(user: str, config, *, refresh: bool = False) -> dict:
     async with _feed_locks[hash(user) % len(_feed_locks)]:
         cached = _feed_cache.get(user)
-        if cached and time.monotonic() < cached[0]:
+        if cached and time.monotonic() < cached[0] - (_FEED_TTL - _FEED_REFRESH_INTERVAL if refresh else 0):
             return cached[1]
         refresh = refresh_token(user)
         if not refresh:
@@ -208,5 +210,5 @@ async def feed(user: str, config) -> dict:
             raise HTTPException(409, "The YouTube connection changed. Refresh to continue.")
         if len(_feed_cache) >= 128:
             _feed_cache.pop(next(iter(_feed_cache)), None)
-        _feed_cache[user] = (time.monotonic() + 900, result)
+        _feed_cache[user] = (time.monotonic() + _FEED_TTL, result)
         return result

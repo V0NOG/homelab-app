@@ -1,12 +1,12 @@
 (() => {
   const recommendations = window.PiMediaYouTubeRecommendations;
+  const views = ['home', 'subscriptions', 'history'];
   const videoId = /^[\w-]{11}$/;
   const channelId = /^UC[\w-]{22}$/;
   const topics = [['featured', 'Explore'], ['film', 'Film & TV'], ['music', 'Music'], ['tech', 'Technology']];
   const icons = {
     account: '<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
     search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
-    back: '<path d="m14 5-7 7 7 7"/>',
     clear: '<path d="m8 8 8 8m0-8-8 8"/>',
   };
   const icon = name => `<svg viewBox="0 0 24 24" class="${name}" aria-hidden="true">${icons[name]}</svg>`;
@@ -35,7 +35,7 @@
       this.attachShadow({ mode: 'open' });
       this.shadowRoot.innerHTML = `
         <link rel="stylesheet" href="/css/watch.css?v=12">
-        <link rel="stylesheet" href="/css/watch-youtube.css?v=6">
+        <link rel="stylesheet" href="/css/watch-youtube.css?v=7">
         <section class="surface">
           <div class="browse">
             <div class="heading"><div><h1>YouTube</h1></div><button class="account quiet" type="button" hidden>${icon('account')}<span></span></button></div>
@@ -46,24 +46,24 @@
               <button type="button" data-view="history" aria-pressed="false">History</button>
             </nav>
             <p class="status" role="status" hidden></p>
+            <p class="pull-refresh" role="status" hidden></p>
             <div class="content"></div>
           </div>
           <section class="watch-page" aria-label="YouTube video" hidden>
-            <button class="watch-back" type="button">${icon('back')} Back to YouTube</button>
             <div class="watch-layout">
               <article>
                 <div class="watch-player">
                   <div class="video-slot"></div>
                 </div>
                 <div class="watch-info"></div>
-                <section class="watch-comments"><h2 class="list-title">Comments</h2><div class="watch-comment-list"></div></section>
+                <details class="watch-comments"><summary><span class="comments-heading">Comments</span><span class="comment-preview" hidden></span></summary><div class="watch-comment-list"></div></details>
               </article>
               <aside class="watch-related"></aside>
             </div>
           </section>
         </section>`;
-      this.ui = Object.fromEntries(['.browse','.account','.search-field','input','.clear-search','.segments','.status','.content',
-        '.watch-page','.watch-back','.video-slot','.watch-info','.watch-comment-list','.watch-related']
+      this.ui = Object.fromEntries(['.browse','.account','.search-field','input','.clear-search','.segments','.status','.pull-refresh','.content',
+        '.watch-page','.video-slot','.watch-info','.watch-comments','.comment-preview','.watch-comment-list','.watch-related']
         .map(selector => [selector.replace('.', ''), this.shadowRoot.querySelector(selector)]));
       this.view = 'home';
       this.query = '';
@@ -100,10 +100,14 @@
       });
       this.ui.segments.addEventListener('click', event => {
         const target = event.target.closest('[data-view]');
-        if (target) this.switchView(target.dataset.view);
+        if (target) this.navigateView(target.dataset.view);
       });
+      const browse = this.ui.browse;
+      browse.addEventListener('touchstart', event => this.startBrowseTouch(event), { passive: true });
+      browse.addEventListener('touchmove', event => this.moveBrowseTouch(event), { passive: false });
+      browse.addEventListener('touchend', () => this.endBrowseTouch());
+      browse.addEventListener('touchcancel', () => this.endBrowseTouch(true));
       this.ui.account.addEventListener('click', () => this.account?.connected ? this.switchView('subscriptions') : this.connect());
-      this.ui['watch-back'].addEventListener('click', () => this.backWithinYouTube());
       this.onFocus = () => { if (!this.account?.connected && !this.connecting) this.refreshAccount(); };
     }
 
@@ -121,6 +125,8 @@
     disconnectedCallback() {
       this.request++;
       this.suggestionRequest++;
+      this.endBrowseTouch(true);
+      this.tabAnimation?.cancel();
       clearTimeout(this.accountPoll);
       window.removeEventListener('focus', this.onFocus);
       this.followedArtwork.disconnect();
@@ -178,33 +184,34 @@
       return !exists;
     }
 
-    async loadDiscovery() {
+    async loadDiscovery(refresh = false) {
       const topic = this.topic;
-      if (this.discovery.has(topic)) return;
-      this.discovery.set(topic, { loading: true });
+      const previous = this.discovery.get(topic);
+      if (previous?.loading || (previous && !refresh)) return;
+      this.discovery.set(topic, { ...previous, loading: true });
       if (!this.query && this.view === 'home') this.renderBrowse();
       try {
-        const { items } = await API.ytDiscover(topic);
+        const { items } = await API.ytDiscover(topic, refresh);
         this.discovery.set(topic, { items: items || [] });
       } catch (error) {
-        this.discovery.set(topic, { error: error.message || 'YouTube could not load videos.' });
+        this.discovery.set(topic, { items: previous?.items, error: error.message || 'YouTube could not load videos.' });
       }
       if (this.isConnected && !this.query && this.view === 'home' && this.topic === topic) this.renderBrowse();
     }
 
-    async loadChannel(id, page = 1) {
+    async loadChannel(id, page = 1, refresh = false) {
       this.localChannel = id;
       const previous = this.channelUploads.get(id);
-      if (previous?.loading || (page === 1 && previous && !previous.error)) {
+      if (previous?.loading || (page === 1 && previous && !previous.error && !refresh)) {
         this.renderBrowse();
         return;
       }
-      const existing = page === 1 ? [] : previous?.items || [];
+      const existing = page === 1 && !refresh ? [] : previous?.items || [];
       this.channelUploads.set(id, { items: existing, loading: true, nextPage: previous?.nextPage });
       this.renderBrowse();
       try {
-        const { items, next_page } = await API.ytChannelUploads(id, page);
-        const videos = new Map([...existing, ...(items || [])].map(video => [video.id, video]));
+        const { items, next_page } = await API.ytChannelUploads(id, page, refresh);
+        const videos = new Map([...(page === 1 ? [] : existing), ...(items || [])].map(video => [video.id, video]));
         this.channelUploads.set(id, { items: [...videos.values()], nextPage: next_page });
       } catch (error) {
         this.channelUploads.set(id, {
@@ -288,16 +295,17 @@
       } catch { return false; }
     }
 
-    async loadFeed() {
+    async loadFeed(refresh = false) {
+      if (this.loadingFeed) return;
       this.loadingFeed = true;
       this.feedError = '';
       if (!this.query) this.renderBrowse();
-      try { this.feed = await API.ytFeed(); }
+      try { this.feed = await API.ytFeed(refresh); }
       catch (error) { this.feedError = error.message || 'Subscriptions could not load.'; }
       finally {
         this.loadingFeed = false;
         if (this.isConnected && !this.query) this.renderBrowse();
-        if (this.isConnected && this.view === 'home') this.loadSuggestions();
+        if (this.isConnected && this.view === 'home' && !this.refreshing) this.loadSuggestions();
       }
     }
 
@@ -350,6 +358,97 @@
       this.ui.status.hidden = !message;
     }
 
+    startBrowseTouch(event) {
+      this.endBrowseTouch(true);
+      const touch = event.touches[0];
+      if (this.hasAttribute('workspace') || event.touches.length !== 1 || touch.clientX < 24 ||
+          this.query || this.channelView || this.watchCurrent ||
+          event.target.closest?.('input, .topics, .followed-channels')) return;
+      this.browseTouch = { x: touch.clientX, y: touch.clientY, atTop: (this.scroller()?.scrollTop || 0) <= 1 };
+    }
+
+    moveBrowseTouch(event) {
+      const gesture = this.browseTouch;
+      if (!gesture) return;
+      if (event.touches.length !== 1) { this.endBrowseTouch(true); return; }
+      const touch = event.touches[0];
+      const dx = touch.clientX - gesture.x, dy = touch.clientY - gesture.y;
+      if (!gesture.axis) {
+        const pulling = gesture.atTop && !this.refreshing && this.view !== 'history' && dy > Math.abs(dx) * 1.25;
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8 && !pulling) return;
+        if (Math.abs(dx) > Math.abs(dy) * 1.25) gesture.axis = 'tabs';
+        else if (pulling) gesture.axis = 'refresh';
+        else { this.endBrowseTouch(true); return; }
+      }
+      if (event.cancelable) event.preventDefault();
+      const index = views.indexOf(this.view);
+      if (gesture.axis === 'tabs') {
+        gesture.target = views[index + (dx < 0 ? 1 : -1)];
+        gesture.distance = Math.abs(dx);
+        const offset = gesture.target ? Math.sign(dx) * Math.min(64, Math.abs(dx) * 0.38) : Math.max(-18, Math.min(18, dx * 0.14));
+        this.ui.content.style.transform = `translate3d(${offset}px,0,0)`;
+        const progress = gesture.target ? Math.min(0.92, Math.abs(dx) / Math.max(1, this.ui.content.clientWidth * 0.55)) : 0;
+        this.ui.segments.classList.add('dragging');
+        this.ui.segments.style.setProperty('--tab-position', index - Math.sign(dx) * progress);
+      } else {
+        gesture.distance = dy;
+        const status = this.ui['pull-refresh'];
+        status.hidden = false;
+        status.textContent = dy >= 66 ? 'Release to refresh' : 'Pull to refresh';
+      }
+    }
+
+    endBrowseTouch(cancelled = false) {
+      const gesture = this.browseTouch;
+      if (!gesture) return;
+      this.browseTouch = null;
+      this.ui.content.style.transform = '';
+      this.ui.segments.classList.remove('dragging');
+      this.ui.segments.style.setProperty('--tab-position', views.indexOf(this.view));
+      if (!this.refreshing) this.ui['pull-refresh'].hidden = true;
+      if (cancelled) return;
+      if (gesture.axis === 'tabs' && gesture.target && gesture.distance >= 54) this.navigateView(gesture.target);
+      if (gesture.axis === 'refresh' && gesture.distance >= 66) this.refreshBrowse();
+    }
+
+    navigateView(view) {
+      const direction = Math.sign(views.indexOf(view) - views.indexOf(this.view));
+      this.tabAnimation?.cancel();
+      this.switchView(view);
+      if (this.hasAttribute('workspace') || !direction) return;
+      this.scroller()?.scrollTo(0, 0);
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      this.tabAnimation = this.ui.content.animate([
+        { transform: `translate3d(${direction * 30}px,0,0)`, opacity: 0.68 },
+        { transform: 'translate3d(0,0,0)', opacity: 1 },
+      ], { duration: 210, easing: 'cubic-bezier(.2,.75,.2,1)' });
+    }
+
+    async refreshBrowse() {
+      if (this.refreshing) return;
+      this.refreshing = true;
+      const status = this.ui['pull-refresh'];
+      status.hidden = false;
+      status.textContent = 'Refreshing…';
+      const view = this.view;
+      try {
+        if (view === 'home') {
+          const discovery = this.loadDiscovery(true);
+          if (this.account?.connected) await this.loadFeed(true);
+          await Promise.all([discovery, this.loadSuggestions(true)]);
+        } else if (view === 'subscriptions') {
+          const selected = this.follows().find(row => row.id === this.localChannel) || this.follows()[0];
+          await Promise.all([
+            selected && this.loadChannel(selected.id, 1, true),
+            this.account?.connected && this.loadFeed(true),
+          ]);
+        }
+      } finally {
+        this.refreshing = false;
+        status.hidden = true;
+      }
+    }
+
     switchView(view) {
       this.view = view;
       this.channelView = null;
@@ -385,17 +484,21 @@
       return entry.items;
     }
 
-    async recommendationCandidates(seeds, channels) {
+    async recommendationCandidates(seeds, channels, refresh = false) {
       const topics = [...new Set(seeds.map(item => recommendations.query(item.title)).filter(Boolean))];
       const uploads = [...new Set(channels.filter(id => channelId.test(id)))];
       const groups = await Promise.all([
         ...topics.map(topic => this.recommendationSource('topic:' + topic, () => API.ytRecommendationCandidates(topic))),
-        ...uploads.map(id => this.recommendationSource('channel:' + id, () => API.ytChannelUploads(id))),
+        ...uploads.map(id => {
+          const key = 'channel:' + id;
+          if (refresh) this.recommendationSources.delete(key);
+          return this.recommendationSource(key, () => API.ytChannelUploads(id, 1, refresh));
+        }),
       ]);
       return groups.flat();
     }
 
-    async loadSuggestions() {
+    async loadSuggestions(refresh = false) {
       const history = this.history();
       const follows = this.recommendationFollows();
       const channels = recommendations.subscriptionChannels(follows, history, 4);
@@ -409,7 +512,7 @@
         if (!this.query && this.view === 'home' && !this.channelView && !this.watchCurrent) this.renderBrowse();
       };
       const linked = this.feed?.items || [];
-      const uploads = await this.recommendationCandidates([], channels);
+      const uploads = await this.recommendationCandidates([], channels, refresh);
       if (!active()) return;
       const subscribed = [...linked, ...uploads];
       const topics = recommendations.seeds(subscribed.filter(row => row.title));
@@ -516,6 +619,8 @@
       const followScroll = content.querySelector('.followed-channels')?.scrollLeft || 0;
       this.followedArtwork.disconnect();
       content.replaceChildren();
+      if (!this.browseTouch) this.ui.segments.style.setProperty('--tab-position', views.indexOf(this.view));
+      this.ui.segments.toggleAttribute('data-selected', !this.query);
       this.ui.segments.querySelectorAll('button').forEach(button =>
         button.setAttribute('aria-pressed', String(!this.query && button.dataset.view === this.view)));
       if (this.channelView) {
@@ -607,8 +712,8 @@
       }
       content.append(node('h2', 'list-title', 'Discover'), row);
       const discovery = this.discovery.get(this.topic);
-      if (!discovery || discovery.loading) this.showLoading(content);
-      else if (discovery.items?.length) this.list(content, '', discovery.items);
+      if (discovery?.items?.length) this.list(content, '', discovery.items);
+      else if (!discovery || discovery.loading) this.showLoading(content);
       else this.empty(content, 'Discovery unavailable', discovery.error || 'No videos were found for this topic.')
         .append(this.makeButton('Try again', () => { this.discovery.delete(this.topic); this.loadDiscovery(); }));
     }
@@ -653,6 +758,7 @@
     closeWatch() {
       clearInterval(this.watchTimer);
       this.watchCurrent = null;
+      this.removeAttribute('data-watching');
       this.ui['watch-page'].hidden = true;
       this.ui.browse.hidden = false;
       if (this.isConnected) {
@@ -667,6 +773,9 @@
       const scroller = this.scroller();
       if (!this.watchCurrent) this.watchScroll = scroller?.scrollTop || 0;
       this.watchCurrent = item;
+      this.setAttribute('data-watching', '');
+      this.ui['watch-comments'].open = false;
+      this.ui['comment-preview'].hidden = true;
       this.ui.browse.hidden = true;
       this.ui['watch-page'].hidden = false;
       this.renderWatchInfo();
@@ -727,7 +836,7 @@
         row.append(channel, button);
         content.append(row);
       }
-      if (item.description || item.views) {
+      if (item.description || item.views != null || item.upload_date) {
         const about = node('details', 'watch-description');
         const parts = [];
         if (typeof item.views === 'number') parts.push(new Intl.NumberFormat().format(item.views) + ' views');
@@ -744,8 +853,15 @@
         const data = await API.ytComments(item.id);
         if (this.watchCurrent !== item) return;
         list.replaceChildren();
-        if (!data.items?.length) list.append(node('p', 'status', 'No public comments available.'));
-        for (const comment of data.items || []) {
+        const comments = data.items || [];
+        if (!comments.length) list.append(node('p', 'status', 'No public comments available.'));
+        const top = comments.reduce((best, comment) => !best || (comment.likes || 0) > (best.likes || 0) ? comment : best, null);
+        if (top) {
+          const preview = this.ui['comment-preview'];
+          preview.replaceChildren(node('strong', '', top.author), node('span', '', top.text));
+          preview.hidden = false;
+        }
+        for (const comment of comments) {
           const row = node('article', 'watch-comment');
           const avatar = comment.avatar ? node('img', 'channel-avatar') : node('span', 'channel-avatar', comment.author?.charAt(0) || 'Y');
           if (comment.avatar) { avatar.src = comment.avatar; avatar.alt = ''; avatar.loading = 'lazy'; }
