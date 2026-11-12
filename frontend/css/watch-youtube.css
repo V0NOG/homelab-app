@@ -277,7 +277,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   width: 100%;
   height: 100%;
 }
-.watch-page[data-theater] .watch-player { height: min(74dvh, max(60vw, 270px)); border-radius: 0; }
+.watch-page[data-theater] .watch-player { height: min(74dvh, max(60vw, 270px)); border-radius: 10px; }
 :host(:not([workspace])) .watch-page[data-theater] .watch-player {
   height: min(70dvh, max(64vw, 270px));
 }
