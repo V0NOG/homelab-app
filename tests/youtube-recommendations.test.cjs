@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { query, rank, seeds } = require('../frontend/js/youtube-recommendations.js');
+const { query, rank, seeds, subscriptionChannels } = require('../frontend/js/youtube-recommendations.js');
 
 const creator = 'UCabcdefghijklmnopqrstuv';
 const space = { id: 'space000001', title: 'How the James Webb telescope sees distant galaxies', channel_id: creator, duration: 900, completed: true };
@@ -52,4 +52,26 @@ test('shared words in gameplay and movie clips do not displace a factual match',
   const clip = { ...short, title: 'The Prince of Egypt - The River of Blood Scene | Movieclips' };
   assert.deepEqual(rank({ current: documentary, candidates: [game, clip, actualMatch] }), [actualMatch]);
   assert.deepEqual(rank({ history: [documentary], candidates: [game, clip, actualMatch] }), [actualMatch]);
+});
+
+test('subscriptions lead Home and can also suggest a different creator on the same subject', () => {
+  const subscribed = musicRelated;
+  const neighboring = { ...music, id: 'music000003', channel_id: 'another-jazz-creator', title: 'Bebop jazz piano voicings' };
+  const follows = [{ id: 'jazz' }];
+  assert.equal(rank({ history: [space], follows, candidates: [related, subscribed] })[0], subscribed);
+  assert.deepEqual(rank({ follows, subscriptionSeeds: [subscribed], candidates: [unrelated, neighboring, subscribed] }),
+    [subscribed, neighboring]);
+});
+
+test('Up next prefers a subscribed creator among comparable topic matches', () => {
+  const subscribed = { ...related, id: 'space000008', channel_id: 'followed', title: 'James Webb telescope photographs distant galaxies' };
+  assert.deepEqual(rank({
+    current: space, follows: [{ id: 'followed' }], candidates: [related, unrelated, subscribed],
+  }), [subscribed, related]);
+});
+
+test('channel sampling reserves room to rotate through subscriptions', () => {
+  const follows = ['a', 'b', 'c', 'd', 'e'].map(id => ({ id }));
+  assert.deepEqual(subscriptionChannels(follows, [{ ...space, channel_id: 'e' }], 2, 0), ['e', 'a']);
+  assert.deepEqual(subscriptionChannels(follows, [{ ...space, channel_id: 'e' }], 2, 1), ['e', 'b']);
 });

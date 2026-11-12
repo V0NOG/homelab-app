@@ -35,6 +35,16 @@
     return chosen;
   }
 
+  function subscriptionChannels(follows, history, limit, day = Math.floor(Date.now() / 86400000)) {
+    const ids = follows.map(row => row.id);
+    if (ids.length <= limit) return ids;
+    const preferred = [...new Set(interests(history).map(({ item }) => item.channel_id))]
+      .filter(id => ids.includes(id)).slice(0, Math.floor(limit / 2));
+    const remaining = ids.filter(id => !preferred.includes(id));
+    const offset = day % remaining.length;
+    return [...preferred, ...remaining.slice(offset), ...remaining.slice(0, offset)].slice(0, limit);
+  }
+
   function titleSignature(item) {
     const title = String(item.title || '');
     return { terms: words(title), numbers: (title.match(/\d+/g) || []).join(' ') };
@@ -55,7 +65,7 @@
     return '';
   }
 
-  function rank({ current, history = [], follows = [], candidates = [], limit = 10 }) {
+  function rank({ current, history = [], follows = [], subscriptionSeeds = [], candidates = [], limit = 10 }) {
     const watched = new Set(history.map(row => row.id));
     const channels = new Set(follows.map(row => row.id));
     const seenTitles = [...history, ...(current ? [current] : [])].map(titleSignature);
@@ -75,6 +85,7 @@
     }
     const profile = interests(history).filter(entry => entry.item.id !== current?.id).map(entry =>
       ({ ...entry, terms: words(entry.item.title) }));
+    const subscribedTopics = subscriptionSeeds.map(item => ({ item, terms: words(item.title) }));
     const currentTerms = words(current?.title);
     const focus = [...String(current?.title || '').matchAll(/\b(?:this|that|these)\s+([\p{L}]+)/giu)]
       .flatMap(match => words(match[1]));
@@ -99,14 +110,17 @@
         const match = similarity(item, interestTerms, row, rowTerms);
         return match.topic ? weight * (match.score + (match.channel && !match.format ? 2.8 : 0)) : 0;
       }).sort((a, b) => b - a);
-      const preference = (affinity[0] || 0) + (affinity[1] || 0) * 0.25 + (followed ? 2.4 : 0);
+      const preference = (affinity[0] || 0) + (affinity[1] || 0) * 0.25;
       if (current) {
         const match = similarity(current, currentTerms, row, rowTerms);
         if (!match.topic) continue;
         const focusBonus = focus.some(word => rowTerms.includes(word)) ? 3 : 0;
-        ranked.push({ row, score: match.score * 2 + focusBonus + (match.channel ? 4 : 0) - (match.format ? 2 : 0) + Math.min(4, preference * 0.3) });
-      } else if (preference >= 1.25) {
-        ranked.push({ row, score: preference });
+        ranked.push({ row, score: match.score * 2 + focusBonus + (match.channel ? 4 : 0) - (match.format ? 2 : 0) + Math.min(3, preference * 0.3) + (followed ? 4.5 : 0) });
+      } else {
+        const similarCreator = Math.max(0, ...subscribedTopics.map(({ item, terms: topic }) =>
+          item.id === row.id ? 0 : similarity(item, topic, row, rowTerms).score));
+        const score = preference + similarCreator * 0.65 + (followed ? 12 : 0);
+        if (score >= 1.25) ranked.push({ row, score });
       }
     }
 
@@ -127,7 +141,7 @@
     return result;
   }
 
-  const recommendations = { query, seeds, rank };
+  const recommendations = { query, seeds, rank, subscriptionChannels };
   if (typeof module !== 'undefined') module.exports = recommendations;
   else window.PiMediaYouTubeRecommendations = recommendations;
 })();
