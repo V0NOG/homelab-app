@@ -7,11 +7,11 @@ import secrets
 import signal
 import time
 from dataclasses import dataclass
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 import httpx
 from fastapi import HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 TOKEN = re.compile(r"[A-Za-z0-9_-]{32}")
@@ -32,6 +32,7 @@ class Session:
     playlist: str
     tracks: dict[str, tuple[str, tuple[str, ...]]]
     headers: dict[str, str]
+    captions: tuple[str, ...] = ()
 
 
 _sessions: dict[str, Session] = {}
@@ -47,6 +48,47 @@ def media_url(url: str) -> str:
     except ValueError:
         pass
     raise HTTPException(502, "YouTube returned an unsupported media source.")
+
+
+def caption_url(url: str) -> str:
+    try:
+        parsed = urlsplit(url)
+        if (parsed.scheme == "https" and parsed.hostname == "www.youtube.com"
+                and parsed.path == "/api/timedtext" and parsed.port in (None, 443)
+                and not parsed.username and not parsed.password):
+            return url
+    except ValueError:
+        pass
+    raise HTTPException(502, "YouTube returned an unsupported caption source.")
+
+
+def caption_tracks(info: dict) -> list[tuple[dict, str]]:
+    tracks = []
+    seen = set()
+    for group in ("subtitles", "automatic_captions"):
+        automatic = group == "automatic_captions"
+        for key, entries in (info.get(group) or {}).items():
+            for entry in entries:
+                if not isinstance(entry, dict) or entry.get("ext") != "vtt":
+                    continue
+                try:
+                    url = caption_url(entry.get("url") or "")
+                except HTTPException:
+                    continue
+                params = parse_qs(urlsplit(url).query)
+                language = params.get("lang", [key])[0]
+                if automatic and params.get("tlang"):
+                    continue
+                if (language, automatic) in seen:
+                    break
+                seen.add((language, automatic))
+                name = (entry.get("name") or language).removesuffix(" (Original)")
+                tracks.append(({
+                    "language": language, "label": name + (" (auto-generated)" if automatic else ""),
+                    "automatic": automatic,
+                }, url))
+                break
+    return tracks
 
 
 def rewrite_playlist(text: str, source: str, track: str = "video") -> tuple[str, tuple[str, ...]]:
@@ -108,9 +150,9 @@ async def _resolve(binary: str, video_id: str) -> dict:
     return info
 
 
-async def _get(client: httpx.AsyncClient, url: str, headers: dict, *, stream=False) -> httpx.Response:
+async def _get(client: httpx.AsyncClient, url: str, headers: dict, *, stream=False, validate_url=media_url) -> httpx.Response:
     for _ in range(3):
-        request = client.build_request("GET", media_url(url), headers=headers)
+        request = client.build_request("GET", validate_url(url), headers=headers)
         response = await client.send(request, stream=True)
         if response.is_redirect and (target := response.headers.get("location")):
             await response.aclose()
@@ -170,13 +212,19 @@ async def open_session(binary: str, video_id: str, owner: str) -> dict:
     if len(_sessions) >= 48:
         _sessions.pop(next(iter(_sessions)))
     token = secrets.token_urlsafe(24)
-    _sessions[token] = Session(owner, now + _TTL, "\n".join(master), tracks, headers)
+    captions = caption_tracks(info)
+    _sessions[token] = Session(owner, now + _TTL, "\n".join(master), tracks, headers,
+                               tuple(url for _, url in captions))
     return {
         "token": token, "kind": "hls", "url": f"/api/v1/youtube/playback/{token}/index.m3u8",
         "title": info.get("title") or "", "channel": info.get("channel") or "",
         "channel_id": info.get("channel_id") or "", "duration": info.get("duration") or 0,
         "description": str(info.get("description") or "")[:6000],
         "views": info.get("view_count"), "upload_date": info.get("upload_date") or "",
+        "subtitles": [
+            {**track, "index": index, "url": f"/api/v1/youtube/playback/{token}/captions/{index}.vtt"}
+            for index, (track, _) in enumerate(captions)
+        ],
 
     }
 
@@ -198,6 +246,20 @@ def track_data(active: Session, track: str) -> tuple[str, tuple[str, ...]]:
     if track not in active.tracks:
         raise HTTPException(404, "Unknown YouTube media track.")
     return active.tracks[track]
+
+
+async def caption(token: str, index: int) -> Response:
+    active = session(token)
+    if not 0 <= index < len(active.captions):
+        raise HTTPException(404, "Unknown YouTube caption track.")
+    try:
+        async with httpx.AsyncClient(timeout=10, trust_env=False, follow_redirects=False) as client:
+            upstream = await _get(client, active.captions[index], active.headers, validate_url=caption_url)
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, "Could not reach the YouTube caption source.") from exc
+    if not upstream.content.removeprefix(b"\xef\xbb\xbf").startswith(b"WEBVTT"):
+        raise HTTPException(502, "YouTube did not return a usable caption track.")
+    return Response(upstream.content, media_type="text/vtt", headers=_CACHE_CONTROL)
 
 
 async def segment(token: str, track: str, index: int, byte_range: str) -> StreamingResponse:

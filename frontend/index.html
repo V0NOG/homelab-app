@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '600';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '601';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -9456,7 +9456,7 @@
      :class="{ idle: !p.controls && !p.notice && !p.closing, paused: p.paused, local: p.local, 'in-fullscreen': p.fullscreen, noticing: !!p.notice, ['sub-'+p.subSize]: true }"
      @mousemove="p.poke()" @touchstart.passive="p.poke()" :role="p.inline && !p.fullscreen ? 'region' : 'dialog'" :aria-modal="p.inline && !p.fullscreen ? null : 'true'" :aria-label="'Playing ' + p.title()">
   <video id="pmPlayerVideo" playsinline preload="auto" x-webkit-airplay="allow" @click="p.menu ? (p.menu='') : p.toggle()" @dblclick="p.toggleFullscreen()"
-         @webkitbeginfullscreen="p.fullscreen = true" @webkitendfullscreen="p.syncFullscreen()"
+         @webkitbeginfullscreen="p.enterNativeFullscreen()" @webkitendfullscreen="p.leaveNativeFullscreen()"
          @timeupdate="p.onTime()" @progress="p.onTime()" @play="p.onPlay()" @pause="p.onPause()" @waiting="p.onWaiting()"
          @playing="p.onPlaying()" @ended="p.onEnded()" @error="p.onError()" @loadedmetadata="p.onTime()"></video>
   <div class="pmPShade"></div>
@@ -9490,7 +9490,7 @@
     </button>
     <div class="pmPTitle"><b x-text="p.title()"></b><small x-text="p.subtitle()"></small></div>
     <span class="pmPChip" :class="{ local: p.local }" x-show="p.kind && !p.notice" x-text="p.chipLabel()"></span>
-    <button type="button" class="pmPPill pmPSubscribe" x-show="p.external && p.item?.channel_id" x-cloak
+    <button type="button" class="pmPPill pmPSubscribe" x-show="p.external && p.fullscreen && p.item?.channel_id" x-cloak
       :class="{ primary: !p.external?.subscribed }" :aria-pressed="!!p.external?.subscribed"
       @click.stop="if (p.external?.subscribe) p.external.subscribed = p.external.subscribe()"
       x-text="p.external?.subscribed ? 'Subscribed' : 'Subscribe'"></button>
@@ -9600,7 +9600,7 @@
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=457"></script>
-<script defer src="/js/views/watch.js?v=15"></script>
+<script defer src="/js/views/watch.js?v=16"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=435"></script>
 <script defer src="/js/views/music-cinema.js?v=463"></script>
@@ -9620,7 +9620,7 @@
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
 <script defer src="/js/youtube-recommendations.js?v=4"></script>
 <script defer src="/js/youtube-profile.js?v=1"></script>
-<script defer src="/js/watch-youtube.js?v=14"></script>
+<script defer src="/js/watch-youtube.js?v=15"></script>
 <script defer src="/js/phone/pm3.js?v=558"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
