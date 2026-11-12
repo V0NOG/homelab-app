@@ -55,11 +55,21 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 :host([workspace]) .segments button[aria-pressed=true] { color: var(--gs-ink-on-lens, #142231); background: var(--gs-lens, #deecf7); }
 .status { margin: 9px 0; color: var(--yt-muted); font-size: 14px; }
 .feature { position: relative; display: grid; align-items: end; width: 100%; min-height: 165px; aspect-ratio: 1.7; border-radius: 16px; overflow: hidden; color: white; text-align: left; background: #101a23; }
-:host([workspace]) .feature { aspect-ratio: auto; height: clamp(190px, 23vw, 320px); }
+.home-featured {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+}
+.home-featured .feature { grid-column: span 2; aspect-ratio: 16 / 9; min-height: 0; }
+@media (min-width: 900px) {
+  .home-featured { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 .feature img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .feature::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, #071018ee, transparent 90%); }
 .feature div { position: relative; z-index: 1; padding: 16px; display: grid; gap: 5px; }
-:host([workspace]) .feature div { padding: 24px; }
+:host([workspace]) .feature div { padding: clamp(12px, 2vw, 24px); }
+.home-featured .feature strong { font-size: clamp(17px, 2vw, 28px); }
 .feature strong { font-size: clamp(21px, 2.4vw, 35px); letter-spacing: -.035em; line-height: 1.15; }
 .feature span { font-size: 13px; }
 .feature .resume { width: max-content; padding: 6px 12px; border-radius: 99px; background: #f1f7fb; color: #101923; font-weight: 650; margin-top: 4px; }
@@ -100,7 +110,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .channel-subscribe { flex: none; min-height: 36px; }
 .channel-subscribe[aria-pressed=false] { background: #f1f3f5; color: #15181c; border-color: transparent; font-weight: 650; }
 
-:host([workspace]) .feature.is-compact { width: min(100%, var(--feature-width, 640px)); height: auto; aspect-ratio: 16 / 9; }
+:host([workspace]) .feature.is-compact img { object-fit: contain; }
 .watch-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 .watch-layout > article, .watch-related { min-width: 0; }
 .watch-player { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 15px; background: #000; color: #fff; }
@@ -213,23 +223,33 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 :host(:not([workspace])) .segments button[aria-pressed=true] { background: transparent; box-shadow: none; }
 .pull-refresh {
   position: absolute;
-  z-index: 2;
-  top: -2px;
+  z-index: 4;
+  top: -16px;
   left: 50%;
-  transform: translateX(-50%);
-  padding: 7px 12px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
   border: 1px solid var(--yt-line);
-  border-radius: 999px;
+  border-radius: 50%;
   background: var(--glass, var(--bg, #161b23));
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
-  font-size: 12px;
-  font-weight: 650;
-  white-space: nowrap;
+  opacity: var(--pull, 0);
+  transform: translate(-50%, calc(var(--pull, 0) * 37px)) scale(calc(.72 + var(--pull, 0) * .28));
   pointer-events: none;
 }
+.pull-refresh svg { width: 21px; height: 21px; }
+.refresh-arrow { transform: rotate(calc(var(--pull, 0) * 200deg)); transform-origin: center; }
+.pull-refresh[data-ready] { color: var(--tint, #49a5ff); }
+.refresh-spinner { display: none; stroke-dasharray: 70 30; transform-origin: center; }
+.pull-refresh[data-refreshing] .refresh-arrow { display: none; }
+.pull-refresh[data-refreshing] .refresh-spinner { display: block; animation: youtube-refresh-spin .8s linear infinite; }
+.refresh-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@keyframes youtube-refresh-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   :host(:not([workspace])) .segments[data-selected]::before { transition: none; }
+  .pull-refresh[data-refreshing] .refresh-spinner { animation-duration: 2s; }
 }
 
 .video-slot .pmPlayer:fullscreen {
@@ -249,3 +269,8 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   :host([workspace]) .watch-page[data-theater] .watch-comments { grid-area: 3 / 1; margin-top: 0; }
   :host([workspace]) .watch-page[data-theater] .watch-related { grid-area: 2 / 2 / span 2; }
 }
+
+.skeleton-art { background: var(--yt-fill); animation: youtube-art-loading 1.3s ease-in-out infinite alternate; }
+.followed-art .channel-avatar.skeleton-art { background: var(--yt-fill); }
+@keyframes youtube-art-loading { to { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .skeleton-art { animation: none; } }

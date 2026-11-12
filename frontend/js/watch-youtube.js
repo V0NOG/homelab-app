@@ -29,14 +29,55 @@
     return id && videoId.test(id) ? id : '';
   }
 
+  const uploadAge = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+  const uploadDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
+  const skeletonCards = '<div class="skeleton-grid" aria-hidden="true">' +
+    '<div class="skeleton-card"><i></i><i></i></div>'.repeat(4) + '</div>';
+
+  function videoUploadTime(item) {
+    let date = item.published_at;
+    if (!date && /^\d{8}$/.test(item.upload_date || '')) {
+      date = `${item.upload_date.slice(0, 4)}-${item.upload_date.slice(4, 6)}-${item.upload_date.slice(6)}`;
+    }
+    const approximate = !date && Number.isFinite(item.published_at_estimate);
+    const ms = approximate ? item.published_at_estimate * 1000 : Date.parse(date || '');
+    if (!Number.isFinite(ms) || ms > Date.now()) return null;
+    const days = Math.floor((Date.now() - ms) / 86400000);
+    const [unit, value] = days >= 365 ? ['year', days / 365] : days >= 30 ? ['month', days / 30]
+      : days >= 7 ? ['week', days / 7] : ['day', days];
+    const time = node('time', 'upload-age', uploadAge.format(-Math.floor(value), unit));
+    if (!approximate) {
+      time.dateTime = new Date(ms).toISOString();
+      time.title = uploadDate.format(ms);
+    }
+    return time;
+  }
+
   class PiMediaYouTube extends HTMLElement {
     constructor() {
       super();
       this.attachShadow({ mode: 'open' });
       this.shadowRoot.innerHTML = `
-        <link rel="stylesheet" href="/css/watch.css?v=12">
-        <link rel="stylesheet" href="/css/watch-youtube.css?v=8">
-        <section class="surface">
+        <style>
+          [hidden] { display: none !important; }
+          .loading-shell { padding-block: 2px 24px; }
+          .skeleton-heading, .skeleton-tabs, .skeleton-card i {
+            display: block;
+            background: var(--fill, color-mix(in srgb, currentColor 11%, transparent));
+          }
+          .skeleton-heading { width: 132px; height: 30px; border-radius: 8px; margin-bottom: 16px; }
+          .skeleton-tabs { width: min(320px, 100%); height: 36px; border-radius: 18px; margin-bottom: 20px; }
+          .skeleton-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 15px; }
+          .skeleton-card i:first-child { aspect-ratio: 16/9; border-radius: 10px; }
+          .skeleton-card i:last-child { width: 70%; height: 11px; border-radius: 6px; margin-top: 8px; }
+          @media (min-width: 900px) { :host([workspace]) .skeleton-grid { grid-template-columns: repeat(4,minmax(0,1fr)); } }
+          .loading-error button { font: inherit; color: inherit; }
+        </style>
+        <div class="loading-shell" role="status" aria-label="Loading YouTube">
+          <div class="skeleton-heading"></div><div class="skeleton-tabs"></div>${skeletonCards}
+        </div>
+        <div class="loading-error" hidden>Couldn’t load YouTube. <button type="button">Retry</button></div>
+        <section class="surface" hidden>
           <div class="browse">
             <div class="heading"><div><h1>YouTube</h1></div><button class="account quiet" type="button" hidden>${icon('account')}<span></span></button></div>
             <form class="search-field" hidden>${icon('search')}<input type="search" aria-label="Search YouTube" placeholder="Search YouTube or paste a link" enterkeyhint="search" autocomplete="off" maxlength="500" required><button class="clear-search" type="button" aria-label="Clear search" hidden>${icon('clear')}</button></form>
@@ -46,7 +87,10 @@
               <button type="button" data-view="history" aria-pressed="false">History</button>
             </nav>
             <p class="status" role="status" hidden></p>
-            <p class="pull-refresh" role="status" hidden></p>
+            <div class="pull-refresh" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path class="refresh-arrow" d="M20 11a8 8 0 1 0-2 6m2-12v6h-6"/><circle class="refresh-spinner" cx="12" cy="12" r="8" pathLength="100"/></svg>
+              <span class="refresh-status" role="status"></span>
+            </div>
             <div class="content"></div>
           </div>
           <section class="watch-page" aria-label="YouTube video" hidden>
@@ -62,7 +106,7 @@
             </div>
           </section>
         </section>`;
-      this.ui = Object.fromEntries(['.browse','.account','.search-field','input','.clear-search','.segments','.status','.pull-refresh','.content',
+      this.ui = Object.fromEntries(['.surface','.loading-shell','.loading-error','.browse','.account','.search-field','input','.clear-search','.segments','.status','.pull-refresh','.refresh-status','.content',
         '.watch-page','.video-slot','.watch-info','.watch-comments','.comment-preview','.watch-comment-list','.watch-related']
         .map(selector => [selector.replace('.', ''), this.shadowRoot.querySelector(selector)]));
       this.view = 'home';
@@ -102,13 +146,34 @@
         const target = event.target.closest('[data-view]');
         if (target) this.navigateView(target.dataset.view);
       });
-      const browse = this.ui.browse;
-      browse.addEventListener('touchstart', event => this.startBrowseTouch(event), { passive: true });
-      browse.addEventListener('touchmove', event => this.moveBrowseTouch(event), { passive: false });
-      browse.addEventListener('touchend', () => this.endBrowseTouch());
-      browse.addEventListener('touchcancel', () => this.endBrowseTouch(true));
+      this.ui['loading-error'].querySelector('button').addEventListener('click', () => this.loadStyles());
+      this.loadStyles();
       this.ui.account.addEventListener('click', () => this.account?.connected ? this.switchView('subscriptions') : this.connect());
       this.onFocus = () => { if (!this.account?.connected && !this.connecting) this.refreshAccount(); };
+    }
+
+    async loadStyles() {
+      this.ui['loading-error'].hidden = true;
+      this.ui['loading-shell'].hidden = false;
+      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=9'].map(href => {
+        const link = node('link');
+        link.rel = 'stylesheet';
+        link.href = href;
+        return link;
+      });
+      try {
+        await Promise.all(links.map(link => new Promise((resolve, reject) => {
+          link.addEventListener('load', resolve, { once: true });
+          link.addEventListener('error', reject, { once: true });
+          this.shadowRoot.append(link);
+        })));
+        this.ui.surface.hidden = false;
+      } catch {
+        links.forEach(link => link.remove());
+        this.ui['loading-error'].hidden = false;
+      } finally {
+        this.ui['loading-shell'].hidden = true;
+      }
     }
 
     connectedCallback() {
@@ -118,6 +183,15 @@
       let theater = false;
       try { theater = !!this.viewModeKey && localStorage.getItem(this.viewModeKey) === 'theater'; } catch {}
       this.setTheater(theater);
+      const scroll = !this.hasAttribute('workspace') && this.scroller();
+      if (scroll) {
+        this.touchEvents = new AbortController();
+        const { signal } = this.touchEvents;
+        scroll.addEventListener('touchstart', event => this.startBrowseTouch(event), { signal, passive: true });
+        scroll.addEventListener('touchmove', event => this.moveBrowseTouch(event), { signal, passive: false });
+        scroll.addEventListener('touchend', () => this.endBrowseTouch(), { signal });
+        scroll.addEventListener('touchcancel', () => this.endBrowseTouch(true), { signal });
+      }
       window.addEventListener('focus', this.onFocus);
       this.renderBrowse();
       this.refreshAccount();
@@ -128,6 +202,7 @@
     disconnectedCallback() {
       this.request++;
       this.suggestionRequest++;
+      this.touchEvents?.abort();
       this.endBrowseTouch(true);
       this.tabAnimation?.cancel();
       clearTimeout(this.accountPoll);
@@ -194,6 +269,22 @@
         else this.renderBrowse();
         if (this.view === 'home') this.loadSuggestions();
       }
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(() => {
+        const buttons = [...this.shadowRoot.querySelectorAll(`.channel-subscribe[data-channel-id="${id}"]`)];
+        if (this.watchCurrent?.channel_id === id) {
+          const shared = this.player()?.root()?.querySelector('.pmPSubscribe');
+          if (shared) buttons.push(shared);
+        }
+        for (const button of buttons) {
+          if (!button.getClientRects().length) continue;
+          button.getAnimations().forEach(animation => animation.cancel());
+          button.animate([
+            { transform: 'scale(.9)', opacity: .75 },
+            { transform: exists ? 'scale(1.03)' : 'scale(1.09)', opacity: 1, offset: .58 },
+            { transform: 'scale(1)', opacity: 1 },
+          ], { duration: 320, easing: 'cubic-bezier(.2,.75,.2,1)' });
+        }
+      });
       return !exists;
     }
 
@@ -238,7 +329,7 @@
       if (!channelId.test(id) || this.channelDetails.has(id)) return;
       this.channelDetails.set(id, null);
       try { this.channelDetails.set(id, await API.ytChannel(id)); }
-      catch { this.channelDetails.delete(id); return; }
+      catch { this.channelDetails.set(id, false); }
       if (!this.isConnected) return;
       const visibleFollow = this.view === 'subscriptions' && this.follows().some(row => row.id === id);
       if (this.channelView?.id === id || this.searchChannels.some(row => row.id === id) || visibleFollow) this.renderBrowse();
@@ -263,23 +354,32 @@
       return true;
     }
 
+    channelArtwork(className, url, pending, fallback = '') {
+      if (!url) return node('span', className + (pending ? ' skeleton-art' : ''), pending ? '' : fallback);
+      const image = node('img', className + ' skeleton-art');
+      image.alt = '';
+      image.loading = 'lazy';
+      image.addEventListener('load', () => image.classList.remove('skeleton-art'), { once: true });
+      image.addEventListener('error', () => {
+        if (fallback) image.replaceWith(node('span', className, fallback));
+        else image.remove();
+      }, { once: true });
+      image.src = url;
+      return image;
+    }
+
     channelCard(channel, details = false) {
       const info = this.channelDetails.get(channel.id) || channel;
       const card = node('div', details ? 'channel-card channel-page' : 'channel-card');
-      if (info.banner) {
-        const banner = node('img', 'channel-banner');
-        banner.src = info.banner;
-        banner.alt = '';
-        card.append(banner);
-      }
+      const pending = this.channelDetails.get(channel.id) == null;
+      if (info.banner || pending) card.append(this.channelArtwork('channel-banner', info.banner, pending));
       const body = node('div', 'channel-card-body');
       const identity = details ? node('div', 'channel-identity') : node('button', 'channel-identity');
       if (!details) {
         identity.type = 'button';
         identity.addEventListener('click', () => this.openChannel(channel));
       }
-      const avatar = info.avatar ? node('img', 'channel-avatar') : node('span', 'channel-avatar', (info.title || 'Y').charAt(0));
-      if (info.avatar) { avatar.src = info.avatar; avatar.alt = ''; }
+      const avatar = this.channelArtwork('channel-avatar', info.avatar, pending, (info.title || 'Y').charAt(0));
       const labels = node('span', 'channel-labels');
       const count = typeof info.subscribers === 'number' ? new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(info.subscribers) + ' subscribers' : '';
       labels.append(node(details ? 'h1' : 'strong', '', info.title), node('small', '', [info.handle, count].filter(Boolean).join(' · ')));
@@ -288,6 +388,7 @@
       const button = this.makeButton(subscribed ? 'Subscribed' : 'Subscribe', () =>
         this.toggleFollow({ channel_id: info.id, channel: info.title }));
       button.classList.add('channel-subscribe');
+      button.dataset.channelId = info.id;
       button.setAttribute('aria-pressed', String(subscribed));
       body.append(identity, button);
       card.append(body);
@@ -374,10 +475,14 @@
     startBrowseTouch(event) {
       this.endBrowseTouch(true);
       const touch = event.touches[0];
-      if (this.hasAttribute('workspace') || event.touches.length !== 1 || touch.clientX < 24 ||
-          this.query || this.channelView || this.watchCurrent ||
-          event.target.closest?.('input, .topics, .followed-channels')) return;
-      this.browseTouch = { x: touch.clientX, y: touch.clientY, atTop: (this.scroller()?.scrollTop || 0) <= 1 };
+      const target = event.composedPath()[0];
+      if (event.touches.length !== 1 || touch.clientX < 24 || this.watchCurrent ||
+          this.ui.surface.hidden || target.closest?.('input, textarea, select')) return;
+      this.browseTouch = {
+        x: touch.clientX, y: touch.clientY,
+        atTop: (this.scroller()?.scrollTop || 0) <= 1,
+        rail: target.closest?.('.topics, .followed-channels'),
+      };
     }
 
     moveBrowseTouch(event) {
@@ -387,9 +492,17 @@
       const touch = event.touches[0];
       const dx = touch.clientX - gesture.x, dy = touch.clientY - gesture.y;
       if (!gesture.axis) {
-        const pulling = gesture.atTop && !this.refreshing && this.view !== 'history' && dy > Math.abs(dx) * 1.25;
+        const pulling = gesture.atTop && !this.refreshing && !this.query && !this.channelView &&
+          this.view !== 'history' && dy > Math.abs(dx) * 1.25;
         if (Math.abs(dx) < 8 && Math.abs(dy) < 8 && !pulling) return;
-        if (Math.abs(dx) > Math.abs(dy) * 1.25) gesture.axis = 'tabs';
+        if (Math.abs(dx) > Math.abs(dy) * 1.25) {
+          const rail = gesture.rail;
+          if (rail && (dx < 0 ? rail.scrollLeft + rail.clientWidth < rail.scrollWidth - 1 : rail.scrollLeft > 1)) {
+            this.endBrowseTouch(true);
+            return;
+          }
+          gesture.axis = 'tabs';
+        }
         else if (pulling) gesture.axis = 'refresh';
         else { this.endBrowseTouch(true); return; }
       }
@@ -407,7 +520,9 @@
         gesture.distance = dy;
         const status = this.ui['pull-refresh'];
         status.hidden = false;
-        status.textContent = dy >= 66 ? 'Release to refresh' : 'Pull to refresh';
+        const progress = Math.max(0, Math.min(1, dy / 66));
+        status.style.setProperty('--pull', progress);
+        status.toggleAttribute('data-ready', dy >= 66);
       }
     }
 
@@ -442,7 +557,9 @@
       this.refreshing = true;
       const status = this.ui['pull-refresh'];
       status.hidden = false;
-      status.textContent = 'Refreshing…';
+      status.setAttribute('data-refreshing', '');
+      status.style.setProperty('--pull', 1);
+      this.ui['refresh-status'].textContent = 'Refreshing…';
       const view = this.view;
       try {
         if (view === 'home') {
@@ -459,6 +576,9 @@
       } finally {
         this.refreshing = false;
         status.hidden = true;
+        status.removeAttribute('data-refreshing');
+        status.removeAttribute('data-ready');
+        this.ui['refresh-status'].textContent = '';
       }
     }
 
@@ -559,7 +679,10 @@
       const seconds = Math.floor(item.duration);
       if (seconds > 0) thumb.append(node('span', 'duration', `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`));
       const meta = node('span');
-      meta.append(node('strong', '', item.title), node('small', '', item.channel || 'YouTube'));
+      const byline = node('small', 'video-byline', item.channel || 'YouTube');
+      const uploaded = videoUploadTime(item);
+      if (uploaded) byline.append(document.createTextNode(' · '), uploaded);
+      meta.append(node('strong', '', item.title), byline);
       button.append(thumb, meta);
       button.addEventListener('click', () => this.play(item, queue));
       return button;
@@ -594,17 +717,10 @@
         const button = node('button', 'followed-channel');
         button.type = 'button';
         button.addEventListener('click', () => this.openChannel(info));
-        const avatar = info.avatar ? node('img', 'channel-avatar') : node('span', 'channel-avatar', info.title.charAt(0));
-        if (info.avatar) { avatar.src = info.avatar; avatar.alt = ''; avatar.loading = 'lazy'; }
+        const pending = this.channelDetails.get(row.id) == null;
         const art = node('span', 'followed-art');
-        if (info.banner) {
-          const banner = node('img', 'followed-banner');
-          banner.src = info.banner;
-          banner.alt = '';
-          banner.loading = 'lazy';
-          art.append(banner);
-        }
-        art.append(avatar);
+        if (info.banner || pending) art.append(this.channelArtwork('followed-banner', info.banner, pending));
+        art.append(this.channelArtwork('channel-avatar', info.avatar, pending, (info.title || 'Y').charAt(0)));
         button.append(art, node('strong', '', info.title));
         strip.append(button);
         if (!this.channelDetails.has(row.id)) {
@@ -622,9 +738,11 @@
     }
 
     showLoading(container) {
-      const status = node('p', 'status', 'Loading…');
-      status.setAttribute('role', 'status');
-      container.append(status);
+      const placeholder = node('div');
+      placeholder.setAttribute('role', 'status');
+      placeholder.setAttribute('aria-label', 'Loading videos');
+      placeholder.innerHTML = skeletonCards;
+      container.append(placeholder);
     }
 
     renderBrowse() {
@@ -706,6 +824,8 @@
         content.append(this.makeButton('Disconnect YouTube', () => this.disconnect()));
         return;
       }
+      const discovery = this.discovery.get(this.topic);
+      const featuredIds = new Set();
       const resumable = history.find(item => item.position > 0 && (!item.duration || item.position < item.duration - 3));
       if (resumable) {
         const feature = node('button', 'feature');
@@ -714,9 +834,17 @@
                     node('span', '', resumable.channel), node('span', 'resume', '▶ Resume'));
         feature.append(this.featureImage(resumable, feature), copy);
         feature.addEventListener('click', () => this.play(resumable, this.feed?.items || this.suggestions));
-        content.append(feature);
+        if (this.hasAttribute('workspace')) {
+          const featured = node('div', 'home-featured');
+          const companions = [...new Map([...this.suggestions, ...(discovery?.items || [])]
+            .filter(item => videoId.test(item.id) && !history.some(row => row.id === item.id))
+            .map(item => [item.id, item])).values()].slice(0, 2);
+          companions.forEach(item => featuredIds.add(item.id));
+          featured.append(feature, ...companions.map(item => this.card(item, companions)));
+          content.append(featured);
+        } else content.append(feature);
       }
-      this.list(content, this.recommendationFollows().length ? 'Recommended for you' : 'Related to what you watched', this.suggestions);
+      this.list(content, this.recommendationFollows().length ? 'Recommended for you' : 'Related to what you watched', this.suggestions.filter(item => !featuredIds.has(item.id)));
       const row = node('div', 'channel-row topics');
       for (const [topic, title] of topics) {
         const button = this.makeButton(title, () => { this.topic = topic; this.renderBrowse(); this.loadDiscovery(); });
@@ -724,8 +852,7 @@
         row.append(button);
       }
       content.append(node('h2', 'list-title', 'Discover'), row);
-      const discovery = this.discovery.get(this.topic);
-      if (discovery?.items?.length) this.list(content, '', discovery.items);
+      if (discovery?.items?.length) this.list(content, '', discovery.items.filter(item => !featuredIds.has(item.id)));
       else if (!discovery || discovery.loading) this.showLoading(content);
       else this.empty(content, 'Discovery unavailable', discovery.error || 'No videos were found for this topic.')
         .append(this.makeButton('Try again', () => { this.discovery.delete(this.topic); this.loadDiscovery(); }));
@@ -745,8 +872,7 @@
       image.addEventListener('error', fallback);
       image.addEventListener('load', () => {
         if (image.naturalWidth < 300) { fallback(); return; }
-        if (this.hasAttribute('workspace') && image.naturalWidth < Math.max(700, (feature.parentElement?.clientWidth || 0) * 0.9)) {
-          feature.style.setProperty('--feature-width', Math.min(640, image.naturalWidth) + 'px');
+        if (this.hasAttribute('workspace') && image.naturalWidth < (feature.clientWidth || 0)) {
           feature.classList.add('is-compact');
         }
       });
@@ -845,6 +971,7 @@
           button.setAttribute('aria-pressed', String(state));
         });
         button.classList.add('channel-subscribe', 'watch-subscribe');
+        button.dataset.channelId = item.channel_id;
         button.setAttribute('aria-pressed', String(subscribed));
         row.append(channel, button);
         content.append(row);
@@ -960,7 +1087,7 @@
       return player.play(item.id, { item: label(item), start, external });
     }
 
-    async search(query) {
+    async search(query, prefetched) {
       if (!query) return;
       if (this.watchCurrent) await this.player()?.close();
       const request = ++this.request;
@@ -981,7 +1108,7 @@
       this.renderBrowse();
       this.status('Searching YouTube…');
       try {
-        const { items, channels } = await API.ytSearch(query);
+        const { items, channels } = prefetched || await API.ytSearch(query);
         if (request !== this.request) return;
         this.searchResults = items || [];
         this.searchChannels = channels || [];
@@ -993,5 +1120,85 @@
       }
     }
   }
+  window.pmYouTubeSearch = () => ({
+    query: '',
+    rows: [],
+    active: -1,
+    open: false,
+    loading: false,
+    failed: false,
+    timer: 0,
+    pending: null,
+    result: null,
+
+    target() {
+      return this.$el.closest('.torrentDesktopV3Workspace')?.querySelector('pm-youtube[workspace]');
+    },
+    dismiss() {
+      clearTimeout(this.timer);
+      this.open = false;
+      this.active = -1;
+    },
+    schedule(value = this.query) {
+      this.query = value;
+      clearTimeout(this.timer);
+      this.rows = [];
+      this.active = -1;
+      this.failed = false;
+      const query = this.query.trim();
+      this.open = query.length >= 2 && query.length <= 200 && !/^https?:/i.test(query);
+      this.loading = this.open;
+      if (this.open) this.timer = setTimeout(() => this.suggest(query), 350);
+    },
+    lookup(query) {
+      if (this.result?.query === query) return Promise.resolve(this.result.data);
+      if (this.pending?.query === query) return this.pending.promise;
+      const request = { query };
+      request.promise = API.ytSearch(query).then(data => {
+        if (this.pending?.promise === request.promise) this.result = { query, data };
+        return data;
+      }).finally(() => { if (this.pending?.promise === request.promise) this.pending = null; });
+      this.pending = request;
+      return request.promise;
+    },
+    async suggest(query) {
+      try {
+        const data = await this.lookup(query);
+        if (!this.open || query !== this.query.trim()) return;
+        this.rows = [
+          ...(data.channels || []).slice(0, 2).map(item => ({ ...item, type: 'channel' })),
+          ...(data.items || []).slice(0, 6).map(item => ({ ...item, type: 'video' })),
+        ];
+      } catch {
+        if (this.open && query === this.query.trim()) this.failed = true;
+      } finally {
+        if (this.open && query === this.query.trim()) this.loading = false;
+      }
+    },
+    step(direction) {
+      if (!this.open || !this.rows.length) return;
+      this.active = (this.active < 0 && direction < 0) ? this.rows.length - 1
+        : (this.active + direction + this.rows.length) % this.rows.length;
+      this.$nextTick(() => this.$el.querySelector(`#yt-suggestion-${this.active}`)?.scrollIntoView({ block: 'nearest' }));
+    },
+    async submit(choice) {
+      const target = this.target();
+      const query = this.query.trim();
+      if (!target || !query) return;
+      const selected = choice || (this.open && this.rows[this.active]);
+      this.dismiss();
+      let data;
+      try {
+        if (this.result?.query === query) data = this.result.data;
+        else if (this.pending?.query === query) data = await this.pending.promise;
+      } catch {}
+      if (!target.isConnected || query !== this.query.trim()) return;
+      await target.search(query, data);
+      if (!selected || !target.isConnected || query !== this.query.trim()) return;
+      if (selected.type === 'channel') target.openChannel(selected);
+      else target.play(selected, data?.items);
+    },
+  });
+
   customElements.define('pm-youtube', PiMediaYouTube);
 })();

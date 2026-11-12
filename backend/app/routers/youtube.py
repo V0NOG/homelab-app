@@ -162,7 +162,8 @@ async def youtube_account_feed(req: Request, refresh: bool = False):
 async def _public_catalog(target: str, limit: int, *, comments=False, start: int = 1) -> dict:
     options = ("--js-runtimes", "node", "--skip-download", "--get-comments", "--no-playlist",
                "--ignore-no-formats-error", "--extractor-args", f"youtube:max_comments={limit},{limit},0,0;comment_sort=top") if comments else (
-                   "--flat-playlist", "--playlist-start", str(start), "--playlist-end", str(start + limit - 1))
+                   "--flat-playlist", "--extractor-args", "youtubetab:approximate_date",
+                   "--playlist-start", str(start), "--playlist-end", str(start + limit - 1))
     async with _YT_SEARCH_SLOTS:
         try:
             proc = await asyncio.create_subprocess_exec(
@@ -199,7 +200,9 @@ async def _public_videos(target: str, limit: int, *, start: int = 1) -> list[dic
          "channel": item.get("channel") or item.get("uploader") or "",
          "channel_id": item.get("channel_id") or item.get("uploader_id") or data.get("channel_id", ""),
          "channel_handle": item.get("uploader_id") or "",
-         "duration": item.get("duration")}
+         "duration": item.get("duration"),
+         "upload_date": item.get("upload_date"),
+         "published_at_estimate": item.get("timestamp")}
         for item in (data.get("entries") or [])
         if isinstance(item, dict) and re.fullmatch(r"[A-Za-z0-9_-]{11}", str(item.get("id", "")))
     ]
