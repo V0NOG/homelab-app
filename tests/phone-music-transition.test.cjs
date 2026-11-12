@@ -203,3 +203,26 @@ test('a reused audio element cannot seek or update the next song using the previ
   assert.equal(state.time, 0);
   assert.equal(audio.currentTime, 90);
 });
+
+test('opening a video pauses the track and cancels late music startup without clearing the queue', () => {
+  const { state, media } = player(async () => {});
+  const audio = { paused: false, volume: 0.4, pause() { this.paused = true; } };
+  state._audioEl = audio;
+  state._shouldAutoplay = true;
+  state.loading = true;
+  media.tail = { key: 'previous' };
+  media.start = { audio };
+  state.pauseForVideo();
+  assert.equal(audio.paused, true);
+  assert.equal(audio.volume, 1);
+  assert.equal(state.loading, false);
+  assert.equal(state._shouldAutoplay, false);
+  assert.equal(state.openKey, 'current');
+  assert.equal(state.queue.length, 2);
+  assert.equal(media.tail, null);
+  assert.equal(media.start, null);
+  audio.paused = false;
+  state.onPlaying({ target: audio });
+  assert.equal(audio.paused, true);
+  assert.equal(state.playing, false);
+});

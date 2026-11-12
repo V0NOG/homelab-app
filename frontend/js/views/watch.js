@@ -211,6 +211,7 @@
 
       async play(itemId, opts = {}) {
         if (!itemId || this.closing) return;
+        Alpine.store('previewPlayer')?.pauseForVideo();
         if (this.open && (this.token || this.local || this.external)) {
           const keepInline = !!opts.external?.inlineSlot && opts.external.inlineSlot === this.external?.inlineSlot;
           await this._stop('stop', keepInline);
@@ -269,6 +270,7 @@
       // may return a notice (see showNotice) that replaces the error.
       async playLocal(url, opts = {}) {
         if (!url) return;
+        Alpine.store('previewPlayer')?.pauseForVideo();
         if (this.open) await this._stop('stop');
         const key = opts.key || url;
         let start = 0;
@@ -657,7 +659,15 @@
         if (!v.paused && Date.now() - (this._msPosAt || 0) > 5000) { this._msPosAt = Date.now(); this._setSessionState('playing'); }
         if (this.upNextVisible() && !this._upNextTimer && !this.ended) this._startUpNext();
       },
-      onPlay() { this.paused = false; this.loading = false; this.waiting = false; this.poke(); this._report('progress'); this._syncMediaSession(); },
+      onPlay() {
+        Alpine.store('previewPlayer')?.pauseForVideo();
+        this.paused = false;
+        this.loading = false;
+        this.waiting = false;
+        this.poke();
+        this._report('progress');
+        this._syncMediaSession();
+      },
       onPause() { this.paused = true; this.controls = true; this._report('pause'); this._setSessionState('paused'); },
 
       // Lock screen, Control Center, keyboard media keys, AirPods and car
