@@ -876,6 +876,7 @@ function mangaCinemaView() {
 	    },
 
 	    async loadRecommendations(query = this.recommendationQuery, refresh = false) {
+	      const identity = API.cacheIdentity();
 	      const q = String(query || '').trim();
 	      this.recommendationQuery = q;
 	      this.recommendationSeedOpen = false;
@@ -889,7 +890,7 @@ function mangaCinemaView() {
 	        ? fastPriority.filter(source => enabledSources.includes(source))
 	        : fastPriority;
 	      const recommendationSources = (fastSources.length ? fastSources : enabledSources.slice(0, mobile ? 2 : 3)).join(',');
-	      const cacheKey = `hl_manga_cinema_recommendations_v1:${q.toLowerCase() || 'default'}:${recommendationSources}`;
+	      const cacheKey = `hl_manga_cinema_recommendations_v2:${API.cacheIdentity()}:${q.toLowerCase() || 'default'}:${recommendationSources}`;
 	      if (!refresh) {
 	        try {
 	          const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
@@ -908,6 +909,7 @@ function mangaCinemaView() {
 	      this.recommendationStatus = q ? `Finding manga like ${q}...` : (this.recommendations.length ? this.recommendationStatus : 'Loading recommendations...');
 	      try {
 	        const data = await API.mangaRecommendations(mobile ? 12 : 24, q, recommendationSources);
+	        if (API.cacheIdentity() !== identity) return;
 	        this.recommendations = data.items || [];
 	        try { localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), items: this.recommendations })); } catch {}
 	        const errors = (data.errors || []).map(e => `${this.sourceLabel(e.source)}: ${e.message}`).join(' · ');
@@ -916,9 +918,11 @@ function mangaCinemaView() {
 	          : (errors || (q ? `No recommendations found for ${q}` : 'No recommendations yet'));
 	        this._recommendationsLoaded = true;
 	      } catch (e) {
+	        if (API.cacheIdentity() !== identity) return;
 	        this.recommendationStatus = e.message || 'Recommendations unavailable';
 	        this.status = this.status || this.recommendationStatus;
 	      } finally {
+	        if (API.cacheIdentity() !== identity) return;
 	        this.recommendationsLoading = false;
 	        Alpine.nextTick(() => this.mangaCinemaUpdateCarousel('#mangaCinemaRecommendations'));
 	      }

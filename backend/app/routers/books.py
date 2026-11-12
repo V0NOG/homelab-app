@@ -359,14 +359,19 @@ async def books_recommendation_signal(req: Request, claims=Depends(require_auth)
         body = await req.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON body")
+    if not isinstance(body, dict):
+        raise HTTPException(400, "Invalid recommendation signal")
     action = str(body.get("action") or "search").strip().lower()
-    if action not in {"search", "read", "download", "device_download", "kindle", "kobo"}:
+    kind = body.get("kind", "books")
+    if kind not in ("books", "audiobooks"):
+        raise HTTPException(status_code=400, detail="Unsupported recommendation media type")
+    if action not in {"search", "read", "listen", "download", "device_download", "kindle", "kobo"}:
         raise HTTPException(status_code=400, detail="Unsupported recommendation signal")
     recorded = book_recommendations.record_signal(
         user_lists.owner_key(claims), action,
         title=str(body.get("title") or ""),
         author=str(body.get("author") or ""),
-        query=str(body.get("query") or ""),
+        query=str(body.get("query") or ""), kind=kind,
     )
     return {"success": True, "recorded": recorded}
 

@@ -22,7 +22,7 @@ def _media(mid, title, genres=("Action",), country="JP", adult=False):
 
 
 def test_discover_builds_personal_and_genre_rows(monkeypatch, tmp_path):
-    monkeypatch.setattr(discover, "_cache_path", lambda key: tmp_path / "c.json")
+    monkeypatch.setattr(discover, "_cache_path", lambda key: tmp_path / (key.replace(":", "_") + ".json"))
     discover._MEMORY_CACHE.clear()
     queries = []
 
@@ -46,7 +46,7 @@ def test_discover_builds_personal_and_genre_rows(monkeypatch, tmp_path):
 
     monkeypatch.setattr(discover, "_query", fake_query)
     library = [{"title": "Solo Leveling"}]
-    payload = asyncio.run(discover.discover(library))
+    payload = asyncio.run(discover.discover(library, owner="reader-a"))
     keys = [s["key"] for s in payload["sections"]]
     assert keys[0] == "because:solo leveling"
     assert "trending" in keys and "popular" in keys and "manhwa" in keys
@@ -62,8 +62,10 @@ def test_discover_builds_personal_and_genre_rows(monkeypatch, tmp_path):
     popular = next(s for s in payload["sections"] if s["key"] == "popular")
     assert not trending & {i["source_id"] for i in popular["items"]}
     # Second call is served from the cache.
-    asyncio.run(discover.discover(library))
+    asyncio.run(discover.discover(library, owner="reader-a"))
     assert len(queries) == 2
+    asyncio.run(discover.discover(library, owner="reader-b"))
+    assert len(queries) == 4
 
 
 def test_discover_reports_errors_without_caching(monkeypatch, tmp_path):

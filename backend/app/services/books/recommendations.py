@@ -44,6 +44,7 @@ _CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 _SIGNAL_LOCK = threading.RLock()
 _SIGNAL_ACTION_WEIGHTS = {
     "search": 1,
+    "listen": 5,
     "read": 8,
     "download": 5,
     "device_download": 6,
@@ -134,8 +135,10 @@ def record_signal(
     title: str = "",
     author: str = "",
     query: str = "",
+    kind: str = "books",
 ) -> bool:
     """Record a private, per-user recommendation signal without storing account secrets."""
+    kind = _kind(kind)
     owner = str(owner or "").strip()
     action = str(action or "").strip().lower()
     title = " ".join(str(title or "").split())[:240]
@@ -156,9 +159,9 @@ def record_signal(
         recent = rows[-1] if rows else {}
         recent_identity = f"{recent.get('action')}|{str(recent.get('title') or '').casefold()}|{str(recent.get('author') or '').casefold()}|{str(recent.get('query') or '').casefold()}"
         # Search UIs can submit twice (keyboard + click); keep those duplicates out.
-        if recent_identity == identity and now - float(recent.get("at") or 0) < (300 if action == "search" else 30):
+        if recent.get("kind", "books") == kind and recent_identity == identity and now - float(recent.get("at") or 0) < (300 if action == "search" else 30):
             return False
-        rows = rows[-239:] + [{"action": action, "title": title, "author": author, "query": query, "at": now}]
+        rows = rows[-239:] + [{"kind": kind, "action": action, "title": title, "author": author, "query": query, "at": now}]
         try:
             fp.parent.mkdir(parents=True, exist_ok=True)
             tmp = fp.with_suffix(".tmp")
@@ -170,12 +173,11 @@ def record_signal(
                 pass
         except Exception:
             return False
-    _cache_delete(f"default:books:{owner}")
-    _cache_delete(f"default:audiobooks:{owner}")
+    _cache_delete(f"default:{kind}:{owner}" + (":v2" if kind == "audiobooks" else ""))
     return True
 
 
-def recommendation_signals(owner: str, limit: int = 24) -> list[dict[str, Any]]:
+def recommendation_signals(owner: str, limit: int = 24, *, kind: str = "books") -> list[dict[str, Any]]:
     if not owner:
         return []
     with _SIGNAL_LOCK:
@@ -185,7 +187,7 @@ def recommendation_signals(owner: str, limit: int = 24) -> list[dict[str, Any]]:
             return []
     rows = [row for row in (data.get("signals") or []) if isinstance(row, dict)]
     cutoff = time.time() - 180 * 24 * 60 * 60
-    rows = [row for row in rows if float(row.get("at") or 0) >= cutoff]
+    rows = [row for row in rows if row.get("kind", "books") == kind and float(row.get("at") or 0) >= cutoff]
     rows.sort(key=lambda row: (float(row.get("at") or 0), _SIGNAL_ACTION_WEIGHTS.get(str(row.get("action")), 0)), reverse=True)
     return rows[: max(1, min(limit, 100))]
 
@@ -741,13 +743,13 @@ async def _tailored_from_lists(kind: str, owner: str, limit: int = 8) -> dict[st
 
 async def _tailored_from_activity(kind: str, owner: str, limit: int = 10) -> dict[str, Any] | None:
     """Turn recent searches and stronger ownership/delivery events into one private rail."""
-    signals = recommendation_signals(owner, 32)
+    signals = recommendation_signals(owner, 32, kind=kind)
     if not signals:
         return None
     owned_titles = {
         str(row.get("title") or "").strip().casefold()
         for row in signals
-        if row.get("action") in {"read", "download", "device_download", "kindle", "kobo"} and row.get("title")
+        if row.get("action") in {"read", "listen", "download", "device_download", "kindle", "kobo"} and row.get("title")
     }
     candidates: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -770,6 +772,7 @@ async def _tailored_from_activity(kind: str, owner: str, limit: int = 10) -> dic
         verb = {
             "search": "you searched for",
             "read": "you read",
+            "listen": "you listened to",
             "download": "you downloaded",
             "device_download": "you saved to a device",
             "kindle": "you sent to Kindle",
@@ -838,6 +841,8 @@ async def _tailored_from_activity(kind: str, owner: str, limit: int = 10) -> dic
 async def default_recommendations(kind: str, refresh: bool = False, owner: str = "") -> dict[str, Any]:
     kind = _kind(kind)
     cache_key = f"default:{kind}:{owner or 'global'}"
+    if kind == "audiobooks":
+        cache_key += ":v2"
     if not refresh:
         cached = _cache_get(cache_key)
         if cached:
@@ -889,7 +894,7 @@ async def default_recommendations(kind: str, refresh: bool = False, owner: str =
         "sections": sections,
         "provider": "openlibrary",
         "personalized": bool(owner and (activity_tailored or tailored)),
-        "private_signal_count": len(recommendation_signals(owner, 100)) if owner else 0,
+        "private_signal_count": len(recommendation_signals(owner, 100, kind=kind)) if owner else 0,
         "errors": errors[:1],
         "cache": {"ttl_seconds": CACHE_TTL_SECONDS},
     }

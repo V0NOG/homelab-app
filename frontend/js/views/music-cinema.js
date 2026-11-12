@@ -949,10 +949,12 @@ function musicCinemaView() {
     },
 
     async loadRecommendations(refresh = false) {
+      const identity = API.cacheIdentity();
       this.recommendationsLoading = true;
       this.recommendationStatus = refresh ? 'Refreshing recommendations...' : this.recommendationStatus;
       try {
         const data = refresh ? await API.musicRecommendationsRefresh() : await API.musicRecommendations();
+        if (API.cacheIdentity() !== identity) return;
         this.recSections = data.sections || [];
         this.cacheRecommendations(data);
         // Recommendation providers often return title/artist metadata without
@@ -963,8 +965,10 @@ function musicCinemaView() {
           ? ''
           : (data.provider?.message || 'No music recommendations available yet.');
       } catch (e) {
+        if (API.cacheIdentity() !== identity) return;
         this.recommendationStatus = e.message || 'Recommendations unavailable';
       } finally {
+        if (API.cacheIdentity() !== identity) return;
         this.recommendationsLoading = false;
         Alpine.nextTick(() => this.musicCarouselUpdate('#musicCinemaRecommendations'));
       }
@@ -1684,7 +1688,7 @@ function musicCinemaView() {
 
     musicRecommendationsCacheKey() {
       const username = String(Alpine.store('app')?.user?.username || API.cacheIdentity?.() || '').trim().toLowerCase();
-      return username ? `pimedia_music_recommendations_v2:${username}` : '';
+      return username ? `pimedia_music_recommendations_v3:${username}` : '';
     },
 
     loadCachedRecommendations() {

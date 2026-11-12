@@ -388,7 +388,7 @@ async def _personalized_torrent_sections(
             for value in (item.get("requested_by_users") or [item.get("requested_by")])
             if str(value or "").strip()
         }
-        if identities and requesters and not identities.intersection(requesters):
+        if not identities.intersection(requesters):
             continue
         category = str(item.get("category") or "").lower()
         if category not in {"movie", "movies", "tv", "anime"}:
@@ -532,8 +532,8 @@ async def _build_torrent_recommendations(
     requester: str = "",
 ) -> dict:
     now = time.time()
-    payload_key = f"payload:{owner}" if owner else "payload"
-    ts_key = f"ts:{owner}" if owner else "ts"
+    payload_key = f"payload:v2:{owner}" if owner else "payload"
+    ts_key = f"ts:v2:{owner}" if owner else "ts"
     cached = _RECOMMENDATIONS_CACHE.get(payload_key)
     if not refresh and isinstance(cached, dict) and now - float(_RECOMMENDATIONS_CACHE.get(ts_key) or 0) < _RECOMMENDATIONS_TTL_SECONDS:
         return cached

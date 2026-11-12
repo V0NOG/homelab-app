@@ -112,8 +112,9 @@ def recommendation_id(user_key: str, item_type: str, artist: str, title: str = "
 
 def user_key_from_claims(claims: dict[str, Any]) -> str:
     raw = (claims.get("jellyfin_id") or claims.get("sub") or "user").strip()
-    safe = re.sub(r"[^A-Za-z0-9_-]", "_", raw)[:64] or "user"
-    return safe
+    if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", raw):
+        return raw
+    return "id-" + hashlib.sha256(raw.encode()).hexdigest()[:32]
 
 
 def _data_dir() -> Path:
@@ -134,6 +135,38 @@ def _user_feedback_path(user_key: str) -> Path:
 
 def _user_recommendation_cache_path(user_key: str) -> Path:
     return _data_dir() / f"{user_key}.recommendations.json"
+
+
+def _listening_path(user_key: str) -> Path:
+    return _data_dir() / f"{user_key}.listening.json"
+
+
+def listening_history(user_key: str) -> list[dict[str, Any]]:
+    cutoff = time.time() - 180 * 86400
+    return [row for row in _read_json(_listening_path(user_key), [])
+            if isinstance(row, dict) and row.get("at", 0) >= cutoff]
+
+
+def record_listening(user_key: str, title: str, artist: str) -> bool:
+    title = " ".join(title.split())[:200]
+    artist = " ".join(artist.split())[:160]
+    if not title or not artist:
+        return False
+    now = time.time()
+    rows = listening_history(user_key)
+    key = song_key(artist, title)
+    previous = next((row for row in rows if row["key"] == key), None)
+    if previous and now - previous["at"] < 900:
+        return False
+    record = {"key": key, "title": title, "artist": artist, "at": now, "playCount": 1 + (previous or {}).get("playCount", 0)}
+    _write_json(_listening_path(user_key), [record, *(row for row in rows if row["key"] != key)][:100])
+    if not any(normalize_text(row["artist"]) == normalize_text(artist) for row in rows):
+        _CACHE.pop(user_key, None)
+        try:
+            _user_recommendation_cache_path(user_key).unlink(missing_ok=True)
+        except OSError:
+            pass
+    return True
 
 
 def _preview_cache_path() -> Path:
@@ -610,7 +643,7 @@ def provider() -> RecommendationProvider:
     return DeezerRecommendationProvider()
 
 
-_CACHE_VERSION = 2
+_CACHE_VERSION = 3
 # A payload with no discovery picks renders an empty "Made for you" shelf, so
 # it is only reused briefly: a transient provider failure must not blank the
 # shelf for the whole TTL.
@@ -672,10 +705,13 @@ async def generate(claims: dict[str, Any], *, refresh: bool = False) -> dict[str
             nav_user, nav_pass = creds
 
     errors: list[dict[str, str]] = []
+    async def private_stars():
+        return await nav.starred_tracks(100, user=nav_user, password=nav_pass) if nav_user and nav_pass else []
+
     try:
         random_items, starred, recent_albums = await asyncio.gather(
             nav.random_songs(105, user=nav_user, password=nav_pass),
-            nav.starred_tracks(100, user=nav_user, password=nav_pass),
+            private_stars(),
             nav.recently_added(15, user=nav_user, password=nav_pass),
         )
     except Exception as e:
@@ -685,11 +721,19 @@ async def generate(claims: dict[str, Any], *, refresh: bool = False) -> dict[str
 
     hidden = hidden_ids(user_key)
     sections: list[dict[str, Any]] = []
-    fav_artists = _favourite_artists(starred + random_items)
+    if not (nav_user and nav_pass):
+        random_items = [{key: value for key, value in song.items() if key not in {"playCount", "played", "starred"}}
+                        for song in random_items]
+    listened = listening_history(user_key)
+    heard = [song for song in random_items if song.get("playCount") or song.get("starred")]
+    fav_artists = _favourite_artists(starred + listened + heard)
+    affinity = {normalize_text(artist): len(fav_artists) - index for index, artist in enumerate(fav_artists)}
 
     recommended = [_song_from_nav(s, _reason_for_song(s, fav_artists), user_key, "recommended") for s in starred[:60] + random_items]
     recommended = [i for i in recommended if i["id"] not in hidden]
-    sec = _section("Recommended for You", "recommended_for_you", "library", recommended)
+    for item in recommended:
+        item["score"] = float(item.get("score") or 0) + 12 * affinity.get(normalize_text(item.get("artist") or ""), 0)
+    sec = _section("Recommended for You" if fav_artists else "Explore the Library", "recommended_for_you", "library", recommended)
     if sec:
         sections.append(sec)
 
@@ -706,7 +750,12 @@ async def generate(claims: dict[str, Any], *, refresh: bool = False) -> dict[str
     if sec:
         sections.append(sec)
 
-    discover_sections = await _discover_missing_sections(user_key, fav_artists, nav_user, nav_pass, _artist_genres(starred + random_items))
+    discover_artists = fav_artists or _favourite_artists(random_items)
+    discover_sections = await _discover_missing_sections(user_key, discover_artists, nav_user, nav_pass, _artist_genres(starred + random_items))
+    if not fav_artists:
+        for section in discover_sections:
+            for item in section.get("items") or []:
+                item["reason"] = "Related to artists in the library"
     for discover_section in discover_sections:
         discover_section["items"] = [i for i in discover_section.get("items") or [] if i["id"] not in hidden]
         if discover_section["items"]:

@@ -2581,7 +2581,18 @@ document.addEventListener('alpine:init', () => {
     },
 
     _recordListeningSignal() {
-      if (!this.item || this.item.mediaKind === 'audiobook') return;
+      if (!this.item || this.item.mediaKind === 'video') return;
+      const item = this.item;
+      if (item.mediaKind === 'audiobook') {
+        const key = API.cacheIdentity?.() + ':' + (item.bookId || item.bookItem?.id || item.bookTitle);
+        if (this._lastAudiobookSignal !== key && item.bookTitle) {
+          this._lastAudiobookSignal = key;
+          API.bookRecommendationSignal?.({ kind: 'audiobooks', action: 'listen', title: item.bookTitle,
+            author: item.author || item.bookItem?.author || '' })?.catch(() => {});
+        }
+        return;
+      }
+      API.musicRecommendationListening?.({ title: item.title, artist: item.artist || item.sub || '' })?.catch(() => {});
       try {
         const username = Alpine.store('app')?.user?.username || 'local';
         const storageKey = `hl_music_listening_v2:${username}`;

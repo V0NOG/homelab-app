@@ -4339,7 +4339,7 @@ function booksView() {
         return;
       }
       this.bookSuggestionsOpen = true;
-      API.bookRecommendationSignal({ action: 'search', query: q }).catch(() => {});
+      API.bookRecommendationSignal({ kind: this.source === 'audiobook' ? 'audiobooks' : 'books', action: 'search', query: q }).catch(() => {});
       this.primeLocalBookSuggestions(q);
       if (this.source === 'audiobook') {
         this.searchAudioSuggestions(q);
@@ -4539,19 +4539,23 @@ function booksView() {
     },
 
     async _loadRecommendations(refresh = false) {
+      const identity = API.cacheIdentity();
       this.bookRecommendationsLoading = true;
       this.bookRecommendationsStatus = refresh ? 'Refreshing recommendations…' : 'Loading recommendations…';
       try {
         const data = await API.bookRecommendations('books', refresh);
+        if (API.cacheIdentity() !== identity) return;
         this.bookRecommendations = (data.sections || []).filter(s => (s.items || []).length);
         const err = (data.errors || [])[0]?.message || '';
         this.bookRecommendationsStatus = this.bookRecommendations.length
           ? ''
           : (err || 'No book recommendations yet.');
       } catch (e) {
+        if (API.cacheIdentity() !== identity) return;
         this.bookRecommendations = [];
         this.bookRecommendationsStatus = e.message || 'Recommendations unavailable';
       } finally {
+        if (API.cacheIdentity() !== identity) return;
         this.bookRecommendationsLoading = false;
         Alpine.nextTick(() => this.bookCarouselUpdate('#booksRecommendedRail'));
       }
@@ -5298,10 +5302,12 @@ function booksView() {
     },
 
     async _loadAudioRecommendations(refresh = false) {
+      const identity = API.cacheIdentity();
       this.audioRecommendationsLoading = true;
       this.audioRecommendationsStatus = refresh ? 'Refreshing audiobook recommendations...' : 'Loading audiobook recommendations...';
       try {
         const data = await API.bookRecommendations('audiobooks', refresh);
+        if (API.cacheIdentity() !== identity) return;
         this.audioRecommendations = (data.sections || []).filter(s => (s.items || []).length);
         const err = (data.errors || [])[0]?.message || '';
         this.audioRecommendationsStatus = this.audioRecommendations.length
@@ -5309,9 +5315,11 @@ function booksView() {
           : (err || 'No audiobook recommendations yet.');
         this.hydrateBookCovers(this.audioRecommendationItems().slice(0, 6), 2);
       } catch (e) {
+        if (API.cacheIdentity() !== identity) return;
         this.audioRecommendations = [];
         this.audioRecommendationsStatus = e.message || 'Audiobook recommendations unavailable';
       } finally {
+        if (API.cacheIdentity() !== identity) return;
         this.audioRecommendationsLoading = false;
       }
     },
@@ -5715,6 +5723,7 @@ function booksView() {
       if (this.audioLoading) return;
       const q = this.audioQuery.trim();
       if (!q) return;
+      API.bookRecommendationSignal({ kind: 'audiobooks', action: 'search', query: q }).catch(() => {});
       const seq = ++this._audioSearchSeq;
       const sourceName = this.audioSourceLabel();
       this.audioSearchOpen = false;
@@ -6244,7 +6253,7 @@ function booksView() {
     async search(opts = {}) {
       const q = this.query.trim();
       if (!q) return;
-      if (!opts.dropdownOnly) API.bookRecommendationSignal({ action: 'search', query: q }).catch(() => {});
+      if (!opts.dropdownOnly) API.bookRecommendationSignal({ kind: this.source === 'audiobook' ? 'audiobooks' : 'books', action: 'search', query: q }).catch(() => {});
       this.loading = true;
       this.status = opts.dropdownOnly ? 'Checking book sources...' : 'Searching...';
       let resultMessage = '';

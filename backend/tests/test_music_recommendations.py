@@ -674,3 +674,33 @@ def test_stale_cache_from_older_build_is_regenerated(isolated_recommendations, m
     # The fresh payload is reused on the next load.
     asyncio.run(recs.generate({"sub": "tester"}))
     assert calls["n"] == 1
+
+
+def test_personalized_music_ranks_the_signed_in_listeners_own_artists(monkeypatch):
+    async def catalog(*args, **kwargs):
+        return [
+            {"id": "jazz", "title": "Jazz song", "artist": "Jazz Artist"},
+            {"id": "rock", "title": "Rock song", "artist": "Rock Artist", "starred": True, "playCount": 30},
+        ]
+
+    async def albums(*args, **kwargs):
+        return []
+
+    async def shared_stars(*args, **kwargs):
+        pytest.fail("Shared account favorites must not be read for an unlinked listener")
+
+    monkeypatch.setattr(recs.nav, "random_songs", catalog)
+    monkeypatch.setattr(recs.nav, "recently_added", albums)
+    monkeypatch.setattr(recs.nav, "starred_tracks", shared_stars)
+    monkeypatch.setattr(recs, "provider", recs.NullRecommendationProvider)
+    recs.record_listening("viewer-a", "First jazz song", "Jazz Artist")
+    recs.record_listening("viewer-b", "First rock song", "Rock Artist")
+
+    def first_artist(user):
+        result = asyncio.run(recs.generate({"sub": user}))
+        section = next(row for row in result["sections"] if row["key"] == "recommended_for_you")
+        return section["items"][0]["artist"]["name"]
+
+    assert first_artist("viewer-a") == "Jazz Artist"
+    assert first_artist("viewer-b") == "Rock Artist"
+    assert recs.user_key_from_claims({"sub": "a.b"}) != recs.user_key_from_claims({"sub": "a_b"})

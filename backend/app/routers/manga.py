@@ -382,7 +382,8 @@ async def manga_discover(
     claims=Depends(require_auth),
 ):
     """Discovery rows (because you read, trending, popular, genres...) from AniList."""
-    return await discover.discover(store.list_library(_owner(claims)), refresh=refresh)
+    owner = _owner(claims)
+    return await discover.discover(store.list_library(owner), refresh=refresh, owner=owner)
 
 
 @router.get("/recommendations/seeds")
