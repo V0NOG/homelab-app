@@ -4704,7 +4704,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     window.addEventListener('pimedia:offline-downloads-changed', event => {
       if (!S.on || event.detail?.kind !== 'file') return;
       refresh('offline');
-      if (cur().r === 'offline') { need('offline', loadOffline, 15000); render(true); }
+      if (cur().r === 'off') { need('offline', loadOffline, 15000); render(true); }
     });
     window.addEventListener('pimedia:auth-ready', () => { Object.keys(D).forEach(k => delete D[k]); S.stacks = {}; S.trail = []; S.tab = 'home'; sync(); });
   }
