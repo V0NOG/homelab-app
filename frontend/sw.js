@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v615';
+const CACHE_NAME = 'pimedia-shell-v616';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v6';
 const ARTWORK_MAX_ENTRIES = 900;
@@ -65,6 +65,7 @@ const STATIC_ASSETS = [
   '/js/phone/pm3-icons.js',
   '/js/youtube-recommendations.js',
   '/js/watch-youtube.js',
+  '/js/youtube-profile.js',
   '/css/watch-youtube.css',
   '/js/phone/pm3.js'
 ];

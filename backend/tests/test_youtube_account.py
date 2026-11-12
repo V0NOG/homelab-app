@@ -196,3 +196,39 @@ async def test_public_comments_are_bounded_and_keep_only_display_fields(monkeypa
     result = await youtube._video_comments("dQw4w9WgXcQ")
     assert len(result["items"]) == 12
     assert result["items"][0] == {"author": "Viewer", "text": "Example", "avatar": "", "likes": 3, "date": ""}
+
+
+def test_pimedia_profile_sync_isolated_and_legacy_import_is_idempotent(oauth, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.routers import youtube
+
+    app = FastAPI()
+    app.include_router(youtube.router)
+    monkeypatch.setattr(youtube, "require_auth", lambda request: {"jellyfin_id": request.headers["x-test-user"]})
+    desktop = {"x-test-user": "viewer-one"}
+    phone = {"x-test-user": "viewer-one"}
+    other = {"x-test-user": "viewer-two"}
+    channel = {"id": "UCabcdefghijklmnopqrstuv", "title": "Space Club"}
+    second = {"id": "UCbbcdefghijklmnopqrstuv", "title": "Another creator"}
+    video = {"id": "dQw4w9WgXcQ", "title": "Fixture video", "position": 81}
+    with TestClient(app) as client:
+        def change(headers, kind, **payload):
+            response = client.post("/profile", headers=headers, json={"kind": kind, **payload})
+            assert response.status_code == 200, response.text
+            return response.json()
+
+        change(desktop, "import", legacy={"follows": [channel], "history": [video], "theater": True})
+        change(desktop, "follow", channel=second)
+        change(phone, "watch", video={**video, "position": 122})
+        state = client.get("/profile", headers=desktop)
+        assert state.headers["cache-control"] == "no-store"
+        assert [row["id"] for row in state.json()["follows"]] == [second["id"], channel["id"]]
+        assert state.json()["history"][0]["position"] == 122
+        assert state.json()["theater"] is True
+        assert client.get("/profile", headers=other).json() == {"follows": [], "history": [], "theater": None}
+        change(phone, "unfollow", channel=channel)
+        change(phone, "clear-history")
+        state = change(desktop, "import", legacy={"follows": [channel], "history": [video], "theater": False})
+        assert state == {"follows": [second], "history": [], "theater": True}

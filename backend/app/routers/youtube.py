@@ -27,7 +27,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from app.auth.deps import require_auth
 from app.config import get_settings
-from app.services import net_safety, youtube_account as account, youtube_playback as playback
+from app.services import net_safety, youtube_account as account, youtube_playback as playback, youtube_profile
 
 logger = logging.getLogger("routers.youtube")
 router = APIRouter()
@@ -90,6 +90,18 @@ def _resolve_youtube_dest(base: Path, subfolder: str) -> Path:
 def _safe_output_title(title: str) -> str:
     """Strip path separators and other dangerous chars from a yt-dlp output title."""
     return re.sub(r'[/\\]', '_', title).strip(" .")[:200]
+
+
+@router.get("/profile")
+def youtube_profile_get(req: Request):
+    user = account.user_key(require_auth(req))
+    return JSONResponse(youtube_profile.update(user), headers={"Cache-Control": "no-store"})
+
+
+@router.post("/profile")
+def youtube_profile_change(req: Request, change: youtube_profile.Mutation):
+    user = account.user_key(require_auth(req))
+    return JSONResponse(youtube_profile.update(user, change), headers={"Cache-Control": "no-store"})
 
 
 @router.get("/account")
@@ -291,13 +303,14 @@ async def youtube_search(req: Request, q: str):
 
 
 @router.get("/recommendation-candidates")
-async def youtube_recommendation_candidates(req: Request, q: str = Query(min_length=1, max_length=160)):
+async def youtube_recommendation_candidates(req: Request, q: str = Query(min_length=1, max_length=160),
+                                            limit: int = Query(12, ge=12, le=24)):
     require_auth(req)
     query = " ".join(q.split())
     if not query or "\x00" in query:
         raise HTTPException(400, "Enter a recommendation topic")
     async with _YT_RECOMMENDATION_SLOTS:
-        return {"items": await _cached_public_videos(f"ytsearch12:{query}", 12)}
+        return {"items": await _cached_public_videos(f"ytsearch{limit}:{query}", limit)}
 
 
 @router.get("/discover")
