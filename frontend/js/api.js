@@ -552,6 +552,7 @@ const API = (() => {
     ytDiscover: (topic) => get(`/api/v1/youtube/discover?${qs({ topic })}`, { timeoutMs: 30000 }),
     ytChannel: (id) => get(`/api/v1/youtube/channels/${encodeURIComponent(id)}`, { timeoutMs: 26000 }),
     ytChannelUploads: (id, page = 1) => get(`/api/v1/youtube/channels/${encodeURIComponent(id)}/uploads${page > 1 ? `?page=${page}` : ''}`, { timeoutMs: 30000 }),
+    ytRecommendationCandidates: (q) => get(`/api/v1/youtube/recommendation-candidates?${qs({ q })}`, { timeoutMs: 26000 }),
     ytSearch: (q) => get(`/api/v1/youtube/search?${qs({ q })}`, { timeoutMs: 22000 }),
     ytQueue:       () => get('/api/v1/youtube/queue', { cache: 'no-store', timeoutMs: 10000 }),
     ytCheck:       (url) => get(`/api/v1/youtube/check?${qs({ url })}`),

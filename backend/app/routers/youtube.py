@@ -35,6 +35,7 @@ router = APIRouter()
 _YT_QUEUE: list[dict] = []
 _YT_QUEUE_LOCK = asyncio.Lock()
 _YT_SEARCH_SLOTS = asyncio.Semaphore(2)
+_YT_RECOMMENDATION_SLOTS = asyncio.Semaphore(1)
 _YT_PUBLIC_CACHE = OrderedDict()
 _YT_PUBLIC_LOCKS = [asyncio.Lock() for _ in range(16)]
 _CHANNEL_ID = re.compile(r"UC[A-Za-z0-9_-]{22}")
@@ -282,6 +283,16 @@ async def youtube_search(req: Request, q: str):
         raise HTTPException(503, "YouTube search is busy. Try again shortly.")
     videos = await _public_videos(f"ytsearch18:{query}", 18)
     return {"items": videos, "channels": _channel_matches(query, videos)}
+
+
+@router.get("/recommendation-candidates")
+async def youtube_recommendation_candidates(req: Request, q: str = Query(min_length=1, max_length=160)):
+    require_auth(req)
+    query = " ".join(q.split())
+    if not query or "\x00" in query:
+        raise HTTPException(400, "Enter a recommendation topic")
+    async with _YT_RECOMMENDATION_SLOTS:
+        return {"items": await _cached_public_videos(f"ytsearch12:{query}", 12)}
 
 
 @router.get("/discover")

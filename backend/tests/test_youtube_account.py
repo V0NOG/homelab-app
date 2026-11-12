@@ -138,6 +138,10 @@ def test_public_discovery_and_uploads_need_only_a_pimedia_session(monkeypatch):
         discover = "/api/v1/youtube/discover?topic=featured"
         assert client.get(discover).json() == {"items": [item]}
         assert client.get(discover).json() == {"items": [item]}
+        candidates = "/api/v1/youtube/recommendation-candidates"
+        assert client.get(candidates, params={"q": " short documentary films "}).json() == {"items": [item]}
+        assert client.get(candidates, params={"q": "   "}).status_code == 400
+        assert client.get(candidates, params={"q": "x" * 161}).status_code == 422
         assert client.get("/api/v1/youtube/discover?topic=unknown").status_code == 400
         uploads = f"/api/v1/youtube/channels/{channel_id}/uploads"
         first = client.get(uploads).json()
