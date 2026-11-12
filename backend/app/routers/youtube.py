@@ -27,7 +27,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from app.auth.deps import require_auth
 from app.config import get_settings
-from app.services import net_safety, youtube_account as account, youtube_playback as playback, youtube_profile
+from app.services import net_safety, youtube_account as account, youtube_playback as playback, youtube_profile, youtube_offline
 
 logger = logging.getLogger("routers.youtube")
 router = APIRouter()
@@ -364,6 +364,12 @@ async def youtube_comments(req: Request, video_id: str):
     if not playback.VIDEO_ID.fullmatch(video_id):
         raise HTTPException(400, "Invalid YouTube video ID.")
     return await _cached_public_data(f"comments:{video_id}", lambda: _video_comments(video_id))
+
+
+@router.get("/offline/{video_id}")
+async def youtube_save_offline(req: Request, video_id: str):
+    account.user_key(require_auth(req))
+    return await youtube_offline.prepare(_ytdlp(), video_id, req)
 
 
 @router.post("/playback/{video_id}")

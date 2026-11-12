@@ -131,7 +131,8 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 
 :host([workspace]) .feature.is-compact img { object-fit: contain; }
 .watch-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
-.watch-layout > article, .watch-related { min-width: 0; }
+.watch-layout > article, .watch-related { min-width: 0; align-self: start; }
+.watch-save { margin-top: 12px; }
 .watch-player { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 15px; background: #000; color: #fff; }
 .video-slot { position: absolute; inset: 0; }
 .video-slot .pmPlayer { position: absolute; z-index: 0; }
@@ -204,7 +205,9 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .followed-art .channel-avatar { position: relative; border: 2px solid var(--bg, #161b23); background: var(--bg, #161b23); }
 .followed-channel strong { padding-inline: 6px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 1120px) {
-  :host([workspace]) .watch-layout { grid-template-columns: minmax(0, 1fr) minmax(280px, 30%); gap: 24px; }
+  :host([workspace]) .watch-layout { grid-template-columns: minmax(0, 1fr) minmax(280px, 30%); grid-template-rows: auto 1fr; column-gap: 24px; row-gap: 0; }
+  :host([workspace]) .watch-layout > article { grid-area: 2 / 1; }
+  :host([workspace]) .watch-related { grid-area: 1 / 2 / span 2; }
 }
 @media (max-width: 1119px) and (min-width: 701px) {
   :host([workspace]) .watch-related .results { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -277,19 +280,20 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   width: 100%;
   height: 100%;
 }
-.watch-page[data-theater] .watch-player { height: min(74dvh, max(60vw, 270px)); border-radius: 10px; }
+.watch-page[data-theater] .watch-player { width: 100%; min-width: 0; height: min(74dvh, max(60vw, 270px)); border-radius: 10px; }
 :host(:not([workspace])) .watch-page[data-theater] .watch-player {
   height: min(70dvh, max(64vw, 270px));
+  width: calc(100% + 32px);
 }
 @media (min-width: 1120px) {
-  :host([workspace]) .watch-page[data-theater] .watch-layout > article { display: contents; }
   :host([workspace]) .watch-page[data-theater] .watch-player { grid-area: 1 / 1 / 2 / -1; }
-  :host([workspace]) .watch-page[data-theater] .watch-info { grid-area: 2 / 1; }
-  :host([workspace]) .watch-page[data-theater] .watch-comments { grid-area: 3 / 1; margin-top: 0; }
-  :host([workspace]) .watch-page[data-theater] .watch-related { grid-area: 2 / 2 / span 2; }
+  :host([workspace]) .watch-page[data-theater] .watch-related { grid-area: 2 / 2; margin-top: 13px; }
 }
 
 .skeleton-art { background: var(--yt-fill); animation: youtube-art-loading 1.3s ease-in-out infinite alternate; }
 .followed-art .channel-avatar.skeleton-art { background: var(--yt-fill); }
 @keyframes youtube-art-loading { to { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .skeleton-art { animation: none; } }
+
+.followed-channels { scrollbar-width: none; }
+.followed-channels::-webkit-scrollbar { display: none; }

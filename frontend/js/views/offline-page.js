@@ -99,7 +99,7 @@ function offlineView() {
     },
 
     setMediaSavedRoot(root) {
-      this.mediaSavedRoot = root === 'tv' ? 'tv' : 'movies';
+      this.mediaSavedRoot = ['tv', 'youtube'].includes(root) ? root : 'movies';
       localStorage.setItem('hl_offline_media_saved_root', this.mediaSavedRoot);
     },
 
@@ -710,6 +710,7 @@ function offlineView() {
 
     videoRoot(item) {
       const raw = String(item?.root || item?.rootName || '').toLowerCase();
+      if (item?.youtube_id) return 'youtube';
       if (raw === 'tv' || raw === 'movies') return raw;
       const id = String(item?.id || '');
       const rel = String(item?.rel || item?.path || '');
@@ -731,7 +732,7 @@ function offlineView() {
     },
 
     normaliseVideo(item) {
-      return { ...item, root: this.videoRoot(item), rel: this.videoRel(item) };
+      return { ...item, root: item?.youtube_id ? item.root : this.videoRoot(item), rel: this.videoRel(item) };
     },
 
     videoConvertKey(item) {
@@ -744,7 +745,7 @@ function offlineView() {
     },
 
     filteredVideoItems() {
-      const root = this.mediaSavedRoot === 'tv' ? 'tv' : 'movies';
+      const root = this.mediaSavedRoot;
       return (this.videoItems || []).filter(item => this.videoRoot(item) === root);
     },
 
@@ -888,7 +889,8 @@ function offlineView() {
     // that is not ready yet shows its state inside that player too.
     _playerItem(video) {
       return {
-        id: video.jellyfin_id || video.id,
+        id: video.youtube_id || video.jellyfin_id || video.id,
+        type: video.youtube_id ? 'youtube' : undefined,
         title: video.title || video.filename || 'Offline video',
         poster: video.poster_url || '',
         series_title: video.series_title || '',
@@ -940,6 +942,7 @@ function offlineView() {
         const result = await window.PiMediaOffline.fileObjectUrl(video);
         await player.playLocal(result.url, {
           key: video.id,
+          subtitles: video.youtube_subtitles,
           item: this._playerItem(video),
           retry: () => this.playVideoInPlayer(video),
           onFailed: code => (code === 4 || code === 3 ? this._unplayableNotice(video) : null),
