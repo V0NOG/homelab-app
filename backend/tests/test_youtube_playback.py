@@ -51,9 +51,17 @@ async def test_split_hls_builds_one_master_with_local_audio_and_video(monkeypatc
         return {"requested_formats": [
             {"protocol": "m3u8_native", "vcodec": "avc1.640028", "url": "https://manifest.googlevideo.com/v"},
             {"protocol": "m3u8_native", "url": "https://manifest.googlevideo.com/a"},
-        ]}
+        ], "subtitles": {"en": [
+            {"ext": "vtt", "url": "https://www.youtube.com/api/timedtext?lang=en&fmt=vtt", "name": "English"},
+        ]}, "automatic_captions": {
+            "en-orig": [{"ext": "vtt", "url": "https://www.youtube.com/api/timedtext?lang=en&kind=asr&fmt=vtt", "name": "English (Original)"}],
+            "fr": [{"ext": "vtt", "url": "https://www.youtube.com/api/timedtext?lang=en&tlang=fr&fmt=vtt"}],
+            "es": [{"ext": "vtt", "url": "https://unrelated.example/api/timedtext"}],
+        }}
 
-    async def get(client, url, headers):
+    async def get(client, url, headers, **options):
+        if options.get("validate_url") is playback.caption_url:
+            return httpx.Response(200, text="WEBVTT\n\n00:00:00.000 --> 00:00:05.000\nHello\n")
         return httpx.Response(200, text="#EXTM3U\n#EXTINF:5,\n/segment\n#EXT-X-ENDLIST\n",
                               request=httpx.Request("GET", url))
 
@@ -67,3 +75,12 @@ async def test_split_hls_builds_one_master_with_local_audio_and_video(monkeypatc
     assert "video.m3u8" in active.playlist
     assert "audio/segments/0.aac" in playback.track_data(active, "audio")[0]
     assert "video/segments/0.ts" in playback.track_data(active, "video")[0]
+
+    assert [track["label"] for track in data["subtitles"]] == ["English", "English (auto-generated)"]
+    assert data["subtitles"][0]["url"] == f'/api/v1/youtube/playback/{data["token"]}/captions/0.vtt'
+    response = await playback.caption(data["token"], 1)
+    assert response.body.startswith(b"WEBVTT")
+    assert response.headers["cache-control"] == "private, no-store"
+    with pytest.raises(HTTPException) as error:
+        await playback.caption(data["token"], 2)
+    assert error.value.status_code == 404

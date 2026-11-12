@@ -391,6 +391,11 @@ async def youtube_playback_track(token: str, track: str):
     return Response(playlist, media_type=playback.M3U, headers={"Cache-Control": "private, no-store"})
 
 
+@router.get("/playback/{token}/captions/{index}.vtt")
+async def youtube_playback_caption(token: str, index: int):
+    return await playback.caption(token, index)
+
+
 @router.get("/playback/{token}/{track}/segments/{index}.{suffix}")
 async def youtube_playback_segment(req: Request, token: str, track: str, index: int, suffix: str):
     if (track, suffix) not in {("video", "ts"), ("audio", "aac")}:

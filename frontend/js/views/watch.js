@@ -222,7 +222,7 @@
         this.external = opts.external || null;
         Object.assign(this, {
           open: true, loading: true, error: '', item: opts.item || null, ended: false, upNext: 0, upNextDismissed: false,
-          menu: '', current: Number(opts.start || 0), duration: 0, buffered: 0, cues: [], caption: '', segments: [], next: null,
+          menu: '', current: Number(opts.start || 0), duration: 0, buffered: 0, cues: [], caption: '', subIndex: -1, segments: [], next: null,
           subDelay: 0, speed: 1, episodes: [], episodesSeason: '', trickplay: null, hover: null, scrubbing: false, subsFetching: false,
         });
         if (opts.external?.inlineSlot) this.presentExternal(opts.external.inlineSlot);
@@ -387,6 +387,7 @@
       },
 
       _detach() {
+        this.clearNativeCaptions();
         this._attachSerial++;
         const v = this.video();
         if (this._hls) { try { this._hls.destroy(); } catch {} this._hls = null; }
@@ -405,6 +406,10 @@
 
       async setSub(index, remember = true) {
         this.subIndex = index;
+        if (this.video()?.webkitDisplayingFullscreen) this.prepareNativeCaptions();
+        this._nativeCaptionTracks?.forEach(({ element, track }) => {
+          element.track.mode = track.index === index ? 'showing' : 'disabled';
+        });
         this.cues = [];
         this.caption = '';
         if (remember) {
@@ -417,11 +422,14 @@
         try {
           const res = await fetch(sub.url, { cache: 'no-store' });
           if (!res.ok) throw new Error();
-          if (this.subIndex !== index) return;
-          this.cues = parseVtt(await res.text());
+          const text = await res.text();
+          if (this.subIndex !== index || this.selectedSub()?.url !== sub.url) return;
+          this.cues = parseVtt(text);
           this._tickCaption();
         } catch {
-          Alpine.store('app')?.toast?.('Those subtitles could not be loaded.', 'warn');
+          if (this.subIndex === index && this.selectedSub()?.url === sub.url) {
+            Alpine.store('app')?.toast?.('Those subtitles could not be loaded.', 'warn');
+          }
         }
       },
 
@@ -565,6 +573,44 @@
         const el = this.video(); if (el) el.muted = this.muted;
         const p = readPrefs(); p.muted = this.muted; writePrefs(p);
       },
+      prepareNativeCaptions() {
+        if (this.item?.type !== 'youtube' || this._nativeCaptionTracks?.length) return;
+        const video = this.video();
+        if (!video) return;
+        this._nativeCaptionTracks = this.subtitles.map(track => {
+          const element = document.createElement('track');
+          element.kind = 'captions';
+          element.label = track.label;
+          element.srclang = track.language;
+          element.src = track.url;
+          video.append(element);
+          element.track.mode = track.index === this.subIndex ? 'showing' : 'disabled';
+          return { element, track };
+        });
+      },
+      clearNativeCaptions() {
+        this._nativeCaptionTracks?.forEach(({ element }) => element.remove());
+        this._nativeCaptionTracks = null;
+      },
+      openNativeFullscreen(video) {
+        this.prepareNativeCaptions();
+        try { video.webkitEnterFullscreen(); }
+        catch (error) { this.clearNativeCaptions(); throw error; }
+      },
+      enterNativeFullscreen() {
+        this.fullscreen = true;
+        this.prepareNativeCaptions();
+      },
+      leaveNativeFullscreen() {
+        const tracks = this._nativeCaptionTracks;
+        const selected = tracks?.find(({ element }) => element.track.mode === 'showing');
+        this.clearNativeCaptions();
+        this.syncFullscreen();
+        if (tracks?.length && this.open && !this.closing) {
+          const index = selected?.track.index ?? -1;
+          if (index !== this.subIndex) this.setSub(index);
+        }
+      },
       syncFullscreen() {
         const root = this.root();
         this.fullscreen = !!(root && (root.getRootNode().fullscreenElement === root ||
@@ -589,12 +635,12 @@
             try { await root.requestFullscreen(); }
             catch (error) {
               if (!video?.webkitEnterFullscreen) throw error;
-              video.webkitEnterFullscreen();
+              this.openNativeFullscreen(video);
             }
           } else if (root?.webkitRequestFullscreen && document.webkitFullscreenEnabled) {
             root.webkitRequestFullscreen();
           } else if (video?.webkitEnterFullscreen) {
-            video.webkitEnterFullscreen();
+            this.openNativeFullscreen(video);
           }
         } catch {}
         this.syncFullscreen();
