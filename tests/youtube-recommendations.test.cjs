@@ -11,16 +11,16 @@ const musicRelated = { id: 'music000002', title: 'Bebop jazz piano exercises', c
 const sameCreator = { id: 'space000003', title: 'History of the Voyager missions', channel_id: creator, duration: 700 };
 const short = { id: 'space000004', title: 'A quick joke', channel_id: creator, duration: 20 };
 
-test('Up next requires relevance to the open video and prefers the closest topic over a channel-only match', () => {
+test('Up next requires topic relevance even for a video from the same channel', () => {
   const candidates = [unrelated, musicRelated, sameCreator, short, related, related, space];
-  assert.deepEqual(rank({ current: space, history: [music], follows: [{ id: 'jazz' }], candidates }), [related, sameCreator]);
-  assert.deepEqual(rank({ current: space, history: [related], candidates }), [sameCreator]);
+  assert.deepEqual(rank({ current: space, history: [music], follows: [{ id: 'jazz' }], candidates }), [related]);
+  assert.deepEqual(rank({ current: space, history: [related], candidates }), []);
   assert.deepEqual(rank({ current: space, candidates: [unrelated] }), []);
 });
 
 test('Home ranks the same catalog differently for different viewers', () => {
   const candidates = [unrelated, musicRelated, sameCreator, related];
-  assert.deepEqual(rank({ history: [space], candidates }), [related, sameCreator]);
+  assert.deepEqual(rank({ history: [space], candidates }), [related]);
   assert.deepEqual(rank({ history: [music], candidates }), [musicRelated]);
   assert.deepEqual(rank({ follows: [{ id: 'cooking' }], candidates }), [unrelated]);
 });
@@ -30,4 +30,17 @@ test('Home uses distinct engaged watches and removes filler from search topics',
   const secondSpace = { ...space, id: 'space000005', title: 'James Webb telescope and nearby galaxies' };
   assert.deepEqual(seeds([skipped, space, secondSpace, music]), [space, music]);
   assert.equal(query('What is really the best? James Webb Telescope explained!'), 'James Webb Telescope');
+});
+
+test('a mirrored title under a different ID does not become the next video', () => {
+  const mirror = { ...space, id: 'space000006', title: space.title + ' (Documentary)' };
+  const alternate = { ...related, id: 'space000007', title: related.title + ' HD' };
+  assert.deepEqual(rank({ current: space, candidates: [mirror, related, alternate] }), [related]);
+  assert.deepEqual(rank({ history: [space], candidates: [mirror, related] }), [related]);
+});
+
+test('distinct numbered episodes remain eligible', () => {
+  const first = { ...space, title: 'James Webb telescope science episode 1' };
+  const second = { ...related, title: 'James Webb telescope science episode 2' };
+  assert.deepEqual(rank({ current: first, candidates: [second] }), [second]);
 });
