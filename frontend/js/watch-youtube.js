@@ -397,20 +397,26 @@
 
     async loadSuggestions() {
       const history = this.history();
-      const seeds = recommendations.seeds(history);
       const follows = this.recommendationFollows();
-      const channels = [...new Set([
-        ...seeds.map(row => row.channel_id).filter(id => channelId.test(id)),
-        ...follows.map(row => row.id),
-      ])].slice(0, 3);
+      const channels = recommendations.subscriptionChannels(follows, history, 4);
       const request = ++this.suggestionRequest;
-      const candidates = await this.recommendationCandidates(seeds, channels);
-      if (!this.isConnected || this.suggestionRequest !== request) return;
-      this.suggestions = recommendations.rank({
-        history: this.history(), follows: this.recommendationFollows(),
-        candidates: [...candidates, ...(this.feed?.items || [])], limit: 8,
-      });
-      if (!this.query && this.view === 'home' && !this.channelView && !this.watchCurrent) this.renderBrowse();
+      const active = () => this.isConnected && this.suggestionRequest === request;
+      const publish = (candidates, subscriptionSeeds = []) => {
+        if (!active()) return;
+        this.suggestions = recommendations.rank({
+          history: this.history(), follows, subscriptionSeeds, candidates, limit: 8,
+        });
+        if (!this.query && this.view === 'home' && !this.channelView && !this.watchCurrent) this.renderBrowse();
+      };
+      const linked = this.feed?.items || [];
+      const uploads = await this.recommendationCandidates([], channels);
+      if (!active()) return;
+      const subscribed = [...linked, ...uploads];
+      const topics = recommendations.seeds(subscribed.filter(row => row.title));
+      if (subscribed.length) publish(subscribed, topics);
+      const seeds = [...recommendations.seeds(history), ...topics].slice(0, history.length ? 3 : 2);
+      const matches = await this.recommendationCandidates(seeds, []);
+      publish([...subscribed, ...matches], topics);
     }
 
     makeButton(label, action) {
@@ -592,8 +598,7 @@
         feature.addEventListener('click', () => this.play(resumable, this.feed?.items || this.suggestions));
         content.append(feature);
       }
-      this.list(content, 'Latest from subscriptions', this.feed?.items);
-      this.list(content, this.history().length ? 'Related to what you watched' : 'From channels you follow', this.suggestions);
+      this.list(content, this.recommendationFollows().length ? 'Recommended for you' : 'Related to what you watched', this.suggestions);
       const row = node('div', 'channel-row topics');
       for (const [topic, title] of topics) {
         const button = this.makeButton(title, () => { this.topic = topic; this.renderBrowse(); this.loadDiscovery(); });
@@ -802,10 +807,13 @@
           if (this.watchCurrent === current) {
             upcoming = rank(candidates);
             this.renderUpNext(upcoming);
-            this.recommendationCandidates([current], [current.channel_id]).then(items => {
+            const subscribedChannels = recommendations.subscriptionChannels(
+              this.recommendationFollows(), [current, ...this.history()], 2,
+            );
+            this.recommendationCandidates([current], [current.channel_id, ...subscribedChannels]).then(items => {
               if (this.watchCurrent !== current || !player.open || player.closing ||
                   player.external?.resolve !== external.resolve || player.ended) return;
-              upcoming = rank([...candidates, ...items]);
+              upcoming = rank([...candidates, ...(this.feed?.items || []), ...items]);
               player.next = upcoming[0] ? label(upcoming[0]) : null;
               this.renderUpNext(upcoming);
             });
