@@ -44,3 +44,12 @@ test('distinct numbered episodes remain eligible', () => {
   const second = { ...related, title: 'James Webb telescope science episode 2' };
   assert.deepEqual(rank({ current: first, candidates: [second] }), [second]);
 });
+
+test('shared words in gameplay and movie clips do not displace a factual match', () => {
+  const documentary = { ...space, title: 'Why Egypt Guards This River With an Army' };
+  const actualMatch = { ...related, title: 'The Importance of the River Nile in Ancient Egypt' };
+  const game = { ...sameCreator, title: 'PHARAOH GUARDS and Army: Egypt Faction Update' };
+  const clip = { ...short, title: 'The Prince of Egypt - The River of Blood Scene | Movieclips' };
+  assert.deepEqual(rank({ current: documentary, candidates: [game, clip, actualMatch] }), [actualMatch]);
+  assert.deepEqual(rank({ history: [documentary], candidates: [game, clip, actualMatch] }), [actualMatch]);
+});

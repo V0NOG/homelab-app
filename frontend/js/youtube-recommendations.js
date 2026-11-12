@@ -48,6 +48,13 @@
     return overlap === longer || (shorter >= 5 && overlap === shorter && longer - shorter === 1);
   }
 
+  function videoFormat(item) {
+    const text = (item.title || '') + ' ' + (item.channel || '');
+    if (/\b(gameplay|walkthrough|faction update|let.s play)\b/i.test(text)) return 'game';
+    if (/\b(movieclips|movie clips?|official trailer|movie scene|film scene)\b/i.test(text)) return 'film-clip';
+    return '';
+  }
+
   function rank({ current, history = [], follows = [], candidates = [], limit = 10 }) {
     const watched = new Set(history.map(row => row.id));
     const channels = new Set(follows.map(row => row.id));
@@ -69,12 +76,16 @@
     const profile = interests(history).filter(entry => entry.item.id !== current?.id).map(entry =>
       ({ ...entry, terms: words(entry.item.title) }));
     const currentTerms = words(current?.title);
+    const focus = [...String(current?.title || '').matchAll(/\b(?:this|that|these)\s+([\p{L}]+)/giu)]
+      .flatMap(match => words(match[1]));
 
     function similarity(item, itemTerms, candidate, candidateTerms) {
       const shared = itemTerms.filter(word => candidateTerms.includes(word));
       const channel = Boolean(item.channel_id && item.channel_id === candidate.channel_id);
       const specific = shared.some(word => word.length >= 6 && frequency.get(word) <= Math.max(3, pool.length * 0.3));
-      const topic = shared.length >= 2 || specific && (itemTerms.length <= 3 || channel);
+      const candidateFormat = videoFormat(candidate);
+      const sameFormat = !candidateFormat || candidateFormat === videoFormat(item);
+      const topic = sameFormat && (shared.length >= 2 || specific && (itemTerms.length <= 3 || channel));
       const overlap = shared.reduce((sum, word) => sum + 1 + Math.log((pool.length + 1) / (frequency.get(word) + 1)), 0);
       const format = item.duration > 0 && candidate.duration > 0 && (item.duration <= 90) !== (candidate.duration <= 90);
       return { topic, channel, format, score: topic ? 5 + overlap / Math.sqrt(Math.max(1, itemTerms.length)) : 0 };
@@ -92,7 +103,8 @@
       if (current) {
         const match = similarity(current, currentTerms, row, rowTerms);
         if (!match.topic) continue;
-        ranked.push({ row, score: match.score * 2 + (match.channel ? 4 : 0) - (match.format ? 2 : 0) + Math.min(4, preference * 0.3) });
+        const focusBonus = focus.some(word => rowTerms.includes(word)) ? 3 : 0;
+        ranked.push({ row, score: match.score * 2 + focusBonus + (match.channel ? 4 : 0) - (match.format ? 2 : 0) + Math.min(4, preference * 0.3) });
       } else if (preference >= 1.25) {
         ranked.push({ row, score: preference });
       }
