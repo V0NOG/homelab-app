@@ -16,8 +16,7 @@ const API = (() => {
     }
   }
 
-  function persistentCacheKey(path) {
-    const identity = cacheIdentity();
+  function persistentCacheKey(path, identity = cacheIdentity()) {
     return identity ? `pimedia_api_cache_v2:${identity}:${path}` : '';
   }
 
@@ -30,12 +29,12 @@ const API = (() => {
     } catch { return null; }
   }
 
-  function writePersistent(path, value) {
+  function writePersistent(path, value, identity = cacheIdentity()) {
     try {
-      const key = persistentCacheKey(path);
+      const key = persistentCacheKey(path, identity);
       if (!key) return;
       localStorage.setItem(key, JSON.stringify({ ts: Date.now(), value }));
-      const prefix = `pimedia_api_cache_v2:${cacheIdentity()}:`;
+      const prefix = `pimedia_api_cache_v2:${identity}:`;
       const keys = Object.keys(localStorage).filter(item => item.startsWith(prefix));
       if (keys.length > 42) {
         keys.map(item => {
@@ -162,7 +161,8 @@ const API = (() => {
     const staleMs = Math.max(cacheMs, Number(options.staleMs || cacheMs));
     // Memory and in-flight entries must be identity-scoped as well as the
     // persistent entries. PiMedia supports switching users without a reload.
-    const key = `${cacheIdentity()}:${p}`;
+    const identity = cacheIdentity();
+    const key = `${identity}:${p}`;
     if (cacheMs > 0) {
       const hit = _cache.get(key);
       if (hit && Date.now() - hit.ts < cacheMs) return hit.value;
@@ -176,8 +176,8 @@ const API = (() => {
           .then(value => {
             const row = { ts: Date.now(), value };
             _cache.set(key, row);
-            if (!options.persistIf || options.persistIf(value)) writePersistent(p, value);
-            window.dispatchEvent(new CustomEvent('pimedia:api-cache-updated', { detail: { path: p } }));
+            if (!options.persistIf || options.persistIf(value)) writePersistent(p, value, identity);
+            if (cacheIdentity() === identity) window.dispatchEvent(new CustomEvent('pimedia:api-cache-updated', { detail: { path: p } }));
             return value;
           })
           .catch(() => persistent.value)
@@ -190,7 +190,7 @@ const API = (() => {
     const pending = get(p, options).then(value => {
       if (cacheMs > 0) {
         _cache.set(key, { ts: Date.now(), value });
-        if (options.persistent && (!options.persistIf || options.persistIf(value))) writePersistent(p, value);
+        if (options.persistent && (!options.persistIf || options.persistIf(value))) writePersistent(p, value, identity);
         if (_cache.size > 180) {
           const first = _cache.keys().next().value;
           if (first) _cache.delete(first);
@@ -250,7 +250,7 @@ const API = (() => {
         ? get(`/api/v1/torrents/recommendations?${qs({ refresh })}`, { timeoutMs: 15000 })
         // Only rails worth keeping are persisted: an empty/"TMDB unavailable" payload must not
         // be served for a day after TMDB starts working.
-        : cachedGet('/api/v1/torrents/recommendations', { timeoutMs: 15000, cacheMs: 300000, staleMs: 86400000, persistent: true, persistIf: value => (value?.sections || []).length > 0 }),
+        : cachedGet('/api/v1/torrents/recommendations?cv=2', { timeoutMs: 15000, cacheMs: 300000, staleMs: 86400000, persistent: true, persistIf: value => (value?.sections || []).length > 0 }),
     // Paged catalogue behind the "See all" buttons on Watch -> Find new.
     torrentBrowse: (kind = 'movie', sort = 'popular', genre = 0, page = 1) =>
       cachedGet(`/api/v1/torrents/browse?${qs({ kind, sort, genre, page })}`, { timeoutMs: 12000, cacheMs: 600000 }),
@@ -523,6 +523,7 @@ const API = (() => {
     musicQuarantineDelete: (id)     => del(`/api/v1/music/quarantine/${encodeURIComponent(id)}`),
     musicQuarantineEmpty: ()        => del('/api/v1/music/quarantine'),
     musicRecommendations: (options = {}) => get('/api/v1/music/recommendations', { timeoutMs: 10000, ...options }),
+    musicRecommendationListening: (body) => post('/api/v1/music/recommendations/listening', body),
     musicRecommendationsRefresh: (options) => post('/api/v1/music/recommendations/refresh', undefined, options),
     musicRecommendationSeeds: (q, limit = 8) =>
       cachedGet('/api/v1/music/recommendations/seeds?' + qs({ q, limit }), { timeoutMs: 7000, cacheMs: 120000 }),
@@ -574,7 +575,7 @@ const API = (() => {
     bookRecommendations: (kind = 'books', refresh = false) =>
       refresh
         ? get(`/api/v1/books/recommendations?${qs({ kind, refresh })}`, { timeoutMs: 6000 })
-        : cachedGet(`/api/v1/books/recommendations?${qs({ kind })}`, { timeoutMs: 6000, cacheMs: 600000, staleMs: 86400000, persistent: true }),
+        : cachedGet(`/api/v1/books/recommendations?${qs({ kind, cv: 2 })}`, { timeoutMs: 6000, cacheMs: 600000, staleMs: 86400000, persistent: true }),
     bookRecommendationSeeds: (kind = 'books', q, limit = 8) =>
       cachedGet(`/api/v1/books/recommendations/seeds?${qs({ kind, q, limit })}`, { timeoutMs: 8000, cacheMs: 120000 }),
     bookRecommendationsFromSeed: (kind = 'books', seed) =>
@@ -634,7 +635,7 @@ const API = (() => {
     mangaDiscover: (refresh = false, lib = '') =>
       refresh
         ? get(`/api/v1/manga/discover?${qs({ refresh: 1 })}`, { timeoutMs: 20000 })
-        : cachedGet(`/api/v1/manga/discover?${qs({ cv: 1, lib })}`, { timeoutMs: 20000, cacheMs: 1800000, staleMs: 86400000, persistent: true }),
+        : cachedGet(`/api/v1/manga/discover?${qs({ cv: 2, lib })}`, { timeoutMs: 20000, cacheMs: 1800000, staleMs: 86400000, persistent: true }),
     mangaRecommendationSeeds: (q, limit = 8, sources = '') =>
       cachedGet(`/api/v1/manga/recommendations/seeds?${qs({ q, limit, sources })}`, { timeoutMs: 9000, cacheMs: 120000 }),
     mangaFollow: (item) => invalidateAfter(post('/api/v1/manga/library', item), '/api/v1/manga/library'),

@@ -486,6 +486,19 @@ async def music_recommendations(req: Request):
     return JSONResponse(payload)
 
 
+@router.post("/recommendations/listening")
+async def music_recommendation_listening(req: Request):
+    claims = require_auth(req)
+    try:
+        body = await req.json()
+    except ValueError as exc:
+        raise HTTPException(400, "Invalid listening signal.") from exc
+    if not isinstance(body, dict):
+        raise HTTPException(400, "Invalid listening signal.")
+    return {"recorded": recs.record_listening(recs.user_key_from_claims(claims),
+                                               str(body.get("title") or ""), str(body.get("artist") or ""))}
+
+
 @router.post("/recommendations/refresh")
 async def music_recommendations_refresh(req: Request):
     claims = require_auth(req)

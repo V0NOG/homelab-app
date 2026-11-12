@@ -54,3 +54,15 @@ async def test_book_recommendation_rails_load_concurrently_and_persist(monkeypat
     recommendations._CACHE.clear()
     cached = recommendations._cache_get("default:books:speed-user")
     assert cached == payload
+
+
+def test_audiobook_listening_and_book_reading_do_not_share_signals(monkeypatch, tmp_path):
+    settings = type("Settings", (), {"app_user_data_dir": tmp_path})()
+    monkeypatch.setattr(recommendations, "get_settings", lambda: settings)
+    recommendations.record_signal("reader-a", "read", title="Print title")
+    recommendations.record_signal("reader-a", "listen", title="Audio title", kind="audiobooks")
+    recommendations.record_signal("reader-b", "listen", title="Other audio", kind="audiobooks")
+
+    assert [row["title"] for row in recommendations.recommendation_signals("reader-a")] == ["Print title"]
+    assert [row["title"] for row in recommendations.recommendation_signals("reader-a", kind="audiobooks")] == ["Audio title"]
+    assert [row["title"] for row in recommendations.recommendation_signals("reader-b", kind="audiobooks")] == ["Other audio"]

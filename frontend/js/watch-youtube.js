@@ -172,7 +172,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=12'].map(href => {
+      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=13'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -1004,9 +1004,10 @@
         feature.addEventListener('click', () => this.play(resumable, this.feed?.items || this.suggestions));
         if (this.hasAttribute('workspace')) {
           const featured = node('div', 'home-featured');
-          const companions = [...new Map([...this.suggestions, ...(discovery?.items || [])]
+          const available = [...new Map([...this.suggestions, ...(discovery?.items || [])]
             .filter(item => videoId.test(item.id) && !history.some(row => row.id === item.id))
-            .map(item => [item.id, item])).values()].slice(0, 2);
+            .map(item => [item.id, item])).values()];
+          const companions = available.slice(0, available.length >= 4 ? 4 : 2);
           companions.forEach(item => featuredIds.add(item.id));
           featured.append(feature, ...companions.map(item => this.card(item, companions)));
           content.append(featured);
@@ -1088,6 +1089,7 @@
       const scroller = this.scroller();
       if (!this.watchCurrent) this.watchScroll = scroller?.scrollTop || 0;
       this.watchCurrent = item;
+      this.ui['video-slot'].parentElement.style.removeProperty('--watch-aspect');
       this.setAttribute('data-watching', '');
       this.ui['watch-comments'].open = false;
       this.ui['comment-preview'].hidden = true;

@@ -4051,22 +4051,26 @@ function torrentsView() {
     },
 
     async _loadRecommendations(refresh = false) {
-      // TODO: Replace generic TMDB rails with Jellyfin-user-personalized movie/TV/anime recommendations.
+      const identity = API.cacheIdentity();
       this.torrentRecommendationsLoading = true;
       this.torrentRecommendationsStatus = refresh ? 'Refreshing recommendations…' : 'Loading recommendations…';
       try {
         let data = await API.torrentRecommendations(refresh);
+        if (API.cacheIdentity() !== identity) return;
         // A cached empty payload (e.g. saved before TMDB was configured) gets one live retry.
         if (!refresh && !(data.sections || []).length) data = await API.torrentRecommendations(true);
+        if (API.cacheIdentity() !== identity) return;
         this.torrentRecommendations = this.normalizeRecommendationSections(data.sections || []);
         const err = (data.errors || [])[0]?.message || '';
         this.torrentRecommendationsStatus = this.torrentRecommendations.length
           ? ''
           : (err || 'No movie or TV recommendations yet.');
       } catch (e) {
+        if (API.cacheIdentity() !== identity) return;
         this.torrentRecommendations = [];
         this.torrentRecommendationsStatus = e.message || 'Recommendations unavailable';
       } finally {
+        if (API.cacheIdentity() !== identity) return;
         this.torrentRecommendationsLoading = false;
         await new Promise(resolve => Alpine.nextTick(resolve));
         this.torrentCinemaUpdateAllCarousels();

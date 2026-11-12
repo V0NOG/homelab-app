@@ -210,6 +210,7 @@ function mangaView() {
     // AniList via /api/v1/manga/discover. Their items are catalogue entries,
     // not readable series: openMangaPick finds them on the manga sources.
     async loadDiscover(refresh = false) {
+      const identity = API.cacheIdentity();
       if (this.discoverLoading) { this._discoverAgain = true; return; }
       this.discoverLoading = true;
       if (!this.discoverRows.length) this.discoverStatus = 'Finding manga for you...';
@@ -218,13 +219,16 @@ function mangaView() {
         let hash = 0;
         for (const ch of titles.slice(0, 4).join('|') + '#' + titles.length) hash = ((hash << 5) - hash + ch.charCodeAt(0)) | 0;
         const data = await API.mangaDiscover(refresh, Math.abs(hash).toString(36));
+        if (API.cacheIdentity() !== identity) return;
         const rows = (data?.sections || []).filter(row => (row.items || []).length);
         if (rows.length || !this.discoverRows.length) this.discoverRows = rows;
         this.discoverStatus = rows.length ? '' : ((data?.errors || [])[0]?.message || 'No discovery rows right now');
         this._discoverLoaded = true;
       } catch (e) {
+        if (API.cacheIdentity() !== identity) return;
         this.discoverStatus = e.message || 'Discovery rows unavailable';
       } finally {
+        if (API.cacheIdentity() !== identity) return;
         this.discoverLoading = false;
         // The library may have arrived while this ran; rebuild with its seeds.
         if (this._discoverAgain) { this._discoverAgain = false; this.loadDiscover(); }

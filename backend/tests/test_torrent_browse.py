@@ -48,3 +48,37 @@ def test_tmdb_browse_builds_anime_discover_query(monkeypatch):
     assert seen["params"]["with_genres"] == "16,35"
     assert seen["params"]["with_original_language"] == "ja"
     assert rows[0]["category"] == "anime" and pages == 3 and status == "ok"
+
+
+def test_movie_and_tv_picks_use_only_the_current_viewers_activity(monkeypatch):
+    async def watched(user, limit):
+        base = 10 if user == "jellyfin-a" else 20
+        return [{"title": f"Movie {base}", "type": "movie", "tmdbId": base},
+                {"title": f"Show {base}", "type": "tv", "tmdbId": base + 1}]
+
+    async def favorites(user, limit):
+        return []
+
+    async def lookup(title, limit):
+        raise AssertionError(f"Unowned request used as a seed: {title}")
+
+    async def related(kind, ident, source, limit):
+        return [{"title": f"{kind} pick {ident}"}], "ok"
+
+    async def section(ident, title, subtitle, items, **kwargs):
+        return {"id": ident, "items": items}
+
+    monkeypatch.setattr(torrents_router.user_lists, "list_items", lambda *args, **kwargs: [])
+    monkeypatch.setattr(torrents_router.jellyfin, "played_items", watched)
+    monkeypatch.setattr(torrents_router.jellyfin, "favorite_items", favorites)
+    monkeypatch.setattr(torrents_router.dl_queue, "all_items", lambda _: [
+        {"title": "Shared import", "category": "movie"},
+        {"title": "Another viewer's request", "category": "tv", "requested_by": "someone-else"},
+    ])
+    monkeypatch.setattr(tmdb, "search_multi", lookup)
+    monkeypatch.setattr(tmdb, "related", related)
+    monkeypatch.setattr(torrents_router, "_torrent_recommendation_section", section)
+    a = asyncio.run(torrents_router._personalized_torrent_sections("a", jellyfin_id="jellyfin-a"))
+    b = asyncio.run(torrents_router._personalized_torrent_sections("b", jellyfin_id="jellyfin-b"))
+    assert [row["items"][0]["title"] for row in a] == ["tv pick 11", "movie pick 10"]
+    assert [row["items"][0]["title"] for row in b] == ["tv pick 21", "movie pick 20"]

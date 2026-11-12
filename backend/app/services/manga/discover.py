@@ -253,11 +253,11 @@ def _media_list(data: dict[str, Any], alias: str) -> list[dict[str, Any]]:
     return list(((data.get(alias) or {}).get("media")) or [])
 
 
-async def discover(library_items: list[dict[str, Any]], refresh: bool = False) -> dict[str, Any]:
+async def discover(library_items: list[dict[str, Any]], refresh: bool = False, *, owner: str = "") -> dict[str, Any]:
     seeds = [row for row in library_items if str(row.get("title") or "").strip()][:_SEED_LIMIT]
     library_key = "|".join(sorted(_norm(row.get("title") or "") for row in library_items[:40]))
     seed_key = "|".join(_norm(row.get("title") or "") for row in seeds)
-    cache_key = f"v{_CACHE_VERSION}:{seed_key}:{library_key}"
+    cache_key = f"v{_CACHE_VERSION}:{owner}:{seed_key}:{library_key}"
     if not refresh:
         cached = _cache_get(cache_key)
         if cached:

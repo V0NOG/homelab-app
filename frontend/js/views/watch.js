@@ -631,6 +631,13 @@
           if (index !== this.subIndex) this.setSub(index);
         }
       },
+      syncVideoAspect() {
+        const video = this.video();
+        const frame = this.external?.inlineSlot?.parentElement;
+        if (frame && video?.videoWidth && video.videoHeight) {
+          frame.style.setProperty('--watch-aspect', video.videoWidth / video.videoHeight);
+        }
+      },
       syncFullscreen() {
         const root = this.root();
         this.fullscreen = !!(root && (root.getRootNode().fullscreenElement === root ||
