@@ -35,12 +35,33 @@
     return chosen;
   }
 
+  function titleSignature(item) {
+    const title = String(item.title || '');
+    return { terms: words(title), numbers: (title.match(/\d+/g) || []).join(' ') };
+  }
+
+  function sameTitle(a, b) {
+    if (!a.terms.length || a.numbers !== b.numbers) return false;
+    const overlap = a.terms.filter(word => b.terms.includes(word)).length;
+    const longer = Math.max(a.terms.length, b.terms.length);
+    const shorter = Math.min(a.terms.length, b.terms.length);
+    return overlap === longer || (shorter >= 5 && overlap === shorter && longer - shorter === 1);
+  }
+
   function rank({ current, history = [], follows = [], candidates = [], limit = 10 }) {
     const watched = new Set(history.map(row => row.id));
     const channels = new Set(follows.map(row => row.id));
+    const seenTitles = [...history, ...(current ? [current] : [])].map(titleSignature);
+    const signatures = new Map();
     const pool = [...new Map(candidates.filter(row => /^[\w-]{11}$/.test(row?.id) && row.title)
-      .map(row => [row.id, row])).values()].filter(row => row.id !== current?.id && !watched.has(row.id));
-    const terms = new Map(pool.map(row => [row.id, words(row.title)]));
+      .map(row => [row.id, row])).values()].filter(row => {
+        if (row.id === current?.id || watched.has(row.id)) return false;
+        const signature = titleSignature(row);
+        if (seenTitles.some(seen => sameTitle(seen, signature))) return false;
+        signatures.set(row.id, signature);
+        return true;
+      });
+    const terms = new Map(pool.map(row => [row.id, signatures.get(row.id).terms]));
     const frequency = new Map();
     for (const row of terms.values()) {
       for (const word of row) frequency.set(word, (frequency.get(word) || 0) + 1);
@@ -65,12 +86,12 @@
       const followed = channels.has(row.channel_id);
       const affinity = profile.map(({ item, weight, terms: interestTerms }) => {
         const match = similarity(item, interestTerms, row, rowTerms);
-        return weight * (match.score + (match.channel && !match.format ? 2.8 : 0));
+        return match.topic ? weight * (match.score + (match.channel && !match.format ? 2.8 : 0)) : 0;
       }).sort((a, b) => b - a);
       const preference = (affinity[0] || 0) + (affinity[1] || 0) * 0.25 + (followed ? 2.4 : 0);
       if (current) {
         const match = similarity(current, currentTerms, row, rowTerms);
-        if (!match.topic && (!match.channel || match.format)) continue;
+        if (!match.topic) continue;
         ranked.push({ row, score: match.score * 2 + (match.channel ? 4 : 0) - (match.format ? 2 : 0) + Math.min(4, preference * 0.3) });
       } else if (preference >= 1.25) {
         ranked.push({ row, score: preference });
@@ -85,6 +106,9 @@
         return (b.score - penalty(b)) - (a.score - penalty(a));
       });
       const { row } = ranked.shift();
+      const signature = signatures.get(row.id);
+      if (seenTitles.some(seen => sameTitle(seen, signature))) continue;
+      seenTitles.push(signature);
       result.push(row);
       if (row.channel_id) counts.set(row.channel_id, (counts.get(row.channel_id) || 0) + 1);
     }
