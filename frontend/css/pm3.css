@@ -1002,3 +1002,6 @@ label.sfield { cursor: text; }
   transform: translate3d(calc(var(--tab-index) * 100%),0,0);
 }
 .ios .pageTabs .seg button.on { background: transparent; box-shadow: none; }
+
+/* The inline PiMedia player provides its own Back control. */
+.app:has(pm-youtube[data-watching]) :is(.nav, .atb) [data-act="back"] { visibility: hidden; }

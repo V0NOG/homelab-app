@@ -545,13 +545,16 @@ const API = (() => {
     ytAccount: () => get('/api/v1/youtube/account', { cache: 'no-store' }),
     ytConnect: () => post('/api/v1/youtube/account/connect', {}),
     ytDisconnect: () => del('/api/v1/youtube/account'),
-    ytFeed: () => get('/api/v1/youtube/account/feed', { cache: 'no-store', timeoutMs: 45000 }),
+    ytFeed: (refresh = false) => get('/api/v1/youtube/account/feed' + (refresh ? '?refresh=true' : ''), { cache: 'no-store', timeoutMs: 45000 }),
     ytComments: (id) => get(`/api/v1/youtube/videos/${encodeURIComponent(id)}/comments`, { timeoutMs: 26000 }),
     ytPlay: (id) => post(`/api/v1/youtube/playback/${encodeURIComponent(id)}`, {}, { timeoutMs: 36000 }),
     ytStop: (token) => del(`/api/v1/youtube/playback/${encodeURIComponent(token)}`),
-    ytDiscover: (topic) => get(`/api/v1/youtube/discover?${qs({ topic })}`, { timeoutMs: 30000 }),
+    ytDiscover: (topic, refresh = false) => get(`/api/v1/youtube/discover?${qs({ topic, refresh: refresh || undefined })}`, { timeoutMs: 30000 }),
     ytChannel: (id) => get(`/api/v1/youtube/channels/${encodeURIComponent(id)}`, { timeoutMs: 26000 }),
-    ytChannelUploads: (id, page = 1) => get(`/api/v1/youtube/channels/${encodeURIComponent(id)}/uploads${page > 1 ? `?page=${page}` : ''}`, { timeoutMs: 30000 }),
+    ytChannelUploads: (id, page = 1, refresh = false) => {
+      const params = qs({ page: page > 1 ? page : undefined, refresh: refresh || undefined });
+      return get(`/api/v1/youtube/channels/${encodeURIComponent(id)}/uploads${params ? '?' + params : ''}`, { timeoutMs: 30000 });
+    },
     ytRecommendationCandidates: (q) => get(`/api/v1/youtube/recommendation-candidates?${qs({ q })}`, { timeoutMs: 26000 }),
     ytSearch: (q) => get(`/api/v1/youtube/search?${qs({ q })}`, { timeoutMs: 22000 }),
     ytQueue:       () => get('/api/v1/youtube/queue', { cache: 'no-store', timeoutMs: 10000 }),

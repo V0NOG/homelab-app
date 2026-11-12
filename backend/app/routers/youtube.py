@@ -37,6 +37,8 @@ _YT_QUEUE_LOCK = asyncio.Lock()
 _YT_SEARCH_SLOTS = asyncio.Semaphore(2)
 _YT_RECOMMENDATION_SLOTS = asyncio.Semaphore(1)
 _YT_PUBLIC_CACHE = OrderedDict()
+_YT_PUBLIC_TTL = 600
+_YT_PUBLIC_REFRESH_INTERVAL = 45
 _YT_PUBLIC_LOCKS = [asyncio.Lock() for _ in range(16)]
 _CHANNEL_ID = re.compile(r"UC[A-Za-z0-9_-]{22}")
 _DISCOVERY = {
@@ -145,13 +147,13 @@ async def youtube_account_disconnect(req: Request):
 
 
 @router.get("/account/feed")
-async def youtube_account_feed(req: Request):
+async def youtube_account_feed(req: Request, refresh: bool = False):
     user = account.user_key(require_auth(req))
     config = account.settings()
     if not config:
         raise HTTPException(503, "Ask your PiMedia admin to configure Google OAuth.")
     try:
-        data = await account.feed(user, config)
+        data = await account.feed(user, config, refresh=refresh)
     except (httpx.HTTPError, ValueError, KeyError) as exc:
         raise HTTPException(502, "YouTube could not load your subscriptions.") from exc
     return JSONResponse(data, headers={"Cache-Control": "no-store"})
@@ -203,10 +205,10 @@ async def _public_videos(target: str, limit: int, *, start: int = 1) -> list[dic
     ]
 
 
-async def _cached_public_data(target: str, load):
+async def _cached_public_data(target: str, load, *, refresh: bool = False):
     async with _YT_PUBLIC_LOCKS[hash(target) % len(_YT_PUBLIC_LOCKS)]:
         cached = _YT_PUBLIC_CACHE.get(target)
-        if cached and time.monotonic() < cached[0]:
+        if cached and time.monotonic() < cached[0] - (_YT_PUBLIC_TTL - _YT_PUBLIC_REFRESH_INTERVAL if refresh else 0):
             _YT_PUBLIC_CACHE.move_to_end(target)
             return cached[1]
         try:
@@ -215,15 +217,15 @@ async def _cached_public_data(target: str, load):
             if cached:
                 return cached[1]
             raise
-        _YT_PUBLIC_CACHE[target] = (time.monotonic() + 600, items)
+        _YT_PUBLIC_CACHE[target] = (time.monotonic() + _YT_PUBLIC_TTL, items)
         _YT_PUBLIC_CACHE.move_to_end(target)
         if len(_YT_PUBLIC_CACHE) > 80:
             _YT_PUBLIC_CACHE.popitem(last=False)
         return items
 
 
-async def _cached_public_videos(target: str, limit: int) -> list[dict]:
-    return await _cached_public_data(target, lambda: _public_videos(target, limit))
+async def _cached_public_videos(target: str, limit: int, *, refresh: bool = False) -> list[dict]:
+    return await _cached_public_data(target, lambda: _public_videos(target, limit), refresh=refresh)
 
 
 def _channel_matches(query: str, videos: list[dict]) -> list[dict]:
@@ -296,12 +298,12 @@ async def youtube_recommendation_candidates(req: Request, q: str = Query(min_len
 
 
 @router.get("/discover")
-async def youtube_discover(req: Request, topic: str = "featured"):
+async def youtube_discover(req: Request, topic: str = "featured", refresh: bool = False):
     require_auth(req)
     query = _DISCOVERY.get(topic)
     if not query:
         raise HTTPException(400, "Unknown YouTube topic")
-    return {"items": await _cached_public_videos(f"ytsearch12:{query}", 12)}
+    return {"items": await _cached_public_videos(f"ytsearch12:{query}", 12, refresh=refresh)}
 
 
 @router.get("/channels/{channel_id}")
@@ -313,14 +315,14 @@ async def youtube_channel(req: Request, channel_id: str):
 
 
 @router.get("/channels/{channel_id}/uploads")
-async def youtube_channel_uploads(req: Request, channel_id: str, page: int = Query(1, ge=1, le=50)):
+async def youtube_channel_uploads(req: Request, channel_id: str, page: int = Query(1, ge=1, le=50), refresh: bool = False):
     require_auth(req)
     if not _CHANNEL_ID.fullmatch(channel_id):
         raise HTTPException(400, "Invalid YouTube channel")
     url = f"https://www.youtube.com/channel/{channel_id}/videos"
     limit = 12
     if page == 1:
-        items = await _cached_public_videos(url, limit)
+        items = await _cached_public_videos(url, limit, refresh=refresh)
     else:
         start = (page - 1) * limit + 1
         items = await _cached_public_data(
