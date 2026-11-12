@@ -126,9 +126,11 @@ def test_public_discovery_and_uploads_need_only_a_pimedia_session(monkeypatch):
     item = {"id": "dQw4w9WgXcQ", "channel_id": channel_id}
     targets = []
 
-    async def public_videos(target, limit):
+    async def public_videos(target, limit, *, start=1):
         assert limit == 12
-        targets.append(target)
+        targets.append((target, start))
+        if target.endswith("/videos") and start == 1:
+            return [{"id": f"fixture{i:04}", "channel_id": channel_id} for i in range(limit)]
         return [item]
 
     monkeypatch.setattr(youtube, "_public_videos", public_videos)
@@ -137,9 +139,16 @@ def test_public_discovery_and_uploads_need_only_a_pimedia_session(monkeypatch):
         assert client.get(discover).json() == {"items": [item]}
         assert client.get(discover).json() == {"items": [item]}
         assert client.get("/api/v1/youtube/discover?topic=unknown").status_code == 400
-        assert client.get(f"/api/v1/youtube/channels/{channel_id}/uploads").json() == {"items": [item]}
+        uploads = f"/api/v1/youtube/channels/{channel_id}/uploads"
+        first = client.get(uploads).json()
+        assert len(first["items"]) == 12
+        assert first["next_page"] == 2
+        for _ in range(2):
+            assert client.get(f"{uploads}?page=2").json() == {"items": [item]}
+        assert client.get(f"{uploads}?page=0").status_code == 422
         assert client.get("/api/v1/youtube/channels/invalid/uploads").status_code == 400
-    assert targets == ["ytsearch12:short documentary films", f"https://www.youtube.com/channel/{channel_id}/videos"]
+    channel_url = f"https://www.youtube.com/channel/{channel_id}/videos"
+    assert targets == [("ytsearch12:short documentary films", 1), (channel_url, 1), (channel_url, 13)]
 
 
 def test_channel_search_matches_a_misspelled_name_and_keeps_unrelated_channels_out():

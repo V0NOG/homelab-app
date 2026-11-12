@@ -22,7 +22,7 @@ from html import escape
 import httpx
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from app.auth.deps import require_auth
@@ -156,10 +156,10 @@ async def youtube_account_feed(req: Request):
     return JSONResponse(data, headers={"Cache-Control": "no-store"})
 
 
-async def _public_catalog(target: str, limit: int, *, comments=False) -> dict:
+async def _public_catalog(target: str, limit: int, *, comments=False, start: int = 1) -> dict:
     options = ("--js-runtimes", "node", "--skip-download", "--get-comments", "--no-playlist",
                "--ignore-no-formats-error", "--extractor-args", f"youtube:max_comments={limit},{limit},0,0;comment_sort=top") if comments else (
-                   "--flat-playlist", "--playlist-end", str(limit))
+                   "--flat-playlist", "--playlist-start", str(start), "--playlist-end", str(start + limit - 1))
     async with _YT_SEARCH_SLOTS:
         try:
             proc = await asyncio.create_subprocess_exec(
@@ -189,8 +189,8 @@ async def _public_catalog(target: str, limit: int, *, comments=False) -> dict:
     return data
 
 
-async def _public_videos(target: str, limit: int) -> list[dict]:
-    data = await _public_catalog(target, limit)
+async def _public_videos(target: str, limit: int, *, start: int = 1) -> list[dict]:
+    data = await _public_catalog(target, limit, start=start)
     return [
         {"id": item["id"], "title": item.get("title") or "Untitled video",
          "channel": item.get("channel") or item.get("uploader") or "",
@@ -302,12 +302,20 @@ async def youtube_channel(req: Request, channel_id: str):
 
 
 @router.get("/channels/{channel_id}/uploads")
-async def youtube_channel_uploads(req: Request, channel_id: str):
+async def youtube_channel_uploads(req: Request, channel_id: str, page: int = Query(1, ge=1, le=50)):
     require_auth(req)
     if not _CHANNEL_ID.fullmatch(channel_id):
         raise HTTPException(400, "Invalid YouTube channel")
     url = f"https://www.youtube.com/channel/{channel_id}/videos"
-    return {"items": await _cached_public_videos(url, 12)}
+    limit = 12
+    if page == 1:
+        items = await _cached_public_videos(url, limit)
+    else:
+        start = (page - 1) * limit + 1
+        items = await _cached_public_data(
+            f"uploads:{channel_id}:{page}", lambda: _public_videos(url, limit, start=start),
+        )
+    return {"items": items, **({"next_page": page + 1} if len(items) == limit and page < 50 else {})}
 
 
 async def _video_comments(video_id: str) -> dict:
