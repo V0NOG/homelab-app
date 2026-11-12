@@ -1,4 +1,5 @@
 (() => {
+  const recommendations = window.PiMediaYouTubeRecommendations;
   const videoId = /^[\w-]{11}$/;
   const channelId = /^UC[\w-]{22}$/;
   const topics = [['featured', 'Explore'], ['film', 'Film & TV'], ['music', 'Music'], ['tech', 'Technology']];
@@ -70,6 +71,8 @@
       this.account = null;
       this.feed = null;
       this.suggestions = [];
+      this.suggestionRequest = 0;
+      this.recommendationSources = new Map();
       this.searchResults = [];
       this.searchChannels = [];
       this.channelDetails = new Map();
@@ -117,6 +120,7 @@
 
     disconnectedCallback() {
       this.request++;
+      this.suggestionRequest++;
       clearTimeout(this.accountPoll);
       window.removeEventListener('focus', this.onFocus);
       this.followedArtwork.disconnect();
@@ -133,10 +137,12 @@
       } catch { return []; }
     }
 
-    saveHistory(item, position = item.position || 0) {
+    saveHistory(item, position = item.position || 0, completed = false) {
       if (!this.historyKey) return;
       try {
-        const history = [{ ...item, position }, ...this.history().filter(row => row.id !== item.id)].slice(0, 40);
+        const previous = this.history();
+        const record = { ...item, position, completed: completed || previous.some(row => row.id === item.id && row.completed) };
+        const history = [record, ...previous.filter(row => row.id !== item.id)].slice(0, 40);
         localStorage.setItem(this.historyKey, JSON.stringify(history));
       } catch { /* Private browsing may disable storage. */ }
     }
@@ -167,6 +173,7 @@
         const selected = next.find(row => row.id === this.localChannel) || next[0];
         if (this.view === 'subscriptions' && selected) this.loadChannel(selected.id);
         else this.renderBrowse();
+        if (this.view === 'home') this.loadSuggestions();
       }
       return !exists;
     }
@@ -290,6 +297,7 @@
       finally {
         this.loadingFeed = false;
         if (this.isConnected && !this.query) this.renderBrowse();
+        if (this.isConnected && this.view === 'home') this.loadSuggestions();
       }
     }
 
@@ -332,6 +340,7 @@
         await API.ytDisconnect();
         this.feed = null;
         await this.refreshAccount();
+        if (this.view === 'home') this.loadSuggestions();
       } catch (error) { this.status(error.message || 'Could not disconnect YouTube.'); }
       finally { this.disconnecting = false; }
     }
@@ -358,18 +367,50 @@
       }
     }
 
+    recommendationFollows() {
+      return [...new Map([...this.follows(), ...(this.feed?.channels || [])]
+        .filter(channel => channelId.test(channel.id)).map(channel => [channel.id, channel])).values()];
+    }
+
+    recommendationSource(key, load) {
+      const cached = this.recommendationSources.get(key);
+      if (cached && cached.expires > Date.now()) return cached.items;
+      const entry = { expires: Date.now() + 10 * 60_000 };
+      entry.items = load().then(result => result.items || []).catch(() => {
+        if (this.recommendationSources.get(key) === entry) this.recommendationSources.delete(key);
+        return [];
+      });
+      this.recommendationSources.set(key, entry);
+      if (this.recommendationSources.size > 24) this.recommendationSources.delete(this.recommendationSources.keys().next().value);
+      return entry.items;
+    }
+
+    async recommendationCandidates(seeds, channels) {
+      const topics = [...new Set(seeds.map(item => recommendations.query(item.title)).filter(Boolean))];
+      const uploads = [...new Set(channels.filter(id => channelId.test(id)))];
+      const groups = await Promise.all([
+        ...topics.map(topic => this.recommendationSource('topic:' + topic, () => API.ytRecommendationCandidates(topic))),
+        ...uploads.map(id => this.recommendationSource('channel:' + id, () => API.ytChannelUploads(id))),
+      ]);
+      return groups.flat();
+    }
+
     async loadSuggestions() {
-      const recent = this.history()[0];
-      if (!recent?.channel || this.suggestionSeed === recent.id) return;
-      this.suggestionSeed = recent.id;
-      const topic = recent.title.replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean).slice(0, 7).join(' ');
-      try {
-        const { items } = await API.ytSearch((topic || recent.channel).slice(0, 160));
-        if (!this.isConnected || this.suggestionSeed !== recent.id) return;
-        const watched = new Set(this.history().map(item => item.id));
-        this.suggestions = (items || []).filter(item => !watched.has(item.id)).slice(0, 8);
-        if (!this.query && this.view === 'home') this.renderBrowse();
-      } catch { /* Search and subscriptions remain available. */ }
+      const history = this.history();
+      const seeds = recommendations.seeds(history);
+      const follows = this.recommendationFollows();
+      const channels = [...new Set([
+        ...seeds.map(row => row.channel_id).filter(id => channelId.test(id)),
+        ...follows.map(row => row.id),
+      ])].slice(0, 3);
+      const request = ++this.suggestionRequest;
+      const candidates = await this.recommendationCandidates(seeds, channels);
+      if (!this.isConnected || this.suggestionRequest !== request) return;
+      this.suggestions = recommendations.rank({
+        history: this.history(), follows: this.recommendationFollows(),
+        candidates: [...candidates, ...(this.feed?.items || [])], limit: 8,
+      });
+      if (!this.query && this.view === 'home' && !this.channelView && !this.watchCurrent) this.renderBrowse();
     }
 
     makeButton(label, action) {
@@ -499,7 +540,7 @@
           this.list(content, 'Watched in PiMedia', history);
           const clearHistory = this.makeButton('Clear history', () => {
             try { localStorage.removeItem(this.historyKey); } catch {}
-            this.suggestionSeed = '';
+            this.suggestionRequest++;
             this.suggestions = [];
             this.renderBrowse();
           });
@@ -552,7 +593,7 @@
         content.append(feature);
       }
       this.list(content, 'Latest from subscriptions', this.feed?.items);
-      this.list(content, 'Related to what you watched', this.suggestions);
+      this.list(content, this.history().length ? 'Related to what you watched' : 'From channels you follow', this.suggestions);
       const row = node('div', 'channel-row topics');
       for (const [topic, title] of topics) {
         const button = this.makeButton(title, () => { this.topic = topic; this.renderBrowse(); this.loadDiscovery(); });
@@ -613,25 +654,30 @@
         this.renderBrowse();
         const scroller = this.scroller();
         if (scroller) scroller.scrollTop = this.watchScroll || 0;
+        if (this.view === 'home' && !this.query && !this.channelView) this.loadSuggestions();
       }
     }
 
-    showWatch(item, queue) {
+    showWatch(item, upcoming) {
       const scroller = this.scroller();
       if (!this.watchCurrent) this.watchScroll = scroller?.scrollTop || 0;
       this.watchCurrent = item;
       this.ui.browse.hidden = true;
       this.ui['watch-page'].hidden = false;
       this.renderWatchInfo();
-      const related = this.ui['watch-related'];
-      related.replaceChildren();
-      this.list(related, 'Up next', queue.filter(row => row.id !== item.id).slice(0, 10));
-      related.hidden = !related.childElementCount;
+      this.renderUpNext(upcoming);
       if (scroller) scroller.scrollTop = 0;
       if (item.channel_id) this.loadChannelDetails(item.channel_id);
       this.loadComments(item);
       clearInterval(this.watchTimer);
       this.watchTimer = setInterval(() => this.syncWatchSubscription(), 250);
+    }
+
+    renderUpNext(items) {
+      const related = this.ui['watch-related'];
+      related.replaceChildren();
+      this.list(related, 'Up next', items);
+      related.hidden = !related.childElementCount;
     }
 
     syncWatchSubscription() {
@@ -722,47 +768,59 @@
       const current = { ...item };
       const slot = this.ui['video-slot'];
       const startExpanded = player.open && !player.inline && player.external?.inlineSlot === slot;
-      this.showWatch(current, queue);
-      const nextIndex = queue.findIndex(row => row.id === item.id) + 1;
-      const next = nextIndex ? queue.slice(nextIndex).find(row => videoId.test(row.id)) : null;
+      const candidates = [...queue, ...this.suggestions, ...(this.feed?.items || [])];
+      const rank = rows => recommendations.rank({
+        current, history: this.history(), follows: this.recommendationFollows(), candidates: rows,
+      });
+      let upcoming = rank(candidates);
+      this.showWatch(current, upcoming);
       const thumb = id => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
       const label = row => ({
         id: row.id, title: row.title, type: 'youtube', channel_id: row.channel_id, channel: row.channel,
         runtime_seconds: row.duration, thumb: thumb(row.id),
       });
-      return player.play(item.id, {
-        item: label(item), start,
-        external: {
-          inlineSlot: slot, startExpanded, onClose: () => this.closeWatch(),
-          subscribed: this.isSubscribed(item.channel_id),
-          subscribe: () => this.toggleFollow(current),
-          playNext: next ? () => this.play({ ...next, position: 0 }, queue) : null,
-          onProgress: (event, position, duration) => {
-            if (!duration && !position) return;
-            if (duration > 0) current.duration = duration;
-            this.saveHistory(current, event === 'ended' ? 0 : position);
-            if (this.isConnected && !this.query && ['ended', 'stop'].includes(event)) this.renderBrowse();
-          },
-          resolve: async position => {
-            const data = await API.ytPlay(item.id);
-            Object.assign(current, {
-              title: data.title || current.title, channel: data.channel || current.channel,
-              channel_id: data.channel_id || current.channel_id, duration: data.duration || current.duration,
-              description: data.description, views: data.views, upload_date: data.upload_date,
-            });
-            if (this.watchCurrent === current) {
-              this.renderWatchInfo();
-              if (current.channel_id) this.loadChannelDetails(current.channel_id);
-            }
-            const resume = current.duration && position >= current.duration - 3 ? 0 : position;
-            return {
-              ...data, item: label(current), next: next ? label(next) : null,
-              start_seconds: resume, subscribed: this.isSubscribed(current.channel_id),
-              release: () => API.ytStop(data.token).catch(() => {}),
-            };
-          },
+      const external = {
+        inlineSlot: slot, startExpanded, onClose: () => this.closeWatch(),
+        subscribed: this.isSubscribed(item.channel_id),
+        subscribe: () => this.toggleFollow(current),
+        playNext: () => {
+          if (upcoming[0]) return this.play({ ...upcoming[0], position: 0 }, upcoming);
         },
-      });
+        onProgress: (event, position, duration) => {
+          if (!duration && !position) return;
+          if (duration > 0) current.duration = duration;
+          this.saveHistory(current, event === 'ended' ? 0 : position, event === 'ended');
+          if (this.isConnected && !this.query && ['ended', 'stop'].includes(event)) this.renderBrowse();
+        },
+        resolve: async position => {
+          const data = await API.ytPlay(item.id);
+          Object.assign(current, {
+            title: data.title || current.title, channel: data.channel || current.channel,
+            channel_id: data.channel_id || current.channel_id, duration: data.duration || current.duration,
+            description: data.description, views: data.views, upload_date: data.upload_date,
+          });
+          if (this.watchCurrent === current) {
+            upcoming = rank(candidates);
+            this.renderUpNext(upcoming);
+            this.recommendationCandidates([current], [current.channel_id]).then(items => {
+              if (this.watchCurrent !== current || !player.open || player.closing ||
+                  player.external?.resolve !== external.resolve || player.ended) return;
+              upcoming = rank([...candidates, ...items]);
+              player.next = upcoming[0] ? label(upcoming[0]) : null;
+              this.renderUpNext(upcoming);
+            });
+            this.renderWatchInfo();
+            if (current.channel_id) this.loadChannelDetails(current.channel_id);
+          }
+          const resume = current.duration && position >= current.duration - 3 ? 0 : position;
+          return {
+            ...data, item: label(current), next: upcoming[0] ? label(upcoming[0]) : null,
+            start_seconds: resume, subscribed: this.isSubscribed(current.channel_id),
+            release: () => API.ytStop(data.token).catch(() => {}),
+          };
+        },
+      };
+      return player.play(item.id, { item: label(item), start, external });
     }
 
     async search(query) {

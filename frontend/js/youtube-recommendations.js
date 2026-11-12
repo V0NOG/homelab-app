@@ -1,0 +1,97 @@
+(() => {
+  const common = new Set(('all and any are but can did does for get got has had let may new nor not one our out per put see she the too two use was way who why yes yet you about after again also another because been before being best both could documentary explained every first from have here how into just latest like made make more most much must news next only other over really reason reasons should some than that their them then there these they thing things this those through time today truly very video videos want watch what when where which while will with would year your youtube').split(' '));
+
+  function words(title) {
+    return [...new Set((String(title || '').normalize('NFKD').toLowerCase()
+      .replace(/\p{M}/gu, '').match(/[\p{L}\p{N}]+/gu) || [])
+      .filter(word => word.length >= 3 && !common.has(word) && !/^\d+$/.test(word))
+      .map(word => word.length > 5 ? word.replace(/(?:ies|s)$/, ending => ending === 'ies' ? 'y' : '') : word))];
+  }
+
+  function query(title) {
+    return (String(title || '').match(/[\p{L}\p{N}]+/gu) || [])
+      .filter(word => words(word).length).slice(0, 8).join(' ').slice(0, 160);
+  }
+
+  function interests(history) {
+    return history.slice(0, 15).map((item, index) => {
+      const seconds = Number(item.position || 0);
+      const duration = Number(item.duration || 0);
+      const engagement = item.completed ? 1 : duration > 0 ? Math.min(1, seconds / Math.min(duration, 180)) : seconds > 0 ? 0.55 : 0.3;
+      return { item, weight: (0.18 + 0.82 * engagement) / (1 + index * 0.12) };
+    }).sort((a, b) => b.weight - a.weight);
+  }
+
+  function seeds(history) {
+    const chosen = [];
+    for (const { item } of interests(history)) {
+      const terms = words(item.title);
+      if (!terms.length || chosen.some(seed =>
+        (seed.channel_id && seed.channel_id === item.channel_id) ||
+        words(seed.title).filter(word => terms.includes(word)).length >= 2)) continue;
+      chosen.push(item);
+      if (chosen.length === 2) break;
+    }
+    return chosen;
+  }
+
+  function rank({ current, history = [], follows = [], candidates = [], limit = 10 }) {
+    const watched = new Set(history.map(row => row.id));
+    const channels = new Set(follows.map(row => row.id));
+    const pool = [...new Map(candidates.filter(row => /^[\w-]{11}$/.test(row?.id) && row.title)
+      .map(row => [row.id, row])).values()].filter(row => row.id !== current?.id && !watched.has(row.id));
+    const terms = new Map(pool.map(row => [row.id, words(row.title)]));
+    const frequency = new Map();
+    for (const row of terms.values()) {
+      for (const word of row) frequency.set(word, (frequency.get(word) || 0) + 1);
+    }
+    const profile = interests(history).filter(entry => entry.item.id !== current?.id).map(entry =>
+      ({ ...entry, terms: words(entry.item.title) }));
+    const currentTerms = words(current?.title);
+
+    function similarity(item, itemTerms, candidate, candidateTerms) {
+      const shared = itemTerms.filter(word => candidateTerms.includes(word));
+      const channel = Boolean(item.channel_id && item.channel_id === candidate.channel_id);
+      const specific = shared.some(word => word.length >= 6 && frequency.get(word) <= Math.max(3, pool.length * 0.3));
+      const topic = shared.length >= 2 || specific && (itemTerms.length <= 3 || channel);
+      const overlap = shared.reduce((sum, word) => sum + 1 + Math.log((pool.length + 1) / (frequency.get(word) + 1)), 0);
+      const format = item.duration > 0 && candidate.duration > 0 && (item.duration <= 90) !== (candidate.duration <= 90);
+      return { topic, channel, format, score: topic ? 5 + overlap / Math.sqrt(Math.max(1, itemTerms.length)) : 0 };
+    }
+
+    const ranked = [];
+    for (const row of pool) {
+      const rowTerms = terms.get(row.id);
+      const followed = channels.has(row.channel_id);
+      const affinity = profile.map(({ item, weight, terms: interestTerms }) => {
+        const match = similarity(item, interestTerms, row, rowTerms);
+        return weight * (match.score + (match.channel && !match.format ? 2.8 : 0));
+      }).sort((a, b) => b - a);
+      const preference = (affinity[0] || 0) + (affinity[1] || 0) * 0.25 + (followed ? 2.4 : 0);
+      if (current) {
+        const match = similarity(current, currentTerms, row, rowTerms);
+        if (!match.topic && (!match.channel || match.format)) continue;
+        ranked.push({ row, score: match.score * 2 + (match.channel ? 4 : 0) - (match.format ? 2 : 0) + Math.min(4, preference * 0.3) });
+      } else if (preference >= 1.25) {
+        ranked.push({ row, score: preference });
+      }
+    }
+
+    const result = [];
+    const counts = new Map();
+    while (ranked.length && result.length < limit) {
+      ranked.sort((a, b) => {
+        const penalty = entry => entry.row.channel_id ? (counts.get(entry.row.channel_id) || 0) * (current ? 1.6 : 2.8) : 0;
+        return (b.score - penalty(b)) - (a.score - penalty(a));
+      });
+      const { row } = ranked.shift();
+      result.push(row);
+      if (row.channel_id) counts.set(row.channel_id, (counts.get(row.channel_id) || 0) + 1);
+    }
+    return result;
+  }
+
+  const recommendations = { query, seeds, rank };
+  if (typeof module !== 'undefined') module.exports = recommendations;
+  else window.PiMediaYouTubeRecommendations = recommendations;
+})();
