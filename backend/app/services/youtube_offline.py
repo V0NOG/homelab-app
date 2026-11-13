@@ -16,12 +16,13 @@ _max_bytes = 512 * 1024 * 1024
 OFFLINE_HEIGHTS = {720, 1080, 1440, 2160}
 _FORMAT = (
     "bestvideo[ext=mp4][vcodec^=avc1][height<={height}]+bestaudio[ext=m4a][acodec^=mp4a]"
-    "/best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={height}]"
 )
 _HLS_FORMAT = (
     "bestvideo[vcodec^=avc1][height<={height}][protocol^=m3u8]+bestaudio[acodec^=mp4a][protocol^=m3u8]"
     "/best[vcodec^=avc1][acodec^=mp4a][height<={height}][protocol^=m3u8]"
 )
+
+_SINGLE_FILE_FORMAT = "best[ext=mp4][vcodec^=avc1][acodec^=mp4a][protocol=https][height<={height}]"
 
 
 def working_size(folder: Path) -> int:
@@ -48,7 +49,7 @@ async def prepare(binary: str, video_id: str, request: Request, height: int = 10
         async with _slots:
             try:
                 async with asyncio.timeout(240):
-                    for index, selector in enumerate((_FORMAT, _HLS_FORMAT)):
+                    for index, selector in enumerate((_FORMAT, _HLS_FORMAT, _SINGLE_FILE_FORMAT)):
                         if await request.is_disconnected():
                             raise HTTPException(499, "The device disconnected.")
                         attempt = Path(folder.name) / str(index)
