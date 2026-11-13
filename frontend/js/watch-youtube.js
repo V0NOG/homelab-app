@@ -113,7 +113,13 @@
           </div>
           <section class="watch-page" aria-label="YouTube video" hidden>
             <div class="watch-layout">
-              <div class="watch-player"><div class="video-slot"></div></div>
+              <div class="watch-player">
+                <div class="video-slot"></div>
+                <div class="watch-mini-actions" hidden>
+                  <button type="button" class="watch-mini-expand" aria-label="Expand video"></button>
+                  <button type="button" class="watch-mini-close" aria-label="Close mini player">${icon('clear')}</button>
+                </div>
+              </div>
               <article>
                 <div class="watch-info"></div>
                 <details class="watch-comments"><summary><span class="comments-heading">Comments</span><span class="comment-preview" hidden></span></summary><div class="watch-comment-list"></div></details>
@@ -161,6 +167,10 @@
         }
       }, { rootMargin: '0px 160px' });
       const frame = this.ui['video-slot'].parentElement;
+      this.miniActions = frame.querySelector('.watch-mini-actions');
+      this.miniActions.querySelector('.watch-mini-expand').addEventListener('click', () => this.setMinimized(false));
+      this.miniActions.querySelector('.watch-mini-close').addEventListener('click', () => this.backWithinYouTube());
+
       frame.addEventListener('pointerdown', event => this.startWatchDismiss(event));
       frame.addEventListener('pointermove', event => this.moveWatchDismiss(event));
       frame.addEventListener('pointerup', event => {
@@ -204,7 +214,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=23'].map(href => {
+      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=24'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -599,7 +609,7 @@
       this.endBrowseTouch(true);
       const touch = event.touches[0];
       const target = event.composedPath()[0];
-      if (event.touches.length !== 1 || touch.clientX < 24 || this.watchCurrent ||
+      if (event.touches.length !== 1 || touch.clientX < 24 || (this.watchCurrent && !this.minimized) ||
           this.ui.surface.hidden || target.closest?.('input, textarea, select')) return;
       this.browseTouch = {
         x: touch.clientX, y: touch.clientY,
@@ -663,7 +673,7 @@
     }
 
     async navigateView(view) {
-      if (this.watchCurrent) {
+      if (this.watchCurrent && !this.minimized) {
         const player = this.player();
         if (player?.external?.inlineSlot === this.ui['video-slot']) await player.close();
         else this.closeWatch();
@@ -1329,7 +1339,7 @@
     scroller() { return this.closest('.scroll, .torrentDesktopV3Body'); }
 
     startWatchDismiss(event) {
-      if (event.pointerType !== 'touch' || !event.isPrimary || this.dismissAnimation ||
+      if (event.pointerType !== 'touch' || !event.isPrimary || this.dismissAnimation || this.minimized ||
           this.hasAttribute('workspace') || !this.watchCurrent || this.player()?.fullscreen ||
           this.player()?.menu || this.scroller()?.scrollTop > 2 ||
           event.composedPath().some(el => el.matches?.('button,input,select,.pmPBottom,.pmPMenu,.pmPEpisodes'))) return;
@@ -1369,8 +1379,31 @@
         animation.cancel();
       }
       page.style.translate = '';
-      if (close && this.watchCurrent === current) this.backWithinYouTube();
+      if (close && this.watchCurrent === current) this.setMinimized(true);
       setTimeout(() => { this.dismissAnimation = false; }, 0);
+    }
+
+    setMinimized(minimized) {
+      if (this.minimized === minimized) return;
+      const scroller = this.scroller();
+      this.minimized = minimized;
+      this.toggleAttribute('data-minimized', minimized);
+      this.toggleAttribute('data-watching', !minimized);
+      this.ui.browse.hidden = !minimized;
+      this.miniActions.hidden = !minimized;
+      if (scroller) {
+        if (minimized) scroller.scrollTop = this.watchScroll || 0;
+        else {
+          this.watchScroll = scroller.scrollTop;
+          scroller.scrollTop = 0;
+        }
+      }
+      if (minimized && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        this.ui['video-slot'].parentElement.animate([
+          { opacity: 0, transform: 'translateY(12px) scale(.96)' },
+          { opacity: 1, transform: 'none' },
+        ], { duration: 180, easing: 'ease-out' });
+      }
     }
 
     backWithinYouTube() {
@@ -1386,6 +1419,9 @@
     closeWatch() {
       clearInterval(this.watchTimer);
       this.watchCurrent = null;
+      this.minimized = false;
+      this.miniActions.hidden = true;
+      this.removeAttribute('data-minimized');
       this.removeAttribute('data-watching');
       this.ui['watch-page'].hidden = true;
       this.ui.browse.hidden = false;
@@ -1400,6 +1436,7 @@
     showWatch(item, upcoming) {
       const scroller = this.scroller();
       if (!this.watchCurrent) this.watchScroll = scroller?.scrollTop || 0;
+      if (this.minimized) this.setMinimized(false);
       this.watchCurrent = item;
       this.ui['video-slot'].parentElement.style.removeProperty('--watch-aspect');
       this.setAttribute('data-watching', '');
@@ -1657,7 +1694,7 @@
 
     async search(query, prefetched) {
       if (!query) return;
-      if (this.watchCurrent) await this.player()?.close();
+      if (this.watchCurrent && !this.minimized) await this.player()?.close();
       const request = ++this.request;
       this.channelView = null;
       const id = idFromLink(query);
