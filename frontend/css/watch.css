@@ -158,6 +158,8 @@
 html.pm-player-open, html.pm-player-open body { overflow: hidden; }
 .pmPlayer { position: fixed; inset: 0; z-index: 2147483000; background: #000; color: #fff; font-family: inherit; user-select: none; -webkit-user-select: none; }
 .pmPlayer.idle { cursor: none; }
+.pmPlayer.pmPAppFullscreen { width: 100%; height: 100dvh; }
+@media (pointer: coarse) { .pmPlayer video { touch-action: none; } }
 .pmPlayer video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
 .pmPShade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(0deg, rgba(0,0,0,.85), rgba(0,0,0,0) 32%), linear-gradient(180deg, rgba(0,0,0,.65), rgba(0,0,0,0) 20%); transition: opacity .3s; }
 .pmPlayer.idle .pmPShade, .pmPlayer.idle .pmPTop, .pmPlayer.idle .pmPBottom { opacity: 0; pointer-events: none; }
@@ -383,6 +385,8 @@ html .torrentDesktopV3Rail.pmDiscoverRail {
 
 .pmPlayer.pmPMinimized {
   --mini-width: min(28vw, 300px);
+  margin: 0;
+  padding: 0;
   inset: auto 24px 24px auto;
   width: var(--mini-width);
   height: calc(var(--mini-width) / var(--watch-aspect, 1.7777778));
