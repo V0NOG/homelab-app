@@ -188,13 +188,13 @@ html.pm-player-open, html.pm-player-open body { overflow: hidden; }
 .pmPScrub .mark { position: absolute; top: 0; bottom: 0; background: rgba(255,210,122,.65); }
 .pmPScrub b { position: absolute; left: 0; top: 0; bottom: 0; background: var(--pm-blue); border-radius: 3px; }
 .pmPScrub em { position: absolute; top: 50%; width: 15px; height: 15px; margin: -7.5px; border-radius: 50%; background: var(--pm-blue); box-shadow: 0 0 0 4px rgba(10,132,255,.25); }
-.pmPBubble { position: absolute; bottom: 16px; transform: translateX(-50%); background: rgba(20,26,36,.92); border: 1px solid rgba(255,255,255,.18); border-radius: 8px; padding: 3px 8px; font-size: 12px; font-weight: 700; pointer-events: none; white-space: nowrap; }
+.pmPBubble { --preview-edge: 24px; left: clamp(var(--preview-edge), var(--seek-position), calc(100% - var(--preview-edge))); position: absolute; bottom: 16px; transform: translateX(-50%); background: rgba(20,26,36,.92); border: 1px solid rgba(255,255,255,.18); border-radius: 8px; padding: 3px 8px; font-size: 12px; font-weight: 700; pointer-events: none; white-space: nowrap; }
 /* Scrub preview: a Jellyfin trickplay thumbnail above the time. */
 .pmPScrub { touch-action: none; }
 .pmPScrub.scrubbing { height: 7px; margin-top: 11px; margin-bottom: 7px; }
-.pmPBubble.thumb { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 4px 4px 5px; border-radius: 12px; }
+.pmPBubble.has-thumbnail { --preview-edge: 110px; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 4px 4px 5px; border-radius: 12px; }
 .pmPThumb { display: block; border-radius: 8px; background-color: #0b0f16; background-repeat: no-repeat; }
-@media (max-width: 600px) { .pmPBubble.thumb .pmPThumb { transform-origin: bottom center; } }
+@media (max-width: 600px) { .pmPBubble.has-thumbnail .pmPThumb { transform-origin: bottom center; } }
 .pmPCtl { display: flex; align-items: center; gap: 6px; }
 .pmPNow { font-size: 13.5px; margin-left: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .pmPSpacer { flex: 1; }

@@ -28,7 +28,7 @@
   <link rel="stylesheet" href="/css/glass-pages.css?v=19" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=22" />
-  <link rel="stylesheet" href="/css/watch.css?v=13" />
+  <link rel="stylesheet" href="/css/watch.css?v=14" />
   <link rel="stylesheet" href="/css/streaming.css?v=7" />
   <link rel="stylesheet" href="/css/library.css?v=10" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '632';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '633';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -9530,7 +9530,7 @@
       <i class="buf" :style="'width:' + p.bufferedPct() + '%'"></i>
       <template x-for="m in p.markers()" :key="m.type + m.left"><i class="mark" :class="m.type" :style="'left:' + m.left + '%;width:' + m.width + '%'"></i></template>
       <b :style="'width:' + (p.scrubbing && p.hover ? p.hover.left : p.pct()) + '%'"></b><em :style="'left:' + (p.scrubbing && p.hover ? p.hover.left : p.pct()) + '%'"></em>
-      <span class="pmPBubble" :class="{ thumb: p.hover?.thumb }" x-show="p.hover" :style="'left:clamp(' + (p.hover?.thumb ? 110 : 24) + 'px, ' + (p.hover?.left || 0) + '%, calc(100% - ' + (p.hover?.thumb ? 110 : 24) + 'px))'"><i class="pmPThumb" x-show="p.hover?.thumb" :style="p.thumbStyle()"></i><span x-text="p.hover?.time"></span></span>
+      <span class="pmPBubble" :class="{ 'has-thumbnail': p.hover?.thumb }" x-show="p.hover" :style="{ '--seek-position': (p.hover?.left || 0) + '%' }"><i class="pmPThumb" x-show="p.hover?.thumb" :style="p.thumbStyle()"></i><span x-text="p.hover?.time"></span></span>
     </div>
     <div class="pmPCtl">
       <button type="button" class="pmPIcon" @click="p.toggle()" :aria-label="p.paused ? 'Play' : 'Pause'">
@@ -9630,7 +9630,7 @@
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=458"></script>
-<script defer src="/js/views/watch.js?v=26"></script>
+<script defer src="/js/views/watch.js?v=27"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=435"></script>
 <script defer src="/js/views/music-cinema.js?v=465"></script>
@@ -9650,7 +9650,7 @@
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
 <script defer src="/js/youtube-recommendations.js?v=6"></script>
 <script defer src="/js/youtube-profile.js?v=3"></script>
-<script defer src="/js/watch-youtube.js?v=37"></script>
+<script defer src="/js/watch-youtube.js?v=38"></script>
 <script defer src="/js/phone/pm3.js?v=563"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>

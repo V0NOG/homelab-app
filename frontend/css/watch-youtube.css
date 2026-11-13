@@ -395,6 +395,25 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   padding: 5px 7px;
 }
 
+.video-slot .pmPlayer:not(.in-fullscreen) .pmPBubble.has-thumbnail {
+  --preview-edge: 80px;
+  bottom: calc(100% + 8px);
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.video-slot .pmPlayer:not(.in-fullscreen) .pmPBubble.has-thumbnail .pmPThumb {
+  border-radius: 6px;
+  box-shadow: 0 2px 8px #0007;
+}
+.video-slot .pmPlayer:not(.in-fullscreen) .pmPBubble.has-thumbnail > span {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #000b;
+  font-variant-numeric: tabular-nums;
+}
+
 .video-slot .pmPSpin {
   border-top-color: #72b8ff;
   animation: youtube-player-spin .85s linear infinite;
