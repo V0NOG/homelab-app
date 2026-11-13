@@ -21,6 +21,9 @@
   const icons = {
     account: '<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
     search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
+    play: '<path fill="currentColor" stroke="none" d="M8 5v14l11-7z"/>',
+    pause: '<path d="M9 6v12m6-12v12"/>',
+    expand: '<path d="M8 5H5v3m11-3h3v3M5 16v3h3m11-3v3h-3"/>',
     clear: '<path d="m8 8 8 8m0-8-8 8"/>',
   };
   const icon = name => `<svg viewBox="0 0 24 24" class="${name}" aria-hidden="true">${icons[name]}</svg>`;
@@ -116,8 +119,12 @@
               <div class="watch-player">
                 <div class="video-slot"></div>
                 <div class="watch-mini-actions" hidden>
-                  <button type="button" class="watch-mini-expand" aria-label="Expand video"></button>
-                  <button type="button" class="watch-mini-close" aria-label="Close mini player">${icon('clear')}</button>
+                  <button type="button" class="watch-mini-reveal" aria-label="Show mini player controls" aria-expanded="false"></button>
+                  <div class="watch-mini-controls" inert>
+                    <button type="button" class="watch-mini-expand" aria-label="Expand video">${icon('expand')}</button>
+                    <button type="button" class="watch-mini-playback" aria-label="Pause">${icon('pause')}</button>
+                    <button type="button" class="watch-mini-close" aria-label="Close mini player">${icon('clear')}</button>
+                  </div>
                 </div>
               </div>
               <article>
@@ -169,6 +176,26 @@
       }, { rootMargin: '0px 160px' });
       const frame = this.ui['video-slot'].parentElement;
       this.miniActions = frame.querySelector('.watch-mini-actions');
+      this.miniReveal = this.miniActions.querySelector('.watch-mini-reveal');
+      this.miniControls = this.miniActions.querySelector('.watch-mini-controls');
+      this.miniPlayback = this.miniActions.querySelector('.watch-mini-playback');
+      this.miniReveal.addEventListener('click', () => {
+        const open = this.miniControls.inert;
+        this.showMiniControls(open);
+        if (open) this.miniPlayback.focus({ preventScroll: true });
+      });
+      this.miniActions.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || this.miniControls.inert) return;
+        event.stopPropagation();
+        this.showMiniControls(false);
+        this.miniReveal.focus({ preventScroll: true });
+      });
+      this.miniPlayback.addEventListener('click', () => this.player()?.toggle());
+      for (const event of ['play', 'pause', 'ended']) {
+        frame.addEventListener(event, () => {
+          if (!this.miniControls.inert) this.syncMiniPlayback();
+        }, true);
+      }
       this.miniActions.querySelector('.watch-mini-expand').addEventListener('click', () => this.setMinimized(false));
       this.miniActions.querySelector('.watch-mini-close').addEventListener('click', () => this.closeMini());
 
@@ -215,7 +242,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=14', '/css/watch-youtube.css?v=32'].map(href => {
+      const links = ['/css/watch.css?v=14', '/css/watch-youtube.css?v=33'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -1414,6 +1441,20 @@
       setTimeout(() => { this.dismissAnimation = false; }, 0);
     }
 
+    syncMiniPlayback() {
+      const paused = this.player()?.video()?.paused;
+      this.miniPlayback.setAttribute('aria-label', paused ? 'Play' : 'Pause');
+      this.miniPlayback.innerHTML = icon(paused ? 'play' : 'pause');
+    }
+
+    showMiniControls(open) {
+      this.miniActions.toggleAttribute('data-controls', open);
+      this.miniReveal.setAttribute('aria-expanded', String(open));
+      this.miniReveal.setAttribute('aria-label', open ? 'Hide mini player controls' : 'Show mini player controls');
+      this.miniControls.inert = !open;
+      if (open) this.syncMiniPlayback();
+    }
+
     setMinimized(minimized) {
       if (this.minimized === minimized || this.miniClosing) return;
       const scroller = this.scroller();
@@ -1423,6 +1464,7 @@
       this.toggleAttribute('data-minimized', minimized);
       this.toggleAttribute('data-watching', !minimized);
       this.ui.browse.hidden = !minimized;
+      this.showMiniControls(false);
       this.miniActions.hidden = !minimized;
       const frame = this.ui['video-slot'].parentElement;
       if (minimized && this.hasAttribute('workspace') && frame.showPopover) {
@@ -1488,6 +1530,7 @@
       }
       this.watchCurrent = null;
       this.minimized = false;
+      this.showMiniControls(false);
       this.miniActions.hidden = true;
       this.removeAttribute('data-minimized');
       this.removeAttribute('data-watching');
