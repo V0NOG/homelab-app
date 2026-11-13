@@ -272,7 +272,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .pull-refresh {
   position: absolute;
   z-index: 4;
-  top: -16px;
+  top: -23px;
   left: 50%;
   display: grid;
   place-items: center;
@@ -284,10 +284,10 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
   opacity: var(--pull, 0);
-  transform: translate(-50%, calc(var(--pull, 0) * 37px)) scale(calc(.72 + var(--pull, 0) * .28));
+  transform: translate(-50%, calc(var(--pull, 0) * 28px)) scale(calc(.72 + var(--pull, 0) * .28));
   pointer-events: none;
 }
-.pull-refresh svg { width: 21px; height: 21px; }
+.pull-refresh svg { width: 21px; height: 21px; stroke-width: 2.5; }
 .refresh-arrow { transform: rotate(calc(var(--pull, 0) * 200deg)); transform-origin: center; }
 .pull-refresh[data-ready] { color: var(--tint, #49a5ff); }
 .refresh-spinner { display: none; stroke-dasharray: 70 30; transform-origin: center; }
