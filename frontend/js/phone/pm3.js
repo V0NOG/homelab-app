@@ -1267,8 +1267,18 @@
     const hero = typeof d.hero === 'function' ? d.hero(p) : d.hero;
     const root = !!d.root;
     let main;
+    const localKind = app()?.offlineMode && !d.imm ? ({
+      watch: 'video', music: 'music', read: 'read', search: 'all',
+    })[S.tab] : '';
     try {
-      if (r === 'read') {
+      if (localKind === 'read' && r === 'read') {
+        const active = selectedPageTab(r, p);
+        main = PAGE_TABS.read.options.map(([key]) =>
+          `<div class="pagePane" data-shelf="${key}"${key === active ? '' : ' inert'}>${savedWorkspaceRows({ books: 'book', audio: 'audio', manga: 'manga' }[key])}</div>`).join('');
+      } else if (localKind) {
+        main = savedWorkspaceRows(localKind === 'read' ? 'all' : localKind);
+        if (PAGE_TABS[r]) main = `<div class="pagePane">${main}</div>`;
+      } else if (r === 'read') {
         const active = selectedPageTab(r, p);
         // Keep the shelves mounted so the first move doesn't build and lay
         // out another library, and settling doesn't replace the artwork.
@@ -1289,7 +1299,7 @@
     if (PAGE_TABS[r]) main = pageTabs(r, p) + `<div class="pageStage"><div class="pageTrack">${main}</div></div>`;
     const large = typeof d.large === 'function' ? d.large(p) : d.large;
     const lt = ios() && large ? LT(large) : '';
-    const off = app()?.browserOnline === false ? banner({ k: 'warn', ic: 'wifix', t: "You're offline", s: `Saved items still work. Open Saved on this ${phoneName()} from Account.` }) : '';
+    const off = app()?.offlineMode ? banner({ k: 'warn', ic: 'wifix', t: "You're offline", s: 'Showing downloads on this device.' }) : '';
     const imm = !!d.imm;
     const hideTabs = imm || d.noTabs || (!ios() && S.tab === 'search');
     const m = d.noMini ? '' : miniHTML();
@@ -1887,7 +1897,7 @@
         const songs = items(val('naviSongs')).slice().sort((a, b) => String(a.title).localeCompare(String(b.title)));
         LISTS.all = songs;
         if (!songs.length) return empty({ ic: 'note', t: 'No songs yet', s: 'Music you add shows up here.' });
-        return `<div class="pad">${btn('Shuffle all', { k: softK(), ic: 'shuffle', full: 1, act: 'shuffle', p: { k: 'all' } })}</div>` +
+        return `<div class="pad">${btn('Shuffle all', { k: softK(), ic: 'shuffle', full: 1, act: 'shuffle', p: { k: 'all' } })}${btn('Save all songs offline', { k: softK(), ic: 'dl', full: 1, act: 'songsaveall', p: { k: 'all', title: 'Music library' } })}</div>` +
           group(songs.slice(0, ui('songsMore', 0) ? songs.length : 200).map((s, i) => songRow(s, i, 'all')), { cls: 'flushl' }) +
           (songs.length > 200 && !ui('songsMore', 0) ? `<div class="pad">${btn(`Show all ${songs.length} songs`, { k: softK(), full: 1, act: 'ui:songsMore:1' })}</div>` : '');
       });
@@ -1923,7 +1933,7 @@
         LISTS[key] = tracks;
         const covers = [...new Set(tracks.map(naviCover).filter(Boolean))];
         return `<div class="alh"><span class="mosaic hero">${mosaicArt(covers)}</span><h1>${esc(pl.name || p.name)}</h1><div class="alm">${esc(`${tracks.length} songs`)}</div>` +
-          `<div class="albtn">${btn('Play', { k: ios() ? 'gray' : 'fill', ic: 'play', act: 'playlist', p: { k: key, i: 0 }, dis: !tracks.length })}${btn('Shuffle', { k: softK(), ic: 'shuffle', act: 'shuffle', p: { k: key }, dis: !tracks.length })}</div></div>` +
+          `<div class="albtn">${btn('Play', { k: ios() ? 'gray' : 'fill', ic: 'play', act: 'playlist', p: { k: key, i: 0 }, dis: !tracks.length })}${btn('Shuffle', { k: softK(), ic: 'shuffle', act: 'shuffle', p: { k: key }, dis: !tracks.length })}${btn('Save offline', { k: softK(), ic: 'dl', act: 'songsaveall', p: { k: key, title: pl.name || p.name }, dis: !tracks.length })}</div></div>` +
           (tracks.length ? group(tracks.map((s, i) => songRow(s, i, key)), { cls: 'flushl' }) : empty({ ic: 'note', t: 'This playlist is empty', s: 'Add songs to it from the Music page.' })) +
           group([row({ icon: 'edit', t: 'Rename or delete playlist', chev: 1, sheet: 'plmore', p: { id: p.id, name: pl.name || p.name } })]);
       });
@@ -3049,6 +3059,20 @@
     });
   }
   const OFF_K = { video: ['film', '#0088ff', 'Videos'], music: ['note', '#ff2d55', 'Songs'], audio: ['lyrics', '#ff8d28', 'Audiobooks'], book: ['book', '#34c759', 'Books'], manga: ['manga', '#6155f5', 'Manga'] };
+  function savedWorkspaceRows(kind) {
+    need('offline', loadOffline, 15000);
+    return gate(['offline'], 'list', 'downloads on this device', () => {
+      const rows = offRows();
+      LISTS.off = rows;
+      const matching = rows.map((item, i) => [item, i]).filter(([item]) => kind === 'all' || item.k === kind);
+      if (!matching.length) return empty({ ic: 'dl', t: 'Nothing saved here yet' });
+      return group(matching.map(([item, i]) => row({
+        ...(item.art ? { img: item.art, imgc: 'sq' } : { tile: OFF_K[item.k].slice(0, 2) }),
+        t: item.t, s: item.s, chev: 1, act: 'offopen', p: { i },
+        right: ui('offbusy', '') === String(i) ? SPIN : '',
+      })), { cls: 'flushl' });
+    });
+  }
   R.offline = {
     tab: 'any', large: p => `Saved on this ${phoneName()}`, title: 'Saved',
     body(p) {
@@ -4021,6 +4045,11 @@
         break;
       }
       case 'offopen': offlineOpen(p); break;
+      case 'songsaveall': {
+        const tracks = LISTS[p.k] || [];
+        window.PiMediaOffline?.saveMusicBatch(p.title, async () => p.k === 'all' ? (await API.naviSongs(5000)).items || [] : tracks);
+        break;
+      }
       case 'songsave': { closeSheet(); saveSongOffline((LISTS[p.k] || [])[+p.i]); break; }
       case 'songunsave': {
         closeSheet();
@@ -4670,7 +4699,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
   }
   function wanted() {
     const a = app();
-    return !!(a && MQ.matches && a.authed && a.token && !a.offlineMode && !LS.get('off', false));
+    return !!(a && MQ.matches && a.authed && !LS.get('off', false));
   }
   function sync(force) {
     const want = wanted();

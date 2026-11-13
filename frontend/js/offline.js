@@ -820,6 +820,44 @@ const PiMediaOffline = (() => {
     return await storeOp(MUSIC_STORE, 'readonly', store => requestResult(store.get(musicKey(itemOrId))));
   }
 
+  let savingMusicBatch = false;
+  async function saveMusicBatch(title, loadTracks) {
+    if (savingMusicBatch) { Alpine.store('app').toast('Songs are already being saved.'); return; }
+    const owner = API.cacheIdentity();
+    if (!owner || Alpine.store('app').offlineMode) return;
+    const downloads = Alpine.store('offlineDownloads');
+    const app = Alpine.store('app');
+    const id = 'offline-music-batch:' + owner;
+    savingMusicBatch = true;
+    const progress = (done, total, subtitle) => downloads.upsert({ id, kind: 'music', title, status: 'active',
+      done, total, progress: Math.round(done * 100 / total), subtitle });
+    progress(0, 1, 'Finding songs');
+    try {
+      const tracks = await loadTracks();
+      const unique = [...new Map(tracks.filter(track => track.id).map(track => [track.id, track])).values()];
+      const saved = new Set((await listMusic()).map(track => String(track.track_id)));
+      let failed = 0;
+      for (const [index, track] of unique.entries()) {
+        if (API.cacheIdentity() !== owner || app.offlineMode) throw new Error('Reconnect to finish saving songs.');
+        progress(index, unique.length, 'Saving ' + track.title);
+        if (saved.has(String(track.id))) continue;
+        try {
+          await saveMusic({ ...track, coverUrl: track.coverArt ? API.naviCoverUrl(track.coverArt) : track.coverUrl },
+            API.naviTrackStreamUrl(track.id));
+        } catch (error) {
+          if (error.name === 'QuotaExceededError') throw new Error('This device is out of storage.');
+          failed++;
+        }
+      }
+      if (failed) throw new Error(`${failed} of ${unique.length} songs could not be saved. Run Save offline again to retry them.`);
+      downloads.complete(id, { title, subtitle: unique.length ? `${unique.length} songs ready offline` : 'No songs to save' });
+      app.toast(unique.length ? `${unique.length} songs ready offline` : 'No songs to save', 'ok');
+    } catch (error) {
+      downloads.fail(id, error.message);
+      app.toast(error.message, 'bad');
+    } finally { savingMusicBatch = false; }
+  }
+
   async function listMusic() {
     return await storeOp(MUSIC_STORE, 'readonly', store => requestResult(store.getAll()))
       .then(rows => (rows || []).sort((a, b) => Number(b.saved_at || 0) - Number(a.saved_at || 0)));
@@ -1177,6 +1215,7 @@ const PiMediaOffline = (() => {
     shareFile,
     musicKey,
     saveMusic,
+    saveMusicBatch,
     getMusic,
     listMusic,
     removeMusic,
