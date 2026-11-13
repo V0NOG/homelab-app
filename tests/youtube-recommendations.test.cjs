@@ -11,9 +11,9 @@ const musicRelated = { id: 'music000002', title: 'Bebop jazz piano exercises', c
 const sameCreator = { id: 'space000003', title: 'History of the Voyager missions', channel_id: creator, duration: 700 };
 const short = { id: 'space000004', title: 'A quick joke', channel_id: creator, duration: 20 };
 
-test('Up next requires topic relevance even for a video from the same channel', () => {
+test('Up next ranks topic matches first and fills from personal interests', () => {
   const candidates = [unrelated, musicRelated, sameCreator, short, related, related, space];
-  assert.deepEqual(rank({ current: space, history: [music], follows: [{ id: 'jazz' }], candidates }), [related]);
+  assert.deepEqual(rank({ current: space, history: [music], follows: [{ id: 'jazz' }], candidates }), [related, musicRelated]);
   assert.deepEqual(rank({ current: space, history: [related], candidates }), []);
   assert.deepEqual(rank({ current: space, candidates: [unrelated] }), []);
 });

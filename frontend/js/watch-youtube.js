@@ -1842,8 +1842,11 @@
       const current = { ...item };
       const slot = this.ui['video-slot'];
       const candidates = [...queue, ...this.suggestions, ...(this.feed?.items || [])];
+      const followedIds = new Set(this.recommendationFollows().map(channel => channel.id));
       const rank = rows => recommendations.rank({
         current, history: this.history(), follows: this.recommendationFollows(), candidates: rows,
+        subscriptionSeeds: rows.filter(row => followedIds.has(row.channel_id)).slice(0, 24),
+        signals: this.profile?.state.interests,
       });
       let upcoming = rank(candidates);
       const ordered = () => [...this.playQueue, ...upcoming.filter(row => !this.playQueue.some(queued => queued.id === row.id))];
