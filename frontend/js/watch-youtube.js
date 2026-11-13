@@ -112,7 +112,6 @@
             <div class="content"></div>
           </div>
           <section class="watch-page" aria-label="YouTube video" hidden>
-            <button type="button" class="watch-grab" aria-label="Close video"></button>
             <div class="watch-layout">
               <div class="watch-player"><div class="video-slot"></div></div>
               <article>
@@ -161,25 +160,20 @@
           this.loadChannelDetails(entry.target.dataset.channelId);
         }
       }, { rootMargin: '0px 160px' });
-      const watch = this.ui['watch-page'];
-      const grab = watch.querySelector('.watch-grab');
-      grab.addEventListener('click', () => {
-        if (!this.dismissAnimation) this.backWithinYouTube();
+      const frame = this.ui['video-slot'].parentElement;
+      frame.addEventListener('pointerdown', event => this.startWatchDismiss(event));
+      frame.addEventListener('pointermove', event => this.moveWatchDismiss(event));
+      frame.addEventListener('pointerup', event => {
+        if (event.pointerId === this.watchDrag?.id) this.endWatchDismiss();
       });
-      grab.addEventListener('pointerdown', event => {
-        if (event.pointerType !== 'touch' || !event.isPrimary || this.player()?.fullscreen) return;
-        grab.setPointerCapture(event.pointerId);
-        this.watchDrag = { x: event.clientX, y: event.clientY, distance: 0 };
+      frame.addEventListener('pointercancel', event => {
+        if (event.pointerId === this.watchDrag?.id) this.endWatchDismiss(true);
       });
-      grab.addEventListener('pointermove', event => this.moveWatchDismiss({
-        touches: [event], cancelable: false,
-      }));
-      grab.addEventListener('pointerup', () => this.endWatchDismiss());
-      grab.addEventListener('pointercancel', () => this.endWatchDismiss(true));
-      watch.addEventListener('touchstart', event => this.startWatchDismiss(event), { passive: true });
-      watch.addEventListener('touchmove', event => this.moveWatchDismiss(event), { passive: false });
-      watch.addEventListener('touchend', () => this.endWatchDismiss());
-      watch.addEventListener('touchcancel', () => this.endWatchDismiss(true));
+      frame.addEventListener('click', event => {
+        if (!this.dismissAnimation) return;
+        event.stopPropagation();
+        event.preventDefault();
+      }, true);
       this.ui.input.addEventListener('keydown', event => event.stopPropagation());
       this.ui['search-field'].addEventListener('click', event => { if (event.target === this.ui['search-field']) this.ui.input.focus(); });
       this.ui.input.addEventListener('input', () => { this.ui['clear-search'].hidden = !this.ui.input.value; });
@@ -210,7 +204,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=22'].map(href => {
+      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=23'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -1335,30 +1329,25 @@
     scroller() { return this.closest('.scroll, .torrentDesktopV3Body'); }
 
     startWatchDismiss(event) {
-      if (event.composedPath().some(el => el.matches?.('.watch-grab'))) return;
-      this.watchDrag = null;
-      if (this.hasAttribute('workspace') || !this.watchCurrent || this.player()?.fullscreen ||
-          this.player()?.menu || this.scroller()?.scrollTop > 2 || event.touches.length !== 1) return;
-      const surface = this.ui['video-slot'].parentElement;
-      const touch = event.touches[0];
-      const rect = surface.getBoundingClientRect();
-      const path = event.composedPath();
-      if (!path.includes(surface) || touch.clientY > rect.top + 56 ||
-          path.some(el => el.matches?.('button,input,select,.pmPBottom'))) return;
-      this.watchDrag = { x: touch.clientX, y: touch.clientY, distance: 0 };
+      if (event.pointerType !== 'touch' || !event.isPrimary || this.dismissAnimation ||
+          this.hasAttribute('workspace') || !this.watchCurrent || this.player()?.fullscreen ||
+          this.player()?.menu || this.scroller()?.scrollTop > 2 ||
+          event.composedPath().some(el => el.matches?.('button,input,select,.pmPBottom,.pmPMenu,.pmPEpisodes'))) return;
+      this.watchDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, distance: 0 };
     }
 
     moveWatchDismiss(event) {
       const drag = this.watchDrag;
-      if (!drag || event.touches.length !== 1) return;
-      const touch = event.touches[0];
-      const dy = touch.clientY - drag.y;
-      if (!drag.distance && (dy < -8 || Math.abs(touch.clientX - drag.x) > Math.max(9, dy))) {
+      if (!drag || event.pointerId !== drag.id) return;
+      const dy = event.clientY - drag.y;
+      if (!drag.distance && (dy < -8 || Math.abs(event.clientX - drag.x) > Math.max(9, dy))) {
         this.watchDrag = null;
         return;
       }
       if (dy < 6 && !drag.distance) return;
-      if (event.cancelable) event.preventDefault();
+      if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }
       drag.distance = Math.max(0, dy);
       this.ui['watch-page'].style.translate = `0 ${drag.distance * .72}px`;
     }
