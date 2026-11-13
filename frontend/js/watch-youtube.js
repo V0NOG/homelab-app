@@ -1958,10 +1958,9 @@
 
     async search(query, prefetched) {
       if (!query) return;
-      if (this.watchCurrent && !this.minimized) await this.player()?.close();
-      const request = ++this.request;
       const id = idFromLink(query);
       if (id) {
+        this.request++;
         this.status('');
         this.play(this.history().find(item => item.id === id) || { id, title: 'YouTube video' });
         return;
@@ -1969,6 +1968,13 @@
       if (query.length > 200 || /^https?:/i.test(query)) {
         this.status('Enter a shorter search or a YouTube video link.');
         return;
+      }
+      const request = ++this.request;
+      if (this.watchCurrent && !this.minimized) {
+        const player = this.player();
+        if (player?.external?.inlineSlot === this.ui['video-slot']) await player.backFromVideo();
+        else this.closeWatch();
+        if (request !== this.request || (this.watchCurrent && !this.minimized)) return;
       }
       if (!this.query) {
         this.searchOrigin = { channel: this.channelView, filter: this.channelFilter, scroll: this.scroller()?.scrollTop || 0 };
