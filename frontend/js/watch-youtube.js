@@ -759,16 +759,30 @@
       if (view === 'subscriptions') this.loadSubscriptionUploads();
     }
 
+    channelName(item) {
+      const name = item.channel?.trim();
+      if (name && name.toLowerCase() !== 'youtube') return name;
+      return this.channelDetails.get(item.channel_id)?.title ||
+        this.recommendationFollows().find(channel => channel.id === item.channel_id)?.title || '';
+    }
+
+    labelChannelUploads(items, id) {
+      return items.map(item => {
+        const upload = { ...item, channel_id: id };
+        return { ...upload, channel: this.channelName(upload) };
+      });
+    }
+
     channelUploadItems(id, refresh = false) {
       const cached = this.subscriptionUploads.get(id);
-      if (!refresh && cached?.items && cached.expires > Date.now()) return Promise.resolve(cached.items);
+      if (!refresh && cached?.items && cached.expires > Date.now()) return Promise.resolve(this.labelChannelUploads(cached.items, id));
       const requests = this.uploadRequests;
       const cache = this.subscriptionUploads;
       const key = id + (refresh ? ':refresh' : '');
       if (!requests.has(key)) {
         const request = API.ytChannelUploads(id, 1, refresh)
           .then(result => {
-            const items = result.items || [];
+            const items = this.labelChannelUploads(result.items || [], id);
             if (!cache.get(id)?.loading) cache.set(id, { items, expires: Date.now() + 10 * 60_000 });
             return items;
           })
@@ -943,7 +957,10 @@
         more.textContent = 'Loading more videos…';
       }
       const results = await Promise.all(pages.map(async ({ id, page }) => {
-        try { return { id, ...await API.ytChannelUploads(id, page) }; }
+        try {
+          const result = await API.ytChannelUploads(id, page);
+          return { id, ...result, items: this.labelChannelUploads(result.items || [], id) };
+        }
         catch { return { id, items: [] }; }
       }));
       if (this.suggestionRequest !== request) return;
@@ -996,7 +1013,7 @@
       const seconds = Math.floor(item.duration);
       if (seconds > 0) thumb.append(node('span', 'duration', `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`));
       const meta = node('span', 'video-meta');
-      const byline = node('small', 'video-byline', item.channel || 'YouTube');
+      const byline = node('small', 'video-byline', this.channelName(item) || 'YouTube');
       const uploaded = videoUploadTime(item);
       if (uploaded) byline.append(document.createTextNode(' · '), uploaded);
       meta.append(node('strong', '', item.title), byline);
@@ -1397,7 +1414,7 @@
         const feature = node('button', 'feature');
         const copy = node('span', 'feature-meta');
         copy.append(node('span', '', 'Continue watching'), node('strong', '', resumable.title),
-                    node('span', '', resumable.channel));
+                    node('span', '', this.channelName(resumable)));
         feature.setAttribute('aria-label', 'Resume ' + resumable.title);
         const artwork = node('span', 'feature-art');
         artwork.append(this.featureImage(resumable), node('span', 'resume', '▶ Resume'));
