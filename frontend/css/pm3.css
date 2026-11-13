@@ -74,6 +74,8 @@
 
 .lt { margin: 2px 16px 6px; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: .3px; text-wrap: balance; }
 .pad { padding: 0 16px; margin-top: 12px; }
+.songs-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; margin-top: 20px; }
+.songs-actions .btn { min-width: 0; white-space: normal; }
 .pad.stack { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
 .count { padding: 12px 16px 10px; font-size: 13px; color: var(--label2); }
 .mono { font-family: ui-monospace, "SF Mono", Menlo, "Roboto Mono", monospace; letter-spacing: 0; }

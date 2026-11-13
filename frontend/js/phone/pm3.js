@@ -1897,7 +1897,7 @@
         const songs = items(val('naviSongs')).slice().sort((a, b) => String(a.title).localeCompare(String(b.title)));
         LISTS.all = songs;
         if (!songs.length) return empty({ ic: 'note', t: 'No songs yet', s: 'Music you add shows up here.' });
-        return `<div class="pad">${btn('Shuffle all', { k: softK(), ic: 'shuffle', full: 1, act: 'shuffle', p: { k: 'all' } })}${btn('Save all songs offline', { k: softK(), ic: 'dl', full: 1, act: 'songsaveall', p: { k: 'all', title: 'Music library' } })}</div>` +
+        return `<div class="pad songs-actions">${btn('Shuffle all', { k: softK(), ic: 'shuffle', act: 'shuffle', p: { k: 'all' } })}${btn('Save all songs offline', { k: softK(), ic: 'dl', act: 'songsaveall', p: { k: 'all', title: 'Music library' } })}</div>` +
           group(songs.slice(0, ui('songsMore', 0) ? songs.length : 200).map((s, i) => songRow(s, i, 'all')), { cls: 'flushl' }) +
           (songs.length > 200 && !ui('songsMore', 0) ? `<div class="pad">${btn(`Show all ${songs.length} songs`, { k: softK(), full: 1, act: 'ui:songsMore:1' })}</div>` : '');
       });
