@@ -17,7 +17,9 @@ OFFLINE_HEIGHTS = {720, 1080, 1440, 2160}
 _FORMAT = (
     "bestvideo[ext=mp4][vcodec^=avc1][height<={height}]+bestaudio[ext=m4a][acodec^=mp4a]"
     "/best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={height}]"
-    "/bestvideo[vcodec^=avc1][height<={height}][protocol^=m3u8]+bestaudio[acodec^=mp4a][protocol^=m3u8]"
+)
+_HLS_FORMAT = (
+    "bestvideo[vcodec^=avc1][height<={height}][protocol^=m3u8]+bestaudio[acodec^=mp4a][protocol^=m3u8]"
     "/best[vcodec^=avc1][acodec^=mp4a][height<={height}][protocol^=m3u8]"
 )
 
@@ -45,26 +47,36 @@ async def prepare(binary: str, video_id: str, request: Request, height: int = 10
     try:
         async with _slots:
             try:
-                proc = await asyncio.create_subprocess_exec(
-                    binary, "--ignore-config", "--js-runtimes", "node", "--no-playlist",
-                    "--match-filter", "!is_live & live_status!=is_upcoming",
-                    "--socket-timeout", "12", "--retries", "1", "--max-filesize", str(_max_bytes),
-                    "--format", _FORMAT.format(height=height), "--merge-output-format", "mp4",
-                    "--output", str(path), "--", f"https://www.youtube.com/watch?v={video_id}",
-                    stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL, start_new_session=True,
-                )
-            except OSError as exc:
-                raise HTTPException(503, "YouTube downloads are unavailable.") from exc
-            try:
                 async with asyncio.timeout(240):
-                    while proc.returncode is None:
+                    for index, selector in enumerate((_FORMAT, _HLS_FORMAT)):
+                        if await request.is_disconnected():
+                            raise HTTPException(499, "The device disconnected.")
+                        attempt = Path(folder.name) / str(index)
+                        attempt.mkdir()
+                        path = attempt / "video.mp4"
                         try:
-                            await asyncio.wait_for(proc.wait(), 1)
-                        except TimeoutError:
-                            if await request.is_disconnected():
-                                raise HTTPException(499, "The device disconnected.")
-                            if working_size(path.parent) > _max_bytes * 2:
-                                raise HTTPException(413, "This video is too large to save offline.")
+                            proc = await asyncio.create_subprocess_exec(
+                                binary, "--ignore-config", "--js-runtimes", "node", "--no-playlist",
+                                "--match-filter", "!is_live & live_status!=is_upcoming",
+                                "--socket-timeout", "10", "--retries", "1", "--fragment-retries", "2",
+                                "--max-filesize", str(_max_bytes), "--abort-on-unavailable-fragments",
+                                "--format", selector.format(height=height), "--merge-output-format", "mp4",
+                                "--output", str(path), "--", f"https://www.youtube.com/watch?v={video_id}",
+                                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+                                start_new_session=True,
+                            )
+                        except OSError as exc:
+                            raise HTTPException(503, "YouTube downloads are unavailable.") from exc
+                        while proc.returncode is None:
+                            try:
+                                await asyncio.wait_for(proc.wait(), 1)
+                            except TimeoutError:
+                                if await request.is_disconnected():
+                                    raise HTTPException(499, "The device disconnected.")
+                                if working_size(attempt) > _max_bytes * 2:
+                                    raise HTTPException(413, "This video is too large to save offline.")
+                        if proc.returncode == 0 and path.is_file() and path.stat().st_size:
+                            break
             except TimeoutError as exc:
                 raise HTTPException(504, "YouTube took too long to prepare this video.") from exc
         if proc.returncode or not path.is_file() or not path.stat().st_size:
