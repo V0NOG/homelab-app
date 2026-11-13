@@ -2962,7 +2962,7 @@
       O.listBooks?.().catch(() => []) || [], O.listMangaChapters?.().catch(() => []) || [], O.estimate?.().catch(() => null),
     ]);
     const rows = [];
-    files.filter(f => /\.(mkv|mp4|m4v|mov|webm|avi)$/i.test(f.filename || f.name || f.path || '') || f.kind === 'video').forEach(f => rows.push({ k: 'video', t: f.title || f.filename || 'Video', s: fmtBytes(f.size), at: f.saved_at, item: f }));
+    files.filter(f => /\.(mkv|mp4|m4v|mov|webm|avi)$/i.test(f.filename || f.name || f.path || '') || f.kind === 'video').forEach(f => rows.push({ k: f.youtube_id ? 'youtube' : 'video', t: f.title || f.filename || 'Video', s: fmtBytes(f.size), at: f.saved_at, item: f }));
     music.forEach(m => rows.push({ k: 'music', t: m.title || 'Song', s: [m.artist, m.album].filter(Boolean).join(' · '), at: m.saved_at, item: m }));
     audio.forEach(a => rows.push({ k: 'audio', t: a.title || 'Audiobook', s: [a.author, `${(a.tracks || []).length} parts`].filter(Boolean).join(' · '), at: a.saved_at, item: a }));
     books.forEach(b => rows.push({ k: 'book', t: b.title || b.filename || 'Book', s: [b.author, fmtBytes(b.size)].filter(Boolean).join(' · '), at: b.saved_at, item: b }));
@@ -2980,6 +2980,7 @@
     // connection. Each load makes fresh blob: URLs and frees the last set.
     const arts = await Promise.all(rows.map(r => {
       const it = r.item || {};
+      if (r.k === 'youtube') return O.youtubeCoverObjectUrl?.(it).catch(() => '') || '';
       if (r.k === 'book') return O.bookCoverObjectUrl?.(it).catch(() => '') || '';
       if (r.k === 'manga') return O.mangaCoverObjectUrl?.(it).catch(() => '') || '';
       if (r.k === 'audio') return O.audiobookCoverObjectUrl?.(it).catch(() => '') || '';
@@ -3058,7 +3059,7 @@
       }, pr => upd(Math.max(1, Math.min(99, Number(pr.progress) || 1)), pr.phase === 'save' ? `Saving to this ${phoneName()}` : 'Making a playable copy on the server'));
     });
   }
-  const OFF_K = { video: ['film', '#0088ff', 'Videos'], music: ['note', '#ff2d55', 'Songs'], audio: ['lyrics', '#ff8d28', 'Audiobooks'], book: ['book', '#34c759', 'Books'], manga: ['manga', '#6155f5', 'Manga'] };
+  const OFF_K = { youtube: ['film', '#ff453a', 'YouTube'], video: ['film', '#0088ff', 'Videos'], music: ['note', '#ff2d55', 'Songs'], audio: ['lyrics', '#ff8d28', 'Audiobooks'], book: ['book', '#34c759', 'Books'], manga: ['manga', '#6155f5', 'Manga'] };
   function savedWorkspaceRows(kind) {
     need('offline', loadOffline, 15000);
     return gate(['offline'], 'list', 'downloads on this device', () => {
@@ -3080,15 +3081,16 @@
       return gate(['offline'], 'list', 'saved items', () => {
         const { rows = [], est } = val('offline') || {};
         LISTS.off = rows;
-        const kinds = [...new Set(rows.map(r => r.k))];
+        const kinds = [...new Set([...rows.map(r => r.k), 'youtube'])];
         const f = ui('offk', p.k || 'all');
         let h = '';
         if (est && est.usage) h += `<div class="stc"><div class="stt"><b>Space used</b><span>${esc(fmtBytes(est.usage))}${est.quota ? ` of ${esc(fmtBytes(est.quota))}` : ''}</span></div>${est.quota ? `<div class="stbar"><i class="s1" style="width:${pct((est.usage / est.quota) * 100)}%"></i></div>` : ''}</div>`;
-        if (!rows.length) return h + empty({ ic: 'phone', t: 'Nothing saved yet', s: 'Use Save offline on a song, audiobook, book or manga chapter and it plays here with no connection.' });
-        if (kinds.length > 1) h += chips([{ l: 'All', on: f === 'all', act: 'ui:offk:all' }, ...kinds.map(k => ({ l: OFF_K[k][2], on: f === k, act: 'ui:offk:' + k }))], { cls: 'pad' });
+        h += chips([{ l: 'All', on: f === 'all', act: 'ui:offk:all' }, ...kinds.map(k => ({ l: OFF_K[k][2], on: f === k, act: 'ui:offk:' + k }))], { cls: 'pad' });
+        if (f === 'youtube' && !rows.some(row => row.k === f)) return h + empty({ ic: 'film', t: 'No offline YouTube videos', s: 'Use Save offline from a YouTube video menu.' });
+        if (!rows.length) return h + empty({ ic: 'phone', t: 'Nothing saved yet', s: 'Use Save offline to keep media on this device.' });
         const busy = ui('offbusy', '');
         h += group(rows.map((r, i) => [r, i]).filter(([r]) => f === 'all' || r.k === f).map(([r, i]) => row({
-          ...(r.art ? { img: r.art, imgc: (r.k === 'music' || r.k === 'audio') ? 'sq' : 'po', alt: r.t } : { tile: [OFF_K[r.k][0], OFF_K[r.k][1]] }),
+          ...(r.art ? { img: r.art, imgc: (r.k === 'music' || r.k === 'audio' || r.k === 'youtube') ? 'sq' : 'po', alt: r.t } : { tile: [OFF_K[r.k][0], OFF_K[r.k][1]] }),
           t: r.t, s: busy === String(i) ? 'Opening…' : r.s, act: 'offopen', p: { i }, cls: busy === String(i) ? 'offbusy' : '',
           right: busy === String(i) ? SPIN : `<button class="ib sm"${sh('offdel', { i })} aria-label="Remove">${ic('trash')}</button>` })), { cls: 'flushl' });
         return h;
@@ -3114,7 +3116,7 @@
     try {
       if (r.k === 'music') await vw.playOfflineMusic(r.item);
       else if (r.k === 'audio') await vw.playOfflineAudiobook(r.item);
-      else if (r.k === 'video') { if (!(await vw.playVideoInPlayer(r.item))) toast("This video can't play in the browser"); }
+      else if (r.k === 'video' || r.k === 'youtube') { if (!(await vw.playVideoInPlayer(r.item))) toast("This video can't play in the browser"); }
       else if (r.k === 'book') {
         readerMode('offline', v => { v.setTab('books'); return v.openBook(r.item); }, v => !!(v.bookReader && v.bookReader.bookReaderItem), v => { v.closeBook(); v.setBookView('library'); });
         await offReaderSettled();
@@ -4082,7 +4084,7 @@
         if (!r || !O) break;
         const it = r.item;
         const run = r.k === 'music' ? O.removeMusic(it) : r.k === 'audio' ? O.removeAudiobook(it.id) : r.k === 'book' ? O.removeBook(it.id || it.path)
-          : r.k === 'manga' ? Promise.all(r.recs.map(x => O.removeMangaChapter(x.chapter?.source || x.source, x.chapter?.source_id || x.chapter_id))) : O.removeFile(it.root || it.id, it.path || '');
+          : r.k === 'manga' ? Promise.all(r.recs.map(x => O.removeMangaChapter(x.chapter?.source || x.source, x.chapter?.source_id || x.chapter_id))) : O.removeFile(it.id || it.root, it.rel || it.path || '');
         Promise.resolve(run).then(() => { refresh('offline'); render(true); a$?._refreshOfflineCounts?.(); toast('Removed from this phone'); }).catch(e => toast(e.message || "Couldn't remove it"));
         break;
       }

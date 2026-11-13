@@ -144,7 +144,7 @@ function offlineView() {
 
     managerRows(all = false) {
       const videos = (this.videoItems || []).map(item => ({
-        key: `video:${item.id}`, kind: 'video', label: this.videoRoot(item) === 'tv' ? 'TV' : 'Movie',
+        key: `video:${item.id}`, kind: item.youtube_id ? 'youtube' : 'video', label: item.youtube_id ? 'YouTube' : this.videoRoot(item) === 'tv' ? 'TV' : 'Movie',
         title: item.title || item.filename || 'Offline video', meta: this.mediaMeta(item), size: Number(item.size || 0), savedAt: item.saved_at || 0, item,
       }));
       const books = (this.bookItems || []).map(item => ({
@@ -218,7 +218,7 @@ function offlineView() {
     },
 
     setMobileManagerFilter(kind = 'all', recent = false) {
-      this.managerKind = ['all', 'video', 'book', 'manga', 'music', 'audiobook'].includes(kind) ? kind : 'all';
+      this.managerKind = ['all', 'video', 'youtube', 'book', 'manga', 'music', 'audiobook'].includes(kind) ? kind : 'all';
       this.mobileRecentOnly = !!recent;
       this.mobileMangaGroupKey = '';
     },
@@ -236,7 +236,7 @@ function offlineView() {
     },
 
     managerKindCount(kind) {
-      if (kind === 'video') return this.videoItems.length;
+      if (kind === 'video' || kind === 'youtube') return this.videoItems.filter(item => !!item.youtube_id === (kind === 'youtube')).length;
       if (kind === 'book') return this.bookItems.length;
       if (kind === 'manga') return this.mangaItems.length;
       if (kind === 'music') return this.musicItems.length;
@@ -335,7 +335,18 @@ function offlineView() {
       try {
         await window.PiMediaOffline?.init?.();
         const rows = await window.PiMediaOffline?.listFiles?.().catch(() => []) || [];
-        this.videoItems = rows.filter(item => this.isVideo(item));
+        const previousVideos = this.videoItems;
+        this.videoItems = await Promise.all(rows.filter(item => this.isVideo(item)).map(async item => {
+          if (!item.youtube_id) return item;
+          const cached = previousVideos.find(row => row.id === item.id && row.cover_object_url);
+          const cover = cached?.cover_object_url || await window.PiMediaOffline.youtubeCoverObjectUrl(item);
+          return { ...item, cover_object_url: cover };
+        }));
+        for (const item of previousVideos) {
+          if (item.cover_object_url && !this.videoItems.some(row => row.cover_object_url === item.cover_object_url)) {
+            URL.revokeObjectURL(item.cover_object_url);
+          }
+        }
         this.musicItems = await window.PiMediaOffline?.listMusic?.().catch(() => []) || [];
         const audiobooks = await window.PiMediaOffline?.listAudiobooks?.().catch(() => []) || [];
         const musicCovers = await Promise.all(this.musicItems.map(item => (item.cover_url ? window.PiMediaOffline.mediaObjectUrl(item.cover_url).catch(() => '') : '')));

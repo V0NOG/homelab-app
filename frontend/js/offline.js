@@ -655,6 +655,23 @@ const PiMediaOffline = (() => {
     };
   }
 
+  async function youtubeCoverObjectUrl(item) {
+    if (!/^[\w-]{11}$/.test(item?.youtube_id || '')) return '';
+    const key = (item.url || offlineFileBlobKey(item.root, item.rel)) + '.cover';
+    let cover = await mediaObjectUrl(key).catch(() => '');
+    if (cover || navigator.onLine === false) return cover;
+    try {
+      const response = await fetch(`https://i.ytimg.com/vi/${item.youtube_id}/mqdefault.jpg`, {
+        signal: AbortSignal.timeout(3000),
+      });
+      if (response.ok && response.headers.get('content-type')?.startsWith('image/')) {
+        await putMediaBlob(key, response);
+        cover = await mediaObjectUrl(key);
+      }
+    } catch {}
+    return cover;
+  }
+
   async function saveFile(item, url, onProgress, options = {}) {
     const rel = String(item?.rel || item?.path || '').replace(/\\/g, '/').replace(/^\/+/, '');
     if (!rel) throw new Error('File path is missing');
@@ -736,6 +753,10 @@ const PiMediaOffline = (() => {
     };
     const cleanRecord = plainJson(record, record);
     await storeOp(FILE_STORE, 'readwrite', store => store.put(cleanRecord));
+    if (cleanRecord.youtube_id) {
+      const cover = await youtubeCoverObjectUrl(cleanRecord);
+      if (cover) URL.revokeObjectURL(cover);
+    }
     window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'file', id: cleanRecord.id } }));
     return cleanRecord;
   }
@@ -1090,6 +1111,7 @@ const PiMediaOffline = (() => {
     const url = existing.url || offlineFileBlobKey(existing.root, existing.rel);
     await cacheDelete(url).catch(() => false);
     await deleteMediaBlob(url).catch(() => false);
+    if (existing.youtube_id) await deleteMediaBlob(url + '.cover').catch(() => false);
     await storeOp(FILE_STORE, 'readwrite', store => store.delete(existing.id));
     window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'file', id: existing.id, removed: true } }));
     return true;
@@ -1217,6 +1239,7 @@ const PiMediaOffline = (() => {
     listFiles,
     removeFile,
     fileObjectUrl,
+    youtubeCoverObjectUrl,
     shareFile,
     musicKey,
     saveMusic,
