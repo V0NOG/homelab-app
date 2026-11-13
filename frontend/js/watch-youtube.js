@@ -137,6 +137,7 @@
       this.suggestionRequest = 0;
       this.recommendationSources = new Map();
       this.subscriptionUploads = new Map();
+      this.uploadRequests = new Map();
       this.recommendationObserver = new IntersectionObserver(entries => {
         if (entries.some(entry => entry.isIntersecting)) this.loadMoreSuggestions();
       }, { rootMargin: '0px 0px 180px' });
@@ -234,10 +235,15 @@
       const app = window.Alpine?.store('app');
       this.identity = app?.user?.jellyfin_id || app?.user?.username || '';
       this.theaterPreference = null;
+      this.suggestions = [];
+      this.suggestionPages = [];
+      this.homeSnapshot = null;
+      this.uploadRequests = new Map();
       const cacheKey = this.identity && 'pimedia.youtube.uploads.v1:' + this.identity;
       this.subscriptionUploads = new Map();
       try {
         if (cacheKey) this.subscriptionUploads = new Map(JSON.parse(localStorage.getItem(cacheKey) || '[]'));
+        if (this.identity) this.homeSnapshot = JSON.parse(localStorage.getItem('pimedia.youtube.home.v1:' + this.identity) || 'null');
       } catch {}
       this.profile = new PiMediaYouTubeProfile(this.identity, this.legacyProfile(),
         (before, after, kind) => this.profileChanged(before, after, kind),
@@ -249,6 +255,7 @@
           window.Alpine?.store('app')?.toast?.(message + hint, 'warn');
         });
       this.setTheater(this.preferredTheater(this.profile.state.theater));
+      this.restoreHomeSnapshot();
       this.profile.refresh();
       this.profilePoll = setInterval(() => { if (!document.hidden) this.profile?.refresh(); }, 30000);
       document.addEventListener('visibilitychange', this.onFocus);
@@ -264,8 +271,8 @@
       window.addEventListener('focus', this.onFocus);
       this.renderBrowse();
       this.refreshAccount();
-      this.loadSuggestions();
-      this.loadDiscovery();
+      if (this.view === 'home') this.loadSuggestions();
+      else if (this.view === 'subscriptions') this.loadSubscriptionUploads();
     }
 
     disconnectedCallback() {
@@ -748,8 +755,27 @@
       this.request++;
       this.status('');
       this.renderBrowse();
-      if (view === 'home') { this.loadSuggestions(); this.loadDiscovery(); }
+      if (view === 'home') this.loadSuggestions();
       if (view === 'subscriptions') this.loadSubscriptionUploads();
+    }
+
+    channelUploadItems(id, refresh = false) {
+      const cached = this.subscriptionUploads.get(id);
+      if (!refresh && cached?.items && cached.expires > Date.now()) return Promise.resolve(cached.items);
+      const requests = this.uploadRequests;
+      const cache = this.subscriptionUploads;
+      const key = id + (refresh ? ':refresh' : '');
+      if (!requests.has(key)) {
+        const request = API.ytChannelUploads(id, 1, refresh)
+          .then(result => {
+            const items = result.items || [];
+            if (!cache.get(id)?.loading) cache.set(id, { items, expires: Date.now() + 10 * 60_000 });
+            return items;
+          })
+          .finally(() => requests.delete(key));
+        requests.set(key, request);
+      }
+      return requests.get(key);
     }
 
     async loadSubscriptionUploads(refresh = false) {
@@ -773,8 +799,8 @@
           const id = pending.shift();
           const previous = this.subscriptionUploads.get(id);
           try {
-            const { items } = await API.ytChannelUploads(id, 1, refresh);
-            updates.push([id, { items: items || [], expires: Date.now() + 10 * 60_000 }]);
+            const items = await this.channelUploadItems(id, refresh);
+            updates.push([id, { items, expires: Date.now() + 10 * 60_000 }]);
           } catch {
             updates.push([id, { items: previous?.items || [], expires: Date.now() + 60_000 }]);
           }
@@ -787,14 +813,16 @@
         const previous = this.subscriptionUploads.get(id);
         if (previous) previous.loading = false;
       }
-      try {
-        if (this.identity && updates.length) {
-          const saved = [...this.subscriptionUploads].filter(([id, value]) =>
-            !value.loading && ids.includes(id)).slice(0, 100);
-          localStorage.setItem('pimedia.youtube.uploads.v1:' + this.identity, JSON.stringify(saved));
-        }
-      } catch {}
+      if (updates.length) this.saveUploadSnapshot();
       if (active()) this.renderRecentUploads();
+    }
+
+    saveUploadSnapshot() {
+      if (!this.identity) return;
+      const followed = new Set(this.recommendationFollows().map(row => row.id));
+      const saved = [...this.subscriptionUploads].filter(([id, entry]) =>
+        followed.has(id) && entry.items && !entry.loading).slice(0, 100);
+      try { localStorage.setItem('pimedia.youtube.uploads.v1:' + this.identity, JSON.stringify(saved)); } catch {}
     }
 
     recentSubscriptionUploads() {
@@ -838,20 +866,36 @@
         ...uploads.map(id => {
           const key = 'channel:' + id;
           if (refresh) this.recommendationSources.delete(key);
-          return this.recommendationSource(key, () => API.ytChannelUploads(id, 1, refresh));
+          return this.recommendationSource(key, async () => ({ items: await this.channelUploadItems(id, refresh) }));
         }),
       ]);
       return groups.flat();
     }
 
+    homeSignals() {
+      return JSON.stringify([
+        this.history().slice(0, 15).map(row => [row.id, row.completed || row.position >= Math.min(45, (row.duration || 85) * .35)]),
+        this.recommendationFollows().map(row => row.id).sort(),
+      ]);
+    }
+
+    restoreHomeSnapshot() {
+      const snapshot = this.homeSnapshot;
+      if (snapshot?.signals !== this.homeSignals() || !Array.isArray(snapshot.items) || !Array.isArray(snapshot.pages)) return;
+      this.suggestions = snapshot.items;
+      this.suggestionPages = snapshot.pages;
+    }
+
     async loadSuggestions(refresh = false) {
+      const signals = this.homeSignals();
+      if (!refresh && this.homeSnapshot?.signals === signals && this.homeSnapshot.expires > Date.now()) return;
+      const profile = this.profile;
       const history = this.history();
       const follows = this.recommendationFollows();
       const channels = recommendations.subscriptionChannels(follows, history, 4);
       const request = ++this.suggestionRequest;
-      this.suggestionPages = [];
       this.loadingMoreSuggestions = false;
-      const active = () => this.isConnected && this.suggestionRequest === request;
+      const active = () => this.isConnected && this.profile === profile && this.suggestionRequest === request;
       const publish = (candidates, subscriptionSeeds = []) => {
         if (!active()) return;
         this.suggestions = recommendations.rank({
@@ -860,22 +904,31 @@
         if (!this.query && this.view === 'home' && !this.channelView && !this.watchCurrent) this.renderBrowse();
       };
       const linked = this.feed?.items || [];
-      const uploads = await this.recommendationCandidates([], channels, refresh);
-      if (!active()) return;
-      const subscribed = [...linked, ...uploads];
-      const topics = recommendations.seeds(subscribed.filter(row => row.title), true);
       const watched = recommendations.seeds(history);
       const genre = watched.map(item => recommendations.topicQuery(item.title)).find(Boolean);
-      const seeds = [...watched, ...(genre ? [{ title: genre }] : []), ...topics].slice(0, 3);
-      const matches = await this.recommendationCandidates(seeds, []);
-      if (active()) {
-        const chosen = new Set(channels);
-        this.suggestionPages = [
-          ...follows.filter(row => !chosen.has(row.id)).map(row => ({ id: row.id, page: 1 })),
-          ...channels.map(id => ({ id, page: 2 })),
-        ];
+      const seeds = [...watched, ...(genre ? [{ title: genre }] : [])].slice(0, 3);
+      const uploadsRequest = this.recommendationCandidates([], channels, refresh);
+      const watchMatches = this.recommendationCandidates(seeds, []);
+      const uploads = await uploadsRequest;
+      if (!active()) return;
+      this.saveUploadSnapshot();
+      const subscribed = [...linked, ...uploads];
+      const topics = recommendations.seeds(subscribed.filter(row => row.title), true);
+      const matches = await watchMatches;
+      const remaining = await this.recommendationCandidates(topics.slice(0, 3 - seeds.length), []);
+      if (!active()) return;
+      const chosen = new Set(channels);
+      this.suggestionPages = [
+        ...follows.filter(row => !chosen.has(row.id)).map(row => ({ id: row.id, page: 1 })),
+        ...channels.map(id => ({ id, page: 2 })),
+      ];
+      const candidates = [...subscribed, ...matches, ...remaining];
+      if (!candidates.length && this.homeSnapshot?.signals === signals && this.suggestions.length) return;
+      publish(candidates, topics);
+      if (this.identity && this.suggestions.length && this.homeSignals() === signals) {
+        this.homeSnapshot = { signals, expires: Date.now() + 5 * 60_000, items: this.suggestions, pages: this.suggestionPages };
+        try { localStorage.setItem('pimedia.youtube.home.v1:' + this.identity, JSON.stringify(this.homeSnapshot)); } catch {}
       }
-      publish([...subscribed, ...matches], topics);
     }
 
     async loadMoreSuggestions() {
@@ -1376,7 +1429,12 @@
       explore.open = !!this.exploreOpen;
       explore.append(node('summary', '', 'Explore YouTube'));
       explore.addEventListener('toggle', () => {
-        if (explore.isConnected) this.exploreOpen = explore.open;
+        if (!explore.isConnected) return;
+        this.exploreOpen = explore.open;
+        if (explore.open && !this.discovery.has(this.topic)) this.loadDiscovery();
+      });
+      if (explore.open && !discovery) queueMicrotask(() => {
+        if (explore.isConnected && explore.open) this.loadDiscovery();
       });
       content.append(explore);
       const row = node('div', 'channel-row topics');
