@@ -274,6 +274,7 @@ async def open_session(binary: str, video_id: str, owner: str, height: int = 108
                                tuple(url for _, url in captions))
     return {
         "token": token, "kind": "hls", "url": f"/api/v1/youtube/playback/{token}/index.m3u8",
+        "background_audio_url": f"/api/v1/youtube/playback/{token}/audio.m3u8" if "audio" in tracks else None,
         "height": formats[0].get("height"),
         "qualities": sorted({
             fmt["height"] for fmt in info.get("formats") or []

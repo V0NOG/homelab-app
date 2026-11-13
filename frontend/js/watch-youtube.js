@@ -169,7 +169,7 @@
       const frame = this.ui['video-slot'].parentElement;
       this.miniActions = frame.querySelector('.watch-mini-actions');
       this.miniActions.querySelector('.watch-mini-expand').addEventListener('click', () => this.setMinimized(false));
-      this.miniActions.querySelector('.watch-mini-close').addEventListener('click', () => this.backWithinYouTube());
+      this.miniActions.querySelector('.watch-mini-close').addEventListener('click', () => this.closeMini());
 
       frame.addEventListener('pointerdown', event => this.startWatchDismiss(event));
       frame.addEventListener('pointermove', event => this.moveWatchDismiss(event));
@@ -214,7 +214,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=24'].map(href => {
+      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=25'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -799,10 +799,7 @@
     }
 
     async recommendationCandidates(seeds, channels, refresh = false) {
-      const channelFilters = [['latest', 'Latest'], ['popular', 'Popular'], ['shorts', 'Shorts']];
-  const searchTypes = [['all', 'All'], ['videos', 'Videos'], ['channels', 'Channels']];
-  const searchOrders = [['relevance', 'Relevance'], ['latest', 'Upload date'], ['popular', 'Most viewed']];
-  const topics = [...new Set(seeds.map(item => recommendations.query(item.title)).filter(Boolean))];
+      const topics = [...new Set(seeds.map(item => recommendations.query(item.title)).filter(Boolean))];
       const uploads = [...new Set(channels.filter(id => channelId.test(id)))];
       const groups = await Promise.all([
         ...topics.map(topic => this.recommendationSource('topic:' + topic, () => API.ytRecommendationCandidates(topic))),
@@ -834,10 +831,7 @@
       const uploads = await this.recommendationCandidates([], channels, refresh);
       if (!active()) return;
       const subscribed = [...linked, ...uploads];
-      const channelFilters = [['latest', 'Latest'], ['popular', 'Popular'], ['shorts', 'Shorts']];
-  const searchTypes = [['all', 'All'], ['videos', 'Videos'], ['channels', 'Channels']];
-  const searchOrders = [['relevance', 'Relevance'], ['latest', 'Upload date'], ['popular', 'Most viewed']];
-  const topics = recommendations.seeds(subscribed.filter(row => row.title));
+      const topics = recommendations.seeds(subscribed.filter(row => row.title), true);
       if (subscribed.length) publish(subscribed, topics);
       const seeds = [...recommendations.seeds(history), ...topics].slice(0, history.length ? 3 : 2);
       const matches = await this.recommendationCandidates(seeds, []);
@@ -1283,7 +1277,7 @@
         feature.addEventListener('click', () => this.play(resumable, this.feed?.items || this.suggestions));
         if (this.hasAttribute('workspace')) {
           const featured = node('div', 'home-featured');
-          const available = [...new Map([...this.suggestions, ...(discovery?.items || [])]
+          const available = [...new Map(this.suggestions
             .filter(item => videoId.test(item.id) && !history.some(row => row.id === item.id))
             .map(item => [item.id, item])).values()];
           const companions = available.slice(0, available.length >= 4 ? 4 : 2);
@@ -1301,16 +1295,23 @@
         content.append(more);
         if (this.suggestions.length >= 12 && !this.loadingMoreSuggestions) this.recommendationObserver.observe(more);
       }
+      const explore = node('details', 'watch-description');
+      explore.open = !!this.exploreOpen;
+      explore.append(node('summary', '', 'Explore YouTube'));
+      explore.addEventListener('toggle', () => {
+        if (explore.isConnected) this.exploreOpen = explore.open;
+      });
+      content.append(explore);
       const row = node('div', 'channel-row topics');
       for (const [topic, title] of topics) {
         const button = this.makeButton(title, () => { this.topic = topic; this.renderBrowse(); this.loadDiscovery(); });
         button.setAttribute('aria-pressed', String(topic === this.topic));
         row.append(button);
       }
-      content.append(node('h2', 'list-title', 'Discover'), row);
-      if (discovery?.items?.length) this.list(content, '', discovery.items.filter(item => !featuredIds.has(item.id)));
-      else if (!discovery || discovery.loading) this.showLoading(content);
-      else this.empty(content, 'Discovery unavailable', discovery.error || 'No videos were found for this topic.')
+      explore.append(row);
+      if (discovery?.items?.length) this.list(explore, '', discovery.items.filter(item => !featuredIds.has(item.id)));
+      else if (!discovery || discovery.loading) this.showLoading(explore);
+      else this.empty(explore, 'Discovery unavailable', discovery.error || 'No videos were found for this topic.')
         .append(this.makeButton('Try again', () => { this.discovery.delete(this.topic); this.loadDiscovery(); }));
     }
 
@@ -1384,9 +1385,11 @@
     }
 
     setMinimized(minimized) {
-      if (this.minimized === minimized) return;
+      if (this.minimized === minimized || this.miniClosing) return;
       const scroller = this.scroller();
       this.minimized = minimized;
+      const player = this.player();
+      if (minimized && player) player.menu = '';
       this.toggleAttribute('data-minimized', minimized);
       this.toggleAttribute('data-watching', !minimized);
       this.ui.browse.hidden = !minimized;
@@ -1406,6 +1409,25 @@
       }
     }
 
+    async closeMini() {
+      if (!this.minimized || this.miniClosing) return;
+      this.miniClosing = true;
+      const frame = this.ui['video-slot'].parentElement;
+      const current = this.watchCurrent;
+      try {
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          await frame.animate([
+            { opacity: 1, transform: 'none' },
+            { opacity: 0, transform: 'translateY(12px) scale(.94)' },
+          ], { duration: 180, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {});
+        }
+        if (this.watchCurrent === current && this.minimized) await this.player()?.close();
+      } finally {
+        frame.getAnimations().forEach(animation => animation.cancel());
+        this.miniClosing = false;
+      }
+    }
+
     backWithinYouTube() {
       if (this.watchCurrent) {
         const player = this.player();
@@ -1418,6 +1440,7 @@
 
     closeWatch() {
       clearInterval(this.watchTimer);
+      const wasMinimized = this.minimized;
       this.watchCurrent = null;
       this.minimized = false;
       this.miniActions.hidden = true;
@@ -1428,14 +1451,14 @@
       if (this.isConnected) {
         this.renderBrowse();
         const scroller = this.scroller();
-        if (scroller) scroller.scrollTop = this.watchScroll || 0;
+        if (scroller && !wasMinimized) scroller.scrollTop = this.watchScroll || 0;
         if (this.view === 'home' && !this.query && !this.channelView) this.loadSuggestions();
       }
     }
 
     showWatch(item, upcoming) {
       const scroller = this.scroller();
-      if (!this.watchCurrent) this.watchScroll = scroller?.scrollTop || 0;
+      if (!this.watchCurrent || this.minimized) this.watchScroll = scroller?.scrollTop || 0;
       if (this.minimized) this.setMinimized(false);
       this.watchCurrent = item;
       this.ui['video-slot'].parentElement.style.removeProperty('--watch-aspect');
@@ -1628,7 +1651,12 @@
         runtime_seconds: row.duration, thumb: thumb(row.id),
       });
       const external = {
-        inlineSlot: slot, onClose: () => this.closeWatch(),
+        inlineSlot: slot,
+        onBack: () => {
+          if (!player.video()?.paused && !player.ended && !player.error) this.setMinimized(true);
+          else return player.close();
+        },
+        onClose: () => this.closeWatch(),
         theater: this.theater, setTheater: this.hasAttribute('workspace') ? theater => this.setTheater(theater, true) : undefined,
         subscribed: this.isSubscribed(item.channel_id),
         subscribe: () => this.toggleFollow(current),

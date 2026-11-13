@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '625';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '626';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -9474,7 +9474,7 @@
      @mousemove="p.poke()" @touchstart.passive="p.poke()" :role="p.inline && !p.fullscreen ? 'region' : 'dialog'" :aria-modal="p.inline && !p.fullscreen ? null : 'true'" :aria-label="'Playing ' + p.title()">
   <video id="pmPlayerVideo" playsinline preload="auto" x-webkit-airplay="allow" @click="p.menu ? (p.menu='') : p.toggle()" @dblclick="p.toggleFullscreen()"
          @webkitbeginfullscreen="p.enterNativeFullscreen()" @webkitendfullscreen="p.leaveNativeFullscreen()"
-         @timeupdate="p.onTime(true)" @progress="p.onTime()" @seeked="p._bufferPosition = $event.target.currentTime" @play="p.onPlay()" @pause="p.onPause()" @waiting="p.onWaiting()"
+         @timeupdate="p.onTime(true)" @progress="p.onTime()" @seeked="p.resetPlaybackClock()" @play="p.onPlay()" @pause="p.onPause()" @waiting="p.onWaiting()"
          @playing="p.onPlaying()" @ended="p.onEnded()" @error="p.onError()" @loadedmetadata="p.onTime(); p.syncVideoAspect()" @resize="p.syncVideoAspect()"></video>
   <div class="pmPShade"></div>
 
@@ -9501,7 +9501,7 @@
   </div>
 
   <header class="pmPTop">
-    <button type="button" class="pmPIcon glass pmPExit" data-no-press @click="p.inline && p.fullscreen ? p.toggleFullscreen() : p.close()" :disabled="p.closing" :aria-busy="p.closing" :aria-label="p.inline && p.fullscreen ? 'Exit full screen' : 'Close player'">
+    <button type="button" class="pmPIcon glass pmPExit" data-no-press @click="p.inline && p.fullscreen ? p.toggleFullscreen() : (p.external?.onBack ? p.external.onBack() : p.close())" :disabled="p.closing" :aria-busy="p.closing" :aria-label="p.inline && p.fullscreen ? 'Exit full screen' : 'Close player'">
       <svg x-show="!p.closing" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
       <span x-show="p.closing" x-cloak class="pmPExitSpin" aria-hidden="true"></span>
     </button>
@@ -9630,7 +9630,7 @@
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=458"></script>
-<script defer src="/js/views/watch.js?v=23"></script>
+<script defer src="/js/views/watch.js?v=24"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=435"></script>
 <script defer src="/js/views/music-cinema.js?v=465"></script>
@@ -9648,9 +9648,9 @@
 <script defer src="/js/glass-shell.js?v=14"></script>
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
-<script defer src="/js/youtube-recommendations.js?v=4"></script>
+<script defer src="/js/youtube-recommendations.js?v=5"></script>
 <script defer src="/js/youtube-profile.js?v=3"></script>
-<script defer src="/js/watch-youtube.js?v=30"></script>
+<script defer src="/js/watch-youtube.js?v=31"></script>
 <script defer src="/js/phone/pm3.js?v=563"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
