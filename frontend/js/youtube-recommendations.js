@@ -71,6 +71,17 @@
     return '';
   }
 
+  const relatedTopics = [
+    [/\b(computers?|pc build|homelab|servers?|linux|nas|gpus?|processors?|networking)\b/i, 'computers and homelab'],
+    [/\b(technology|tech|smartphones?|electronics|microcontrollers?|software|arduino)\b/i, 'technology and electronics'],
+    [/\b(engineering|machining|cnc|fabrication|robotics|welding|mechanical|3d printing|shipbuilding|boatbuilding)\b/i, 'engineering and fabrication'],
+    [/\b(home design|interior design|architecture|renovation|remodel|house design|woodworking|furniture design)\b/i, 'home design and renovation'],
+  ];
+
+  function topicQuery(title) {
+    return relatedTopics.find(([pattern]) => pattern.test(title || ''))?.[1] || '';
+  }
+
   function rank({ current, history = [], follows = [], subscriptionSeeds = [], candidates = [], limit = 10 }) {
     const watched = new Set(history.map(row => row.id));
     const channels = new Set(follows.map(row => row.id));
@@ -93,6 +104,7 @@
       ({ ...entry, terms: words(entry.item.title) }));
     const subscribedTopics = subscriptionSeeds.map(item => ({ item, terms: words(item.title) }));
     const currentTerms = words(current?.title);
+    const currentTopic = topicQuery(current?.title);
     const focus = [...String(current?.title || '').matchAll(/\b(?:this|that|these)\s+([\p{L}]+)/giu)]
       .flatMap(match => words(match[1]));
 
@@ -119,9 +131,13 @@
       const preference = (affinity[0] || 0) + (affinity[1] || 0) * 0.25;
       if (current) {
         const match = similarity(current, currentTerms, row, rowTerms);
-        if (!match.topic) continue;
+        const sameTopic = currentTopic && currentTopic === topicQuery(row.title) &&
+          videoFormat(current) === videoFormat(row) && !match.format;
+        if (!match.topic && !sameTopic) continue;
         const focusBonus = focus.some(word => rowTerms.includes(word)) ? 3 : 0;
-        ranked.push({ row, score: match.score * 2 + focusBonus + (match.channel ? 4 : 0) - (match.format ? 2 : 0) + Math.min(3, preference * 0.3) + (followed ? 4.5 : 0) });
+        const relevance = match.topic ? match.score * 2 : 9;
+        ranked.push({ row, score: relevance + focusBonus + (match.channel ? 4 : 0) -
+          (match.format ? 2 : 0) + Math.min(5, preference * .5) + (followed ? 8 : 0) });
       } else {
         const similarCreator = Math.max(0, ...subscribedTopics.map(({ item, terms: topic }) =>
           item.id === row.id ? 0 : similarity(item, topic, row, rowTerms).score));
@@ -148,7 +164,7 @@
     return result;
   }
 
-  const recommendations = { query, seeds, rank, subscriptionChannels };
+  const recommendations = { query, topicQuery, seeds, rank, subscriptionChannels };
   if (typeof module !== 'undefined') module.exports = recommendations;
   else window.PiMediaYouTubeRecommendations = recommendations;
 })();

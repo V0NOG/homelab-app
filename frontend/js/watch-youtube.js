@@ -214,7 +214,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=26'].map(href => {
+      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=27'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -1409,6 +1409,14 @@
       this.toggleAttribute('data-watching', !minimized);
       this.ui.browse.hidden = !minimized;
       this.miniActions.hidden = !minimized;
+      const frame = this.ui['video-slot'].parentElement;
+      if (minimized && this.hasAttribute('workspace') && frame.showPopover) {
+        frame.setAttribute('popover', 'manual');
+        frame.showPopover();
+      } else if (frame.hasAttribute('popover')) {
+        frame.hidePopover();
+        frame.removeAttribute('popover');
+      }
       if (scroller) {
         if (minimized) scroller.scrollTop = this.watchScroll || 0;
         else {
@@ -1417,7 +1425,7 @@
         }
       }
       if (minimized && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        this.ui['video-slot'].parentElement.animate([
+        frame.animate([
           { opacity: 0, transform: 'translateY(12px) scale(.96)' },
           { opacity: 1, transform: 'none' },
         ], { duration: 180, easing: 'ease-out' });
@@ -1456,6 +1464,11 @@
     closeWatch() {
       clearInterval(this.watchTimer);
       const wasMinimized = this.minimized;
+      const frame = this.ui['video-slot'].parentElement;
+      if (frame.hasAttribute('popover')) {
+        frame.hidePopover();
+        frame.removeAttribute('popover');
+      }
       this.watchCurrent = null;
       this.minimized = false;
       this.miniActions.hidden = true;
@@ -1704,9 +1717,11 @@
             player.external.upcoming = upcoming.map(label);
             this.renderUpNext(upcoming);
             const subscribedChannels = recommendations.subscriptionChannels(
-              this.recommendationFollows(), [current, ...this.history()], 2,
+              this.recommendationFollows(), [current, ...this.history()], 4,
             );
-            this.recommendationCandidates([current], [current.channel_id, ...subscribedChannels]).then(items => {
+            const topic = recommendations.topicQuery(current.title);
+            const seeds = topic ? [current, { title: topic }] : [current];
+            this.recommendationCandidates(seeds, [current.channel_id, ...subscribedChannels]).then(items => {
               if (this.watchCurrent !== current || !player.open || player.closing ||
                   player.external?.resolve !== external.resolve || player.ended) return;
               upcoming = rank([...candidates, ...(this.feed?.items || []), ...items]);
