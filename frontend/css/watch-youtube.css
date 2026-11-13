@@ -151,11 +151,21 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .video-actions > .video-more { grid-area: 2 / 1; justify-self: end; align-self: start; margin-top: -6px; z-index: 1; }
 .featured-actions > .video-more { margin: 0 4px 0 0; }
 .video-options {
-  position: fixed; inset: auto; margin: 0; z-index: 200; padding: 5px; border-radius: 14px;
-  color: CanvasText; background: Canvas;
-  border: 1px solid var(--yt-line); box-shadow: 0 10px 35px #0004;
+  position: fixed; inset: auto; margin: 0; z-index: 200; padding: 5px; min-width: 166px;
+  color: var(--label, var(--gs-ink, CanvasText));
+  background: var(--glass, var(--gs-tint, Canvas));
+  border: 1px solid var(--yt-line); border-radius: 14px;
+  -webkit-backdrop-filter: blur(28px) saturate(155%);
+  backdrop-filter: blur(28px) saturate(155%);
+  box-shadow: 0 10px 32px #0005, inset 0 1px 0 #ffffff17;
 }
-.video-options .quiet { border: 0; border-radius: 9px; min-height: 36px; }
+.video-options .video-option {
+  width: 100%; display: flex; align-items: center; gap: 10px; padding: 0 10px;
+  min-height: 39px; border: 0; border-radius: 9px; background: transparent;
+  font-weight: 550; text-align: left;
+}
+.video-options .video-option:hover, .video-options .video-option:focus-visible { background: var(--yt-fill); }
+.video-options .video-option svg { width: 17px; height: 17px; color: var(--yt-muted); }
 .video-options [aria-disabled=true] { cursor: default; opacity: .65; }
 .watch-heading { display: flex; align-items: start; justify-content: space-between; gap: 12px; margin: 11px 0 9px; }
 .watch-player { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 15px; background: #000; color: #fff; }
@@ -342,3 +352,6 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 :host(:not([workspace])) .video-slot .pmPTheater,
 :host(:not([workspace])) .video-slot .pmPlayer:not(.in-fullscreen) button[aria-label="Keyboard shortcuts"] { display: none; }
 .video-slot .pmPCaptions .cc { font-size: 9px; line-height: 12px; padding-inline: 2px; border-width: 1px; border-radius: 3px; }
+
+:host(:not([workspace])) .video-slot { touch-action: pan-x pinch-zoom; }
+:host(:not([workspace])) .video-slot .pmPBottom { touch-action: none; }

@@ -160,6 +160,11 @@
           this.loadChannelDetails(entry.target.dataset.channelId);
         }
       }, { rootMargin: '0px 160px' });
+      const watch = this.ui['watch-page'];
+      watch.addEventListener('touchstart', event => this.startWatchDismiss(event), { passive: true });
+      watch.addEventListener('touchmove', event => this.moveWatchDismiss(event), { passive: false });
+      watch.addEventListener('touchend', () => this.endWatchDismiss());
+      watch.addEventListener('touchcancel', () => this.endWatchDismiss(true));
       this.ui.input.addEventListener('keydown', event => event.stopPropagation());
       this.ui['search-field'].addEventListener('click', event => { if (event.target === this.ui['search-field']) this.ui.input.focus(); });
       this.ui.input.addEventListener('input', () => { this.ui['clear-search'].hidden = !this.ui.input.value; });
@@ -190,7 +195,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=18'].map(href => {
+      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=19'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -893,6 +898,10 @@
         close(true);
         this.saveOffline(item);
       });
+      const saveLabel = node('span', '', 'Save offline');
+      save.classList.add('video-option');
+      save.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4-4 4 4 4-4M5 16v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3"/></svg>';
+      save.append(saveLabel);
       const close = (restore = false) => {
         controller.abort();
         popup.remove();
@@ -927,7 +936,7 @@
       save.focus({ preventScroll: true });
       const record = await window.PiMediaOffline?.getFile?.(this.offlineRoot(), item.id + '.mp4').catch(() => null);
       if (this.offlineBusy.has(item.id) || record) {
-        save.textContent = record ? 'Saved offline' : 'Saving…';
+        saveLabel.textContent = record ? 'Saved offline' : 'Saving…';
         save.setAttribute('aria-disabled', 'true');
       }
     }
@@ -1249,6 +1258,53 @@
     player() { return window.Alpine?.store('player'); }
 
     scroller() { return this.closest('.scroll, .torrentDesktopV3Body'); }
+
+    startWatchDismiss(event) {
+      this.watchDrag = null;
+      if (this.hasAttribute('workspace') || !this.watchCurrent || this.player()?.fullscreen ||
+          this.player()?.menu || this.scroller()?.scrollTop > 2 || event.touches.length !== 1) return;
+      const surface = this.ui['video-slot'].parentElement;
+      const touch = event.touches[0];
+      const rect = surface.getBoundingClientRect();
+      const path = event.composedPath();
+      if (!path.includes(surface) || touch.clientY > rect.top + 56 ||
+          path.some(el => el.matches?.('button,input,select,.pmPBottom'))) return;
+      this.watchDrag = { x: touch.clientX, y: touch.clientY, distance: 0 };
+    }
+
+    moveWatchDismiss(event) {
+      const drag = this.watchDrag;
+      if (!drag || event.touches.length !== 1) return;
+      const touch = event.touches[0];
+      const dy = touch.clientY - drag.y;
+      if (!drag.distance && (dy < -8 || Math.abs(touch.clientX - drag.x) > Math.max(9, dy))) {
+        this.watchDrag = null;
+        return;
+      }
+      if (dy < 6 && !drag.distance) return;
+      if (event.cancelable) event.preventDefault();
+      drag.distance = Math.max(0, dy);
+      this.ui['watch-page'].style.translate = `0 ${drag.distance * .72}px`;
+    }
+
+    async endWatchDismiss(cancelled = false) {
+      const drag = this.watchDrag;
+      this.watchDrag = null;
+      if (!drag?.distance) return;
+      const page = this.ui['watch-page'];
+      const close = !cancelled && drag.distance > 76;
+      const current = this.watchCurrent;
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const animation = page.animate([
+          { translate: page.style.translate, opacity: 1 },
+          { translate: close ? '0 28vh' : '0 0', opacity: close ? 0 : 1 },
+        ], { duration: 220, easing: 'cubic-bezier(.22,.75,.22,1)', fill: 'forwards' });
+        await animation.finished.catch(() => {});
+        animation.cancel();
+      }
+      page.style.translate = '';
+      if (close && this.watchCurrent === current) this.backWithinYouTube();
+    }
 
     backWithinYouTube() {
       if (this.watchCurrent) {
