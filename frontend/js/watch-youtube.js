@@ -243,7 +243,7 @@
       this.subscriptionUploads = new Map();
       try {
         if (cacheKey) this.subscriptionUploads = new Map(JSON.parse(localStorage.getItem(cacheKey) || '[]'));
-        if (this.identity) this.homeSnapshot = JSON.parse(localStorage.getItem('pimedia.youtube.home.v1:' + this.identity) || 'null');
+        if (this.identity) this.homeSnapshot = JSON.parse(localStorage.getItem('pimedia.youtube.home.v2:' + this.identity) || 'null');
       } catch {}
       this.profile = new PiMediaYouTubeProfile(this.identity, this.legacyProfile(),
         (before, after, kind) => this.profileChanged(before, after, kind),
@@ -892,7 +892,7 @@
       const profile = this.profile;
       const history = this.history();
       const follows = this.recommendationFollows();
-      const channels = recommendations.subscriptionChannels(follows, history, 4);
+      const channels = recommendations.subscriptionChannels(follows, history, 6);
       const request = ++this.suggestionRequest;
       this.loadingMoreSuggestions = false;
       const active = () => this.isConnected && this.profile === profile && this.suggestionRequest === request;
@@ -927,7 +927,7 @@
       publish(candidates, topics);
       if (this.identity && this.suggestions.length && this.homeSignals() === signals) {
         this.homeSnapshot = { signals, expires: Date.now() + 5 * 60_000, items: this.suggestions, pages: this.suggestionPages };
-        try { localStorage.setItem('pimedia.youtube.home.v1:' + this.identity, JSON.stringify(this.homeSnapshot)); } catch {}
+        try { localStorage.setItem('pimedia.youtube.home.v2:' + this.identity, JSON.stringify(this.homeSnapshot)); } catch {}
       }
     }
 
