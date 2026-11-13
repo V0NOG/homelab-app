@@ -33,6 +33,7 @@ from app.auth import user_preferences
 from app.config import get_settings
 from app.services import events
 from app.services.files import manager as fm
+from app.services.media import audiobookshelf, jellyfin, navidrome
 
 logger = logging.getLogger("routers.files")
 router = APIRouter()
@@ -921,6 +922,58 @@ async def rename_file(req: Request):
         raise HTTPException(status_code=409, detail=str(e))
 
 
+_deleted_media_pending: set[str] = set()
+_deleted_media_task: asyncio.Task | None = None
+
+
+def _schedule_deleted_media_refresh(target: Path) -> None:
+    global _deleted_media_task
+    settings = get_settings()
+    libraries = {
+        "watch": (settings.final_movies_dir, settings.final_tv_dir),
+        "music": (settings.final_music_dir,),
+        "audiobooks": (settings.final_audiobooks_dir,),
+        "books": (settings.final_books_dir,),
+    }
+    for kind, paths in libraries.items():
+        for path in paths:
+            root = Path(path).resolve()
+            if target.is_relative_to(root) or root.is_relative_to(target):
+                _deleted_media_pending.add(kind)
+                break
+    if _deleted_media_pending and (_deleted_media_task is None or _deleted_media_task.done()):
+        _deleted_media_task = asyncio.create_task(_refresh_deleted_media())
+
+
+async def _refresh_deleted_media() -> None:
+    while _deleted_media_pending:
+        await asyncio.sleep(2)
+        batch = set(_deleted_media_pending)
+        _deleted_media_pending.difference_update(batch)
+        await asyncio.gather(*(_refresh_deleted_library(kind) for kind in batch))
+
+
+async def _refresh_deleted_library(kind: str) -> None:
+    try:
+        if kind == "watch" and await jellyfin.refresh_library():
+            await asyncio.sleep(4)
+            for _ in range(120):
+                if await jellyfin._scan_running() is not True:
+                    break
+                await asyncio.sleep(5)
+            await jellyfin.refresh_library_cache()
+        elif kind == "music" and await navidrome.start_scan():
+            await asyncio.sleep(10)
+        elif kind == "audiobooks":
+            result = await audiobookshelf.scan_library()
+            if result.get("ok"):
+                await asyncio.sleep(10)
+    except Exception:
+        logger.exception("Could not refresh %s after deleting media", kind)
+    finally:
+        events.publish("files.changed", {"action": "library-refresh", "library": kind})
+
+
 @router.delete("/delete")
 async def delete_file(req: Request):
     claims = require_auth(req)
@@ -933,7 +986,8 @@ async def delete_file(req: Request):
     if not path.strip():
         raise HTTPException(status_code=400, detail="path required")
     try:
-        fm.delete(roots, path)
+        target = fm.delete(roots, path)
+        _schedule_deleted_media_refresh(target)
         logger.info("Deleted %s", path)
         events.publish("files.changed", {"root": (body.get("root") or "").strip(), "path": path, "action": "delete"})
         return JSONResponse({"success": True})

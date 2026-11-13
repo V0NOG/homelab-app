@@ -1020,6 +1020,16 @@ document.addEventListener('alpine:init', () => {
           window.dispatchEvent(new CustomEvent('pimedia:activity-refresh', { detail: { source: name, payload } }));
         });
       } else if (name === 'files.changed') {
+        if (payload.action === 'library-refresh') {
+          const library = payload.library;
+          if (library === 'watch') {
+            API.invalidateCache('/api/v1/watch/home');
+            window.dispatchEvent(new CustomEvent('pimedia:watch-changed'));
+          }
+          if (library === 'music') API.invalidateCache('/api/v1/navidrome/songs');
+          window.dispatchEvent(new CustomEvent('pimedia:library-refreshed', { detail: library }));
+          return;
+        }
         window.dispatchEvent(new CustomEvent('pimedia:files-changed', { detail: payload }));
       }
     },

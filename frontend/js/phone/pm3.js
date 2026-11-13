@@ -4744,6 +4744,13 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     if (MQ.addEventListener) MQ.addEventListener('change', () => sync());
     else if (MQ.addListener) MQ.addListener(() => sync());
     // A sign-out resets everything; a new account starts fresh.
+    window.addEventListener('pimedia:library-refreshed', ({ detail }) => {
+      if (detail === 'watch') refresh('watchHome', ...Object.keys(D).filter(key => /^(wlib|wsearch|witem):/.test(key)));
+      if (detail === 'music') refresh('naviSongs', 'naviAlbums', ...Object.keys(D).filter(key => key.startsWith('pl:')));
+      if (detail === 'books') refresh('books');
+      if (detail === 'audiobooks') refresh('audio');
+      if (S.on) render(true);
+    });
     window.addEventListener('pimedia:offline-downloads-changed', event => {
       if (!S.on || event.detail?.kind !== 'file') return;
       refresh('offline');
