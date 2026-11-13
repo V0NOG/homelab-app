@@ -251,7 +251,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=14', '/css/watch-youtube.css?v=36'].map(href => {
+      const links = ['/css/watch.css?v=14', '/css/watch-youtube.css?v=37'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -1503,8 +1503,16 @@
 
     syncMiniPlayback() {
       const paused = this.player()?.video()?.paused;
-      this.miniPlayback.setAttribute('aria-label', paused ? 'Play' : 'Pause');
+      const label = paused ? 'Play' : 'Pause';
+      if (this.miniPlayback.getAttribute('aria-label') === label) return;
+      this.miniPlayback.setAttribute('aria-label', label);
       this.miniPlayback.innerHTML = icon(paused ? 'play' : 'pause');
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        this.miniPlayback.firstElementChild.animate([
+          { opacity: .35, transform: 'scale(.72)' },
+          { opacity: 1, transform: 'scale(1)' },
+        ], { duration: 180, easing: 'cubic-bezier(.22,.75,.22,1)' });
+      }
     }
 
     showMiniControls(open) {
@@ -1518,6 +1526,11 @@
     setMinimized(minimized) {
       if (this.minimized === minimized || this.miniClosing) return;
       const scroller = this.scroller();
+      const frame = this.ui['video-slot'].parentElement;
+      const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const from = animate && !minimized ? frame.getBoundingClientRect() : null;
+      this.theaterAnimation?.cancel();
+      this.miniAnimation?.cancel();
       this.minimized = minimized;
       const player = this.player();
       if (minimized && player) player.menu = '';
@@ -1526,7 +1539,6 @@
       this.ui.browse.hidden = !minimized;
       this.showMiniControls(false);
       this.miniActions.hidden = !minimized;
-      const frame = this.ui['video-slot'].parentElement;
       if (minimized && this.hasAttribute('workspace') && frame.showPopover) {
         frame.setAttribute('popover', 'manual');
         frame.showPopover();
@@ -1541,14 +1553,15 @@
           scroller.scrollTop = 0;
         }
       }
-      if ((minimized || this.hasAttribute('workspace')) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        this.theaterAnimation?.cancel();
-        this.miniAnimation?.cancel();
-        this.miniAnimation = frame.animate([
-          { opacity: 0, transform: minimized ? 'translateY(12px) scale(.96)' : 'translateY(6px) scale(.985)' },
-          { opacity: 1, transform: 'none' },
-        ], { duration: 180, easing: 'ease-out' });
-      }
+      if (!animate) return;
+      const to = frame.getBoundingClientRect();
+      const transform = from?.width && from.height && to.width && to.height
+        ? `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`
+        : 'translateY(12px) scale(.96)';
+      this.miniAnimation = frame.animate([
+        { opacity: from ? 1 : 0, transform, transformOrigin: 'top left' },
+        { opacity: 1, transform: 'none', transformOrigin: 'top left' },
+      ], { duration: from ? 300 : 180, easing: 'cubic-bezier(.22,.75,.22,1)' });
     }
 
     async closeMini() {
@@ -1556,12 +1569,14 @@
       this.miniClosing = true;
       const frame = this.ui['video-slot'].parentElement;
       const current = this.watchCurrent;
+      this.miniAnimation?.cancel();
+      this.showMiniControls(false);
       try {
         if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
           await frame.animate([
-            { opacity: 1, transform: 'none' },
-            { opacity: 0, transform: 'translateY(12px) scale(.94)' },
-          ], { duration: 180, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {});
+            { opacity: 1, transform: 'none', transformOrigin: 'bottom right' },
+            { opacity: 0, transform: 'translate(8px, 12px) scale(.88)', transformOrigin: 'bottom right' },
+          ], { duration: 220, easing: 'cubic-bezier(.4,0,.8,.4)', fill: 'forwards' }).finished.catch(() => {});
         }
         if (this.watchCurrent === current && this.minimized) await this.player()?.close();
       } finally {
