@@ -141,6 +141,33 @@
 
       video() { return this._videoElement ||= document.getElementById('pmPlayerVideo'); },
       minimized: false,
+      appFullscreen: false,
+      miniLayer(show) {
+        const root = this.root();
+        if (!root?.showPopover) return;
+        if (!show) {
+          if (root.matches(':popover-open')) root.hidePopover();
+          root.removeAttribute('popover');
+          return;
+        }
+        Alpine.nextTick(() => {
+          if (!this.open || !this.minimized || root.matches(':popover-open')) return;
+          root.setAttribute('popover', 'manual');
+          root.showPopover();
+        });
+      },
+      startMobileVideoSwipe(event) {
+        if (event.pointerType !== 'touch' || !event.isPrimary || this.inline || this.minimized ||
+            this.menu || this.notice || !event.target.matches('video, .pmPShade')) return;
+        this._mobileVideoSwipe = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      },
+      endMobileVideoSwipe(event) {
+        const swipe = this._mobileVideoSwipe;
+        this._mobileVideoSwipe = null;
+        if (!swipe || swipe.id !== event.pointerId || event.type === 'pointercancel') return;
+        const down = event.clientY - swipe.y;
+        if (down > 65 && down > Math.abs(event.clientX - swipe.x)) this.backFromVideo();
+      },
       miniControls: false,
       miniClosing: false,
       backFromVideo() {
@@ -157,6 +184,7 @@
         this.miniControls = false;
         this.presentExternal(null);
         this.external?.onMinimize?.();
+        this.miniLayer(true);
         document.documentElement.classList.remove('pm-player-open');
         root.toggleAttribute('data-ios', appleMobile);
         root.style.setProperty('--watch-aspect', video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9);
@@ -186,6 +214,7 @@
         this.miniAnimation?.cancel();
         this.minimized = false;
         this.miniControls = false;
+        this.miniLayer(false);
         if (slot?.isConnected && slot.getRootNode().host?.getClientRects().length) {
           external.onExpand?.();
           this.presentExternal(slot);
@@ -224,6 +253,7 @@
         const video = this.video();
         const root = this.root();
         if (!video || !root) return;
+        if (!this.minimized) this.miniLayer(false);
         const resume = !video.paused && !video.ended;
         Alpine.mutateDom(() => {
           if (!this._playerAnchor) {
@@ -364,6 +394,7 @@
       async playLocal(url, opts = {}) {
         if (!url) return;
         this.minimized = false;
+        this.miniLayer(false);
         Alpine.store('previewPlayer')?.pauseForVideo();
         if (this.open) await this._stop('stop');
         const key = opts.key || url;
@@ -395,6 +426,7 @@
       async showNotice(item, notice = {}) {
         if (this.open && !this.notice) await this._stop('stop');
         this.minimized = false;
+        this.miniLayer(false);
         Object.assign(this, {
           open: true, loading: false, waiting: false, error: '', item: item || this.item || { title: 'Offline video' },
           ended: false, menu: '', current: 0, duration: 0, buffered: 0, cues: [], caption: '', segments: [], next: null,
@@ -803,12 +835,19 @@
       },
       syncFullscreen() {
         const root = this.root();
-        this.fullscreen = !!(root && (root.getRootNode().fullscreenElement === root ||
+        this.fullscreen = this.appFullscreen || !!(root && (root.getRootNode().fullscreenElement === root ||
           document.webkitFullscreenElement === root || root.matches(':fullscreen')) ||
           this.video()?.webkitDisplayingFullscreen);
         this.poke();
       },
       async exitFullscreen() {
+        if (this.appFullscreen) {
+          this.appFullscreen = false;
+          this.fullscreen = false;
+          const slot = this.external?.inlineSlot;
+          if (!this.closing && slot?.isConnected) this.presentExternal(slot);
+          return;
+        }
         const video = this.video();
         if (video?.webkitDisplayingFullscreen && video.webkitExitFullscreen) {
           video.webkitExitFullscreen();
@@ -821,6 +860,9 @@
         try {
           if (this.fullscreen || document.fullscreenElement || document.webkitFullscreenElement) {
             await this.exitFullscreen();
+          } else if (appleMobile) {
+            this.appFullscreen = true;
+            this.presentExternal(null);
           } else if (root?.requestFullscreen && (document.fullscreenEnabled || !video?.webkitEnterFullscreen)) {
             try { await root.requestFullscreen(); }
             catch (error) {
@@ -1118,6 +1160,7 @@
         this.open = false;
         this.minimized = false;
         this.miniControls = false;
+        this.miniLayer(false);
         this.menu = '';
         this._clearMediaSession();
         this._clearLocal();
