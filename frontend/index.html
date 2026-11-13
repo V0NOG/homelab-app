@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '647';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '648';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -264,7 +264,7 @@
           <div class="lkStat"><small>Saving now</small><b x-text="lkSavingRows().length"></b></div>
         </div>
         <div class="lkTb">
-          <div class="lkSeg"><template x-for="f in [['all','All'],['video','Movies &amp; TV'],['music','Music'],['audiobook','Audiobooks'],['book','Books'],['manga','Manga']]" :key="'lk-off-'+f[0]"><button type="button" :class="{on: managerKind===f[0]}" @click="managerKind=f[0]; mobileRecentOnly=false; tab='manage'" x-html="f[1]"></button></template></div>
+          <div class="lkSeg"><template x-for="f in [['all','All'],['video','Movies &amp; TV'],['youtube','YouTube'],['music','Music'],['audiobook','Audiobooks'],['book','Books'],['manga','Manga']]" :key="'lk-off-'+f[0]"><button type="button" :class="{on: managerKind===f[0]}" @click="managerKind=f[0]; mobileRecentOnly=false; tab='manage'" x-html="f[1]"></button></template></div>
           <span class="lkGrow"></span>
           <label class="lkFlt"><svg class="lkIco" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" x-model="managerQuery" placeholder="Filter saved items" aria-label="Filter saved items" /></label>
         </div>
@@ -9649,7 +9649,7 @@
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=327"></script>
 <script defer src="/js/api.js?v=544"></script>
-<script defer src="/js/offline.js?v=422"></script>
+<script defer src="/js/offline.js?v=423"></script>
 <script defer src="/js/app.js?v=494"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
@@ -9665,7 +9665,7 @@
 <script defer src="/js/views/manga.js?v=449"></script>
 <script defer src="/js/views/manga-cinema.js?v=426"></script>
 <script defer src="/js/views/books.js?v=538"></script>
-<script defer src="/js/views/offline-page.js?v=433"></script>
+<script defer src="/js/views/offline-page.js?v=434"></script>
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
 <script defer src="/js/glass-select.js?v=1"></script>
@@ -9675,7 +9675,7 @@
 <script defer src="/js/youtube-recommendations.js?v=7"></script>
 <script defer src="/js/youtube-profile.js?v=3"></script>
 <script defer src="/js/watch-youtube.js?v=52"></script>
-<script defer src="/js/phone/pm3.js?v=563"></script>
+<script defer src="/js/phone/pm3.js?v=564"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>
