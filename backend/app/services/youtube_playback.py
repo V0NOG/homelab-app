@@ -16,8 +16,8 @@ from fastapi.responses import Response, StreamingResponse
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 TOKEN = re.compile(r"[A-Za-z0-9_-]{32}")
 FORMAT = (
-    "bestvideo[vcodec^=avc1][height<=1080][protocol^=m3u8]+bestaudio[protocol^=m3u8]"
-    "/best[vcodec^=avc1][acodec^=mp4a][height<=1080][protocol^=m3u8]"
+    "bestvideo[vcodec^=avc1][height<={height}][protocol^=m3u8]+bestaudio[protocol^=m3u8]"
+    "/best[vcodec^=avc1][acodec^=mp4a][height<={height}][protocol^=m3u8]"
 )
 M3U = "application/vnd.apple.mpegurl"
 _CACHE_CONTROL = {"Cache-Control": "private, no-store"}
@@ -113,7 +113,7 @@ def rewrite_playlist(text: str, source: str, track: str = "video") -> tuple[str,
     return "\n".join(lines) + "\n", tuple(segments)
 
 
-async def _resolve(binary: str, video_id: str) -> dict:
+async def _resolve(binary: str, video_id: str, height: int) -> dict:
     if _SLOTS.locked():
         raise HTTPException(503, "YouTube is busy. Try again in a moment.")
     async with _SLOTS:
@@ -121,7 +121,7 @@ async def _resolve(binary: str, video_id: str) -> dict:
             proc = await asyncio.create_subprocess_exec(
                 binary, "--ignore-config", "--js-runtimes", "node", "--dump-single-json",
                 "--no-playlist", "--socket-timeout", "8", "--retries", "0",
-                "--format", FORMAT, "--", f"https://www.youtube.com/watch?v={video_id}",
+                "--format", FORMAT.format(height=height), "--", f"https://www.youtube.com/watch?v={video_id}",
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, start_new_session=True,
             )
         except OSError as exc:
@@ -175,10 +175,34 @@ async def _get(client: httpx.AsyncClient, url: str, headers: dict, *, stream=Fal
     raise HTTPException(502, "YouTube returned too many media redirects.")
 
 
-async def open_session(binary: str, video_id: str, owner: str) -> dict:
+def storyboard(info: dict, video_id: str) -> dict | None:
+    for fmt in info.get("formats") or []:
+        if fmt.get("protocol") != "mhtml":
+            continue
+        width, height, cols, rows = (fmt.get(key) for key in ("width", "height", "columns", "rows"))
+        if not all(type(value) is int and 0 < value <= 1024 for value in (width, height, cols, rows)):
+            continue
+        fps = fmt.get("fps")
+        if not isinstance(fps, (int, float)) or not 0 < fps <= 10:
+            continue
+        sheets = [fragment.get("url") for fragment in fmt.get("fragments") or []]
+        prefix = f"https://i.ytimg.com/sb/{video_id}/"
+        if not sheets or len(sheets) > 500 or any(
+            not isinstance(url, str) or not url.startswith(prefix)
+            or not re.fullmatch(r"[A-Za-z0-9_:/?&=%+.-]+", url) for url in sheets
+        ):
+            continue
+        return {"width": width, "height": height, "cols": cols, "rows": rows,
+                "interval": 1 / fps, "count": len(sheets) * cols * rows, "sheets": sheets}
+    return None
+
+
+async def open_session(binary: str, video_id: str, owner: str, height: int = 1080) -> dict:
+    if not 144 <= height <= 2160:
+        raise HTTPException(400, "Invalid playback quality.")
     if not VIDEO_ID.fullmatch(video_id):
         raise HTTPException(400, "Invalid YouTube video ID.")
-    info = await _resolve(binary, video_id)
+    info = await _resolve(binary, video_id, height)
     formats = info.get("requested_formats") or [info]
     if (not isinstance(formats, list) or len(formats) not in (1, 2)
             or any(not isinstance(fmt, dict) or not str(fmt.get("protocol", "")).startswith("m3u8") for fmt in formats)):
@@ -217,6 +241,14 @@ async def open_session(binary: str, video_id: str, owner: str) -> dict:
                                tuple(url for _, url in captions))
     return {
         "token": token, "kind": "hls", "url": f"/api/v1/youtube/playback/{token}/index.m3u8",
+        "height": formats[0].get("height"),
+        "qualities": sorted({
+            fmt["height"] for fmt in info.get("formats") or []
+            if isinstance(fmt.get("height"), int) and 144 <= fmt["height"] <= 2160
+            and str(fmt.get("vcodec", "")).startswith("avc1")
+            and str(fmt.get("protocol", "")).startswith("m3u8")
+        }, reverse=True),
+        "trickplay": storyboard(info, video_id),
         "title": info.get("title") or "", "channel": info.get("channel") or "",
         "channel_id": info.get("channel_id") or "", "duration": info.get("duration") or 0,
         "description": str(info.get("description") or "")[:6000],

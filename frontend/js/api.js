@@ -550,7 +550,7 @@ const API = (() => {
     ytDisconnect: () => del('/api/v1/youtube/account'),
     ytFeed: (refresh = false) => get('/api/v1/youtube/account/feed' + (refresh ? '?refresh=true' : ''), { cache: 'no-store', timeoutMs: 45000 }),
     ytComments: (id) => get(`/api/v1/youtube/videos/${encodeURIComponent(id)}/comments`, { timeoutMs: 26000 }),
-    ytPlay: (id) => post(`/api/v1/youtube/playback/${encodeURIComponent(id)}`, {}, { timeoutMs: 36000 }),
+    ytPlay: (id, height = 1080) => post(`/api/v1/youtube/playback/${encodeURIComponent(id)}?height=${encodeURIComponent(height)}`, {}, { timeoutMs: 36000 }),
     ytStop: (token) => del(`/api/v1/youtube/playback/${encodeURIComponent(token)}`),
     ytDiscover: (topic, refresh = false) => get(`/api/v1/youtube/discover?${qs({ topic, refresh: refresh || undefined })}`, { timeoutMs: 30000 }),
     ytChannel: (id) => get(`/api/v1/youtube/channels/${encodeURIComponent(id)}`, { timeoutMs: 26000 }),
@@ -757,6 +757,10 @@ const API = (() => {
     // Large (1000-1200px) album art for the expanded player, looked up on
     // iTunes/Deezer by the server and cached. 404 when nothing matches, so use
     // it as the top layer over the normal cover.
+    musicAlbumName: (value) => {
+      const name = typeof value === 'string' ? value.trim() : '';
+      return /^\[unknown album\]$/i.test(name) ? '' : name;
+    },
     naviHiresCoverUrl:     (item = {}) => {
       const t = token();
       if (t) {

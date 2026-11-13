@@ -367,15 +367,15 @@ async def youtube_comments(req: Request, video_id: str):
 
 
 @router.get("/offline/{video_id}")
-async def youtube_save_offline(req: Request, video_id: str):
+async def youtube_save_offline(req: Request, video_id: str, height: int = 1080):
     account.user_key(require_auth(req))
-    return await youtube_offline.prepare(_ytdlp(), video_id, req)
+    return await youtube_offline.prepare(_ytdlp(), video_id, req, height)
 
 
 @router.post("/playback/{video_id}")
-async def youtube_play(req: Request, video_id: str):
+async def youtube_play(req: Request, video_id: str, height: int = 1080):
     owner = account.user_key(require_auth(req))
-    data = await playback.open_session(_ytdlp(), video_id, owner)
+    data = await playback.open_session(_ytdlp(), video_id, owner, height)
     return JSONResponse(data, headers={"Cache-Control": "no-store"})
 
 

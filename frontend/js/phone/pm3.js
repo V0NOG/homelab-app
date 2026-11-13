@@ -578,9 +578,10 @@
   }
   function trackTarget(s) {
     const cover = naviCover(s);
+    const album = API.musicAlbumName(s.album);
     return {
-      key: 'pm3:' + s.id, id: s.id, title: s.title || 'Song', sub: [s.artist, s.album].filter(Boolean).join(' · '),
-      artist: s.artist || '', album: s.album || '', streamUrl: API.naviTrackStreamUrl(s.id), provider: 'navidrome',
+      key: 'pm3:' + s.id, id: s.id, title: s.title || 'Song', sub: [s.artist, album].filter(Boolean).join(' · '),
+      artist: s.artist || '', album, streamUrl: API.naviTrackStreamUrl(s.id), provider: 'navidrome',
       artworkUrl: cover, coverUrl: cover, duration: s.duration || 0, sourceResult: { ...s },
     };
   }
@@ -1755,7 +1756,7 @@
       ];
       if (w && w.status === 'loading' && !lib.length) h += skel('list');
       else h += group(lib, { h: 'In your library' });
-      if (songs.length) h += group(songs.map((s, i) => row({ img: naviCover(s), imgc: 'sq', t: s.title, s: [s.artist, s.album].filter(Boolean).join(' · '), act: 'playsearch', p: { i } })), { h: 'Songs' });
+      if (songs.length) h += group(songs.map((s, i) => row({ img: naviCover(s), imgc: 'sq', t: s.title, s: [s.artist, API.musicAlbumName(s.album)].filter(Boolean).join(' · '), act: 'playsearch', p: { i } })), { h: 'Songs' });
       h += group([
         row({ tile: ['film', '#ff8d28'], t: `Movies & TV: “${q}”`, s: 'Search downloads from PirateBay, 1337x and Nyaa', chev: 1, act: 'findtorrent', p: { q } }),
         row({ tile: ['note', '#ff2d55'], t: `Music: “${q}”`, s: 'Request songs or albums', chev: 1, act: 'findmusic', p: { q } }),
@@ -1771,16 +1772,17 @@
   function songsByAlbum() {
     const map = new Map();
     for (const s of items(val('naviSongs'))) {
-      const k = s.albumId || s.album;
+      const album = API.musicAlbumName(s.album);
+      const k = album && (s.albumId || album);
       if (!k) continue;
-      if (!map.has(k)) map.set(k, { id: k, name: s.album, artist: s.artist, coverArt: s.coverArt, year: s.year, songs: [] });
+      if (!map.has(k)) map.set(k, { id: k, name: album, artist: s.artist, coverArt: s.coverArt, year: s.year, songs: [] });
       map.get(k).songs.push(s);
     }
     for (const a of map.values()) a.songs.sort((x, y) => (x.disc - y.disc) || (x.track - y.track));
     return map;
   }
   function songRow(s, i, listKey, o = {}) {
-    return row({ img: naviCover(s), imgc: 'sq', t: s.title, s: o.s || [s.artist, s.album].filter(Boolean).join(' · '), act: 'playlist', p: { k: listKey, i }, hold: 'trackmore',
+    return row({ img: naviCover(s), imgc: 'sq', t: s.title, s: o.s || [s.artist, API.musicAlbumName(s.album)].filter(Boolean).join(' · '), act: 'playlist', p: { k: listKey, i }, hold: 'trackmore',
       right: `<button class="ib sm"${sh('trackmore', { k: listKey, i })} aria-label="More">${ic(ios() ? 'more' : 'morev')}</button>` });
   }
   // Song lists rendered on screen, so a tap can play the list in order.
@@ -3366,7 +3368,9 @@
         row({ t: 'Crossfade', s: 'Start the next song early and blend it into the one that’s ending', toggle: on, act: ok ? 'xftog' : '', cls: ok ? 'xfsw' : 'xfsw xfoff' }),
         slider('overlap', 'Overlap', `Both songs play together for ${xfSecs(secs)}`, secs, 12),
         slider('fade', 'Fade', `Volume changes over ${xfSecs(fade)}`, fade, secs),
-      ], { h: 'Music', f: foot });
+      ], { h: 'Music', f: foot }) + group([
+        `<label class="row"><span class="rt"><strong>YouTube offline quality</strong><small class="r2">Highest available resolution up to this limit</small></span><select data-youtube-quality aria-label="YouTube offline quality">${PiMediaYouTubeDownloadQuality.options.map(height => `<option value="${height}"${height === PiMediaYouTubeDownloadQuality.get() ? ' selected' : ''}>${height}p</option>`).join('')}</select></label>`,
+      ], { h: 'YouTube' });
     },
   };
   R.setupdates = {
@@ -4397,6 +4401,7 @@
     if (now) go(); else liveTimer = setTimeout(go, +t.dataset.live || 500);
   }
   function onInput(e) {
+    if (e.target.hasAttribute('data-youtube-quality')) PiMediaYouTubeDownloadQuality.set(e.target.value);
     if (e.target.dataset && e.target.dataset.xf !== undefined) {
       const pp = store('previewPlayer');
       if (e.target.dataset.xf === 'fade') pp?.setCrossfadeFade?.(e.target.value);

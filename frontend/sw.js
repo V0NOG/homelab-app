@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v621';
+const CACHE_NAME = 'pimedia-shell-v623';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v6';
 const ARTWORK_MAX_ENTRIES = 900;
@@ -88,7 +88,7 @@ self.addEventListener('activate', event => {
 });
 
 function isArtworkRequest(request, url) {
-  if (request.destination === 'image') return true;
+  if (request.destination === 'image' || url.pathname.startsWith('/api/v1/navidrome/cover/')) return true;
   if (url.origin === self.location.origin && url.pathname === '/api/v1/manga/image') return true;
   if (url.origin === self.location.origin && /^\/api\/v1\/jellyfin\/items\/[^/]+\/image\/?$/i.test(url.pathname)) return true;
   return /\.(avif|webp|png|jpe?g|gif|svg|ico)$/i.test(url.pathname);
