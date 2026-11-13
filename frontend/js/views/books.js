@@ -607,6 +607,7 @@ function booksView() {
         this.bookReaderInvalid = true;
         this.bookReaderStatus = e.message || 'Could not open this downloaded book.';
         Alpine.store('app').toast(e.message || 'Could not open offline book', 'bad', 7000);
+        return false;
       }
     },
 
