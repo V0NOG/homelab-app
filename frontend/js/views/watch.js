@@ -916,12 +916,16 @@
         const video = this.video();
         if (!video?.requestVideoFrameCallback || this._playbackFrame != null) return;
         const attachment = this._attachSerial;
-        const baseline = video.currentTime;
+        let previousFrameTime;
         const check = (_now, frame) => {
           this._playbackFrame = null;
           if (attachment !== this._attachSerial || !(this.waiting || this.loading)) return;
-          if (!video.paused && !video.seeking && frame.mediaTime > baseline) this.onPlaying();
-          else this._playbackFrame = video.requestVideoFrameCallback(check);
+          if (!video.paused && !video.seeking && previousFrameTime != null && frame.mediaTime > previousFrameTime) {
+            this.onPlaying();
+            return;
+          }
+          previousFrameTime = video.seeking ? undefined : frame.mediaTime;
+          this._playbackFrame = video.requestVideoFrameCallback(check);
         };
         this._playbackFrame = video.requestVideoFrameCallback(check);
       },

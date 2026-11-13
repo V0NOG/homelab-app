@@ -428,7 +428,16 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 }
 .watch-mini-close svg { width: 16px; height: 16px; stroke-width: 2.2; }
 
-:host([workspace][data-minimized]) .watch-player { inset: auto 24px 24px auto; margin: 0; padding: 0; overflow: hidden; width: min(28vw, 300px); }
+/* WebKit can collapse an aspect-ratio-only box when it enters the top layer. */
+:host([workspace][data-minimized]) .watch-player {
+  --mini-width: min(28vw, 300px);
+  inset: auto 24px 24px auto;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  width: var(--mini-width);
+  height: calc(var(--mini-width) / var(--watch-aspect, 1.7777778));
+}
 
 .video-slot .pmPlayer:not(.in-fullscreen) .pmPUpNext {
   right: 10px;

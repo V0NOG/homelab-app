@@ -28,7 +28,7 @@
   <link rel="stylesheet" href="/css/glass-pages.css?v=19" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=22" />
-  <link rel="stylesheet" href="/css/watch.css?v=12" />
+  <link rel="stylesheet" href="/css/watch.css?v=13" />
   <link rel="stylesheet" href="/css/streaming.css?v=7" />
   <link rel="stylesheet" href="/css/library.css?v=10" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '628';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '629';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -9480,7 +9480,7 @@
 
   <div class="pmPCaption" x-show="p.caption" :style="{ bottom: p.controls ? '128px' : '56px' }"><span x-text="p.caption"></span></div>
 
-  <div class="pmPCenter" x-show="(p.loading || p.waiting) && !p.error && !p.notice && !p.closing"><span class="pmPSpin"></span></div>
+  <div class="pmPCenter" hidden :hidden="!(p.loading || p.waiting) || !!(p.error || p.notice || p.closing)"><span class="pmPSpin"></span></div>
 
   <!-- A saved copy that is still being made playable, or one this device cannot play. -->
   <section class="pmPNotice" x-show="p.notice" x-cloak>
@@ -9630,7 +9630,7 @@
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=458"></script>
-<script defer src="/js/views/watch.js?v=25"></script>
+<script defer src="/js/views/watch.js?v=26"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=435"></script>
 <script defer src="/js/views/music-cinema.js?v=465"></script>
@@ -9650,7 +9650,7 @@
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
 <script defer src="/js/youtube-recommendations.js?v=6"></script>
 <script defer src="/js/youtube-profile.js?v=3"></script>
-<script defer src="/js/watch-youtube.js?v=33"></script>
+<script defer src="/js/watch-youtube.js?v=34"></script>
 <script defer src="/js/phone/pm3.js?v=563"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
