@@ -170,6 +170,53 @@
       },
       miniControls: false,
       miniClosing: false,
+      miniCorner: 'bottom-right',
+      startMiniDrag(event) {
+        if (!event.isPrimary || event.button !== 0 || this.miniClosing ||
+            !event.target.matches('.watch-mini-reveal')) return;
+        this.miniAnimation?.cancel();
+        this._miniDrag = {
+          id: event.pointerId, x: event.clientX, y: event.clientY,
+          rect: this.root().getBoundingClientRect(), moved: false,
+        };
+        event.target.setPointerCapture(event.pointerId);
+      },
+      moveMiniDrag(event) {
+        const drag = this._miniDrag;
+        if (!drag || drag.id !== event.pointerId) return;
+        const dx = event.clientX - drag.x;
+        const dy = event.clientY - drag.y;
+        if (!drag.moved && Math.hypot(dx, dy) < 8) return;
+        drag.moved = true;
+        const { rect } = drag;
+        const x = Math.max(-rect.left, Math.min(document.documentElement.clientWidth - rect.right, dx));
+        const y = Math.max(-rect.top, Math.min(window.innerHeight - rect.bottom, dy));
+        this.root().style.translate = `${x}px ${y}px`;
+      },
+      endMiniDrag(event) {
+        const drag = this._miniDrag;
+        if (!drag || drag.id !== event.pointerId) return;
+        this._miniDrag = null;
+        if (!drag.moved) return;
+        const root = this.root();
+        const from = root.getBoundingClientRect();
+        root.style.translate = '';
+        if (event.type === 'pointerup') {
+          const side = from.left + from.width / 2 < document.documentElement.clientWidth / 2 ? 'left' : 'right';
+          const edge = from.top + from.height / 2 < window.innerHeight / 2 ? 'top' : 'bottom';
+          this.miniCorner = `${edge}-${side}`;
+          this._miniDragClick = true;
+          setTimeout(() => { this._miniDragClick = false; }, 0);
+        }
+        Alpine.nextTick(() => {
+          if (!this.minimized || this._miniDrag || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+          const to = root.getBoundingClientRect();
+          this.miniAnimation = root.animate([
+            { translate: `${from.left - to.left}px ${from.top - to.top}px` },
+            { translate: '0px 0px' },
+          ], { duration: 210, easing: 'cubic-bezier(.22,.75,.22,1)' });
+        });
+      },
       backFromVideo() {
         if (this.fullscreen) return this.toggleFullscreen();
         const video = this.video();
