@@ -8,6 +8,8 @@ POST /playlist-info — get playlist title + entry list
 GET  /folders       — list top-level YouTube directories
 """
 import asyncio
+import hashlib
+import math
 import json
 import logging
 import os
@@ -362,6 +364,45 @@ async def _video_comments(video_id: str) -> dict:
          "date": str(row.get("_time_text") or "")[:100]}
         for row in (data.get("comments") or [])[:12] if isinstance(row, dict) and row.get("text")
     ]}
+
+
+@router.get("/videos/{video_id}/segments")
+async def youtube_video_segments(req: Request, video_id: str):
+    require_auth(req)
+    if not playback.VIDEO_ID.fullmatch(video_id):
+        raise HTTPException(400, "Invalid YouTube video ID.")
+
+    async def load():
+        prefix = hashlib.sha256(video_id.encode("ascii")).hexdigest()[:4]
+        url = f"https://sponsor.ajay.app/api/skipSegments/{prefix}"
+        if not await net_safety.url_is_public_async(url):
+            raise HTTPException(502, "Sponsor markers are temporarily unavailable.")
+        try:
+            async with httpx.AsyncClient(timeout=3, trust_env=False, follow_redirects=False) as client:
+                response = await client.get(url, params={"categories": '["sponsor","selfpromo"]'})
+            if response.status_code == 404:
+                return []
+            response.raise_for_status()
+            rows = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise HTTPException(502, "Sponsor markers are temporarily unavailable.") from exc
+        segments = []
+        for row in rows if isinstance(rows, list) else []:
+            if not isinstance(row, dict) or row.get("videoID") != video_id:
+                continue
+            markers = row.get("segments")
+            for marker in markers if isinstance(markers, list) else []:
+                if not isinstance(marker, dict):
+                    continue
+                bounds = marker.get("segment")
+                if (marker.get("category") in {"sponsor", "selfpromo"} and marker.get("actionType") == "skip"
+                        and isinstance(bounds, list) and len(bounds) == 2
+                        and all(type(value) in (float, int) and math.isfinite(value) for value in bounds)
+                        and 0 <= bounds[0] < bounds[1]):
+                    segments.append({"type": "commercial", "start": bounds[0], "end": bounds[1]})
+        return sorted(segments, key=lambda segment: segment["start"])
+
+    return {"segments": await _cached_public_data(f"sponsors:{video_id}", load)}
 
 
 @router.get("/videos/{video_id}/comments")

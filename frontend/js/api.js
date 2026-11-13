@@ -550,6 +550,7 @@ const API = (() => {
     ytDisconnect: () => del('/api/v1/youtube/account'),
     ytFeed: (refresh = false) => get('/api/v1/youtube/account/feed' + (refresh ? '?refresh=true' : ''), { cache: 'no-store', timeoutMs: 45000 }),
     ytComments: (id) => get(`/api/v1/youtube/videos/${encodeURIComponent(id)}/comments`, { timeoutMs: 26000 }),
+    ytSegments: id => get(`/api/v1/youtube/videos/${encodeURIComponent(id)}/segments`, { timeoutMs: 5000 }),
     ytPlay: (id, height = 1080) => post(`/api/v1/youtube/playback/${encodeURIComponent(id)}?height=${encodeURIComponent(height)}`, {}, { timeoutMs: 36000 }),
     ytStop: (token) => del(`/api/v1/youtube/playback/${encodeURIComponent(token)}`),
     ytDiscover: (topic, refresh = false) => get(`/api/v1/youtube/discover?${qs({ topic, refresh: refresh || undefined })}`, { timeoutMs: 30000 }),

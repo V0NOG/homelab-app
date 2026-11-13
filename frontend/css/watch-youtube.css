@@ -377,3 +377,39 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 }
 
 :host([workspace][navbar-tabs]) .heading h1 { display: none; }
+
+:host([workspace]) .video-slot .pmPlayer:not(.in-fullscreen) .pmPMenu {
+  box-sizing: border-box;
+  width: min(228px, calc(100% - 24px));
+  max-height: min(240px, max(84px, 55%));
+  flex-direction: column;
+  padding: 7px;
+  gap: 4px;
+  border-radius: 13px;
+  overscroll-behavior: contain;
+}
+:host([workspace]) .video-slot .pmPlayer:not(.in-fullscreen) .pmPMenu .col {
+  flex: none;
+  min-width: 0;
+  max-width: none;
+  overflow: visible;
+  border-left: 0;
+  padding-left: 0;
+}
+:host([workspace]) .video-slot .pmPlayer:not(.in-fullscreen) .pmPMenu .col + .col {
+  border-top: 1px solid #ffffff1a;
+  padding-top: 5px;
+}
+:host([workspace]) .video-slot .pmPlayer:not(.in-fullscreen) .pmPMenu h6 {
+  margin: 4px 7px;
+}
+:host([workspace]) .video-slot .pmPlayer:not(.in-fullscreen) .pmPMenu button {
+  font-size: 12px;
+  padding: 5px 7px;
+}
+
+.video-slot .pmPSpin {
+  border-top-color: #72b8ff;
+  animation: youtube-player-spin .85s linear infinite;
+}
+@keyframes youtube-player-spin { to { rotate: 360deg; } }

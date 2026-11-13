@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '622';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '623';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -1998,7 +1998,7 @@
                   <template x-for="(row, index) in rows" :key="row.id">
                     <button type="button" role="option" tabindex="-1" :id="'yt-suggestion-' + index"
                             :aria-selected="active === index" :data-kind="row.type"
-                            @mousedown.prevent @mouseenter="active = index" @click="submit(row)">
+                            @mousedown.prevent @click="submit(row)">
                       <span><img x-show="row.type==='video' || row.avatar" :src="row.type==='video' ? 'https://i.ytimg.com/vi/' + row.id + '/mqdefault.jpg' : (row.avatar || null)" @error="if(row.type==='channel') row.avatar=''" alt="">
                         <svg x-show="row.type==='channel' && !row.avatar" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"><circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg></span>
                       <b><strong x-text="row.title"></strong><small x-text="row.type==='channel' ? 'Channel' : row.channel"></small></b>
@@ -2518,10 +2518,9 @@
             </section>
 
             <section x-show="section==='library'" x-cloak>
-              <header class="musicDesktopV2Title"><span><small>Your music</small><h1>Library</h1><p>Everything here plays straight away.</p></span><button type="button" @click="loadLibrary(true)" :disabled="libraryLoading">Refresh library</button></header>
+              <header class="musicDesktopV2Title"><span><small>Your music</small><h1>Library</h1><p>Everything here plays straight away.</p></span><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" @click="PiMediaOffline.saveMusicBatch('Music library', async () => (await API.naviSongs(5000)).items || [])">Save all songs offline</button><button type="button" @click="loadLibrary(true)" :disabled="libraryLoading">Refresh library</button></div></header>
               <div class="musicDesktopV2Stats gsAdv"><span><strong x-text="libraryItems.length"></strong><small>Songs</small></span><span><strong x-text="libraryAlbumCount()"></strong><small>Albums</small></span><span><strong x-text="desktopLibraryCollections('artists').length"></strong><small>Artists</small></span><span><strong x-text="playlistCount ?? playlistItems.length"></strong><small>Playlists</small></span></div>
               <div class="musicDesktopV2Toolbar"><label><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input x-model="libraryFilter" @input="resetLibraryWindow()" :placeholder="'Search '+libraryItems.length+' songs'"></label><label><select x-model="librarySort" @change="resetLibraryWindow()"><option value="recent">Recently added</option><option value="alpha">Title</option><option value="artist">Artist</option><option value="album">Album</option></select></label></div>
-              <button class="gsBtn" type="button" @click="PiMediaOffline.saveMusicBatch('Music library', async () => (await API.naviSongs(5000)).items || [])">Save all songs offline</button>
               <nav class="musicDesktopV2Segments"><template x-for="mode in ['songs','albums','artists']" :key="mode"><button type="button" :class="{active:desktopLibraryMode===mode}" @click="desktopSetLibraryMode(mode)" x-text="mode.charAt(0).toUpperCase()+mode.slice(1)"></button></template><button type="button" :class="{active:section==='playlists'}" @click="setSection('playlists')">Playlists</button></nav>
               <div class="musicDesktopV2Tracks" x-show="desktopLibraryMode==='songs'"><template x-for="(item,index) in visibleLibraryItems()" :key="'desktop-library-'+itemKey(item)+'-'+index"><button type="button" :class="{active:libraryPreviewState(item)==='playing'}" @contextmenu.prevent="openSongMenu(item,$event,index)" @pointerdown="warmLibraryTrack(item);songMenuHoldStart($event,item,index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()){librarySelected=item;previewLibraryFile(item)}"><i x-text="libraryPreviewState(item)==='playing'?'Ⅱ':index+1"></i><span :style="coverStyle(item)"></span><b><strong x-text="itemTitle(item)"></strong><small x-text="itemArtist(item)"></small></b><em x-text="itemAlbum(item)"></em><small x-text="fmtDuration(item.duration||0)"></small><i class="gsRowMenu" role="button" tabindex="0" aria-label="Song options" @pointerdown.stop @click.stop="openSongMenu(item,$event,index)" @keydown.enter.stop.prevent="openSongMenu(item,$event,index)">•••</i></button></template></div>
               <div class="musicDesktopV2AlbumGrid" x-show="desktopLibraryMode!=='songs'"><template x-for="row in desktopLibraryCollections()" :key="row.key"><button type="button" @click="musicOpenCollection(row)"><span :style="coverStyle(row.item)"></span><strong x-text="row.label"></strong><small x-text="row.sub"></small></button></template></div>
@@ -9508,10 +9507,7 @@
     </button>
     <div class="pmPTitle"><b x-text="p.title()"></b><small x-text="p.subtitle()"></small></div>
     <span class="pmPChip" :class="{ local: p.local }" x-show="p.kind && !p.notice" x-text="p.chipLabel()"></span>
-    <button type="button" class="pmPPill pmPSubscribe" x-show="p.external && p.fullscreen && p.item?.channel_id" x-cloak
-      :class="{ primary: !p.external?.subscribed }" :aria-pressed="!!p.external?.subscribed"
-      @click.stop="if (p.external?.subscribe) p.external.subscribed = p.external.subscribe()"
-      x-text="p.external?.subscribed ? 'Subscribed' : 'Subscribe'"></button>
+    <button type="button" class="pmPPill" x-show="p.external?.upcoming && p.fullscreen" x-cloak @click="p.openMenu('youtube-next')"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Up next</button>
     <button type="button" class="pmPPill" x-show="p.item?.series_id && !p.local" @click="p.openMenu('episodes')"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Episodes</button>
   </header>
 
@@ -9598,6 +9594,19 @@
     </div>
   </section>
 
+  <aside class="pmPEpisodes" x-show="p.menu === 'youtube-next' && p.fullscreen" x-cloak @click.outside="p.menu=''">
+    <header><b>Up next</b><button type="button" class="pmPIcon" @click="p.menu=''" aria-label="Close Up next">×</button></header>
+    <div class="list">
+      <template x-for="e in (p.external?.upcoming || [])" :key="e.id">
+        <button type="button" @click="p.menu=''; p.external?.playNext(e.id)">
+          <span class="art"><img :src="e.thumb" alt="" loading="lazy"></span>
+          <span class="txt"><b x-text="e.title"></b><small x-text="e.channel"></small></span>
+        </button>
+      </template>
+      <p x-show="!p.external?.upcoming?.length">No upcoming videos.</p>
+    </div>
+  </aside>
+
   <aside class="pmPEpisodes" x-show="p.menu === 'episodes'" x-cloak @click.outside="p.menu=''">
     <header><b x-text="p.item?.series_title || 'Episodes'"></b><button type="button" class="pmPIcon" @click="p.menu=''" aria-label="Close episodes"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
     <nav x-show="p.seasons().length > 1"><template x-for="s in p.seasons()" :key="s.id"><button type="button" :class="{ on: s.id === p.episodesSeason }" @click="p.loadEpisodes(s.id)" x-text="s.title"></button></template></nav>
@@ -9615,7 +9624,7 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=327"></script>
-<script defer src="/js/api.js?v=543"></script>
+<script defer src="/js/api.js?v=544"></script>
 <script defer src="/js/offline.js?v=421"></script>
 <script defer src="/js/app.js?v=494"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
@@ -9641,7 +9650,7 @@
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
 <script defer src="/js/youtube-recommendations.js?v=4"></script>
 <script defer src="/js/youtube-profile.js?v=3"></script>
-<script defer src="/js/watch-youtube.js?v=27"></script>
+<script defer src="/js/watch-youtube.js?v=28"></script>
 <script defer src="/js/phone/pm3.js?v=563"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
