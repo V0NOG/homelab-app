@@ -935,9 +935,8 @@ async def _source_subtitles(uid: str, session: StreamSession) -> dict[int, dict]
 async def fetch_missing_subtitles(uid: str, session: StreamSession, language: str) -> dict[int, dict]:
     """Download the best remote subtitle for a title that has none.
 
-    Jellyfin does the work (its OpenSubtitles plugin searches by file hash and
-    name, then stores the file); we pick the closest match, wait for the
-    new stream to appear on the item and return the playable tracks.
+    Require a file hash match. A title match can point to a different cut
+    whose captions drift after inserted or removed scenes.
 
     A slow download is waited for, never abandoned for the next match: that
     would spend more of the daily quota and still show nothing.
@@ -947,8 +946,10 @@ async def fetch_missing_subtitles(uid: str, session: StreamSession, language: st
         return found
     budget_end = time.monotonic() + SUBTITLE_BUDGET_SECONDS
     options = await jf._get(f"/Items/{session.item_id}/RemoteSearch/Subtitles/{language}",
-                            timeout=SUBTITLE_SEARCH_SECONDS, isPerfectMatch="false")
-    options = [o for o in options if isinstance(o, dict) and o.get("Id")] if isinstance(options, list) else []
+                            timeout=SUBTITLE_SEARCH_SECONDS, isPerfectMatch="true")
+    options = [
+        o for o in options if isinstance(o, dict) and o.get("Id") and o.get("IsHashMatch") is True
+    ] if isinstance(options, list) else []
     if not options:
         return {}
     for option in sorted(options, key=_rank_subtitle, reverse=True)[:SUBTITLE_ATTEMPTS]:
