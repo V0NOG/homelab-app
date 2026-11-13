@@ -400,6 +400,9 @@
           if (opts.audio_index != null) body.audio_index = opts.audio_index;
           if (opts.start != null) body.start_seconds = opts.start;
           if (opts.replace_token) body.replace_token = opts.replace_token;
+          if (opts.external && window.MediaSource && !(appleMobile && this.video()?.canPlayType('application/vnd.apple.mpegurl'))) {
+            loadHls().catch(() => {});
+          }
           const data = opts.external ? await opts.external.resolve(Number(opts.start || 0)) : await API.watchPlay(itemId, body);
           if (!this.open || this.closing || load !== this._loadSerial) {
             if (opts.external) data.release?.();
