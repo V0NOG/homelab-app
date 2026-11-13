@@ -214,7 +214,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=27'].map(href => {
+      const links = ['/css/watch.css?v=13', '/css/watch-youtube.css?v=28'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -1424,9 +1424,11 @@
           scroller.scrollTop = 0;
         }
       }
-      if (minimized && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        frame.animate([
-          { opacity: 0, transform: 'translateY(12px) scale(.96)' },
+      if ((minimized || this.hasAttribute('workspace')) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        this.theaterAnimation?.cancel();
+        this.miniAnimation?.cancel();
+        this.miniAnimation = frame.animate([
+          { opacity: 0, transform: minimized ? 'translateY(12px) scale(.96)' : 'translateY(6px) scale(.985)' },
           { opacity: 1, transform: 'none' },
         ], { duration: 180, easing: 'ease-out' });
       }
