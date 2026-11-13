@@ -48,13 +48,23 @@
       return !!this.key && API.cacheIdentity() === this.token;
     }
 
+    async syncBase() {
+      if (this.imported) return API.ytProfile();
+      try {
+        return await API.ytProfileChange({ kind: 'import', legacy: this.legacy });
+      } catch (error) {
+        if (error.status !== 422) throw error;
+        return API.ytProfile();
+      }
+    }
+
     refresh() {
       if (this.refreshing) return this.refreshing;
       this.refreshing = this.enqueue(async () => {
         if (!this.active()) return;
         const previous = this.state;
-        const snapshot = this.imported ? await API.ytProfile() :
-          await API.ytProfileChange({ kind: 'import', legacy: this.legacy });
+        const snapshot = await this.syncBase();
+        if (!this.active()) return;
         this.store(snapshot);
         this.onChange(previous, this.state);
       }).catch(() => {}).finally(() => { this.refreshing = null; });
@@ -70,10 +80,12 @@
         if (!this.active()) { this.pending = this.pending.filter(item => item !== change); return; }
         const before = this.state;
         try {
-          if (!this.imported) this.store(await API.ytProfileChange({ kind: 'import', legacy: this.legacy }));
-          this.store(await API.ytProfileChange(change));
-        } catch {
-          this.onError(change.kind);
+          if (!this.imported) this.store(await this.syncBase());
+          if (!this.active()) return;
+          const snapshot = await API.ytProfileChange(change);
+          if (this.active()) this.store(snapshot);
+        } catch (error) {
+          if (this.active()) this.onError(change.kind, error);
         } finally {
           this.pending = this.pending.filter(item => item !== change);
           this.onChange(before, this.state, change.kind);
