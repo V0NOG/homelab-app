@@ -214,7 +214,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=25'].map(href => {
+      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=26'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -239,16 +239,17 @@
       this.ui['search-field'].hidden = this.hasAttribute('workspace');
       const app = window.Alpine?.store('app');
       this.identity = app?.user?.jellyfin_id || app?.user?.username || '';
+      this.theaterPreference = null;
       this.profile = new PiMediaYouTubeProfile(this.identity, this.legacyProfile(),
         (before, after, kind) => this.profileChanged(before, after, kind),
         (kind, error) => {
           if (kind === 'watch') return;
           const message = { follow: 'Could not save this subscription.', unfollow: 'Could not remove this subscription.',
-            theater: 'Could not save your theater preference.', 'clear-history': 'Could not clear YouTube history.' }[kind];
+            'clear-history': 'Could not clear YouTube history.' }[kind];
           const hint = error?.status === 422 ? ' PiMedia rejected the update.' : ' Try again when PiMedia is reachable.';
           window.Alpine?.store('app')?.toast?.(message + hint, 'warn');
         });
-      this.setTheater(!!this.profile.state.theater);
+      this.setTheater(this.preferredTheater(this.profile.state.theater));
       this.profile.refresh();
       this.profilePoll = setInterval(() => { if (!document.hidden) this.profile?.refresh(); }, 30000);
       document.addEventListener('visibilitychange', this.onFocus);
@@ -316,7 +317,7 @@
 
     profileChanged(before, after, kind) {
       if (!this.isConnected) return;
-      if (before.theater !== after.theater) this.setTheater(!!after.theater);
+      if (before.theater !== after.theater) this.setTheater(this.preferredTheater(after.theater));
       const followsChanged = JSON.stringify(before.follows) !== JSON.stringify(after.follows);
       const historyChanged = JSON.stringify(before.history) !== JSON.stringify(after.history);
       if (followsChanged) {
@@ -333,6 +334,15 @@
         if (this.view === 'home') this.loadSuggestions();
       }
       if (followsChanged || (historyChanged && !this.watchCurrent)) this.renderBrowse();
+    }
+
+    preferredTheater(accountPreference) {
+      if (this.theaterPreference != null) return this.theaterPreference;
+      try {
+        const saved = this.identity && localStorage.getItem('pimedia.youtube.theater:' + this.identity);
+        if (saved === '0' || saved === '1') return saved === '1';
+      } catch {}
+      return !!accountPreference;
     }
 
     setTheater(theater, remember = false) {
@@ -356,7 +366,12 @@
       }
       const external = this.player()?.external;
       if (external?.inlineSlot === this.ui['video-slot']) external.theater = theater;
-      if (remember && this.hasAttribute('workspace')) this.profile?.change({ kind: 'theater', theater });
+      if (remember && this.hasAttribute('workspace')) {
+        this.theaterPreference = theater;
+        try {
+          if (this.identity) localStorage.setItem('pimedia.youtube.theater:' + this.identity, theater ? '1' : '0');
+        } catch {}
+      }
     }
 
     history() { return this.profile?.state.history || []; }
