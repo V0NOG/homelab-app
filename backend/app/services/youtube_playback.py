@@ -6,6 +6,7 @@ import re
 import secrets
 import signal
 import time
+from collections import OrderedDict
 from dataclasses import dataclass
 from urllib.parse import parse_qs, urljoin, urlsplit
 
@@ -23,6 +24,10 @@ M3U = "application/vnd.apple.mpegurl"
 _CACHE_CONTROL = {"Cache-Control": "private, no-store"}
 _SLOTS = asyncio.Semaphore(2)
 _TTL = 60 * 60 * 3
+_RESOLVE_TIMEOUT = 9
+_SOURCE_TTL = 90
+_sources: OrderedDict[tuple[str, str, int], tuple[float, dict]] = OrderedDict()
+_source_tasks: dict[tuple[str, str, int], asyncio.Task] = {}
 
 
 @dataclass
@@ -127,7 +132,7 @@ async def _resolve(binary: str, video_id: str, height: int) -> dict:
         except OSError as exc:
             raise HTTPException(503, "The YouTube resolver is unavailable.") from exc
         try:
-            output, _ = await asyncio.wait_for(proc.communicate(), 22)
+            output, _ = await asyncio.wait_for(proc.communicate(), _RESOLVE_TIMEOUT)
         except (asyncio.TimeoutError, asyncio.CancelledError) as exc:
             if proc.returncode is None:
                 try:
@@ -197,12 +202,36 @@ def storyboard(info: dict, video_id: str) -> dict | None:
     return None
 
 
+async def _load_source(key: tuple[str, str, int]) -> dict:
+    try:
+        info = await _resolve(*key)
+        _sources[key] = (time.monotonic() + _SOURCE_TTL, info)
+        _sources.move_to_end(key)
+        while len(_sources) > 32:
+            _sources.popitem(last=False)
+        return info
+    finally:
+        _source_tasks.pop(key, None)
+
+
+async def _stream_source(key: tuple[str, str, int]) -> dict:
+    cached = _sources.get(key)
+    if cached and cached[0] > time.monotonic():
+        _sources.move_to_end(key)
+        return cached[1]
+    task = _source_tasks.get(key)
+    if task is None:
+        task = _source_tasks[key] = asyncio.create_task(_load_source(key))
+    return await asyncio.shield(task)
+
+
 async def open_session(binary: str, video_id: str, owner: str, height: int = 1080) -> dict:
     if not 144 <= height <= 2160:
         raise HTTPException(400, "Invalid playback quality.")
     if not VIDEO_ID.fullmatch(video_id):
         raise HTTPException(400, "Invalid YouTube video ID.")
-    info = await _resolve(binary, video_id, height)
+    key = (binary, video_id, height)
+    info = await _stream_source(key)
     formats = info.get("requested_formats") or [info]
     if (not isinstance(formats, list) or len(formats) not in (1, 2)
             or any(not isinstance(fmt, dict) or not str(fmt.get("protocol", "")).startswith("m3u8") for fmt in formats)):
@@ -212,13 +241,17 @@ async def open_session(binary: str, video_id: str, owner: str, height: int = 108
         if k.lower() in {"user-agent", "accept", "accept-language", "referer", "origin"} and isinstance(v, str)
     }
     try:
-        async with httpx.AsyncClient(timeout=10, trust_env=False, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=5, trust_env=False, follow_redirects=False) as client:
             responses = await asyncio.gather(*(_get(client, fmt.get("url") or "", headers) for fmt in formats))
         tracks = {
             track: rewrite_playlist(response.text, str(response.url), track)
             for track, response in zip(("video", "audio"), responses)
         }
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, HTTPException) as exc:
+        if _sources.get(key, (0, None))[1] is info:
+            _sources.pop(key, None)
+        if isinstance(exc, HTTPException):
+            raise
         raise HTTPException(502, "Could not reach the YouTube video source.") from exc
     master = ["#EXTM3U", "#EXT-X-VERSION:3"]
     attributes = ["BANDWIDTH=6500000"]

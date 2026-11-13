@@ -210,7 +210,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=21'].map(href => {
+      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=22'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -333,8 +333,23 @@
 
     setTheater(theater, remember = false) {
       theater = this.hasAttribute('workspace') && theater === true;
+      const page = this.ui['watch-page'];
+      const frame = this.ui['video-slot'].parentElement;
+      const animate = this.theater !== theater && !page.hidden &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const from = animate ? frame.getBoundingClientRect() : null;
+      if (this.theater !== theater) this.theaterAnimation?.cancel();
       this.theater = theater;
-      this.ui['watch-page'].toggleAttribute('data-theater', theater);
+      page.toggleAttribute('data-theater', theater);
+      if (from?.width && from.height) {
+        const to = frame.getBoundingClientRect();
+        if (to.width && to.height) {
+          this.theaterAnimation = frame.animate([
+            { transformOrigin: 'top left', transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})` },
+            { transformOrigin: 'top left', transform: 'none' },
+          ], { duration: 300, easing: 'cubic-bezier(.22,.75,.22,1)' });
+        }
+      }
       const external = this.player()?.external;
       if (external?.inlineSlot === this.ui['video-slot']) external.theater = theater;
       if (remember && this.hasAttribute('workspace')) this.profile?.change({ kind: 'theater', theater });
@@ -1591,8 +1606,10 @@
         theater: this.theater, setTheater: this.hasAttribute('workspace') ? theater => this.setTheater(theater, true) : undefined,
         subscribed: this.isSubscribed(item.channel_id),
         subscribe: () => this.toggleFollow(current),
-        playNext: () => {
-          if (upcoming[0]) return this.play({ ...upcoming[0], position: 0 }, upcoming);
+        upcoming: upcoming.map(label),
+        playNext: id => {
+          const next = id ? upcoming.find(row => row.id === id) : upcoming[0];
+          if (next) return this.play({ ...next, position: 0 }, upcoming);
         },
         onProgress: (event, position, duration) => {
           if (!duration && !position) return;
@@ -1603,10 +1620,10 @@
         resolve: async position => {
           let data;
           try {
-            data = await API.ytPlay(item.id, external.quality);
+            data = await API.ytPlay(item.id, external.quality ?? (this.hasAttribute('workspace') ? 1080 : 720));
           } catch (error) {
-            if (![503, 504].includes(error.status) || this.watchCurrent !== current || player.closing) throw error;
-            data = await API.ytPlay(item.id, external.quality || 720);
+            if (![502, 503, 504].includes(error.status) || this.watchCurrent !== current || player.closing) throw error;
+            data = await API.ytPlay(item.id, external.quality ?? (this.hasAttribute('workspace') ? 720 : 480));
           }
           Object.assign(current, {
             title: data.title || current.title, channel: data.channel || current.channel,
@@ -1615,6 +1632,7 @@
           });
           if (this.watchCurrent === current) {
             upcoming = rank(candidates);
+            player.external.upcoming = upcoming.map(label);
             this.renderUpNext(upcoming);
             const subscribedChannels = recommendations.subscriptionChannels(
               this.recommendationFollows(), [current, ...this.history()], 2,
@@ -1623,10 +1641,14 @@
               if (this.watchCurrent !== current || !player.open || player.closing ||
                   player.external?.resolve !== external.resolve || player.ended) return;
               upcoming = rank([...candidates, ...(this.feed?.items || []), ...items]);
+              player.external.upcoming = upcoming.map(label);
               player.next = upcoming[0] ? label(upcoming[0]) : null;
               this.renderUpNext(upcoming);
             });
             this.renderWatchInfo();
+            API.ytSegments(item.id).then(({ segments }) => {
+              if (Array.isArray(segments) && this.watchCurrent === current && player.external?.resolve === external.resolve) player.segments = segments;
+            }).catch(() => {});
             if (this.commentsFor !== current) {
               this.commentsFor = current;
               this.loadComments(current);
