@@ -221,6 +221,16 @@ html.pm-player-open, html.pm-player-open body { overflow: hidden; }
 .pmPBtn.primary { background: var(--pm-blue); border-color: var(--pm-blue); }
 .pmPBtn svg { width: 15px; height: 15px; }
 .pmPSkip { position: absolute; right: 30px; bottom: 120px; z-index: 4; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 18px 0 22px; border-radius: 12px; border: 1px solid var(--pm-blue); background: var(--pm-blue); color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.pmPSkip:disabled { cursor: wait; }
+.pmPSkipSpin {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #ffffff55;
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: pmPExitRotate .7s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .pmPSkipSpin { animation: none; } }
 .pmPlayer.idle .pmPSkip { bottom: 60px; }
 .pmPUpNext { position: absolute; right: 30px; bottom: 120px; z-index: 4; display: flex; gap: 14px; align-items: center; padding: 12px; width: min(440px, 90%); border-radius: 18px; background: rgba(22,30,42,.86); border: 1px solid rgba(255,255,255,.16); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); box-shadow: 0 20px 50px rgba(0,0,0,.55); }
 .pmPUpNext img { width: 150px; height: 84px; object-fit: cover; border-radius: 10px; flex: none; }
