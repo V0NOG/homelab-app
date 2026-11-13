@@ -652,3 +652,23 @@ html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .mu
    force a display value with !important, so restore the hide for them. */
 /* :not(#gsNone) lifts this above every class-based rule here. */
 html.gs-glass [style*="display: none"]:not(#gsNone) { display: none !important; }
+
+
+/* YouTube suggestion rows have artwork and a title, with no trailing badge. */
+html.gs-glass #yt-navbar-suggestions > button {
+  grid-template-columns: 36px minmax(0, 1fr) !important;
+  margin-top: 0 !important;
+  padding: 6px 10px 6px 6px !important;
+  border: 0 !important;
+  border-radius: 12px !important;
+}
+html.gs-glass #yt-navbar-suggestions > button > span:first-child {
+  width: 36px !important;
+  height: 36px !important;
+  place-items: center !important;
+  border-radius: 8px !important;
+  background: var(--gs-fill-2) !important;
+}
+html.gs-glass #yt-navbar-suggestions > button[data-kind="channel"] > span:first-child {
+  border-radius: 50% !important;
+}

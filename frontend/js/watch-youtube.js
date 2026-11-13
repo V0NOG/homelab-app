@@ -385,7 +385,17 @@
     }
 
     async loadChannelDetails(id) {
-      if (!channelId.test(id) || this.channelDetails.has(id)) return;
+      if (!channelId.test(id)) return;
+      const cached = this.channelDetails.get(id);
+      if (cached || cached === false) return;
+      this.channelRequests ||= new Map();
+      if (this.channelRequests.has(id)) return this.channelRequests.get(id);
+      const request = this.fetchChannelDetails(id).finally(() => this.channelRequests.delete(id));
+      this.channelRequests.set(id, request);
+      return request;
+    }
+
+    async fetchChannelDetails(id) {
       this.channelDetails.set(id, null);
       try {
         const info = await API.ytChannel(id);
@@ -432,6 +442,7 @@
         if (fallback) image.replaceWith(node('span', className, fallback));
         else image.remove();
       }, { once: true });
+      image.dataset.artwork = url;
       image.src = url;
       return image;
     }
@@ -809,6 +820,7 @@
     image(item) {
       const img = node('img');
       img.src = `https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`;
+      img.dataset.artwork = img.src;
       img.alt = '';
       img.loading = 'lazy';
       img.decoding = 'async';
@@ -992,6 +1004,23 @@
       container.append(placeholder);
     }
 
+    retainArtwork(container, render) {
+      const existing = new Map();
+      for (const image of container.querySelectorAll('img[data-artwork]')) {
+        const key = image.dataset.artwork;
+        const group = existing.get(key) || [];
+        group.push(image);
+        existing.set(key, group);
+      }
+      const draft = document.createDocumentFragment();
+      render(draft);
+      for (const image of draft.querySelectorAll('img[data-artwork]')) {
+        const previous = existing.get(image.dataset.artwork)?.shift();
+        if (previous && previous !== image && previous.className.replace(' skeleton-art', '') === image.className.replace(' skeleton-art', '')) image.replaceWith(previous);
+      }
+      container.replaceChildren(draft);
+    }
+
     renderBrowse() {
       this.videoMenu?.close();
       const content = this.ui.content;
@@ -999,7 +1028,12 @@
       const followScroll = content.querySelector('.followed-channels')?.scrollLeft || 0;
       this.followedArtwork.disconnect();
       this.recommendationObserver.disconnect();
-      content.replaceChildren();
+      this.retainArtwork(content, draft => this.renderBrowseContent(draft));
+      const followed = content.querySelector('.followed-channels');
+      if (followed) followed.scrollLeft = followScroll;
+    }
+
+    renderBrowseContent(content) {
       if (!this.browseTouch) this.ui.segments.style.setProperty('--tab-position', views.indexOf(this.view));
       this.ui.segments.toggleAttribute('data-selected', !this.query);
       this.ui.segments.querySelectorAll('button').forEach(button =>
@@ -1041,8 +1075,6 @@
       }
       if (this.view === 'subscriptions') {
         this.renderLocalSubscriptions(content);
-        const followed = content.querySelector('.followed-channels');
-        if (followed) followed.scrollLeft = followScroll;
         const recent = this.recentSubscriptionUploads();
         const uploads = node('div', 'subscription-recent');
         content.append(uploads);
@@ -1125,6 +1157,7 @@
       const image = node('img');
       image.alt = '';
       image.decoding = 'async';
+      image.dataset.artwork = 'resume:' + item.id;
       const sizes = ['maxresdefault', 'sddefault', 'hqdefault'];
       let index = 0;
       const load = () => { image.src = `https://i.ytimg.com/vi/${item.id}/${sizes[index]}.jpg`; };
@@ -1189,8 +1222,7 @@
 
     renderUpNext(items) {
       const related = this.ui['watch-related'];
-      related.replaceChildren();
-      this.list(related, 'Up next', items);
+      this.retainArtwork(related, draft => this.list(draft, 'Up next', items));
       related.hidden = !related.childElementCount;
     }
 
@@ -1261,19 +1293,22 @@
       if (this.ui['watch-info']?.contains(this.videoMenu?.trigger)) this.videoMenu.close();
       const item = this.watchCurrent;
       if (!item) return;
-      const content = this.ui['watch-info'];
+      this.retainArtwork(this.ui['watch-info'], content => this.renderWatchDetails(content, item));
+    }
+
+    renderWatchDetails(content, item) {
       const title = node('div', 'watch-heading');
       title.append(node('h1', '', item.title));
       const more = this.videoMore(item);
       title.append(more);
-      content.replaceChildren(title);
+      content.append(title);
       if (channelId.test(item.channel_id)) {
         const details = this.channelDetails.get(item.channel_id) || { id: item.channel_id, title: item.channel || 'YouTube channel' };
         const row = node('div', 'watch-channel');
         const channel = node('button', 'channel-identity');
         channel.type = 'button';
         const avatar = details.avatar ? node('img', 'channel-avatar') : node('span', 'channel-avatar', details.title.charAt(0));
-        if (details.avatar) { avatar.src = details.avatar; avatar.alt = ''; }
+        if (details.avatar) { avatar.dataset.artwork = details.avatar; avatar.src = details.avatar; avatar.alt = ''; }
         const labels = node('span', 'channel-labels');
         labels.append(node('strong', '', details.title));
         if (typeof details.subscribers === 'number') {
@@ -1484,10 +1519,20 @@
       try {
         const data = await this.lookup(query);
         if (!this.open || query !== this.query.trim()) return;
+        const target = this.target();
         this.rows = [
-          ...(data.channels || []).slice(0, 2).map(item => ({ ...item, type: 'channel' })),
+          ...(data.channels || []).slice(0, 2).map(item => ({
+            ...item, type: 'channel', avatar: target?.channelDetails.get(item.id)?.avatar || '',
+          })),
           ...(data.items || []).slice(0, 6).map(item => ({ ...item, type: 'video' })),
         ];
+        for (const row of this.rows.filter(item => item.type === 'channel' && !item.avatar)) {
+          target?.loadChannelDetails(row.id).then(() => {
+            if (!this.open || this.query.trim() !== query) return;
+            const current = this.rows.find(item => item.type === 'channel' && item.id === row.id);
+            if (current) current.avatar = target.channelDetails.get(row.id)?.avatar || '';
+          });
+        }
       } catch {
         if (this.open && query === this.query.trim()) this.failed = true;
       } finally {
