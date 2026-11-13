@@ -77,7 +77,7 @@ def libraries(jf: Jellyfin) -> None:
             "SaveTrickplayWithMedia": False,
             "SubtitleDownloadLanguages": LANGUAGES,
             "SaveSubtitlesWithMedia": False,
-            "RequirePerfectSubtitleMatch": False,
+            "RequirePerfectSubtitleMatch": True,
             "SkipSubtitlesIfEmbeddedSubtitlesPresent": True,
             "SkipSubtitlesIfAudioTrackMatches": False,
         })
