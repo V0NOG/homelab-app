@@ -216,7 +216,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=17', '/css/watch-youtube.css?v=38'].map(href => {
+      const links = ['/css/watch.css?v=19', '/css/watch-youtube.css?v=39'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -888,17 +888,22 @@
       return entry.items;
     }
 
-    async recommendationCandidates(seeds, channels, refresh = false) {
+    async recommendationCandidates(seeds, channels, refresh = false, onResults) {
       const topics = [...new Set(seeds.map(item => recommendations.query(item.title)).filter(Boolean))];
       const uploads = [...new Set(channels.filter(id => channelId.test(id)))];
-      const groups = await Promise.all([
+      const requests = [
         ...topics.map(topic => this.recommendationSource('topic:' + topic, () => API.ytRecommendationCandidates(topic))),
         ...uploads.map(id => {
           const key = 'channel:' + id;
           if (refresh) this.recommendationSources.delete(key);
           return this.recommendationSource(key, async () => ({ items: await this.channelUploadItems(id, refresh) }));
         }),
-      ]);
+      ];
+      const groups = await Promise.all(requests.map(async request => {
+        const items = await request;
+        if (items.length) onResults?.(items);
+        return items;
+      }));
       return groups.flat();
     }
 
@@ -1849,6 +1854,7 @@
         signals: this.profile?.state.interests,
       });
       let upcoming = rank(candidates);
+      let recommendationRequest = 0;
       const ordered = () => [...this.playQueue, ...upcoming.filter(row => !this.playQueue.some(queued => queued.id === row.id))];
       this.showWatch(current, ordered(), keepMini);
       const thumb = id => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
@@ -1934,12 +1940,15 @@
             );
             const topic = recommendations.topicQuery(current.title);
             const seeds = topic ? [current, { title: topic }] : [current];
-            this.recommendationCandidates(seeds, [current.channel_id, ...subscribedChannels]).then(items => {
+            const request = ++recommendationRequest;
+            const discovered = [];
+            this.recommendationCandidates(seeds, [current.channel_id, ...subscribedChannels], false, items => {
               if (this.watchCurrent !== current || !player.open || player.closing ||
-                  player.external?.resolve !== external.resolve || player.ended) return;
-              upcoming = rank([...candidates, ...(this.feed?.items || []), ...items]);
+                  player.external?.resolve !== external.resolve || player.ended || request !== recommendationRequest) return;
+              discovered.push(...items);
+              upcoming = rank([...candidates, ...(this.feed?.items || []), ...discovered]);
               external.refreshQueue();
-            });
+            }).catch(() => {});
             this.renderWatchInfo();
             API.ytSegments(item.id).then(({ segments }) => {
               if (Array.isArray(segments) && this.watchCurrent === current && player.external?.resolve === external.resolve) player.segments = segments;

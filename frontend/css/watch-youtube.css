@@ -416,9 +416,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 
 .video-slot .pmPSpin {
   border-top-color: #72b8ff;
-  animation: youtube-player-spin .85s linear infinite;
 }
-@keyframes youtube-player-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
 
 .video-slot .pmPlayer:not(.in-fullscreen) .pmPUpNext {
