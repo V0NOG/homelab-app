@@ -143,6 +143,7 @@
       this.recommendationObserver = new IntersectionObserver(entries => {
         if (entries.some(entry => entry.isIntersecting)) this.loadMoreSuggestions();
       }, { rootMargin: '0px 0px 180px' });
+      this.playQueue = [];
       this.searchResults = [];
       this.searchChannels = [];
       this.channelDetails = new Map();
@@ -954,7 +955,21 @@
       const tile = node('span', 'video-option-icon');
       tile.append(save.firstElementChild);
       save.append(tile, saveLabel);
-      popup.append(save);
+      const queued = this.playQueue.some(row => row.id === item.id);
+      const queue = this.makeButton(queued ? 'Remove from queue' : 'Add to queue', () => {
+        if (queue.getAttribute('aria-disabled') === 'true') return;
+        if (queued) this.playQueue = this.playQueue.filter(row => row.id !== item.id);
+        else this.playQueue.push(item);
+        close(true);
+        this.player()?.external?.refreshQueue?.();
+        Alpine.store('app')?.toast(queued ? 'Removed from queue' : 'Added to queue');
+      });
+      queue.classList.add('video-option');
+      if (item.id === this.watchCurrent?.id) {
+        queue.textContent = 'Now playing';
+        queue.setAttribute('aria-disabled', 'true');
+      }
+      popup.append(queue, save);
       const close = this.openOptions(popup, trigger);
       const record = await window.PiMediaOffline?.getFile?.(this.offlineRoot(), item.id + '.mp4').catch(() => null);
       if (this.offlineBusy.has(item.id) || record) {
@@ -1665,6 +1680,7 @@
       if (!videoId.test(item.id)) return;
       const player = this.player();
       if (!player) { this.status('PiMedia player is unavailable.'); return; }
+      this.playQueue = this.playQueue.filter(row => row.id !== item.id);
       const previous = this.history().find(row => row.id === item.id);
       const start = Math.floor(item.position ?? previous?.position ?? 0);
       const current = { ...item };
@@ -1674,7 +1690,8 @@
         current, history: this.history(), follows: this.recommendationFollows(), candidates: rows,
       });
       let upcoming = rank(candidates);
-      this.showWatch(current, upcoming);
+      const ordered = () => [...this.playQueue, ...upcoming.filter(row => !this.playQueue.some(queued => queued.id === row.id))];
+      this.showWatch(current, ordered());
       const thumb = id => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
       const label = row => ({
         id: row.id, title: row.title, type: 'youtube', channel_id: row.channel_id, channel: row.channel,
@@ -1690,9 +1707,17 @@
         theater: this.theater, setTheater: this.hasAttribute('workspace') ? theater => this.setTheater(theater, true) : undefined,
         subscribed: this.isSubscribed(item.channel_id),
         subscribe: () => this.toggleFollow(current),
-        upcoming: upcoming.map(label),
+        upcoming: ordered().map(label),
+        refreshQueue: () => {
+          if (player.external?.resolve !== external.resolve) return;
+          const rows = ordered();
+          player.external.upcoming = rows.map(label);
+          player.next = rows.length ? label(rows[0]) : null;
+          this.renderUpNext(rows);
+        },
         playNext: id => {
-          const next = id ? upcoming.find(row => row.id === id) : upcoming[0];
+          const rows = ordered();
+          const next = id ? rows.find(row => row.id === id) : rows[0];
           if (next) return this.play({ ...next, position: 0 }, upcoming);
         },
         onProgress: (event, position, duration) => {
@@ -1716,8 +1741,7 @@
           });
           if (this.watchCurrent === current) {
             upcoming = rank(candidates);
-            player.external.upcoming = upcoming.map(label);
-            this.renderUpNext(upcoming);
+            external.refreshQueue();
             const subscribedChannels = recommendations.subscriptionChannels(
               this.recommendationFollows(), [current, ...this.history()], 4,
             );
@@ -1727,9 +1751,7 @@
               if (this.watchCurrent !== current || !player.open || player.closing ||
                   player.external?.resolve !== external.resolve || player.ended) return;
               upcoming = rank([...candidates, ...(this.feed?.items || []), ...items]);
-              player.external.upcoming = upcoming.map(label);
-              player.next = upcoming[0] ? label(upcoming[0]) : null;
-              this.renderUpNext(upcoming);
+              external.refreshQueue();
             });
             this.renderWatchInfo();
             API.ytSegments(item.id).then(({ segments }) => {
@@ -1742,8 +1764,9 @@
             if (current.channel_id) this.loadChannelDetails(current.channel_id);
           }
           const resume = current.duration && position >= current.duration - 3 ? 0 : position;
+          const next = ordered()[0];
           return {
-            ...data, item: label(current), next: upcoming[0] ? label(upcoming[0]) : null,
+            ...data, item: label(current), next: next ? label(next) : null,
             start_seconds: resume, subscribed: this.isSubscribed(current.channel_id),
             release: () => API.ytStop(data.token).catch(() => {}),
           };
