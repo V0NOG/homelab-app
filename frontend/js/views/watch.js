@@ -394,6 +394,7 @@
         }
         this._playbackClock = v.currentTime;
         this.armYoutubeStall();
+        this.observePlaybackFrame();
         if (this.item?.type === 'youtube') {
           try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
         }
@@ -460,6 +461,7 @@
           this._backgroundAudio.load();
           this._backgroundAudio = null;
         }
+        this.cancelPlaybackFrame();
         this.clearYoutubeStall();
         this.clearNativeCaptions();
         this._attachSerial++;
@@ -801,7 +803,7 @@
         if (fromPlayback && !v.seeking) {
           const previous = this._playbackClock;
           this._playbackClock = v.currentTime;
-          if ((this.waiting || this.loading) && !v.paused && v.readyState >= 2 &&
+          if ((this.waiting || this.loading) && !v.paused &&
               Number.isFinite(previous) && v.currentTime > previous) this.onPlaying();
         }
         this.current = v.currentTime;
@@ -908,8 +910,31 @@
         if (!this.waiting) this.resetPlaybackClock();
         this.waiting = true;
         this.armYoutubeStall();
+        this.observePlaybackFrame();
       },
-      onPlaying() { this.clearYoutubeStall(); this.waiting = false; this.loading = false; },
+      observePlaybackFrame() {
+        const video = this.video();
+        if (!video?.requestVideoFrameCallback || this._playbackFrame != null) return;
+        const attachment = this._attachSerial;
+        const baseline = video.currentTime;
+        const check = (_now, frame) => {
+          this._playbackFrame = null;
+          if (attachment !== this._attachSerial || !(this.waiting || this.loading)) return;
+          if (!video.paused && !video.seeking && frame.mediaTime > baseline) this.onPlaying();
+          else this._playbackFrame = video.requestVideoFrameCallback(check);
+        };
+        this._playbackFrame = video.requestVideoFrameCallback(check);
+      },
+      cancelPlaybackFrame() {
+        if (this._playbackFrame != null) this.video()?.cancelVideoFrameCallback?.(this._playbackFrame);
+        this._playbackFrame = null;
+      },
+      onPlaying() {
+        this.cancelPlaybackFrame();
+        this.clearYoutubeStall();
+        this.waiting = false;
+        this.loading = false;
+      },
       onEnded() {
         if (this.ended || this.closing || this.advancing) return;
         this.ended = true; this.paused = true; this.controls = true;
