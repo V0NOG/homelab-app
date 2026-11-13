@@ -80,7 +80,11 @@
         if (!this.active()) { this.pending = this.pending.filter(item => item !== change); return; }
         const before = this.state;
         try {
-          if (!this.imported) this.store(await this.syncBase());
+          if (!this.imported) {
+            const base = await this.syncBase();
+            if (!this.active()) return;
+            this.store(base);
+          }
           if (!this.active()) return;
           const snapshot = await API.ytProfileChange(change);
           if (this.active()) this.store(snapshot);

@@ -178,6 +178,7 @@
       });
       this.ui['loading-error'].querySelector('button').addEventListener('click', () => this.loadStyles());
       this.loadStyles();
+      this.addEventListener('pointerover', () => window.PiMediaWarmVideoEngine?.(), { once: true });
       this.ui.account.addEventListener('click', () => this.account?.connected ? this.switchView('subscriptions') : this.connect());
       this.onFocus = () => {
         if (document.hidden) return;
@@ -189,7 +190,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=17'].map(href => {
+      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=18'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -216,8 +217,12 @@
       this.identity = app?.user?.jellyfin_id || app?.user?.username || '';
       this.profile = new PiMediaYouTubeProfile(this.identity, this.legacyProfile(),
         (before, after, kind) => this.profileChanged(before, after, kind),
-        kind => {
-          if (kind !== 'watch') window.Alpine?.store('app')?.toast?.('Could not sync your YouTube change.', 'warn');
+        (kind, error) => {
+          if (kind === 'watch') return;
+          const message = { follow: 'Could not save this subscription.', unfollow: 'Could not remove this subscription.',
+            theater: 'Could not save your theater preference.', 'clear-history': 'Could not clear YouTube history.' }[kind];
+          const hint = error?.status === 422 ? ' PiMedia rejected the update.' : ' Try again when PiMedia is reachable.';
+          window.Alpine?.store('app')?.toast?.(message + hint, 'warn');
         });
       this.setTheater(!!this.profile.state.theater);
       this.profile.refresh();
@@ -329,11 +334,11 @@
 
     toggleFollow(item) {
       const id = item.channel_id;
-      if (!this.profile?.active() || !channelId.test(id)) return false;
+      if (!this.profile?.active() || typeof id !== 'string' || !channelId.test(id)) return false;
       const exists = this.isSubscribed(id);
       this.profile.change({
         kind: exists ? 'unfollow' : 'follow',
-        channel: { id, title: String(item.channel || 'YouTube channel').slice(0, 200) },
+        channel: { id, title: Array.from(String(item.channel || 'YouTube channel')).slice(0, 200).join('') },
       });
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(() => {
         const buttons = [...this.shadowRoot.querySelectorAll(`.channel-subscribe[data-channel-id="${id}"]`)];
@@ -452,7 +457,6 @@
         else image.remove();
       }, { once: true });
       image.dataset.artwork = url;
-      image.src = url;
       return image;
     }
 
@@ -834,8 +838,7 @@
 
     image(item) {
       const img = node('img');
-      img.src = `https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`;
-      img.dataset.artwork = img.src;
+      img.dataset.artwork = `https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`;
       img.alt = '';
       img.loading = 'lazy';
       img.decoding = 'async';
@@ -951,6 +954,7 @@
       const art = node('span', 'followed-art');
       if (info.banner || pending) art.append(this.channelArtwork('followed-banner', info.banner, pending));
       art.append(this.channelArtwork('channel-avatar', info.avatar, pending, (info.title || 'Y').charAt(0)));
+      for (const image of art.querySelectorAll('img[data-artwork]')) image.src = image.dataset.artwork;
       button.replaceChildren(art, node('strong', '', info.title));
     }
 
@@ -999,6 +1003,8 @@
             card?.remove();
             card = this.card(item, () => this.recentCards);
             card.dataset.videoId = item.id;
+            const image = card.querySelector('img[data-artwork]');
+            if (container.isConnected && image) image.src = image.dataset.artwork;
             card.videoItem = item;
           }
           if (grid.children[index] !== card) grid.insertBefore(card, grid.children[index] || null);
@@ -1032,6 +1038,7 @@
       for (const image of draft.querySelectorAll('img[data-artwork]')) {
         const previous = existing.get(image.dataset.artwork)?.shift();
         if (previous && previous !== image && previous.className.replace(' skeleton-art', '') === image.className.replace(' skeleton-art', '')) image.replaceWith(previous);
+        else if (!image.getAttribute('src') && !image.hidden) image.src = image.dataset.artwork;
       }
       container.replaceChildren(draft);
     }
@@ -1102,7 +1109,8 @@
           }
         }
         if (this.searchType !== 'channels' && this.searchResults.length) {
-          const label = node('label', 'search-sort', 'Sort videos');
+          const label = node('label', 'search-sort');
+          label.append(node('span', '', 'Sort videos'));
           const order = node('select');
           for (const [key, title] of searchOrders) {
             const option = node('option', '', title);

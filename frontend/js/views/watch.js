@@ -17,6 +17,9 @@
   const QUALITIES = [['auto', 'Auto (best)'], ['1080p', '1080p'], ['720p', '720p'], ['480p', '480p (data saver)']];
   const SEGMENT_LABELS = { intro: 'Skip intro', recap: 'Skip recap', outro: 'Skip credits', preview: 'Skip preview', commercial: 'Skip ad' };
 
+  const appleMobile = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  window.PiMediaWarmVideoEngine = () => appleMobile ? Promise.resolve() : loadHls().catch(() => {});
   let hlsLoading = null;
   function loadHls() {
     if (window.Hls) return Promise.resolve(window.Hls);
@@ -364,14 +367,14 @@
         const nativeHls = v.canPlayType('application/vnd.apple.mpegurl');
         // Prefer the MSE path for YouTube's separate HLS renditions where
         // supported. Safari can still use its native HLS stack.
-        const preferMse = kind !== 'file' && this.external && !!window.MediaSource;
+        const preferMse = kind !== 'file' && this.external && !!window.MediaSource && !(appleMobile && nativeHls && !this._youtubeRecovered);
         let Hls = preferMse ? await loadHls().catch(() => null) : null;
         if (attachment !== this._attachSerial) return;
         if (this._youtubeRecovered) this._youtubeRecovering = false;
         if (kind === 'file' || (nativeHls && !Hls?.isSupported())) {
-          v.src = url;
           const seek = () => { if (start > 1) v.currentTime = start; v.removeEventListener('loadedmetadata', seek); };
-          v.addEventListener('loadedmetadata', seek);
+          v.addEventListener('loadedmetadata', seek, { once: true });
+          v.src = url;
         } else {
           Hls ||= await loadHls();
           if (attachment !== this._attachSerial) return;

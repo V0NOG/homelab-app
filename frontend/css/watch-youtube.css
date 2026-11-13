@@ -334,5 +334,11 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 
 .filter-row { margin: 14px 0; }
 .filter-row [aria-pressed=true] { background: var(--yt-selection); color: var(--yt-selection-ink); }
-.search-sort { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--yt-muted); }
-.search-sort select { font: inherit; color: inherit; background: var(--yt-fill); border: 1px solid var(--yt-line); border-radius: 9px; padding: 6px 8px; }
+.search-sort { display: flex; width: fit-content; align-items: center; gap: 9px; font-size: 12px; font-weight: 600; color: var(--yt-muted); }
+.search-sort select { font: inherit; color: inherit; background: var(--yt-fill); border: 1px solid var(--yt-line); border-radius: 999px; padding: 7px 12px; color-scheme: light dark; }
+.search-sort select:focus-visible { outline: 2px solid #49a5ff; outline-offset: 2px; }
+:host(:not([workspace])) .video-slot .pmPlayer:not(.in-fullscreen) .pmPTop .pmPExit { display: none; }
+
+:host(:not([workspace])) .video-slot .pmPTheater,
+:host(:not([workspace])) .video-slot .pmPlayer:not(.in-fullscreen) button[aria-label="Keyboard shortcuts"] { display: none; }
+.video-slot .pmPCaptions .cc { font-size: 9px; line-height: 12px; padding-inline: 2px; border-width: 1px; border-radius: 3px; }
