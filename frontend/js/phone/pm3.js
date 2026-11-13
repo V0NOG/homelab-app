@@ -2123,10 +2123,9 @@
         const videos = offRows().filter(row => row.k === 'video').length;
         const youtube = offRows().filter(row => row.k === 'youtube').length;
         const categories = [
-          ['video', 'Movies & TV', videos], ['music', 'Music', c.music], ['book', 'Books', c.books],
+          ['video', 'Movies & TV', videos], ['youtube', 'YouTube', youtube], ['music', 'Music', c.music], ['book', 'Books', c.books],
           ['audio', 'Audiobooks', c.audiobooks], ['manga', 'Manga', c.manga],
         ];
-        if (youtube) categories.splice(1, 0, ['youtube', 'YouTube', youtube]);
         return h + group(categories.map(([kind, title, count]) => row({
           tile: OFF_K[kind].slice(0, 2), t: title, v: count ? String(count) : '', chev: 1, go: 'offline', p: { k: kind },
         })), { f: 'To save something, open its menu and look for Save offline or Download.' });
