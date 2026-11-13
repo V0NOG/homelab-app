@@ -440,6 +440,12 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   height: calc(var(--mini-width) / var(--watch-aspect, 1.7777778));
 }
 
+@media (min-width: 1120px) and (pointer: fine) {
+  :host([workspace][data-minimized]) .watch-player {
+    --mini-width: min(29vw, 60dvh * var(--watch-aspect, 1.7777778));
+  }
+}
+
 .video-slot .pmPlayer:not(.in-fullscreen) .pmPUpNext {
   right: 10px;
   bottom: 64px;
