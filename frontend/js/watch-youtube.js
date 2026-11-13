@@ -904,7 +904,9 @@
       if (!active()) return;
       const subscribed = [...linked, ...uploads];
       const topics = recommendations.seeds(subscribed.filter(row => row.title), true);
-      const seeds = [...recommendations.seeds(history), ...topics].slice(0, history.length ? 3 : 2);
+      const watched = recommendations.seeds(history);
+      const genre = watched.map(item => recommendations.topicQuery(item.title)).find(Boolean);
+      const seeds = [...watched, ...(genre ? [{ title: genre }] : []), ...topics].slice(0, 3);
       const matches = await this.recommendationCandidates(seeds, []);
       if (active()) {
         const chosen = new Set(channels);

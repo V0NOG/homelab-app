@@ -124,9 +124,12 @@
     for (const row of pool) {
       const rowTerms = terms.get(row.id);
       const followed = channels.has(row.channel_id);
+      const genre = topicQuery(row.title);
       const affinity = profile.map(({ item, weight, terms: interestTerms }) => {
         const match = similarity(item, interestTerms, row, rowTerms);
-        return match.topic ? weight * (match.score + (match.channel && !match.format ? 2.8 : 0)) : 0;
+        if (match.topic) return weight * (match.score + (match.channel && !match.format ? 2.8 : 0));
+        return !current && genre && !match.format && videoFormat(item) === videoFormat(row) &&
+          topicQuery(item.title) === genre ? weight * 8 : 0;
       }).sort((a, b) => b - a);
       const preference = (affinity[0] || 0) + (affinity[1] || 0) * 0.25;
       if (current) {
@@ -142,7 +145,7 @@
         const similarCreator = Math.max(0, ...subscribedTopics.map(({ item, terms: topic }) =>
           item.id === row.id ? 0 : similarity(item, topic, row, rowTerms).score));
         if (!followed && !preference && !similarCreator) continue;
-        const score = preference + similarCreator * 0.65 + (followed ? 12 : 0);
+        const score = preference + similarCreator * 0.65 + (followed ? 18 : 0);
         if (followed || score >= 3) ranked.push({ row, score });
       }
     }
