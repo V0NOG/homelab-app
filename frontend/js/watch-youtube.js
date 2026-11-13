@@ -1927,7 +1927,7 @@
             upcoming = rank(candidates);
             external.refreshQueue();
             const subscribedChannels = recommendations.subscriptionChannels(
-              this.recommendationFollows(), [current, ...this.history()], 4,
+              this.recommendationFollows().filter(channel => channel.id !== current.channel_id), this.history(), 4,
             );
             const topic = recommendations.topicQuery(current.title);
             const seeds = topic ? [current, { title: topic }] : [current];

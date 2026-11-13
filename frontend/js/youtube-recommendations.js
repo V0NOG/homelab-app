@@ -118,7 +118,8 @@
       const specific = shared.some(word => word.length >= 6 && frequency.get(word) <= Math.max(3, pool.length * 0.3));
       const candidateFormat = videoFormat(candidate);
       const sameFormat = !candidateFormat || candidateFormat === videoFormat(item);
-      const topic = sameFormat && (shared.length >= 2 || specific && (itemTerms.length <= 3 || channel));
+      const topic = sameFormat && (shared.length >= 2 || specific && (itemTerms.length <= 3 || channel ||
+        (current === item && shared.some(word => word.length >= 8))));
       const overlap = shared.reduce((sum, word) => sum + 1 + Math.log((pool.length + 1) / (frequency.get(word) + 1)), 0);
       const format = item.duration > 0 && candidate.duration > 0 && (item.duration <= 90) !== (candidate.duration <= 90);
       return { topic, channel, format, score: topic ? 5 + overlap / Math.sqrt(Math.max(1, itemTerms.length)) : 0 };
@@ -143,7 +144,7 @@
         if (!match.topic && !sameTopic) continue;
         const focusBonus = focus.some(word => rowTerms.includes(word)) ? 3 : 0;
         const relevance = match.topic ? match.score * 2 : 9;
-        ranked.push({ row, score: relevance + focusBonus + (match.channel ? 4 : 0) -
+        ranked.push({ row, score: relevance + focusBonus -
           (match.format ? 2 : 0) + Math.min(5, preference * .5) + (followed ? 8 : 0) });
       } else {
         const similarCreator = Math.max(0, ...subscribedTopics.map(({ item, terms: topic }) =>
@@ -175,7 +176,13 @@
             if (spread) return spread;
           }
         }
-        const penalty = entry => entry.row.channel_id ? (counts.get(entry.row.channel_id) || 0) * (current ? 1.6 : 2.8) : 0;
+        const penalty = entry => {
+          const channel = entry.row.channel_id;
+          if (!channel) return 0;
+          const repeats = counts.get(channel) || 0;
+          if (!current) return repeats * 2.8;
+          return repeats * 9 + (channel === current.channel_id ? 4 : 0);
+        };
         return (b.score - penalty(b)) - (a.score - penalty(a));
       });
       const { row } = ranked.shift();

@@ -76,6 +76,19 @@ test('channel sampling reserves room to rotate through subscriptions', () => {
   assert.deepEqual(subscriptionChannels(follows, [{ ...space, channel_id: 'e' }], 2, 1), ['e', 'b']);
 });
 
+test('Up next mixes related subscriptions and other creators before repeating the current channel', () => {
+  const sameChannel = [
+    { ...space, id: 'space000011', title: 'James Webb telescope searches for young galaxies' },
+    { ...space, id: 'space000012', title: 'James Webb telescope observations of nearby galaxies' },
+    { ...space, id: 'space000013', title: 'James Webb telescope takes images of distant galaxies' },
+  ];
+  const subscribed = { ...related, id: 'space000014', channel_id: 'followed', title: 'James Webb telescope studies galaxy formation' };
+  const result = rank({ current: space, follows: [{ id: creator }, { id: 'followed' }], candidates: [...sameChannel, related, subscribed] });
+  assert.equal(result[0], subscribed);
+  assert.equal(new Set(result.slice(0, 3).map(row => row.channel_id)).size, 3);
+  assert.equal(result.length, 5);
+});
+
 test('Home uses engineering watch history to recommend a related genre without shared title words', () => {
   const watched = { ...space, title: 'Restoring a vintage milling machine with CNC' };
   const engineering = { ...related, title: 'Robotics and fabrication in a tiny workshop' };
