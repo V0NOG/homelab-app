@@ -100,6 +100,22 @@
 
   /* ── Sidebar ────────────────────────────────────────────────────────── */
   let side, nav, lens, tabs, tabsInner, tabsLens, lastTab = null, raf = 0;
+  const tabletSidebar = matchMedia('(max-width: 1023px)');
+  const sidebarPreference = () => tabletSidebar.matches ? 'hl_sidebar_tablet' : 'hl_sidebar_desktop';
+  const sidebarCollapsed = () => read(sidebarPreference(), tabletSidebar.matches ? '1' : '0') === '1';
+
+  function syncSidebar() {
+    const collapsed = sidebarCollapsed();
+    root.classList.toggle('gs-rail', collapsed);
+    const toggle = side?.querySelector('.gsSideToggle');
+    if (toggle) {
+      const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+      toggle.setAttribute('aria-expanded', String(!collapsed));
+      toggle.setAttribute('aria-label', label);
+      toggle.title = label;
+    }
+  }
+  syncSidebar();
 
   function build() {
     const scene = document.createElement('div');
@@ -118,16 +134,17 @@
         + (a.subs ? `<div class="gsSubs" data-subs="${a.tab}"><div></div></div>` : '');
     }).join('');
     side.innerHTML = `
-      <button type="button" class="gsBrand" data-go="activity" title="Home"><img src="/img/logo.svg" alt="" /><div><strong>PiMedia</strong><small>Home server</small></div></button>
+      <div class="gsSideHeader"><button type="button" class="gsBrand" data-go="activity" title="Home"><img src="/img/logo.svg" alt="" /><div><strong>PiMedia</strong><small>Home server</small></div></button>
+      <button type="button" class="gsSideToggle" aria-controls="gs-side-nav"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M9.5 5v14"/></svg></button></div>
       <button type="button" class="gsSearch" data-palette title="Search everything (⌘K)">${svg('search')}<span>Search everything</span><kbd>⌘K</kbd></button>
-      <div class="gsScroll"><nav class="gsNav"><span class="gsLens is-gone"></span>${items}</nav></div>
+      <div class="gsScroll"><nav class="gsNav" id="gs-side-nav"><span class="gsLens is-gone"></span>${items}</nav></div>
       <div class="gsFoot">
         <button type="button" class="gsDock gsDockDl" data-go="queue" hidden>
           <span class="gsDockRow">${svg('queue')}<span class="gsDockText"><strong></strong><small></small></span><em></em></span>
           <span class="gsDockBar"><b></b></span>
         </button>
         <div class="gsDockPlayer" aria-hidden="true"></div>
-        <button type="button" class="gsMe" data-account><span class="gsAvatar">U</span><div><strong>Account</strong><small>Profile &amp; sign out</small></div></button>
+        <button type="button" class="gsMe" data-account aria-label="Account"><span class="gsAvatar">U</span><div><strong>Account</strong><small>Profile &amp; sign out</small></div></button>
       </div>`;
     document.body.append(side);
     nav = side.querySelector('.gsNav');
@@ -143,6 +160,8 @@
     side.addEventListener('click', onSideClick);
     tabsInner.addEventListener('click', onSubClick);
     window.addEventListener('resize', schedule, { passive: true });
+    tabletSidebar.addEventListener('change', () => { syncSidebar(); schedule(); });
+    syncSidebar();
     document.addEventListener('keydown', onKey);
 
     // Sections live in each app's own sidebar; watch those for changes,
@@ -169,6 +188,13 @@
   function onSideClick(e) {
     const t = e.target.closest('button');
     if (!t) return;
+    if (t.classList.contains('gsSideToggle')) {
+      write(sidebarPreference(), sidebarCollapsed() ? '0' : '1');
+      syncSidebar();
+      refresh();
+      setTimeout(schedule, 360);
+      return;
+    }
     if (t.dataset.palette !== undefined) { store('palette')?.toggle?.(); return; }
     if (t.dataset.account !== undefined) { app()?.openSettingsSection?.('account'); return; }
     if (t.dataset.go) { go(t.dataset.go); return; }
@@ -283,7 +309,8 @@
       const subs = isCur ? readSubs(def.subs) : [];
       if (isCur) curSubs = subs;
       paintSubs(box.firstElementChild, subs, 'side');
-      box.classList.toggle('is-open', isCur && subs.length > 1);
+      box.classList.toggle('is-open', isCur && subs.length > 1 && !sidebarCollapsed());
+      box.inert = sidebarCollapsed();
     });
 
     // The lens follows the current app row; wait for the sections to open first.
@@ -300,7 +327,7 @@
     me.querySelector('.gsAvatar').textContent = String(name).slice(0, 1).toUpperCase();
 
     // Tablet: sections become a floating segmented strip.
-    const rail = window.innerWidth >= 761 && window.innerWidth <= 1023;
+    const rail = window.innerWidth >= 761 && tabletSidebar.matches && sidebarCollapsed();
     const showTabs = rail && curSubs.length > 1 && tab !== 'settings';
     tabs.classList.toggle('is-on', showTabs);
     document.body.classList.toggle('gs-has-tabs', showTabs);

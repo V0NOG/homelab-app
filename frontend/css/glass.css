@@ -53,9 +53,20 @@ html.gs-glass:not([data-theme="light"]) {
 }
 html.gs-glass body { background: transparent !important; }
 
-@media (min-width: 761px)  { html.gs-glass { --gs-col: 96px; } }
-@media (min-width: 1024px) { html.gs-glass { --gs-col: 244px; } }
-@media (min-width: 1280px) { html.gs-glass { --gs-col: 276px; } }
+@property --gs-sidebar-size {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@media (min-width: 761px) {
+  html.gs-glass { --gs-sidebar-size: 214px; --gs-col: var(--gs-sidebar-size); }
+  html.gs-glass.gs-rail { --gs-sidebar-size: 96px; }
+  @media (prefers-reduced-motion: no-preference) {
+    html.gs-glass { transition: --gs-sidebar-size 340ms cubic-bezier(.22,.75,.22,1); }
+  }
+}
+@media (min-width: 1024px) { html.gs-glass { --gs-sidebar-size: 244px; } }
+@media (min-width: 1280px) { html.gs-glass { --gs-sidebar-size: 276px; } }
 
 /* ── Scene ─────────────────────────────────────────────────────────────── */
 #gsScene { display: none; }
@@ -122,7 +133,7 @@ html.gs-glass .pmMobileHero {
     border-radius: 26px;
     color: var(--gs-ink);
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Manrope", "Segoe UI", system-ui, sans-serif;
-    transition: width 420ms var(--gs-spring);
+    overflow: hidden;
   }
   /* Hide every app's own sidebar but keep its grid column, now sized to ours. */
   html.gs-glass .homeDesktopV2Side,
@@ -222,25 +233,34 @@ html.gs-glass .pmMobileHero {
   .gsApp kbd { display: none; }
   .gsSubs > div { padding-left: 26px; }
 }
-/* Tablet: icon rail. Sections move into the app's own top bar tabs. */
-@media (min-width: 761px) and (max-width: 1023px) {
-  html.gs-glass .gsSide { padding: 12px 8px 8px; align-items: stretch; }
-  .gsBrand { justify-content: center; padding: 2px 0 10px; }
-  .gsBrand > div, .gsSearch span, .gsSearch kbd, .gsGroup, .gsApp .gsLabel, .gsApp kbd, .gsSubs, .gsMe div { display: none !important; }
-  .gsSearch { width: 44px; height: 44px; margin: 0 auto 6px; padding: 0; justify-content: center; }
-  .gsApp { justify-content: center; height: 44px; padding: 0; }
-  .gsLens { height: 44px; }
-  .gsApp .gsBadge { position: absolute; top: 1px; right: 4px; min-width: 18px; height: 18px; font-size: 10.5px; }
-  .gsGroup + .gsNav { margin-top: 0; }
-  .gsNav + .gsGroup { height: 1px; padding: 0; margin: 8px 10px; background: var(--gs-line); font-size: 0; display: block !important; }
-  .gsMe { justify-content: center; padding: 6px 0; }
-  
+.gsSideHeader { display: flex; align-items: center; gap: 4px; padding-bottom: 8px; min-height: 44px; }
+.gsSide .gsBrand { flex: 1; min-width: 0; padding: 2px 4px; overflow: hidden; }
+.gsBrand div { white-space: nowrap; }
+.gsSide .gsSideToggle { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; color: var(--gs-ink-mute); }
+.gsSide .gsSideToggle:hover { color: var(--gs-ink); background: var(--gs-hover); }
+.gsSideToggle svg { transition: transform 340ms var(--gs-ease); }
+.gsSide :is(.gsBrand div, .gsSearch span, .gsSearch kbd, .gsApp .gsLabel, .gsMe div, .gsDockText) {
+  opacity: 1; transition: opacity 160ms ease-out, translate 220ms var(--gs-ease);
+}
+html.gs-glass.gs-rail .gsSide :is(.gsBrand div, .gsSearch span, .gsSearch kbd, .gsApp .gsLabel, .gsMe div, .gsDockText) {
+  opacity: 0; translate: -5px 0; width: 0; min-width: 0; flex: 0; padding: 0; overflow: hidden;
+}
+.gs-rail .gsSide .gsBrand { visibility: hidden; flex: 0; padding: 0; width: 0; }
+.gs-rail .gsSideHeader { justify-content: center; }
+.gs-rail .gsSideToggle svg { transform: scaleX(-1); }
+.gs-rail .gsGroup { height: 10px; font-size: 0; padding: 0; }
+.gs-rail .gsApp { height: 44px; padding-inline: calc((100% - 18px) / 2) 0; gap: 0; }
+.gs-rail .gsApp .gsBadge { position: absolute; top: 0; right: 0; }
+.gs-rail .gsMe { justify-content: center; gap: 0; padding-inline: 0; }
+.gs-rail .gsDockDl { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .gsSideToggle svg, .gsSide :is(.gsBrand div, .gsSearch span, .gsSearch kbd, .gsApp .gsLabel, .gsMe div, .gsDockText) { transition: none; }
 }
 
 /* Tablet section strip (rendered by glass-shell.js under the top bar). */
 .gsTabs { display: none; }
 @media (min-width: 761px) and (max-width: 1023px) {
-  html.gs-glass .gsTabs.is-on {
+  html.gs-glass.gs-rail .gsTabs.is-on {
     position: fixed; z-index: 55; left: calc(var(--gs-col) + 4px); right: 16px; bottom: 16px;
     display: flex; justify-content: center; pointer-events: none;
   }
@@ -449,9 +469,7 @@ html.gs-glass .gsSide .gsSearch kbd {
   border: 1px solid rgba(232, 244, 255, .14); background: rgba(255, 255, 255, .06);
   color: rgba(222, 234, 244, .6); font: 500 11.5px/1 -apple-system, system-ui, sans-serif;
 }
-@media (min-width: 761px) and (max-width: 1023px) {
-  html.gs-glass .gsSide .gsSearch { width: 44px; height: 44px; margin: 0 auto 8px; padding: 0; border-radius: 14px; justify-content: center; cursor: pointer; }
-}
+html.gs-glass.gs-rail .gsSide .gsSearch { width: 44px; height: 44px; margin: 0 auto 8px; padding: 0; gap: 0; border-radius: 14px; justify-content: center; cursor: pointer; }
 
 /* Settings › Account › Appearance */
 .gsAppearance { display: grid; gap: 10px; margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--gs-line, rgba(255,255,255,.1)); }
