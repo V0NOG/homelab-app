@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '615';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '616';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -9551,12 +9551,12 @@
       </div>
       <b class="pmPNow" x-text="p.item?.type === 'episode' ? p.subtitle() : p.title()"></b>
       <span class="pmPSpacer"></span>
-      <button type="button" class="pmPIcon" x-show="p.subtitles.length" :class="{ on: p.subIndex >= 0 }" @click="p.openMenu('subs')" aria-label="Subtitles"><span class="cc">CC</span></button>
+      <button type="button" class="pmPIcon pmPCaptions" x-show="p.subtitles.length" :class="{ on: p.subIndex >= 0 }" @click="p.openMenu('subs')" aria-label="Subtitles"><span class="cc">CC</span></button>
       <button type="button" class="pmPIcon" x-show="p.audio.length > 1" @click="p.openMenu('audio')" aria-label="Audio track"><svg viewBox="0 0 24 24"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="3" y="13" width="4" height="7" rx="1.5"/><rect x="17" y="13" width="4" height="7" rx="1.5"/></svg></button>
       <button type="button" class="pmPIcon" @click="p.openMenu('settings')" aria-label="Playback settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A8 8 0 0 0 15 6l-.3-2.6h-4L10.5 6A8 8 0 0 0 9 7.1l-2.4-1-2 3.4L6.7 11a7 7 0 0 0 0 2l-2.1 1.5 2 3.4 2.4-1A8 8 0 0 0 10.5 18l.2 2.6h4L15 18a8 8 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1Z"/></svg></button>
       <button type="button" class="pmPIcon pmCastBtn" x-show="$store.remote?.available.video || $store.remote?.active.video" :class="{'is-active': $store.remote?.active.video}" @click="$store.remote.prompt('video')" :aria-label="$store.remote?.label('video')" :title="$store.remote?.label('video')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><path d="m12 15 5 6H7Z"/></svg></button><button type="button" class="pmPIcon" x-show="p.canPip()" @click="p.pip()" aria-label="Picture in picture"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1" class="fillr"/></svg></button>
       <button type="button" class="pmPIcon" @click="p.openMenu('help')" aria-label="Keyboard shortcuts"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h1M9.5 10h1M13 10h1M16.5 10h1M7 14h10"/></svg></button>
-      <button type="button" class="pmPIcon" x-show="p.external?.setTheater && !p.fullscreen" @click="p.toggleTheater()" :aria-pressed="!!p.external?.theater" :aria-label="p.external?.theater ? 'Default view' : 'Theater mode'"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 15h18"/></svg></button>
+      <button type="button" class="pmPIcon pmPTheater" x-show="p.external?.setTheater && !p.fullscreen" @click="p.toggleTheater()" :aria-pressed="!!p.external?.theater" :aria-label="p.external?.theater ? 'Default view' : 'Theater mode'"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 15h18"/></svg></button>
       <button type="button" class="pmPIcon" @click="p.toggleFullscreen()" :aria-label="p.fullscreen ? 'Exit full screen' : 'Full screen'"><svg viewBox="0 0 24 24"><path x-show="!p.fullscreen" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path x-show="p.fullscreen" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
     </div>
   </footer>
@@ -9620,7 +9620,7 @@
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=458"></script>
-<script defer src="/js/views/watch.js?v=20"></script>
+<script defer src="/js/views/watch.js?v=21"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=435"></script>
 <script defer src="/js/views/music-cinema.js?v=465"></script>
@@ -9639,8 +9639,8 @@
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
 <script defer src="/js/youtube-recommendations.js?v=4"></script>
-<script defer src="/js/youtube-profile.js?v=2"></script>
-<script defer src="/js/watch-youtube.js?v=23"></script>
+<script defer src="/js/youtube-profile.js?v=3"></script>
+<script defer src="/js/watch-youtube.js?v=24"></script>
 <script defer src="/js/phone/pm3.js?v=562"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
