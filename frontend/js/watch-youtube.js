@@ -179,6 +179,14 @@
       this.miniReveal = this.miniActions.querySelector('.watch-mini-reveal');
       this.miniControls = this.miniActions.querySelector('.watch-mini-controls');
       this.miniPlayback = this.miniActions.querySelector('.watch-mini-playback');
+      this.miniActions.addEventListener('pointerenter', event => {
+        if (event.pointerType === 'mouse') this.showMiniControls(true);
+      });
+      this.miniActions.addEventListener('pointerleave', event => {
+        if (event.pointerType === 'mouse' && !this.miniControls.contains(this.shadowRoot.activeElement)) {
+          this.showMiniControls(false);
+        }
+      });
       this.miniReveal.addEventListener('click', () => {
         const open = this.miniControls.inert;
         this.showMiniControls(open);
