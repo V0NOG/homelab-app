@@ -766,16 +766,24 @@ const PiMediaOffline = (() => {
 
     let offlineCoverUrl = '';
     const coverUrl = item?.coverUrl || item?.artworkUrl || item?.artwork_url || item?.imageUrl || '';
-    if (coverUrl) {
+    const album = API.musicAlbumName(item?.album);
+    const highResolution = item?.artist && item?.title ? API.naviHiresCoverUrl({
+      artist: item.artist, title: item.title, album, coverArt: item.coverArt,
+    }) : '';
+    for (const candidate of new Set([highResolution, coverUrl])) {
+      if (!candidate) continue;
       try {
-        const coverResponse = await fetch(coverUrl, { credentials: 'same-origin', headers });
-        if (coverResponse.ok) {
-          const coverBlob = await coverResponse.blob();
-          offlineCoverUrl = offlineMusicCoverKey(trackId);
-          await putMediaBlobRecord(offlineCoverUrl, coverBlob, coverResponse.headers.get('content-type') || coverBlob.type || 'image/jpeg');
-          await cachePut(offlineCoverUrl, new Response(coverBlob, { headers: { 'Content-Type': coverResponse.headers.get('content-type') || coverBlob.type || 'image/jpeg' } })).catch(() => false);
-        }
-      } catch { /* audio remains useful when artwork is unavailable */ }
+        const url = new URL(candidate, location.origin);
+        if (url.origin !== location.origin) continue;
+        const coverResponse = await fetch(url, { credentials: 'same-origin', headers, signal: AbortSignal.timeout(4500) });
+        const imageType = coverResponse.headers.get('content-type') || '';
+        if (!coverResponse.ok || !imageType.startsWith('image/') || coverResponse.headers.has('X-PiMedia-Art-Pending')) continue;
+        const coverBlob = await coverResponse.blob();
+        const key = offlineMusicCoverKey(trackId);
+        await putMediaBlobRecord(key, coverBlob, imageType);
+        offlineCoverUrl = key;
+        break;
+      } catch { /* Try the library cover if the high-resolution cover is unavailable. */ }
     }
 
     const extension = String(item?.suffix || item?.ext || '').replace(/^\./, '').toLowerCase()
@@ -790,7 +798,7 @@ const PiMediaOffline = (() => {
       track_id: trackId,
       title,
       artist,
-      album: cleanPart(item?.album || ''),
+      album: cleanPart(album),
       duration: Number(item?.duration || 0),
       filename: `${artist} - ${title}.${extension}`,
       ext: extension,

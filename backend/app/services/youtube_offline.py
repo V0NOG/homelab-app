@@ -13,9 +13,10 @@ from app.services.youtube_playback import VIDEO_ID
 
 _slots = asyncio.Semaphore(2)
 _max_bytes = 512 * 1024 * 1024
-_format = (
-    "bestvideo[ext=mp4][vcodec^=avc1][height<=720]+bestaudio[ext=m4a][acodec^=mp4a]"
-    "/best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<=720]"
+OFFLINE_HEIGHTS = {720, 1080, 1440, 2160}
+_FORMAT = (
+    "bestvideo[ext=mp4][height<={height}]+bestaudio[ext=m4a][acodec^=mp4a]"
+    "/best[ext=mp4][acodec^=mp4a][height<={height}]"
 )
 
 
@@ -29,7 +30,9 @@ def working_size(folder: Path) -> int:
     return size
 
 
-async def prepare(binary: str, video_id: str, request: Request) -> FileResponse:
+async def prepare(binary: str, video_id: str, request: Request, height: int = 1080) -> FileResponse:
+    if height not in OFFLINE_HEIGHTS:
+        raise HTTPException(400, "Invalid offline video quality.")
     if not VIDEO_ID.fullmatch(video_id):
         raise HTTPException(400, "Invalid YouTube video ID.")
     if _slots.locked():
@@ -44,7 +47,7 @@ async def prepare(binary: str, video_id: str, request: Request) -> FileResponse:
                     binary, "--ignore-config", "--js-runtimes", "node", "--no-playlist",
                     "--match-filter", "!is_live & live_status!=is_upcoming",
                     "--socket-timeout", "12", "--retries", "1", "--max-filesize", str(_max_bytes),
-                    "--format", _format, "--merge-output-format", "mp4",
+                    "--format", _FORMAT.format(height=height), "--merge-output-format", "mp4",
                     "--output", str(path), "--", f"https://www.youtube.com/watch?v={video_id}",
                     stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL, start_new_session=True,
                 )

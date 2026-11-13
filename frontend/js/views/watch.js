@@ -245,6 +245,8 @@
           if (opts.external) {
             this._externalRelease = data.release;
             this.external.subscribed = !!data.subscribed;
+            this.external.qualities = data.qualities || [];
+            this.external.height = data.height;
           }
           this.kind = data.kind;
           this.duration = Number(data.duration || 0);
@@ -386,6 +388,7 @@
           hls.loadSource(url);
           hls.attachMedia(v);
         }
+        this._bufferPosition = v.currentTime;
         this.armYoutubeStall();
         try { await v.play(); } catch (error) {
           if (attachment === this._attachSerial) {
@@ -503,6 +506,15 @@
         await this.play(this.item.id, { item: this.item, audio_index: this.selectedAudio()?.index, start: pos, replace_token: this.token, keepSub: this.subIndex });
       },
 
+      async setYoutubeQuality(height) {
+        const external = this.external;
+        this.menu = '';
+        if (!external || this.loading || external.height === height) return;
+        const start = this.video()?.currentTime ?? this.current;
+        external.quality = height;
+        await this.play(this.item.id, { item: this.item, start, external, keepSub: this.subIndex });
+      },
+
       setSpeed(s) { this.speed = s; const v = this.video(); if (v) v.playbackRate = s; },
       setSubSize(s) { this.subSize = s; const p = readPrefs(); p.subSize = s; writePrefs(p); },
       nudgeSubDelay(d) { this.subDelay = Math.round((this.subDelay + d) * 10) / 10; this._tickCaption(); },
@@ -518,8 +530,10 @@
         v.currentTime = Math.max(0, Math.min((this.duration || v.duration || 0) - 1, v.currentTime + d));
         this.poke();
         // Skipping with buttons or keys shows where it landed on the timeline.
+        this.showSkip(v.currentTime);
+      },
+      showSkip(sec) {
         if (this.duration && !this.scrubbing) {
-          const sec = v.currentTime;
           this.hover = { left: sec / this.duration * 100, time: fmt(sec), sec, thumb: this.thumbAt(sec), skip: true };
           clearTimeout(this._skipPreviewTimer);
           this._skipPreviewTimer = setTimeout(() => { if (this.hover?.skip) this.hover = null; }, 1100);
@@ -565,7 +579,7 @@
         const perSheet = t.cols * t.rows;
         const sheet = Math.floor(n / perSheet), cell = n % perSheet;
         return {
-          url: t.url.replace('{index}', sheet), w: t.width, h: t.height,
+          url: t.sheets?.[sheet] || t.url.replace('{index}', sheet), w: t.width, h: t.height,
           x: (cell % t.cols) * t.width, y: Math.floor(cell / t.cols) * t.height,
           sw: t.cols * t.width, sh: t.rows * t.height,
         };
@@ -722,8 +736,12 @@
       },
 
       // video element events
-      onTime() {
+      onTime(fromPlayback = false) {
         const v = this.video(); if (!v) return;
+        if (fromPlayback && (this.waiting || this.loading) && !v.paused && !v.seeking &&
+            v.readyState >= 2 && v.currentTime - this._bufferPosition >= 0.06) {
+          this.onPlaying();
+        }
         this.current = v.currentTime;
         if (!this.duration && isFinite(v.duration)) this.duration = v.duration;
         if (v.buffered.length) this.buffered = v.buffered.end(v.buffered.length - 1);
@@ -825,6 +843,7 @@
       },
       onWaiting() {
         if (this.error || this.ended || this.video()?.paused && !this.loading) return;
+        if (!this.waiting) this._bufferPosition = this.video()?.currentTime ?? this.current;
         this.waiting = true;
         this.armYoutubeStall();
       },
@@ -883,6 +902,7 @@
       },
 
       async _stop(event, keepInline = false) {
+        this._keyboardSeek = null;
         clearInterval(this._progressTimer);
         clearInterval(this._upNextTimer); this._upNextTimer = null;
         this._loadSerial++;
@@ -925,16 +945,32 @@
         onClose?.();
       },
 
+      previewKeyboardSeek(delta) {
+        const video = this.video();
+        if (!video || !Number.isFinite(this.duration) || this.duration <= 0) return;
+        const position = this._keyboardSeek ?? video.currentTime;
+        this._keyboardSeek = Math.max(0, Math.min(this.duration - Math.min(0.1, this.duration), position + delta));
+        this.showSkip(this._keyboardSeek);
+      },
+      commitKeyboardSeek() {
+        const target = this._keyboardSeek;
+        this._keyboardSeek = null;
+        if (target == null || !this.open || this.closing) return;
+        this.seekTo(target);
+        this.showSkip(target);
+      },
       _bindKeys() {
         if (this._keyHandler) return;
         this._keyHandler = (e) => {
           const path = e.composedPath();
-          if (!this.open || path[0]?.closest?.('input,textarea,select')) return;
-          if (this.inline && !this.fullscreen && (!path.includes(this.external?.inlineSlot?.parentElement) || path[0]?.closest?.('button'))) return;
-          const k = e.key;
+          if (!this.open || this.closing || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey ||
+              path[0]?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) return;
+          if (this.inline && !this.fullscreen && !this.root()?.getClientRects().length) return;
+          const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+          if (k === ' ' && path[0]?.closest?.('button')) return;
           const handled = {
             ' ': () => this.toggle(), k: () => this.toggle(),
-            ArrowLeft: () => this.seekBy(-10), ArrowRight: () => this.seekBy(10), j: () => this.seekBy(-10), l: () => this.seekBy(10),
+            ArrowLeft: () => this.previewKeyboardSeek(-5), ArrowRight: () => this.previewKeyboardSeek(5), j: () => this.seekBy(-10), l: () => this.seekBy(10),
             ArrowUp: () => this.setVolume(this.volume + 0.1), ArrowDown: () => this.setVolume(this.volume - 0.1),
             m: () => this.toggleMute(), f: () => this.toggleFullscreen(), t: () => this.toggleTheater(), c: () => this.toggleSubs(),
             n: () => this.playNext(), s: () => this.skipSegment(), p: () => this.pip(),
@@ -951,10 +987,16 @@
               (k === 'Escape' && this.inline && !this.fullscreen && !this.menu)) return;
           e.preventDefault();
           e.stopPropagation();
-          handled();
+          if (!e.repeat || k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowUp' || k === 'ArrowDown') handled();
           this.poke();
         };
+        this._keyUpHandler = e => {
+          if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') this.commitKeyboardSeek();
+        };
+        this._keyBlurHandler = () => this.commitKeyboardSeek();
         document.addEventListener('keydown', this._keyHandler, true);
+        document.addEventListener('keyup', this._keyUpHandler, true);
+        window.addEventListener('blur', this._keyBlurHandler);
         this._fsHandler = () => this.syncFullscreen();
         document.addEventListener('fullscreenchange', this._fsHandler);
         document.addEventListener('webkitfullscreenchange', this._fsHandler);
@@ -965,6 +1007,9 @@
           document.removeEventListener('fullscreenchange', this._fsHandler);
           document.removeEventListener('webkitfullscreenchange', this._fsHandler);
         }
+        document.removeEventListener('keyup', this._keyUpHandler, true);
+        window.removeEventListener('blur', this._keyBlurHandler);
+        this._keyboardSeek = null;
         this._keyHandler = null;
       },
     });

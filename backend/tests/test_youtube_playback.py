@@ -47,7 +47,8 @@ def test_only_session_owner_can_stop_it(monkeypatch):
 async def test_split_hls_builds_one_master_with_local_audio_and_video(monkeypatch):
     import httpx
 
-    async def resolve(binary, video_id):
+    async def resolve(binary, video_id, height):
+        assert height == 1080
         return {"requested_formats": [
             {"protocol": "m3u8_native", "vcodec": "avc1.640028", "url": "https://manifest.googlevideo.com/v"},
             {"protocol": "m3u8_native", "url": "https://manifest.googlevideo.com/a"},

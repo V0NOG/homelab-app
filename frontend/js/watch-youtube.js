@@ -1,4 +1,15 @@
 (() => {
+  const qualityOptions = [720, 1080, 1440, 2160];
+  window.PiMediaYouTubeDownloadQuality = {
+    options: qualityOptions,
+    get() {
+      const height = Number(localStorage.getItem('pimedia.youtube.offline-height'));
+      return qualityOptions.includes(height) ? height : 1080;
+    },
+    set(value) {
+      if (qualityOptions.includes(Number(value))) localStorage.setItem('pimedia.youtube.offline-height', value);
+    },
+  };
   const recommendations = window.PiMediaYouTubeRecommendations;
   const views = ['home', 'subscriptions', 'history'];
   const videoId = /^[\w-]{11}$/;
@@ -172,7 +183,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=13'].map(href => {
+      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=14'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -223,6 +234,7 @@
     }
 
     disconnectedCallback() {
+      this.videoMenu?.close();
       this.request++;
       this.suggestionRequest++;
       this.touchEvents?.abort();
@@ -817,7 +829,62 @@
       meta.append(node('strong', '', item.title), byline);
       button.append(thumb, meta);
       button.addEventListener('click', () => this.play(item, typeof queue === 'function' ? queue() : queue));
-      return button;
+      return this.videoActions(item, button);
+    }
+
+    videoActions(item, button) {
+      const card = node('div', 'video-actions' + (button.classList.contains('feature') ? ' featured-actions' : ''));
+      const trigger = this.makeButton('⋯', event => this.openVideoActions(item, trigger, event));
+      trigger.classList.add('video-more');
+      trigger.setAttribute('aria-label', 'More options for ' + item.title);
+      trigger.setAttribute('aria-expanded', 'false');
+      card.append(button, trigger);
+      card.addEventListener('contextmenu', event => {
+        event.preventDefault();
+        this.openVideoActions(item, trigger, event);
+      });
+      return card;
+    }
+
+    async openVideoActions(item, trigger, event) {
+      const wasOpen = this.videoMenu?.trigger === trigger;
+      this.videoMenu?.close();
+      if (wasOpen && event?.type !== 'contextmenu') return;
+      const popup = node('div', 'video-options');
+      const save = this.makeButton('Save offline', () => {
+        if (save.getAttribute('aria-disabled') === 'true') return;
+        close(true);
+        this.saveOffline(item);
+      });
+      const close = (restore = false) => {
+        controller.abort();
+        popup.remove();
+        trigger.setAttribute('aria-expanded', 'false');
+        this.videoMenu = null;
+        if (restore && trigger.isConnected) trigger.focus({ preventScroll: true });
+      };
+      const controller = new AbortController();
+      const { signal } = controller;
+      this.videoMenu = { trigger, close };
+      trigger.setAttribute('aria-expanded', 'true');
+      popup.append(save);
+      this.shadowRoot.append(popup);
+      const bounds = trigger.getBoundingClientRect();
+      const point = event?.type === 'contextmenu' ? [event.clientX, event.clientY] : [bounds.right - popup.offsetWidth, bounds.bottom + 4];
+      popup.style.left = Math.max(8, Math.min(point[0], innerWidth - popup.offsetWidth - 8)) + 'px';
+      popup.style.top = Math.max(8, Math.min(point[1], innerHeight - popup.offsetHeight - 8)) + 'px';
+      document.addEventListener('pointerdown', e => {
+        if (!e.composedPath().some(target => target === popup || target === trigger)) close();
+      }, { signal, capture: true });
+      window.addEventListener('scroll', e => { if (!e.composedPath().includes(popup)) close(); }, { signal, capture: true });
+      window.addEventListener('resize', () => close(), { signal });
+      popup.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(true); } }, { signal });
+      save.focus({ preventScroll: true });
+      const record = await window.PiMediaOffline?.getFile?.(this.offlineRoot(), item.id + '.mp4').catch(() => null);
+      if (this.offlineBusy.has(item.id) || record) {
+        save.textContent = record ? 'Saved offline' : 'Saving…';
+        save.setAttribute('aria-disabled', 'true');
+      }
     }
 
     list(container, title, items) {
@@ -911,6 +978,7 @@
     }
 
     renderBrowse() {
+      this.videoMenu?.close();
       const content = this.ui.content;
       content.toggleAttribute('data-home', this.view === 'home' && !this.query && !this.channelView);
       const followScroll = content.querySelector('.followed-channels')?.scrollLeft || 0;
@@ -1009,9 +1077,9 @@
             .map(item => [item.id, item])).values()];
           const companions = available.slice(0, available.length >= 4 ? 4 : 2);
           companions.forEach(item => featuredIds.add(item.id));
-          featured.append(feature, ...companions.map(item => this.card(item, companions)));
+          featured.append(this.videoActions(resumable, feature), ...companions.map(item => this.card(item, companions)));
           content.append(featured);
-        } else content.append(feature);
+        } else content.append(this.videoActions(resumable, feature));
       }
       this.list(content, this.recommendationFollows().length ? 'Recommended for you' : 'Related to what you watched', this.suggestions.filter(item => !featuredIds.has(item.id)));
       if (this.suggestions.length && (this.loadingMoreSuggestions || this.suggestionPages?.length)) {
@@ -1123,21 +1191,25 @@
 
     offlineRoot() { return 'youtube-' + API.cacheIdentity(); }
 
-    async saveOffline(item, button) {
+    async saveOffline(item) {
       const offline = window.PiMediaOffline;
       const owner = API.cacheIdentity();
       if (!offline?.saveFile || !owner || this.offlineBusy.has(item.id)) return;
       const rel = item.id + '.mp4';
+      const height = window.PiMediaYouTubeDownloadQuality.get();
       const root = this.offlineRoot();
       const job = 'youtube-offline:' + owner + ':' + item.id;
       const downloads = window.Alpine?.store('offlineDownloads');
       const app = window.Alpine?.store('app');
       this.offlineBusy.add(item.id);
-      button.disabled = true;
-      button.textContent = 'Preparing…';
       downloads?.upsert({ id: job, kind: 'video', title: item.title, subtitle: 'Preparing an offline copy', status: 'active', total: 100, progress: 1 });
       try {
-        const tracks = [...(this.player()?.subtitles || [])].sort((a, b) =>
+        if (await offline.getFile(root, rel)) {
+          downloads?.complete(job, { title: item.title, subtitle: 'Already saved offline' });
+          app?.toast?.('Already saved offline.', 'ok');
+          return;
+        }
+        const tracks = [...(this.player()?.item?.id === item.id ? this.player().subtitles : [])].sort((a, b) =>
           Number(b.index === this.player()?.subIndex) - Number(a.index === this.player()?.subIndex)).slice(0, 4);
         const captions = await Promise.all(tracks.map(async track => {
           try {
@@ -1153,9 +1225,8 @@
           root, rel, filename: rel, title: item.title, ext: 'mp4', browser_playable: true,
           youtube_id: item.id, youtube_owner: owner, youtube_subtitles: captions.filter(Boolean),
           poster_url: `https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`,
-        }, `/api/v1/youtube/offline/${item.id}`, progress => {
+        }, `/api/v1/youtube/offline/${item.id}?height=${height}`, progress => {
           const percent = progress.total > 1 ? Math.min(100, Math.round(progress.saved * 100 / progress.total)) : 0;
-          if (progress.saved) button.textContent = percent ? `Saving ${percent}%` : 'Saving…';
           downloads?.upsert({ id: job, kind: 'video', title: item.title, status: 'active',
             subtitle: progress.saved ? 'Saving to this device' : 'Preparing an offline copy', progress: percent || 1 });
         }, { headers: { Authorization: 'Bearer ' + token }, contentType: 'video/mp4',
@@ -1168,15 +1239,22 @@
         app?.toast?.(message, 'bad');
       } finally {
         this.offlineBusy.delete(item.id);
-        if (this.watchCurrent?.id === item.id) this.renderWatchInfo();
       }
     }
 
     renderWatchInfo() {
+      if (this.ui['watch-info']?.contains(this.videoMenu?.trigger)) this.videoMenu.close();
       const item = this.watchCurrent;
       if (!item) return;
       const content = this.ui['watch-info'];
-      content.replaceChildren(node('h1', '', item.title));
+      const title = node('div', 'watch-heading');
+      title.append(node('h1', '', item.title));
+      const more = this.makeButton('⋯', event => this.openVideoActions(item, more, event));
+      more.classList.add('video-more');
+      more.setAttribute('aria-label', 'More video options');
+      more.setAttribute('aria-expanded', 'false');
+      title.append(more);
+      content.replaceChildren(title);
       if (channelId.test(item.channel_id)) {
         const details = this.channelDetails.get(item.channel_id) || { id: item.channel_id, title: item.channel || 'YouTube channel' };
         const row = node('div', 'watch-channel');
@@ -1205,12 +1283,6 @@
         row.append(channel, button);
         content.append(row);
       }
-      const save = this.makeButton('Save offline', () => this.saveOffline(item, save));
-      save.classList.add('watch-save');
-      if (this.offlineBusy.has(item.id)) { save.disabled = true; save.textContent = 'Saving…'; }
-      else if (window.PiMediaOffline?.getFile) window.PiMediaOffline.getFile(this.offlineRoot(), item.id + '.mp4')
-        .then(record => { if (record) { save.textContent = 'Saved offline'; save.disabled = true; } }).catch(() => {});
-      content.append(save);
       if (item.description || item.views != null || item.upload_date) {
         const about = node('details', 'watch-description');
         const parts = [];
@@ -1289,7 +1361,7 @@
           if (this.isConnected && !this.query && ['ended', 'stop'].includes(event)) this.renderBrowse();
         },
         resolve: async position => {
-          const data = await API.ytPlay(item.id);
+          const data = await API.ytPlay(item.id, external.quality);
           Object.assign(current, {
             title: data.title || current.title, channel: data.channel || current.channel,
             channel_id: data.channel_id || current.channel_id, duration: data.duration || current.duration,

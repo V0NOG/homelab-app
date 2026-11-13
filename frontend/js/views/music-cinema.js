@@ -3168,7 +3168,7 @@ function musicCinemaView() {
       if (!item) return '';
       const bits = [];
       const artist = this.itemArtist(item);
-      const album = item.album?.name || (typeof item.album === 'string' ? item.album : item.album?.album) || item.albumName || '';
+      const album = this.itemAlbum(item);
       const kind = item.type || item.kind || '';
       if (artist && artist !== this.itemTitle(item)) bits.push(artist);
       if (album && album !== this.itemTitle(item)) bits.push(album);
@@ -3179,7 +3179,7 @@ function musicCinemaView() {
 
     itemAlbum(item) {
       if (!item) return '';
-      return item.album?.name || (typeof item.album === 'string' ? item.album : item.album?.album) || item.albumName || '';
+      return API.musicAlbumName(item.album?.name || (typeof item.album === 'string' ? item.album : item.album?.album)) || API.musicAlbumName(item.albumName);
     },
 
     itemPath(item) {
