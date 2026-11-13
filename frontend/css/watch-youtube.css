@@ -331,3 +331,8 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 
 .followed-channels { scrollbar-width: none; }
 .followed-channels::-webkit-scrollbar { display: none; }
+
+.filter-row { margin: 14px 0; }
+.filter-row [aria-pressed=true] { background: var(--yt-selection); color: var(--yt-selection-ink); }
+.search-sort { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--yt-muted); }
+.search-sort select { font: inherit; color: inherit; background: var(--yt-fill); border: 1px solid var(--yt-line); border-radius: 9px; padding: 6px 8px; }

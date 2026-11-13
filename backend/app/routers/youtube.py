@@ -15,6 +15,7 @@ import re
 import secrets
 import time
 from collections import Counter, OrderedDict
+from typing import Literal
 from difflib import SequenceMatcher
 import urllib.parse
 from html import escape
@@ -214,7 +215,7 @@ async def _public_videos(target: str, limit: int, *, start: int = 1) -> list[dic
          "channel_handle": item.get("uploader_id") or "",
          "duration": item.get("duration"),
          "upload_date": item.get("upload_date"),
-         "published_at_estimate": item.get("timestamp")}
+         "published_at_estimate": item.get("timestamp"), "views": item.get("view_count")}
         for item in (data.get("entries") or [])
         if isinstance(item, dict) and re.fullmatch(r"[A-Za-z0-9_-]{11}", str(item.get("id", "")))
     ]
@@ -331,18 +332,23 @@ async def youtube_channel(req: Request, channel_id: str):
 
 
 @router.get("/channels/{channel_id}/uploads")
-async def youtube_channel_uploads(req: Request, channel_id: str, page: int = Query(1, ge=1, le=50), refresh: bool = False):
+async def youtube_channel_uploads(req: Request, channel_id: str, page: int = Query(1, ge=1, le=50),
+                                  refresh: bool = False, sort: Literal["latest", "popular", "shorts"] = "latest"):
     require_auth(req)
     if not _CHANNEL_ID.fullmatch(channel_id):
         raise HTTPException(400, "Invalid YouTube channel")
-    url = f"https://www.youtube.com/channel/{channel_id}/videos"
+    if sort == "popular":
+        url = f"https://www.youtube.com/playlist?list=UULP{channel_id[2:]}"
+    else:
+        tab = "shorts" if sort == "shorts" else "videos"
+        url = f"https://www.youtube.com/channel/{channel_id}/{tab}"
     limit = 12
     if page == 1:
         items = await _cached_public_videos(url, limit, refresh=refresh)
     else:
         start = (page - 1) * limit + 1
         items = await _cached_public_data(
-            f"uploads:{channel_id}:{page}", lambda: _public_videos(url, limit, start=start),
+            f"uploads:{channel_id}:{sort}:{page}", lambda: _public_videos(url, limit, start=start),
         )
     return {"items": items, **({"next_page": page + 1} if len(items) == limit and page < 50 else {})}
 

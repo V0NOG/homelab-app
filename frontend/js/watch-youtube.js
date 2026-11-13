@@ -14,6 +14,9 @@
   const views = ['home', 'subscriptions', 'history'];
   const videoId = /^[\w-]{11}$/;
   const channelId = /^UC[\w-]{22}$/;
+  const channelFilters = [['latest', 'Latest'], ['popular', 'Popular'], ['shorts', 'Shorts']];
+  const searchTypes = [['all', 'All'], ['videos', 'Videos'], ['channels', 'Channels']];
+  const searchOrders = [['relevance', 'Relevance'], ['latest', 'Upload date'], ['popular', 'Most viewed']];
   const topics = [['featured', 'Explore'], ['film', 'Film & TV'], ['music', 'Music'], ['tech', 'Technology']];
   const icons = {
     account: '<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
@@ -147,6 +150,9 @@
       this.topic = 'featured';
       this.discovery = new Map();
       this.channelUploads = new Map();
+      this.channelFilter = 'latest';
+      this.searchType = 'all';
+      this.searchOrder = 'relevance';
       this.followedArtwork = new IntersectionObserver(entries => {
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
@@ -183,7 +189,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=15'].map(href => {
+      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=16'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -364,24 +370,26 @@
     }
 
     async loadChannel(id, page = 1, refresh = false) {
-      const previous = this.channelUploads.get(id);
+      const sort = this.channelFilter;
+      const key = id + ':' + sort;
+      const previous = this.channelUploads.get(key);
       if (previous?.loading || (page === 1 && previous && !previous.error && !refresh)) {
         this.renderBrowse();
         return;
       }
       const existing = page === 1 && !refresh ? [] : previous?.items || [];
-      this.channelUploads.set(id, { items: existing, loading: true, nextPage: previous?.nextPage });
+      this.channelUploads.set(key, { items: existing, loading: true, nextPage: previous?.nextPage });
       this.renderBrowse();
       try {
-        const { items, next_page } = await API.ytChannelUploads(id, page, refresh);
+        const { items, next_page } = await API.ytChannelUploads(id, page, refresh, sort);
         const videos = new Map([...(page === 1 ? [] : existing), ...(items || [])].map(video => [video.id, video]));
-        this.channelUploads.set(id, { items: [...videos.values()], nextPage: next_page });
+        this.channelUploads.set(key, { items: [...videos.values()], nextPage: next_page });
       } catch (error) {
-        this.channelUploads.set(id, {
+        this.channelUploads.set(key, {
           items: existing, nextPage: previous?.nextPage, error: error.message || 'Could not load channel uploads.',
         });
       }
-      if (this.isConnected && this.channelView?.id === id) this.renderBrowse();
+      if (this.isConnected && this.channelView?.id === id && this.channelFilter === sort) this.renderBrowse();
     }
 
     async loadChannelDetails(id) {
@@ -418,6 +426,7 @@
       if (!channelId.test(channel.id)) return;
       if (!this.channelView) this.channelScroll = this.scroller()?.scrollTop || 0;
       this.channelView = channel;
+      this.channelFilter = 'latest';
       this.status('');
       this.loadChannel(channel.id);
       this.loadChannelDetails(channel.id);
@@ -740,7 +749,10 @@
     }
 
     async recommendationCandidates(seeds, channels, refresh = false) {
-      const topics = [...new Set(seeds.map(item => recommendations.query(item.title)).filter(Boolean))];
+      const channelFilters = [['latest', 'Latest'], ['popular', 'Popular'], ['shorts', 'Shorts']];
+  const searchTypes = [['all', 'All'], ['videos', 'Videos'], ['channels', 'Channels']];
+  const searchOrders = [['relevance', 'Relevance'], ['latest', 'Upload date'], ['popular', 'Most viewed']];
+  const topics = [...new Set(seeds.map(item => recommendations.query(item.title)).filter(Boolean))];
       const uploads = [...new Set(channels.filter(id => channelId.test(id)))];
       const groups = await Promise.all([
         ...topics.map(topic => this.recommendationSource('topic:' + topic, () => API.ytRecommendationCandidates(topic))),
@@ -772,7 +784,10 @@
       const uploads = await this.recommendationCandidates([], channels, refresh);
       if (!active()) return;
       const subscribed = [...linked, ...uploads];
-      const topics = recommendations.seeds(subscribed.filter(row => row.title));
+      const channelFilters = [['latest', 'Latest'], ['popular', 'Popular'], ['shorts', 'Shorts']];
+  const searchTypes = [['all', 'All'], ['videos', 'Videos'], ['channels', 'Channels']];
+  const searchOrders = [['relevance', 'Relevance'], ['latest', 'Upload date'], ['popular', 'Most viewed']];
+  const topics = recommendations.seeds(subscribed.filter(row => row.title));
       if (subscribed.length) publish(subscribed, topics);
       const seeds = [...recommendations.seeds(history), ...topics].slice(0, history.length ? 3 : 2);
       const matches = await this.recommendationCandidates(seeds, []);
@@ -1033,6 +1048,19 @@
       if (followed) followed.scrollLeft = followScroll;
     }
 
+    filterButtons(label, options, value, select) {
+      const bar = node('div', 'channel-row filter-row');
+      bar.setAttribute('role', 'group');
+      bar.setAttribute('aria-label', label);
+      for (const [key, title] of options) {
+        const button = this.makeButton(title, () => select(key));
+        button.dataset.filter = key;
+        button.setAttribute('aria-pressed', String(value === key));
+        bar.append(button);
+      }
+      return bar;
+    }
+
     renderBrowseContent(content) {
       if (!this.browseTouch) this.ui.segments.style.setProperty('--tab-position', views.indexOf(this.view));
       this.ui.segments.toggleAttribute('data-selected', !this.query);
@@ -1040,9 +1068,15 @@
         button.setAttribute('aria-pressed', String(!this.query && button.dataset.view === this.view)));
       if (this.channelView) {
         const channel = this.channelView;
-        const uploads = this.channelUploads.get(channel.id);
+        const uploads = this.channelUploads.get(channel.id + ':' + this.channelFilter);
         content.append(this.makeButton('Back', () => this.closeChannel()), this.channelCard(channel, true));
-        if (uploads?.items?.length) this.list(content, 'Uploads', uploads.items);
+        content.append(this.filterButtons('Channel uploads', channelFilters, this.channelFilter, filter => {
+          if (filter === this.channelFilter) return;
+          this.channelFilter = filter;
+          this.loadChannel(channel.id);
+          this.shadowRoot.querySelector('[aria-label="Channel uploads"] [aria-pressed="true"]')?.focus({ preventScroll: true });
+        }));
+        if (uploads?.items?.length) this.list(content, '', uploads.items);
         if (uploads?.error) {
           this.empty(content, 'Uploads unavailable', uploads.error)
             .append(this.makeButton('Try again', () => this.loadChannel(channel.id, uploads.nextPage || 1)));
@@ -1056,8 +1090,39 @@
         return;
       }
       if (this.query) {
-        for (const channel of this.searchChannels) content.append(this.channelCard(channel));
-        this.list(content, 'Search results', this.searchResults);
+        content.append(this.filterButtons('Result type', searchTypes, this.searchType, type => {
+          this.searchType = type;
+          this.renderBrowse();
+          this.shadowRoot.querySelector('[aria-label="Result type"] [aria-pressed="true"]')?.focus({ preventScroll: true });
+        }));
+        if (this.searchType !== 'videos') {
+          for (const channel of this.searchChannels) content.append(this.channelCard(channel));
+          if (this.searchType === 'channels' && !this.searching && !this.searchChannels.length) {
+            content.append(node('p', 'status', 'No matching channels.'));
+          }
+        }
+        if (this.searchType !== 'channels' && this.searchResults.length) {
+          const label = node('label', 'search-sort', 'Sort videos');
+          const order = node('select');
+          for (const [key, title] of searchOrders) {
+            const option = node('option', '', title);
+            option.value = key;
+            order.append(option);
+          }
+          order.value = this.searchOrder;
+          order.addEventListener('change', () => {
+            this.searchOrder = order.value;
+            this.renderBrowse();
+            this.shadowRoot.querySelector('.search-sort select')?.focus({ preventScroll: true });
+          });
+          label.append(order);
+          content.append(label);
+          const items = [...this.searchResults];
+          const date = item => Number(item.published_at_estimate) || Date.parse(String(item.upload_date || '').replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3')) / 1000 || 0;
+          if (this.searchOrder === 'latest') items.sort((a, b) => date(b) - date(a));
+          if (this.searchOrder === 'popular') items.sort((a, b) => (b.views ?? -1) - (a.views ?? -1));
+          this.list(content, 'Search results', items);
+        }
         return;
       }
       const history = this.history();
@@ -1457,6 +1522,9 @@
         return;
       }
       this.query = query;
+      this.searching = true;
+      this.searchType = 'all';
+      this.searchOrder = 'relevance';
       this.searchResults = [];
       this.searchChannels = [];
       this.renderBrowse();
@@ -1464,13 +1532,17 @@
       try {
         const { items, channels } = prefetched || await API.ytSearch(query);
         if (request !== this.request) return;
+        this.searching = false;
         this.searchResults = items || [];
         this.searchChannels = channels || [];
         this.renderBrowse();
         this.searchChannels.forEach(channel => this.loadChannelDetails(channel.id));
-        this.status(this.searchResults.length ? '' : 'No videos found.');
+        this.status(this.searchResults.length || this.searchChannels.length ? '' : 'No matches found.');
       } catch (error) {
-        if (request === this.request) this.status(error.message || 'YouTube search failed.');
+        if (request === this.request) {
+          this.searching = false;
+          this.status(error.message || 'YouTube search failed.');
+        }
       }
     }
   }
@@ -1487,6 +1559,12 @@
 
     target() {
       return this.$el.closest('.torrentDesktopV3Workspace')?.querySelector('pm-youtube[workspace]');
+    },
+    clear() {
+      this.schedule('');
+      const target = this.target();
+      if (target?.query) target.switchView(target.view);
+      this.$refs.search.focus({ preventScroll: true });
     },
     dismiss() {
       clearTimeout(this.timer);
