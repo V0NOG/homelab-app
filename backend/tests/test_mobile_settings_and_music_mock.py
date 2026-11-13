@@ -62,12 +62,12 @@ def test_home_offline_files_desktop_redesigns_and_workout_return_are_functional(
         'PIMEDIA / FILES',
         'class="offlineDesktopV3Content"',
         'class="filesDesktopV3Content"',
-        'Available without PiMedia',
         'Recent offline files',
         "mobileVisitApp('files')",
         "mobileVisitApp('offline')",
     ):
         assert marker in html
+    assert "Available without PiMedia" not in html
     for method in (
         "homeDesktopSetSection(section)",
         "homeDesktopVisitApp(tab)",
