@@ -24,7 +24,7 @@
   <link rel="stylesheet" href="/css/app.css?v=455" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
   <link rel="stylesheet" href="/css/glass-sweep.css?v=6" />
-  <link rel="stylesheet" href="/css/glass.css?v=16" />
+  <link rel="stylesheet" href="/css/glass.css?v=17" />
   <link rel="stylesheet" href="/css/glass-pages.css?v=19" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=21" />
@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '612';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '613';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -1980,8 +1980,9 @@
                 <input type="search" role="combobox" aria-label="Search YouTube" placeholder="Search YouTube or paste a link"
                        maxlength="500" required autocomplete="off" aria-autocomplete="list" aria-controls="yt-navbar-suggestions"
                        :aria-expanded="open" :aria-activedescendant="open && active >= 0 ? 'yt-suggestion-' + active : null"
-                       x-model="query" @input="schedule($event.target.value)" @focus="schedule()"
+                       x-ref="search" x-model="query" @input="schedule($event.target.value)" @focus="schedule()"
                        @keydown.down.prevent.stop="step(1)" @keydown.up.prevent.stop="step(-1)" @keydown.escape.stop="dismiss()">
+                <button type="button" class="ytSearchClear" x-show="query" x-cloak @click="clear()" aria-label="Clear YouTube search" title="Clear search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
                 <button type="submit">Search</button>
               </form>
               <section class="torrentDesktopV3TopDropdown" x-show="open" x-cloak id="yt-navbar-suggestions" role="listbox" aria-label="YouTube suggestions">
@@ -9601,7 +9602,7 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=327"></script>
-<script defer src="/js/api.js?v=542"></script>
+<script defer src="/js/api.js?v=543"></script>
 <script defer src="/js/offline.js?v=420"></script>
 <script defer src="/js/app.js?v=493"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
@@ -9627,7 +9628,7 @@
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
 <script defer src="/js/youtube-recommendations.js?v=4"></script>
 <script defer src="/js/youtube-profile.js?v=2"></script>
-<script defer src="/js/watch-youtube.js?v=21"></script>
+<script defer src="/js/watch-youtube.js?v=22"></script>
 <script defer src="/js/phone/pm3.js?v=561"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>

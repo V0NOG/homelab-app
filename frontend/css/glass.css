@@ -690,3 +690,15 @@ html.gs-glass #yt-navbar-suggestions > button > span:first-child {
 html.gs-glass #yt-navbar-suggestions > button[data-kind="channel"] > span:first-child {
   border-radius: 50% !important;
 }
+
+html.gs-glass .torrentDesktopV3TopSearch:has(.ytSearchClear) input::-webkit-search-cancel-button { display: none; }
+html.gs-glass .torrentDesktopV3TopSearch > button.ytSearchClear {
+  display: grid !important; place-items: center; flex: 0 0 28px;
+  width: 28px !important; height: 28px !important; min-width: 0 !important;
+  padding: 0 !important; border: 0 !important; border-radius: 50% !important;
+  color: var(--gs-ink-mute) !important; background: transparent !important; box-shadow: none !important;
+}
+html.gs-glass .torrentDesktopV3TopSearch > button.ytSearchClear:hover {
+  color: var(--gs-ink) !important; background: var(--gs-hover) !important;
+}
+html.gs-glass .torrentDesktopV3TopSearch > .ytSearchClear svg { width: 15px !important; height: 15px !important; }

@@ -554,8 +554,8 @@ const API = (() => {
     ytStop: (token) => del(`/api/v1/youtube/playback/${encodeURIComponent(token)}`),
     ytDiscover: (topic, refresh = false) => get(`/api/v1/youtube/discover?${qs({ topic, refresh: refresh || undefined })}`, { timeoutMs: 30000 }),
     ytChannel: (id) => get(`/api/v1/youtube/channels/${encodeURIComponent(id)}`, { timeoutMs: 26000 }),
-    ytChannelUploads: (id, page = 1, refresh = false) => {
-      const params = qs({ page: page > 1 ? page : undefined, refresh: refresh || undefined });
+    ytChannelUploads: (id, page = 1, refresh = false, sort = 'latest') => {
+      const params = qs({ page: page > 1 ? page : undefined, refresh: refresh || undefined, sort: sort === 'latest' ? undefined : sort });
       return get(`/api/v1/youtube/channels/${encodeURIComponent(id)}/uploads${params ? '?' + params : ''}`, { timeoutMs: 30000 });
     },
     ytRecommendationCandidates: (q) => get(`/api/v1/youtube/recommendation-candidates?${qs({ q, limit: 24 })}`, { timeoutMs: 26000 }),
