@@ -529,6 +529,7 @@ def _tracks(source: dict, selected_audio: Optional[int]) -> tuple[list[dict], di
             "index": s["Index"], "codec": codec,
             "label": s.get("DisplayTitle") or s.get("Title") or _lang(s.get("Language")) or f"Subtitles {len(subs) + 1}",
             "language": _lang(s.get("Language")), "default": bool(s.get("IsDefault")), "forced": bool(s.get("IsForced")),
+            "external": bool(s.get("IsExternal")),
         }
     return audio, subs
 

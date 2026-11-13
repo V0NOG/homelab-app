@@ -377,7 +377,7 @@
           if (!this.open || this.closing || load !== this._loadSerial) return;
           if (appleMobile && data.background_audio_url) this.prepareBackgroundAudio(data.background_audio_url);
           if (opts.keepSub != null) this.setSub(opts.keepSub, false);
-          else this._autoSub();
+          else this._autoSub(opts.subLanguage);
           if (!this.subtitles.length && data.can_fetch_subtitles) this._fetchMissingSubs(data.token);
         } catch (e) {
           if (load !== this._loadSerial || this.closing) return;
@@ -591,14 +591,23 @@
         if (v) { v.removeAttribute('src'); try { v.load(); } catch {} }
       },
 
-      _autoSub() {
-        const p = readPrefs();
-        if (p.subLang) {
-          const match = this.subtitles.find(s => !s.forced && s.language === p.subLang) || this.subtitles.find(s => s.language === p.subLang);
+      _preferredSub(language) {
+        const matches = this.subtitles.filter(s => !language || s.language === language);
+        return matches.find(s => !s.forced && !s.external) || matches.find(s => !s.forced)
+          || matches.find(s => !s.external) || matches[0];
+      },
+
+      _autoSub(language = readPrefs().subLang) {
+        if (language) {
+          const match = this._preferredSub(language);
           if (match) return this.setSub(match.index, false);
         }
-        const initial = this.subtitles.find(s => s.forced) || this.subtitles.find(s => s.default);
-        this.setSub(initial?.index ?? -1, false);
+        const forced = this.subtitles.find(s => s.forced && !s.external) || this.subtitles.find(s => s.forced);
+        const defaults = this.subtitles.filter(s => s.default);
+        const initial = forced || defaults.find(s => !s.external) || defaults[0];
+        const embedded = initial?.external && !initial.forced && initial.language
+          ? this.subtitles.find(s => !s.external && !s.forced && s.language === initial.language) : null;
+        this.setSub((embedded || initial)?.index ?? -1, false);
       },
 
       async setSub(index, remember = true) {
@@ -657,7 +666,7 @@
       toggleSubs() {
         if (this.subIndex >= 0) return this.setSub(-1);
         const p = readPrefs();
-        const pick = this.subtitles.find(s => s.language === p.subLang && !s.forced) || this.subtitles.find(s => !s.forced) || this.subtitles[0];
+        const pick = (p.subLang && this._preferredSub(p.subLang)) || this._preferredSub();
         if (pick) this.setSub(pick.index);
       },
 
@@ -910,7 +919,10 @@
         this.cancelUpNext();
         try {
           if (this.external?.playNext) await this.external.playNext();
-          else await this.play(next.id, { item: next, start: 0, keepSub: this.subIndex, keepMini: this.minimized });
+          else await this.play(next.id, {
+            item: next, start: 0, keepSub: this.subIndex < 0 ? -1 : undefined,
+            subLanguage: this.selectedSub()?.language, keepMini: this.minimized,
+          });
         } finally {
           this.advancing = false;
         }
