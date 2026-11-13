@@ -195,7 +195,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=19'].map(href => {
+      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=20'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -637,7 +637,13 @@
       if (gesture.axis === 'refresh' && gesture.distance >= 66) this.refreshBrowse();
     }
 
-    navigateView(view) {
+    async navigateView(view) {
+      if (this.watchCurrent) {
+        const player = this.player();
+        if (player?.external?.inlineSlot === this.ui['video-slot']) await player.close();
+        else this.closeWatch();
+        if (this.watchCurrent) return;
+      }
       const direction = Math.sign(views.indexOf(view) - views.indexOf(this.view));
       this.tabAnimation?.cancel();
       this.switchView(view);
@@ -901,7 +907,19 @@
       const saveLabel = node('span', '', 'Save offline');
       save.classList.add('video-option');
       save.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4-4 4 4 4-4M5 16v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3"/></svg>';
-      save.append(saveLabel);
+      const tile = node('span', 'video-option-icon');
+      tile.append(save.firstElementChild);
+      save.append(tile, saveLabel);
+      popup.append(save);
+      const close = this.openOptions(popup, trigger);
+      const record = await window.PiMediaOffline?.getFile?.(this.offlineRoot(), item.id + '.mp4').catch(() => null);
+      if (this.offlineBusy.has(item.id) || record) {
+        saveLabel.textContent = record ? 'Saved offline' : 'Saving…';
+        save.setAttribute('aria-disabled', 'true');
+      }
+    }
+
+    openOptions(popup, trigger) {
       const close = (restore = false) => {
         controller.abort();
         popup.remove();
@@ -913,7 +931,6 @@
       const { signal } = controller;
       this.videoMenu = { trigger, close };
       trigger.setAttribute('aria-expanded', 'true');
-      popup.append(save);
       if (popup.showPopover) popup.popover = 'manual';
       this.shadowRoot.append(popup);
       popup.showPopover?.();
@@ -927,18 +944,59 @@
         ? bounds.bottom + 3 : bounds.top - popup.offsetHeight - 3;
       popup.style.left = Math.max(left + 8, Math.min(x, right - popup.offsetWidth - 8)) + 'px';
       popup.style.top = Math.max(top + 8, Math.min(y, bottom - popup.offsetHeight - 8)) + 'px';
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        popup.style.transformOrigin = y > bounds.top ? 'top right' : 'bottom right';
+        popup.animate([{ opacity: 0, scale: .96 }, { opacity: 1, scale: 1 }],
+          { duration: 170, easing: 'cubic-bezier(.2,.75,.2,1)' });
+      }
       document.addEventListener('pointerdown', e => {
         if (!e.composedPath().some(target => target === popup || target === trigger)) close();
       }, { signal, capture: true });
       window.addEventListener('scroll', e => { if (!e.composedPath().includes(popup)) close(); }, { signal, capture: true });
       window.addEventListener('resize', () => close(), { signal });
       popup.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(true); } }, { signal });
-      save.focus({ preventScroll: true });
-      const record = await window.PiMediaOffline?.getFile?.(this.offlineRoot(), item.id + '.mp4').catch(() => null);
-      if (this.offlineBusy.has(item.id) || record) {
-        saveLabel.textContent = record ? 'Saved offline' : 'Saving…';
-        save.setAttribute('aria-disabled', 'true');
-      }
+      const buttons = [...popup.querySelectorAll('button')];
+      popup.addEventListener('keydown', e => {
+        const index = buttons.indexOf(this.shadowRoot.activeElement);
+        const next = { ArrowDown: (index + 1) % buttons.length, ArrowUp: (index + buttons.length - 1) % buttons.length,
+          Home: 0, End: buttons.length - 1 }[e.key];
+        if (next == null) return;
+        e.preventDefault();
+        buttons[next]?.focus();
+      }, { signal });
+      (popup.querySelector('[aria-checked="true"]') || buttons[0])?.focus({ preventScroll: true });
+      return close;
+
+    }
+
+    searchSort() {
+      const order = searchOrders.find(([key]) => key === this.searchOrder)[1];
+      const trigger = this.makeButton('', () => {
+        const wasOpen = this.videoMenu?.trigger === trigger;
+        this.videoMenu?.close();
+        if (wasOpen) return;
+        const popup = node('div', 'video-options');
+        popup.setAttribute('role', 'menu');
+        popup.setAttribute('aria-label', 'Sort videos');
+        for (const [key, title] of searchOrders) {
+          const option = this.makeButton(title, () => {
+            this.searchOrder = key;
+            this.renderBrowse();
+            this.shadowRoot.querySelector('.search-sort')?.focus({ preventScroll: true });
+          });
+          option.classList.add('video-option');
+          option.setAttribute('role', 'menuitemradio');
+          option.setAttribute('aria-checked', String(key === this.searchOrder));
+          popup.append(option);
+        }
+        this.openOptions(popup, trigger);
+      });
+      trigger.classList.add('search-sort');
+      trigger.setAttribute('aria-haspopup', 'menu');
+      trigger.setAttribute('aria-expanded', 'false');
+      trigger.append(node('span', '', 'Sort videos'), node('strong', '', order));
+      trigger.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>');
+      return trigger;
     }
 
     list(container, title, items) {
@@ -1081,7 +1139,8 @@
       if (!this.browseTouch) this.ui.segments.style.setProperty('--tab-position', views.indexOf(this.view));
       this.ui.segments.toggleAttribute('data-selected', !this.query);
       this.ui.segments.querySelectorAll('button').forEach(button =>
-        button.setAttribute('aria-pressed', String(!this.query && button.dataset.view === this.view)));
+        button.setAttribute('aria-pressed', String(!this.query && !this.channelView && button.dataset.view === this.view)));
+      if (this.hasAttribute('workspace')) this.dispatchEvent(new CustomEvent('pimedia:youtube-view', { bubbles: true }));
       if (this.channelView) {
         const channel = this.channelView;
         const uploads = this.channelUploads.get(channel.id + ':' + this.channelFilter);
@@ -1118,22 +1177,7 @@
           }
         }
         if (this.searchType !== 'channels' && this.searchResults.length) {
-          const label = node('label', 'search-sort');
-          label.append(node('span', '', 'Sort videos'));
-          const order = node('select');
-          for (const [key, title] of searchOrders) {
-            const option = node('option', '', title);
-            option.value = key;
-            order.append(option);
-          }
-          order.value = this.searchOrder;
-          order.addEventListener('change', () => {
-            this.searchOrder = order.value;
-            this.renderBrowse();
-            this.shadowRoot.querySelector('.search-sort select')?.focus({ preventScroll: true });
-          });
-          label.append(order);
-          content.append(label);
+          content.append(this.searchSort());
           const items = [...this.searchResults];
           const date = item => Number(item.published_at_estimate) || Date.parse(String(item.upload_date || '').replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3')) / 1000 || 0;
           if (this.searchOrder === 'latest') items.sort((a, b) => date(b) - date(a));
