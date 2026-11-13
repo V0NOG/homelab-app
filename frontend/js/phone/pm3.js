@@ -1267,7 +1267,7 @@
     const hero = typeof d.hero === 'function' ? d.hero(p) : d.hero;
     const root = !!d.root;
     let main;
-    const localKind = app()?.offlineMode && !d.imm && r !== 'youtube' && r !== 'offline' ? ({
+    const localKind = app()?.offlineMode && !d.imm && !['youtube', 'offline', 'dl'].includes(r) ? ({
       watch: 'video', music: 'music', read: 'read', search: 'all',
     })[S.tab] : '';
     try {
@@ -2108,8 +2108,9 @@
     tab: 'any', large: 'Downloads', title: 'Downloads',
     body() {
       need('musicQueue', null, 10000);
-      const k = ui('dl', 'server');
-      let h = `<div class="pad">${seg('dl', [['server', 'Server'], ['phone', 'This ' + phoneName()]], k)}</div>`;
+      const offline = app()?.offlineMode;
+      const k = offline ? 'phone' : ui('dl', 'server');
+      let h = offline ? H('This ' + phoneName()) : `<div class="pad">${seg('dl', [['server', 'Server'], ['phone', 'This ' + phoneName()]], k)}</div>`;
       if (k === 'phone') {
         need('offline', loadOffline, 15000);
         const c = app()?.offlineMediaCounts || {};
@@ -2741,7 +2742,9 @@
       if (!vw) return false;
       const c = S.classic;
       if (c) c.close = () => { holdOn(false); try { if (stillOpen(vw) && close) close(vw); } catch { /* reader already gone */ } };
-      Promise.resolve().then(() => open(vw)).catch(e => {
+      Promise.resolve().then(() => open(vw)).then(result => {
+        if (result === false && S.classic === c) exitClassic();
+      }).catch(e => {
         if (S.classic === c) exitClassic();
         holdOn(false);
         toast((e && e.message) || "Couldn't open that");
@@ -2764,9 +2767,10 @@
       readerTimer = setInterval(() => {
         n += 1;
         check();
-        if (!seen && n > 160) { clearInterval(readerTimer); stopReaderWatch(); }
-        // A reader that never shows leaves the page it opened visible.
-        if (!seen && n === 60 && S.hold) holdOn(false);
+        if (!seen && n > 160 && S.classic === c) {
+          clearInterval(readerTimer); stopReaderWatch(); exitClassic();
+          toast("Couldn't open the reader");
+        }
       }, 150);
       return true;
     }, 'Reader');
@@ -3135,7 +3139,7 @@
       else if (r.k === 'audio') await vw.playOfflineAudiobook(r.item);
       else if (r.k === 'video' || r.k === 'youtube') { if (!(await vw.playVideoInPlayer(r.item))) toast("This video can't play in the browser"); }
       else if (r.k === 'book') {
-        readerMode('offline', v => { v.setTab('books'); return v.openBook(r.item); }, v => !!(v.bookReader && v.bookReader.bookReaderItem), v => { v.closeBook(); v.setBookView('library'); });
+        readerMode('books', v => v.openOfflineBook(r.item), v => v.section === 'reader' && !!v.bookReaderItem, v => v.closeBookReader(), v => !!v.bookReaderItem);
         await offReaderSettled();
       }
     } catch (e) { toast(e.message || "Couldn't open it"); }
@@ -4089,7 +4093,7 @@
         closeSheet();
         if (rec) {
           offBusy(p.i);
-          readerMode('offline', v => { v.setTab('manga'); return v.openManga(rec); }, v => !!(v.mangaReader && v.mangaReader.open), v => v.closeMangaReader());
+          readerMode('manga_cinema', v => v.openOfflineRecord(rec), v => v.section === 'reader' && !!v.readerOpen, v => v.closeReader(), v => !!v.readerOpen);
           offReaderSettled().then(() => offBusy(null));
         }
         break;
