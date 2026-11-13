@@ -455,7 +455,11 @@
   // leaving it. Back pressed inside the app consumes its entry quietly.
   let depth = 0, skipPop = 0;
   function pushHist() { try { history.pushState({ pm3: true }, ''); depth += 1; } catch { /* sandboxed */ } }
-  function popHist() { if (depth > 0) { depth -= 1; skipPop += 1; try { history.back(); } catch { skipPop -= 1; } } }
+  function popHist(count = 1) {
+    const steps = Math.min(depth, count);
+    if (!steps) return;
+    try { history.go(-steps); depth -= steps; skipPop += 1; } catch { /* sandboxed */ }
+  }
   function onPop() {
     if (skipPop > 0) { skipPop -= 1; return; }
     depth = Math.max(0, depth - 1);
@@ -472,20 +476,18 @@
     return S.stacks[t];
   }
   const cur = () => { const s = stack(); return s[s.length - 1]; };
-  // Back returns to the page you were actually on, even when that was on
-  // another tab: every page opened and every tab switch remembers where you
-  // were (the tab and its whole page stack), one entry per history step.
+  // Browser history is chronological. In-app Back follows the active tab's
+  // stack so a quick visit to another bottom tab doesn't change its parent.
   function remember() {
     if (!S.trail) S.trail = [];
     S.trail.push({ t: S.tab, s: stack().slice() });
     if (S.trail.length > 60) S.trail.shift();
   }
-  // The page Back would show: the last remembered place, or the page below.
   function backTarget() {
-    const tr = S.trail || [];
-    if (tr.length) { const e = tr[tr.length - 1]; return e.s[e.s.length - 1]; }
     const s = stack();
-    return s.length > 1 ? s[s.length - 2] : null;
+    if (s.length > 1) return s[s.length - 2];
+    if (S.tab === 'search') return stack(S.prevTab || 'home').at(-1);
+    return null;
   }
   // The live page; a page that is animating away carries .txo and is skipped.
   const scroller = () => shadow && shadow.querySelector('.app:not(.txo) > .scroll');
@@ -525,7 +527,7 @@
   function back(fromPop) {
     if (S.sheet) { S.sheet = null; if (!fromPop) popHist(); render(true); return true; }
     const tr = S.trail || [];
-    if (tr.length) {
+    if (tr.length && fromPop) {
       const to = tr.pop();
       const sameTab = to.t === S.tab, depthWas = stack().length;
       const leaving = R[cur().r] || {};
@@ -545,13 +547,20 @@
     if (s.length > 1) {
       const leaving = R[cur().r] || {};
       s.pop();
-      if (!fromPop) popHist();
+      if (!fromPop) {
+        const index = tr.findLastIndex(entry => entry.t === S.tab && entry.s.at(-1) === s.at(-1));
+        const steps = index >= 0 ? tr.splice(index).length : 1;
+        popHist(steps);
+      }
       // Safari's own edge swipe already animates a browser back; don't add a second slide on top.
       if (!(fromPop && ios() && !standalone())) motion(leaving.imm ? 'down' : 'pop');
       render();
       return true;
     }
-    if (S.tab === 'search') { S.tab = S.prevTab || 'home'; motion('tab'); render(); return true; }
+    if (S.tab === 'search') {
+      if (!fromPop) { tr.pop(); popHist(); }
+      S.tab = S.prevTab || 'home'; motion('tab'); render(); return true;
+    }
     return false;
   }
 
