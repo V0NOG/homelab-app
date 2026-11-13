@@ -22,9 +22,6 @@
     back: '<path d="m14 6-6 6 6 6"/>',
     account: '<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
     search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
-    play: '<path fill="currentColor" stroke="none" d="M8 5v14l11-7z"/>',
-    pause: '<path d="M9 6v12m6-12v12"/>',
-    expand: '<path d="M8 5H5v3m11-3h3v3M5 16v3h3m11-3v3h-3"/>',
     clear: '<path d="m8 8 8 8m0-8-8 8"/>',
   };
   const icon = name => `<svg viewBox="0 0 24 24" class="${name}" aria-hidden="true">${icons[name]}</svg>`;
@@ -119,14 +116,6 @@
             <div class="watch-layout">
               <div class="watch-player">
                 <div class="video-slot"></div>
-                <div class="watch-mini-actions" hidden>
-                  <button type="button" class="watch-mini-reveal" aria-label="Show mini player controls" aria-expanded="false"></button>
-                  <div class="watch-mini-controls" inert>
-                    <button type="button" class="watch-mini-expand" aria-label="Expand video">${icon('expand')}</button>
-                    <button type="button" class="watch-mini-playback" aria-label="Pause">${icon('pause')}</button>
-                    <button type="button" class="watch-mini-close" aria-label="Close mini player">${icon('clear')}</button>
-                  </div>
-                </div>
               </div>
               <article>
                 <div class="watch-info"></div>
@@ -176,38 +165,6 @@
         }
       }, { rootMargin: '0px 160px' });
       const frame = this.ui['video-slot'].parentElement;
-      this.miniActions = frame.querySelector('.watch-mini-actions');
-      this.miniReveal = this.miniActions.querySelector('.watch-mini-reveal');
-      this.miniControls = this.miniActions.querySelector('.watch-mini-controls');
-      this.miniPlayback = this.miniActions.querySelector('.watch-mini-playback');
-      this.miniActions.addEventListener('pointerenter', event => {
-        if (event.pointerType === 'mouse') this.showMiniControls(true);
-      });
-      this.miniActions.addEventListener('pointerleave', event => {
-        if (event.pointerType === 'mouse' && !this.miniControls.contains(this.shadowRoot.activeElement)) {
-          this.showMiniControls(false);
-        }
-      });
-      this.miniReveal.addEventListener('click', () => {
-        const open = this.miniControls.inert;
-        this.showMiniControls(open);
-        if (open) this.miniPlayback.focus({ preventScroll: true });
-      });
-      this.miniActions.addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || this.miniControls.inert) return;
-        event.stopPropagation();
-        this.showMiniControls(false);
-        this.miniReveal.focus({ preventScroll: true });
-      });
-      this.miniPlayback.addEventListener('click', () => this.player()?.toggle());
-      for (const event of ['play', 'pause', 'ended']) {
-        frame.addEventListener(event, () => {
-          if (!this.miniControls.inert) this.syncMiniPlayback();
-        }, true);
-      }
-      this.miniActions.querySelector('.watch-mini-expand').addEventListener('click', () => this.setMinimized(false));
-      this.miniActions.querySelector('.watch-mini-close').addEventListener('click', () => this.closeMini());
-
       frame.addEventListener('pointerdown', event => this.startWatchDismiss(event));
       frame.addEventListener('pointermove', event => this.moveWatchDismiss(event));
       frame.addEventListener('pointerup', event => {
@@ -251,7 +208,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=14', '/css/watch-youtube.css?v=37'].map(href => {
+      const links = ['/css/watch.css?v=15', '/css/watch-youtube.css?v=38'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -325,7 +282,10 @@
       this.followedArtwork.disconnect();
       this.recommendationObserver.disconnect();
       clearInterval(this.watchTimer);
-      if (this.player()?.external?.inlineSlot === this.ui['video-slot']) this.player().close();
+      const player = this.player();
+      if (player?.external?.inlineSlot === this.ui['video-slot'] && !player.minimized && !player.closing) {
+        player.minimizeVideo();
+      }
     }
 
     legacyProfile() {
@@ -1497,55 +1457,16 @@
         animation.cancel();
       }
       page.style.translate = '';
-      if (close && this.watchCurrent === current) this.setMinimized(true);
+      if (close && this.watchCurrent === current) this.player()?.minimizeVideo();
       setTimeout(() => { this.dismissAnimation = false; }, 0);
     }
 
-    syncMiniPlayback() {
-      const paused = this.player()?.video()?.paused;
-      const label = paused ? 'Play' : 'Pause';
-      if (this.miniPlayback.getAttribute('aria-label') === label) return;
-      this.miniPlayback.setAttribute('aria-label', label);
-      this.miniPlayback.innerHTML = icon(paused ? 'play' : 'pause');
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        this.miniPlayback.firstElementChild.animate([
-          { opacity: .35, transform: 'scale(.72)' },
-          { opacity: 1, transform: 'scale(1)' },
-        ], { duration: 180, easing: 'cubic-bezier(.22,.75,.22,1)' });
-      }
-    }
-
-    showMiniControls(open) {
-      this.miniActions.toggleAttribute('data-controls', open);
-      this.miniReveal.setAttribute('aria-expanded', String(open));
-      this.miniReveal.setAttribute('aria-label', open ? 'Hide mini player controls' : 'Show mini player controls');
-      this.miniControls.inert = !open;
-      if (open) this.syncMiniPlayback();
-    }
-
     setMinimized(minimized) {
-      if (this.minimized === minimized || this.miniClosing) return;
-      const scroller = this.scroller();
-      const frame = this.ui['video-slot'].parentElement;
-      const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const from = animate && !minimized ? frame.getBoundingClientRect() : null;
-      this.theaterAnimation?.cancel();
-      this.miniAnimation?.cancel();
       this.minimized = minimized;
-      const player = this.player();
-      if (minimized && player) player.menu = '';
-      this.toggleAttribute('data-minimized', minimized);
       this.toggleAttribute('data-watching', !minimized);
       this.ui.browse.hidden = !minimized;
-      this.showMiniControls(false);
-      this.miniActions.hidden = !minimized;
-      if (minimized && this.hasAttribute('workspace') && frame.showPopover) {
-        frame.setAttribute('popover', 'manual');
-        frame.showPopover();
-      } else if (frame.hasAttribute('popover')) {
-        frame.hidePopover();
-        frame.removeAttribute('popover');
-      }
+      this.ui['watch-page'].hidden = minimized;
+      const scroller = this.scroller();
       if (scroller) {
         if (minimized) scroller.scrollTop = this.watchScroll || 0;
         else {
@@ -1553,44 +1474,14 @@
           scroller.scrollTop = 0;
         }
       }
-      if (!animate) return;
-      const to = frame.getBoundingClientRect();
-      const transform = from?.width && from.height && to.width && to.height
-        ? `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`
-        : 'translateY(12px) scale(.96)';
-      this.miniAnimation = frame.animate([
-        { opacity: from ? 1 : 0, transform, transformOrigin: 'top left' },
-        { opacity: 1, transform: 'none', transformOrigin: 'top left' },
-      ], { duration: from ? 300 : 180, easing: 'cubic-bezier(.22,.75,.22,1)' });
-    }
-
-    async closeMini() {
-      if (!this.minimized || this.miniClosing) return;
-      this.miniClosing = true;
-      const frame = this.ui['video-slot'].parentElement;
-      const current = this.watchCurrent;
-      this.miniAnimation?.cancel();
-      this.showMiniControls(false);
-      try {
-        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-          await frame.animate([
-            { opacity: 1, transform: 'none', transformOrigin: 'bottom right' },
-            { opacity: 0, transform: 'translate(8px, 12px) scale(.88)', transformOrigin: 'bottom right' },
-          ], { duration: 220, easing: 'cubic-bezier(.4,0,.8,.4)', fill: 'forwards' }).finished.catch(() => {});
-        }
-        if (this.watchCurrent === current && this.minimized) await this.player()?.close();
-      } finally {
-        frame.getAnimations().forEach(animation => animation.cancel());
-        this.miniClosing = false;
-      }
     }
 
     backWithinYouTube() {
       if (this.watchCurrent) {
         const player = this.player();
         if (player?.external?.inlineSlot === this.ui['video-slot']) {
-          if (this.minimized) this.closeMini();
-          else player.external.onBack();
+          if (this.minimized) return this.closeChannel();
+          player.backFromVideo();
         }
         else this.closeWatch();
         return true;
@@ -1601,16 +1492,8 @@
     closeWatch() {
       clearInterval(this.watchTimer);
       const wasMinimized = this.minimized;
-      const frame = this.ui['video-slot'].parentElement;
-      if (frame.hasAttribute('popover')) {
-        frame.hidePopover();
-        frame.removeAttribute('popover');
-      }
       this.watchCurrent = null;
       this.minimized = false;
-      this.showMiniControls(false);
-      this.miniActions.hidden = true;
-      this.removeAttribute('data-minimized');
       this.removeAttribute('data-watching');
       this.ui['watch-page'].hidden = true;
       this.ui.browse.hidden = false;
@@ -1622,21 +1505,18 @@
       }
     }
 
-    showWatch(item, upcoming) {
+    showWatch(item, upcoming, keepMini) {
       const scroller = this.scroller();
       if (!this.watchCurrent || this.minimized) this.watchScroll = scroller?.scrollTop || 0;
-      if (this.minimized) this.setMinimized(false);
       this.watchCurrent = item;
       this.ui['video-slot'].parentElement.style.removeProperty('--watch-aspect');
-      this.setAttribute('data-watching', '');
       this.ui['watch-comments'].open = false;
       this.commentsFor = null;
       this.ui['comment-preview'].hidden = true;
-      this.ui.browse.hidden = true;
-      this.ui['watch-page'].hidden = false;
+      this.setMinimized(keepMini);
       this.renderWatchInfo();
       this.renderUpNext(upcoming);
-      if (scroller) scroller.scrollTop = 0;
+      if (scroller && !keepMini) scroller.scrollTop = 0;
       if (item.channel_id) this.loadChannelDetails(item.channel_id);
       this.ui['watch-comment-list'].replaceChildren(node('p', 'status', 'Loading comments…'));
       clearInterval(this.watchTimer);
@@ -1797,7 +1677,7 @@
       }
     }
 
-    play(item, queue = this.feed?.items || this.searchResults) {
+    play(item, queue = this.feed?.items || this.searchResults, keepMini = false) {
       if (!videoId.test(item.id)) return;
       const player = this.player();
       if (!player) { this.status('PiMedia player is unavailable.'); return; }
@@ -1812,7 +1692,7 @@
       });
       let upcoming = rank(candidates);
       const ordered = () => [...this.playQueue, ...upcoming.filter(row => !this.playQueue.some(queued => queued.id === row.id))];
-      this.showWatch(current, ordered());
+      this.showWatch(current, ordered(), keepMini);
       const thumb = id => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
       const label = row => ({
         id: row.id, title: row.title, type: 'youtube', channel_id: row.channel_id, channel: row.channel,
@@ -1820,10 +1700,8 @@
       });
       const external = {
         inlineSlot: slot,
-        onBack: () => {
-          if (!player.video()?.paused && !player.ended && !player.error) this.setMinimized(true);
-          else return player.close();
-        },
+        onMinimize: () => this.setMinimized(true),
+        onExpand: () => this.setMinimized(false),
         onClose: () => this.closeWatch(),
         theater: this.theater, setTheater: this.hasAttribute('workspace') ? theater => this.setTheater(theater, true) : undefined,
         subscribed: this.isSubscribed(item.channel_id),
@@ -1839,7 +1717,7 @@
         playNext: id => {
           const rows = ordered();
           const next = id ? rows.find(row => row.id === id) : rows[0];
-          if (next) return this.play({ ...next, position: 0 }, upcoming);
+          if (next) return this.play({ ...next, position: 0 }, upcoming, player.minimized);
         },
         onProgress: (event, position, duration) => {
           if (!duration && !position) return;
@@ -1893,7 +1771,7 @@
           };
         },
       };
-      return player.play(item.id, { item: label(item), start, external });
+      return player.play(item.id, { item: label(item), start, external, keepMini });
     }
 
     closeSearch() {

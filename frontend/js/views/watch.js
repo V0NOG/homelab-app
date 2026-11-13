@@ -140,6 +140,75 @@
       _keyHandler: null,
 
       video() { return this._videoElement ||= document.getElementById('pmPlayerVideo'); },
+      minimized: false,
+      miniControls: false,
+      miniClosing: false,
+      backFromVideo() {
+        if (this.fullscreen) return this.toggleFullscreen();
+        const video = this.video();
+        if (video && !video.paused && !this.ended && !this.error && !this.notice) return this.minimizeVideo();
+        return this.close();
+      },
+      minimizeVideo() {
+        if (!this.open || this.minimized || this.closing || this.fullscreen) return;
+        const root = this.root();
+        const video = this.video();
+        this.minimized = true;
+        this.miniControls = false;
+        this.presentExternal(null);
+        this.external?.onMinimize?.();
+        document.documentElement.classList.remove('pm-player-open');
+        root.toggleAttribute('data-ios', appleMobile);
+        root.style.setProperty('--watch-aspect', video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9);
+        this.miniAnimation?.cancel();
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          this.miniAnimation = root.animate([
+            { opacity: 0, transform: 'translateY(12px) scale(.96)' },
+            { opacity: 1, transform: 'none' },
+          ], { duration: 180, easing: 'cubic-bezier(.22,.75,.22,1)' });
+        }
+      },
+      async expandVideo() {
+        if (!this.minimized || this.miniClosing || this.closing) return;
+        const root = this.root();
+        const from = root.getBoundingClientRect();
+        this.miniAnimation?.cancel();
+        this.minimized = false;
+        this.miniControls = false;
+        const slot = this.external?.inlineSlot;
+        if (slot?.isConnected && slot.getRootNode().host?.getClientRects().length) {
+          this.external.onExpand?.();
+          this.presentExternal(slot);
+        } else this.presentExternal(null);
+        await Alpine.nextTick();
+        if (!this.open || this.minimized || this.closing || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const to = root.getBoundingClientRect();
+        if (!to.width || !to.height) return;
+        this.miniAnimation = root.animate([
+          { transformOrigin: 'top left', transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})` },
+          { transformOrigin: 'top left', transform: 'none' },
+        ], { duration: 300, easing: 'cubic-bezier(.22,.75,.22,1)' });
+      },
+      async closeMiniVideo() {
+        if (!this.minimized || this.miniClosing) return;
+        this.miniClosing = true;
+        this.miniControls = false;
+        const root = this.root();
+        this.miniAnimation?.cancel();
+        try {
+          if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            this.miniAnimation = root.animate([
+              { opacity: 1, transform: 'none' },
+              { opacity: 0, transform: 'translate(8px, 12px) scale(.88)' },
+            ], { duration: 220, easing: 'ease-in', fill: 'forwards' });
+            await this.miniAnimation.finished.catch(() => {});
+          }
+          if (this.minimized) await this.close();
+        } finally {
+          this.miniAnimation?.cancel();
+          this.miniClosing = false;
+        }
+      },
       presentExternal(slot) {
         const video = this.video();
         const root = this.root();
@@ -155,7 +224,7 @@
         });
         this.inline = !!slot;
         this.menu = '';
-        document.documentElement.classList.toggle('pm-player-open', this.open && !this.inline);
+        document.documentElement.classList.toggle('pm-player-open', this.open && !this.inline && !this.minimized);
         if (resume && video.paused) video.play().catch(() => {});
         this.poke();
       },
@@ -229,8 +298,14 @@
           menu: '', current: Number(opts.start || 0), duration: 0, buffered: 0, cues: [], caption: '', subtitles: [], subIndex: -1, segments: [], next: null,
           subDelay: 0, speed: 1, episodes: [], episodesSeason: '', trickplay: null, hover: null, scrubbing: false, subsFetching: false,
         });
-        if (opts.external?.inlineSlot) this.presentExternal(opts.external.inlineSlot);
-        else this.presentExternal(null);
+        if (opts.keepMini && this.minimized) {
+          opts.external?.onMinimize?.();
+          this.presentExternal(null);
+        } else {
+          this.minimized = false;
+          this.miniControls = false;
+          this.presentExternal(opts.external?.inlineSlot?.isConnected ? opts.external.inlineSlot : null);
+        }
         this._bindKeys();
         this.poke();
         try {
@@ -277,6 +352,7 @@
       // may return a notice (see showNotice) that replaces the error.
       async playLocal(url, opts = {}) {
         if (!url) return;
+        this.minimized = false;
         Alpine.store('previewPlayer')?.pauseForVideo();
         if (this.open) await this._stop('stop');
         const key = opts.key || url;
@@ -307,6 +383,7 @@
       // that is still being made playable, or one this device cannot play.
       async showNotice(item, notice = {}) {
         if (this.open && !this.notice) await this._stop('stop');
+        this.minimized = false;
         Object.assign(this, {
           open: true, loading: false, waiting: false, error: '', item: item || this.item || { title: 'Offline video' },
           ended: false, menu: '', current: 0, duration: 0, buffered: 0, cues: [], caption: '', segments: [], next: null,
@@ -707,8 +784,10 @@
       syncVideoAspect() {
         const video = this.video();
         const frame = this.external?.inlineSlot?.parentElement;
-        if (frame && video?.videoWidth && video.videoHeight) {
-          frame.style.setProperty('--watch-aspect', video.videoWidth / video.videoHeight);
+        if (video?.videoWidth && video.videoHeight) {
+          const aspect = video.videoWidth / video.videoHeight;
+          frame?.style.setProperty('--watch-aspect', aspect);
+          this.root()?.style.setProperty('--watch-aspect', aspect);
         }
       },
       syncFullscreen() {
@@ -761,7 +840,7 @@
         this.cancelUpNext();
         try {
           if (this.external?.playNext) await this.external.playNext();
-          else await this.play(next.id, { item: next, start: 0, keepSub: this.subIndex });
+          else await this.play(next.id, { item: next, start: 0, keepSub: this.subIndex, keepMini: this.minimized });
         } finally {
           this.advancing = false;
         }
@@ -899,7 +978,7 @@
         }
         const start = Math.max(0, this.video()?.currentTime || this.current || 0);
         this._youtubeRecovering = true;
-        const promise = this.play(this.item.id, { item: this.item, start, external: this.external, recovering: true });
+        const promise = this.play(this.item.id, { item: this.item, start, external: this.external, recovering: true, keepMini: this.minimized });
         this._youtubeRecoveryPromise = promise;
         promise.finally(() => {
           if (this._youtubeRecoveryPromise === promise) this._youtubeRecovering = false;
@@ -1026,6 +1105,8 @@
           this.closing = false;
         }
         this.open = false;
+        this.minimized = false;
+        this.miniControls = false;
         this.menu = '';
         this._clearMediaSession();
         this._clearLocal();
@@ -1054,7 +1135,7 @@
         if (this._keyHandler) return;
         this._keyHandler = (e) => {
           const path = e.composedPath();
-          if (!this.open || this.closing || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey ||
+          if (!this.open || this.minimized || this.closing || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey ||
               path[0]?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) return;
           if (this.inline && !this.fullscreen && !this.root()?.getClientRects().length) return;
           const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -1071,11 +1152,11 @@
             Escape: () => {
               if (this.menu) this.menu = '';
               else if (this.fullscreen) this.toggleFullscreen();
-              else if (!this.inline) this.close();
+              else this.backFromVideo();
             },
           }[k];
           if (!handled || (k === 't' && !this.external?.setTheater) ||
-              (k === 'Escape' && this.inline && !this.fullscreen && !this.menu)) return;
+              (k === 'Escape' && this.inline && !this.fullscreen && !this.menu && this.item?.type !== 'youtube')) return;
           e.preventDefault();
           e.stopPropagation();
           if (!e.repeat || k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowUp' || k === 'ArrowDown') handled();
