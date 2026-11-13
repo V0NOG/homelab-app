@@ -429,3 +429,37 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .watch-mini-close svg { width: 16px; height: 16px; stroke-width: 2.2; }
 
 :host([workspace][data-minimized]) .watch-player { bottom: 24px; right: 24px; width: min(28vw, 300px); }
+
+.video-slot .pmPlayer:not(.in-fullscreen) .pmPUpNext {
+  right: 10px;
+  bottom: 64px;
+  width: min(264px, calc(100% - 20px));
+  gap: 8px;
+  padding: 8px;
+  border-radius: 12px;
+}
+.video-slot .pmPlayer:not(.in-fullscreen) .pmPUpNext img {
+  width: clamp(54px, 22%, 72px);
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+}
+.video-slot .pmPlayer:not(.in-fullscreen) .pmPUpNext > div { min-width: 0; }
+.video-slot .pmPlayer:not(.in-fullscreen) .pmPUpNext small { font-size: 10px; }
+.video-slot .pmPlayer:not(.in-fullscreen) .pmPUpNext b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin: 2px 0 5px;
+  font-size: 12px;
+  line-height: 1.25;
+}
+.video-slot .pmPlayer:not(.in-fullscreen) .pmPUpNextActs { gap: 4px; flex-wrap: wrap; }
+.video-slot .pmPlayer:not(.in-fullscreen) .pmPUpNextActs .pmPBtn {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+.video-slot .pmPlayer:not(.in-fullscreen) .pmPUpNextActs svg { width: 12px; height: 12px; }
