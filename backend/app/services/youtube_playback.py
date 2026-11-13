@@ -181,11 +181,14 @@ async def _get(client: httpx.AsyncClient, url: str, headers: dict, *, stream=Fal
 
 
 def storyboard(info: dict, video_id: str) -> dict | None:
+    best = None
     for fmt in info.get("formats") or []:
         if fmt.get("protocol") != "mhtml":
             continue
         width, height, cols, rows = (fmt.get(key) for key in ("width", "height", "columns", "rows"))
         if not all(type(value) is int and 0 < value <= 1024 for value in (width, height, cols, rows)):
+            continue
+        if best and width <= best["width"]:
             continue
         fps = fmt.get("fps")
         if not isinstance(fps, (int, float)) or not 0 < fps <= 10:
@@ -194,12 +197,12 @@ def storyboard(info: dict, video_id: str) -> dict | None:
         prefix = f"https://i.ytimg.com/sb/{video_id}/"
         if not sheets or len(sheets) > 500 or any(
             not isinstance(url, str) or not url.startswith(prefix)
-            or not re.fullmatch(r"[A-Za-z0-9_:/?&=%+.-]+", url) for url in sheets
+            or not re.fullmatch(r"[A-Za-z0-9_:/?&=%+.$-]+", url) for url in sheets
         ):
             continue
-        return {"width": width, "height": height, "cols": cols, "rows": rows,
+        best = {"width": width, "height": height, "cols": cols, "rows": rows,
                 "interval": 1 / fps, "count": len(sheets) * cols * rows, "sheets": sheets}
-    return None
+    return best
 
 
 async def _load_source(key: tuple[str, str, int]) -> dict:
