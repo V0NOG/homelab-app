@@ -407,7 +407,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   position: fixed;
   z-index: 28;
   right: 16px;
-  bottom: calc(var(--sab, 10px) + 86px);
+  bottom: calc(var(--sab, 10px) + 72px);
   width: min(46vw, 208px);
   margin: 0;
   border: 1px solid #ffffff35;
@@ -427,3 +427,5 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   -webkit-backdrop-filter: blur(16px) saturate(160%);
 }
 .watch-mini-close svg { width: 16px; height: 16px; stroke-width: 2.2; }
+
+:host([workspace][data-minimized]) .watch-player { bottom: 24px; right: 24px; width: min(28vw, 300px); }

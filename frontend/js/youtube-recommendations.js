@@ -13,18 +13,24 @@
       .filter(word => words(word).length).slice(0, 8).join(' ').slice(0, 160);
   }
 
+  function engaged(item) {
+    const duration = Number(item.duration || 0);
+    const minimum = duration > 0 ? Math.min(45, duration * .35) : 30;
+    return item.completed || Number(item.position || 0) >= minimum;
+  }
+
   function interests(history) {
     return history.slice(0, 15).map((item, index) => {
       const seconds = Number(item.position || 0);
       const duration = Number(item.duration || 0);
       const engagement = item.completed ? 1 : duration > 0 ? Math.min(1, seconds / Math.min(duration, 180)) : seconds > 0 ? 0.55 : 0.3;
       return { item, weight: (0.18 + 0.82 * engagement) / (1 + index * 0.12) };
-    }).sort((a, b) => b.weight - a.weight);
+    }).filter(({ item }) => engaged(item)).sort((a, b) => b.weight - a.weight);
   }
 
-  function seeds(history) {
+  function seeds(history, unwatched = false) {
     const chosen = [];
-    for (const { item } of interests(history)) {
+    for (const { item } of (unwatched ? history.map(item => ({ item })) : interests(history))) {
       const terms = words(item.title);
       if (!terms.length || chosen.some(seed =>
         (seed.channel_id && seed.channel_id === item.channel_id) ||
@@ -119,8 +125,9 @@
       } else {
         const similarCreator = Math.max(0, ...subscribedTopics.map(({ item, terms: topic }) =>
           item.id === row.id ? 0 : similarity(item, topic, row, rowTerms).score));
+        if (!followed && !preference && !similarCreator) continue;
         const score = preference + similarCreator * 0.65 + (followed ? 12 : 0);
-        if (score >= 1.25) ranked.push({ row, score });
+        if (followed || score >= 3) ranked.push({ row, score });
       }
     }
 

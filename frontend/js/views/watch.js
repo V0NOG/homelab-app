@@ -260,6 +260,7 @@
           this.next = data.next || null;
           await this._attach(data.url, data.kind, Number(data.start_seconds || 0));
           if (!this.open || this.closing || load !== this._loadSerial) return;
+          if (appleMobile && data.background_audio_url) this.prepareBackgroundAudio(data.background_audio_url);
           if (opts.keepSub != null) this.setSub(opts.keepSub, false);
           else this._autoSub();
           if (!this.subtitles.length && data.can_fetch_subtitles) this._fetchMissingSubs(data.token);
@@ -391,12 +392,15 @@
           hls.loadSource(url);
           hls.attachMedia(v);
         }
-        this._bufferPosition = v.currentTime;
+        this._playbackClock = v.currentTime;
         this.armYoutubeStall();
         if (this.item?.type === 'youtube') {
           try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
         }
-        try { await v.play(); } catch (error) {
+        try {
+          await v.play();
+          if (attachment === this._attachSerial && !v.paused && !v.seeking && v.readyState >= 3) this.onPlaying();
+        } catch (error) {
           if (attachment === this._attachSerial) {
             this.paused = true;
             if (error?.name === 'NotAllowedError') {
@@ -408,7 +412,54 @@
         if (attachment === this._attachSerial) this._startProgress();
       },
 
+      prepareBackgroundAudio(url) {
+        const video = this.video();
+        if (!video?.canPlayType('application/vnd.apple.mpegurl')) return;
+        const audio = document.createElement('audio');
+        audio.preload = 'metadata';
+        audio.src = url;
+        this._backgroundAudio = audio;
+        this._backgroundVisibility = async () => {
+          if (document.hidden) {
+            if (video.paused || video.muted || !video.volume || video.ended) return;
+            if (Number.isFinite(video.currentTime)) audio.currentTime = video.currentTime;
+            audio.playbackRate = video.playbackRate;
+            audio.volume = video.volume;
+            this._backgroundActive = true;
+            try {
+              await audio.play();
+              if (this._backgroundAudio === audio && this._backgroundActive) video.pause();
+            } catch {
+              if (this._backgroundAudio === audio) this._backgroundActive = false;
+            }
+          } else if (this._backgroundActive) {
+            const resume = !audio.paused && !audio.ended;
+            this._backgroundActive = false;
+            video.currentTime = audio.currentTime;
+            audio.pause();
+            if (resume) video.play().catch(() => {});
+            else this.onPause();
+          }
+        };
+        audio.addEventListener('ended', () => {
+          if (this._backgroundActive) this.onEnded();
+        });
+        document.addEventListener('visibilitychange', this._backgroundVisibility);
+      },
+
+      activeMedia() {
+        return this._backgroundActive ? this._backgroundAudio : this.video();
+      },
+
       _detach() {
+        if (this._backgroundAudio) {
+          document.removeEventListener('visibilitychange', this._backgroundVisibility);
+          this._backgroundActive = false;
+          this._backgroundAudio.pause();
+          this._backgroundAudio.removeAttribute('src');
+          this._backgroundAudio.load();
+          this._backgroundAudio = null;
+        }
         this.clearYoutubeStall();
         this.clearNativeCaptions();
         this._attachSerial++;
@@ -742,11 +793,16 @@
       },
 
       // video element events
+      resetPlaybackClock() {
+        this._playbackClock = this.video()?.currentTime;
+      },
       onTime(fromPlayback = false) {
         const v = this.video(); if (!v) return;
-        if (fromPlayback && (this.waiting || this.loading) && !v.paused && !v.seeking &&
-            v.readyState >= 2 && v.currentTime - this._bufferPosition >= 0.06) {
-          this.onPlaying();
+        if (fromPlayback && !v.seeking) {
+          const previous = this._playbackClock;
+          this._playbackClock = v.currentTime;
+          if ((this.waiting || this.loading) && !v.paused && v.readyState >= 2 &&
+              Number.isFinite(previous) && v.currentTime > previous) this.onPlaying();
         }
         this.current = v.currentTime;
         if (!this.duration && isFinite(v.duration)) this.duration = v.duration;
@@ -765,7 +821,7 @@
         this._report('progress');
         this._syncMediaSession();
       },
-      onPause() { if (!this.loading) { this.clearYoutubeStall(); this.waiting = false; } this.paused = true; this.controls = true; this._report('pause'); this._setSessionState('paused'); },
+      onPause() { if (this._backgroundActive) return; if (!this.loading) { this.clearYoutubeStall(); this.waiting = false; } this.paused = true; this.controls = true; this._report('pause'); this._setSessionState('paused'); },
 
       // Lock screen, Control Center, keyboard media keys, AirPods and car
       // controls: the music player already had this; videos now do too.
@@ -790,12 +846,12 @@
           const sig = JSON.stringify([it.id, meta.title, meta.artist]);
           if (this._mediaSig !== sig || !ms.metadata) { ms.metadata = new MediaMetadata(meta); this._mediaSig = sig; }
           const set = (action, fn) => { try { ms.setActionHandler(action, fn); } catch {} };
-          set('play', () => this.video()?.play?.().catch(() => {}));
-          set('pause', () => this.video()?.pause?.());
+          set('play', () => this.activeMedia()?.play?.().catch(() => {}));
+          set('pause', () => this.activeMedia()?.pause?.());
           set('stop', () => this.close());
-          set('seekbackward', d => this.seekBy(-(d?.seekOffset || 10)));
-          set('seekforward', d => this.seekBy(d?.seekOffset || 10));
-          set('seekto', d => { const v = this.video(); if (v && d?.seekTime != null) v.currentTime = d.seekTime; });
+          set('seekbackward', d => { const media = this.activeMedia(); if (media) media.currentTime = Math.max(0, media.currentTime - (d?.seekOffset || 10)); });
+          set('seekforward', d => { const media = this.activeMedia(); if (media) media.currentTime = Math.min(media.duration || this.duration, media.currentTime + (d?.seekOffset || 10)); });
+          set('seekto', d => { const v = this.activeMedia(); if (v && d?.seekTime != null) v.currentTime = d.seekTime; });
           set('previoustrack', null);
           set('nexttrack', this.next ? () => this.playNext() : null);
           this._setSessionState('playing');
@@ -805,7 +861,7 @@
         const ms = navigator.mediaSession;
         if (!ms) return;
         try { ms.playbackState = state; } catch {}
-        const v = this.video();
+        const v = this.activeMedia();
         if (state !== 'none' && v && ms.setPositionState && isFinite(v.duration) && v.duration > 0) {
           try { ms.setPositionState({ duration: v.duration, position: Math.min(v.currentTime, v.duration), playbackRate: v.playbackRate || 1 }); } catch {}
         }
@@ -849,7 +905,7 @@
       },
       onWaiting() {
         if (this.error || this.ended || this.video()?.paused && !this.loading) return;
-        if (!this.waiting) this._bufferPosition = this.video()?.currentTime ?? this.current;
+        if (!this.waiting) this.resetPlaybackClock();
         this.waiting = true;
         this.armYoutubeStall();
       },
@@ -898,7 +954,7 @@
         if (event === 'progress' && now - this._lastReport < 5000) return Promise.resolve();
         this._lastReport = now;
         if (this.external) {
-          this.external.onProgress?.(event, this.video()?.currentTime || this.current, this.duration);
+          this.external.onProgress?.(event, this.activeMedia()?.currentTime || this.current, this.duration);
           return Promise.resolve();
         }
         return API.watchProgress({
