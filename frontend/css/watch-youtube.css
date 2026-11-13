@@ -509,3 +509,6 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   font-size: 11px;
 }
 .video-slot .pmPlayer:not(.in-fullscreen) .pmPUpNextActs svg { width: 12px; height: 12px; }
+
+.search-back { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 10px; }
+.search-back svg { width: 15px; height: 15px; }

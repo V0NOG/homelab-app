@@ -19,6 +19,7 @@
   const searchOrders = [['relevance', 'Relevance'], ['latest', 'Upload date'], ['popular', 'Most viewed']];
   const topics = [['featured', 'Explore'], ['film', 'Film & TV'], ['music', 'Music'], ['tech', 'Technology']];
   const icons = {
+    back: '<path d="m14 6-6 6 6 6"/>',
     account: '<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
     search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
     play: '<path fill="currentColor" stroke="none" d="M8 5v14l11-7z"/>',
@@ -250,7 +251,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=14', '/css/watch-youtube.css?v=33'].map(href => {
+      const links = ['/css/watch.css?v=14', '/css/watch-youtube.css?v=34'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -774,6 +775,7 @@
 
     switchView(view) {
       this.view = view;
+      this.searchOrigin = null;
       this.channelView = null;
       this.query = '';
       this.ui.input.value = '';
@@ -1259,6 +1261,12 @@
         return;
       }
       if (this.query) {
+        if (this.hasAttribute('workspace')) {
+          const back = this.makeButton('Back', () => this.closeSearch());
+          back.classList.add('search-back');
+          back.insertAdjacentHTML('afterbegin', icon('back'));
+          content.append(back);
+        }
         content.append(this.filterButtons('Result type', searchTypes, this.searchType, type => {
           this.searchType = type;
           this.renderBrowse();
@@ -1826,11 +1834,21 @@
       return player.play(item.id, { item: label(item), start, external });
     }
 
+    closeSearch() {
+      const origin = this.searchOrigin;
+      this.switchView(this.view);
+      if (origin?.channel) {
+        this.channelView = origin.channel;
+        this.channelFilter = origin.filter;
+        this.renderBrowse();
+      }
+      this.scroller()?.scrollTo(0, origin?.scroll || 0);
+    }
+
     async search(query, prefetched) {
       if (!query) return;
       if (this.watchCurrent && !this.minimized) await this.player()?.close();
       const request = ++this.request;
-      this.channelView = null;
       const id = idFromLink(query);
       if (id) {
         this.status('');
@@ -1841,6 +1859,10 @@
         this.status('Enter a shorter search or a YouTube video link.');
         return;
       }
+      if (!this.query) {
+        this.searchOrigin = { channel: this.channelView, filter: this.channelFilter, scroll: this.scroller()?.scrollTop || 0 };
+      }
+      this.channelView = null;
       this.query = query;
       this.searching = true;
       this.searchType = 'all';
