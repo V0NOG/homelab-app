@@ -1005,3 +1005,21 @@ label.sfield { cursor: text; }
 
 /* The inline PiMedia player provides its own Back control. */
 .app:has(pm-youtube[data-watching]) :is(.nav, .atb) [data-act="back"] { visibility: hidden; }
+
+
+.app[data-r="youtube"] > .scroll > .content:has(pm-youtube[data-watching]) {
+  padding-top: var(--sat);
+}
+.app[data-r="youtube"] .pad:has(> pm-youtube[data-watching]) {
+  margin-top: 0;
+}
+.app.android[data-r="youtube"]:has(pm-youtube[data-watching]) > .atb {
+  background: transparent;
+  pointer-events: none;
+}
+.app.android[data-r="youtube"]:has(pm-youtube[data-watching]) > .atb > button {
+  pointer-events: auto;
+}
+.app.android[data-r="youtube"]:has(pm-youtube[data-watching]) > .atb > .att {
+  display: none;
+}
