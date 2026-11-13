@@ -27,6 +27,7 @@
   const I = {
     home: '<path d="m3.5 11 8.5-7.5 8.5 7.5M5.5 9.5V21h13V9.5M9.5 21v-6h5v6"/>',
     watch: '<rect x="3" y="4" width="18" height="14" rx="3"/><path d="m10 8.5 5 2.5-5 2.5Z"/><path d="M8 21h8"/>',
+    youtube: '<rect x="3" y="5" width="18" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/>',
     music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
     books: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5ZM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5Z"/>',
     manga: '<rect x="3.5" y="3" width="7" height="18" rx="2"/><rect x="13.5" y="3" width="7" height="18" rx="2"/>',
@@ -46,6 +47,7 @@
     { tab: 'music_cinema', label: 'Music', icon: 'music', subs: '.musicDesktopV2Side nav' },
     { tab: 'books', label: 'Books', icon: 'books', subs: '.booksDesktopV2Side nav' },
     { tab: 'manga_cinema', label: 'Manga', icon: 'manga', subs: '.mangaDesktopV2Side nav' },
+    { tab: 'youtube', label: 'YouTube', icon: 'youtube' },
     { group: 'Library' },
     { tab: 'queue', label: 'Downloads', icon: 'queue', badge: () => store('queue')?.badgeCount },
     { tab: 'files', label: 'Files', icon: 'files', subs: '.filesPage .utilityDesktopV2Side nav' },
@@ -87,10 +89,21 @@
     img.src = src;
   }
 
+  function watchWorkspace() {
+    const element = document.querySelector('.torrentCinemaPage:not(.musicCinemaPage):not(.mangaCinemaPage) .torrentDesktopV3Workspace');
+    return element && window.Alpine?.$data(element);
+  }
+  function youtubeSidebar() { return read('hl_youtube_sidebar', '1') === '1'; }
+
   window.PiMediaGlass = {
     WALLPAPERS,
     MODES,
     get mode() { return mode; },
+    get youtubeSidebar() { return youtubeSidebar(); },
+    setYouTubeSidebar(on) {
+      write('hl_youtube_sidebar', on ? '1' : '0');
+      refresh();
+    },
     get wallpaper() { return wallpaper; },
     setMode(m) { if (!MODES.includes(m)) return; mode = m; write('hl_glass', m); applyMode(); refresh(); },
     get advanced() { return root.classList.contains('gs-advanced'); },
@@ -175,14 +188,23 @@
   }
 
   function app() { return store('app'); }
-  function currentTab() { return app()?.activeTab || 'activity'; }
+  function currentTab() {
+    const active = app()?.activeTab || 'activity';
+    if (active === 'torrent_cinema' && youtubeSidebar() && watchWorkspace()?.desktopTorrentSection === 'youtube') return 'youtube';
+    return active;
+  }
 
   function go(tab) {
     const a = app();
     if (!a) return;
     if (tab === 'settings') { a.openSettingsSection ? a.openSettingsSection('health') : a.showTab('settings'); return; }
     if (a.activeTab === 'settings' && a.closeSettingsPage) a.closeSettingsPage();
-    a.showTab(tab);
+    const youtube = tab === 'youtube';
+    a.showTab(youtube ? 'torrent_cinema' : tab);
+    if (youtube || (tab === 'torrent_cinema' && youtubeSidebar() && watchWorkspace()?.desktopTorrentSection === 'youtube')) {
+      watchWorkspace()?.setTorrentDesktopSection(youtube ? 'youtube' : 'home');
+      schedule();
+    }
   }
 
   function onSideClick(e) {
@@ -218,7 +240,7 @@
     if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
     if (!/^[1-9]$/.test(e.key) || window.innerWidth < 761) return;
     if (document.querySelector('.paletteBackdrop[style*="display: flex"], .modal.open')) return;
-    const list = APPS.filter(a => a.tab);
+    const list = APPS.filter(a => a.tab && (a.tab !== 'youtube' || youtubeSidebar()));
     const a = list[Number(e.key) - 1];
     if (a) { e.preventDefault(); go(a.tab); }
   }
@@ -229,7 +251,7 @@
     const out = [];
     navs.forEach(navEl => {
       navEl.querySelectorAll(':scope > button:not([class*="Brand"])').forEach(b => {
-        if (b.style.display === 'none' || b.hidden) return;
+        if (b.style.display === 'none' || b.hidden || (b.hasAttribute('data-youtube-section') && youtubeSidebar())) return;
         if (b.classList.contains('gsAdv') && !root.classList.contains('gs-advanced')) return;
         const strong = b.querySelector('strong');
         const span = b.querySelector(':scope > span:not(:has(svg))') || null;
@@ -291,6 +313,7 @@
 
     let current = null;
     side.querySelectorAll('.gsApp').forEach(b => {
+      if (b.dataset.tab === 'youtube') b.hidden = !youtubeSidebar();
       const isCur = b.dataset.tab === tab;
       b.classList.toggle('is-current', isCur);
       if (isCur) { current = b; b.setAttribute('aria-current', 'page'); } else b.removeAttribute('aria-current');
