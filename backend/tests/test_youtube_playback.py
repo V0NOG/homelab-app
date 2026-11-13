@@ -85,3 +85,17 @@ async def test_split_hls_builds_one_master_with_local_audio_and_video(monkeypatc
     with pytest.raises(HTTPException) as error:
         await playback.caption(data["token"], 2)
     assert error.value.status_code == 404
+
+
+def test_storyboard_accepts_signed_youtube_sheets_and_picks_sharper_tiles():
+    video_id = "aqz-KE-bpKQ"
+    url = f"https://i.ytimg.com/sb/{video_id}/storyboard3_L2/M0.jpg?sqp=abc==&sigh=rs$signature"
+    sheet = {"protocol": "mhtml", "width": 160, "height": 90, "columns": 5, "rows": 5,
+             "fps": 0.2, "fragments": [{"url": url}]}
+    smaller = {**sheet, "width": 80, "height": 45}
+    offsite = {**sheet, "width": 320, "fragments": [{"url": url.replace("i.ytimg.com", "example.com")}]}
+
+    assert playback.storyboard({"formats": [smaller, sheet, offsite]}, video_id) == {
+        "width": 160, "height": 90, "cols": 5, "rows": 5, "interval": 5,
+        "count": 25, "sheets": [url],
+    }

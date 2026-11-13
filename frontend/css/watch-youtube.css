@@ -407,7 +407,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   position: fixed;
   z-index: 28;
   right: 16px;
-  bottom: calc(var(--sab, 10px) + 72px);
+  bottom: calc(var(--sab, 10px) + 84px);
   width: min(46vw, 208px);
   margin: 0;
   border: 1px solid #ffffff35;
@@ -415,6 +415,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   box-shadow: 0 8px 26px #0006;
   aspect-ratio: var(--watch-aspect, 1.7777778);
 }
+:host([ios][data-minimized]) .watch-player { bottom: calc(max(calc(var(--sab, 10px) - 12px), 10px) + 66px); }
 :host([data-minimized]) .video-slot .pmPlayer > :not(video, .pmPCenter) { visibility: hidden; }
 .watch-mini-actions { position: absolute; inset: 0; z-index: 1; }
 .watch-mini-expand { position: absolute; inset: 0; }
