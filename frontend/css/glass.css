@@ -672,24 +672,49 @@ html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .mu
 html.gs-glass [style*="display: none"]:not(#gsNone) { display: none !important; }
 
 
-/* YouTube suggestion rows have artwork and a title, with no trailing badge. */
-html.gs-glass #yt-navbar-suggestions > button {
-  grid-template-columns: 36px minmax(0, 1fr) !important;
-  margin-top: 0 !important;
-  padding: 6px 10px 6px 6px !important;
-  border: 0 !important;
-  border-radius: 12px !important;
+#yt-navbar-suggestions .ytSuggestionRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border-radius: 12px;
+  padding-right: 6px;
 }
-html.gs-glass #yt-navbar-suggestions > button > span:first-child {
-  width: 36px !important;
-  height: 36px !important;
-  place-items: center !important;
-  border-radius: 8px !important;
-  background: var(--gs-fill-2) !important;
+#yt-navbar-suggestions .ytSuggestionRow:is(:hover, :focus-within, [aria-selected="true"]) {
+  background: var(--gs-hover);
 }
-html.gs-glass #yt-navbar-suggestions > button[data-kind="channel"] > span:first-child {
-  border-radius: 50% !important;
+#yt-navbar-suggestions .ytSuggestionRow > button {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--gs-ink);
+  text-align: left;
 }
+#yt-navbar-suggestions .ytSuggestionRow > button > span {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--gs-fill-2);
+}
+#yt-navbar-suggestions .ytSuggestionRow > button[data-kind="channel"] > span { border-radius: 50%; }
+#yt-navbar-suggestions .ytSuggestionRow strong { font-size: 14px; }
+#yt-navbar-suggestions .ytSuggestionRow small { font-size: 12px; }
+#yt-navbar-suggestions .ytSuggestionFollow {
+  padding: 5px 9px;
+  border: 1px solid var(--gs-fill-2);
+  border-radius: 999px;
+  background: var(--gs-fill-2);
+  color: var(--gs-ink);
+  font-size: 12px;
+}
+#yt-navbar-suggestions .ytSuggestionFollow:hover { background: var(--gs-hover); }
 
 html.gs-glass .torrentDesktopV3TopSearch:has(.ytSearchClear) input::-webkit-search-cancel-button { display: none; }
 html.gs-glass .torrentDesktopV3TopSearch > button.ytSearchClear {

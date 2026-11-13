@@ -24,7 +24,7 @@
   <link rel="stylesheet" href="/css/app.css?v=455" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
   <link rel="stylesheet" href="/css/glass-sweep.css?v=6" />
-  <link rel="stylesheet" href="/css/glass.css?v=17" />
+  <link rel="stylesheet" href="/css/glass.css?v=18" />
   <link rel="stylesheet" href="/css/glass-pages.css?v=19" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=22" />
@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '644';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '645';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -1986,23 +1986,30 @@
               <form class="torrentDesktopV3TopSearch" @submit.prevent.stop="submit()">
                 <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
                 <input type="search" role="combobox" aria-label="Search YouTube" placeholder="Search YouTube or paste a link"
-                       maxlength="500" required autocomplete="off" aria-autocomplete="list" aria-controls="yt-navbar-suggestions"
+                       maxlength="500" required autocomplete="off" aria-autocomplete="list" aria-haspopup="grid" aria-controls="yt-navbar-suggestions"
                        :aria-expanded="open" :aria-activedescendant="open && active >= 0 ? 'yt-suggestion-' + active : null"
                        x-ref="search" x-model="query" @input="schedule($event.target.value)" @focus="schedule()"
                        @keydown.down.prevent.stop="step(1)" @keydown.up.prevent.stop="step(-1)" @keydown.escape.stop="dismiss()">
                 <button type="button" class="ytSearchClear" x-show="query" x-cloak @click="clear()" aria-label="Clear YouTube search" title="Clear search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
                 <button type="submit">Search</button>
               </form>
-              <section class="torrentDesktopV3TopDropdown" x-show="open" x-cloak id="yt-navbar-suggestions" role="listbox" aria-label="YouTube suggestions">
+              <section class="torrentDesktopV3TopDropdown" x-show="open" x-cloak id="yt-navbar-suggestions" role="grid" aria-label="YouTube suggestions">
                 <p x-show="loading" role="status"><span class="spinner sm"></span> Searching YouTube…</p>
                   <template x-for="(row, index) in rows" :key="row.id">
-                    <button type="button" role="option" tabindex="-1" :id="'yt-suggestion-' + index"
-                            :aria-selected="active === index" :data-kind="row.type"
+                    <div class="ytSuggestionRow" role="row" :aria-selected="active === index">
+                    <button type="button" role="gridcell" tabindex="-1" :id="'yt-suggestion-' + index"
+                            :class="{active:active === index}" :data-kind="row.type"
                             @mousedown.prevent @click="submit(row)">
                       <span><img x-show="row.type==='video' || row.avatar" :src="row.type==='video' ? 'https://i.ytimg.com/vi/' + row.id + '/mqdefault.jpg' : (row.avatar || null)" @error="if(row.type==='channel') row.avatar=''" alt="">
                         <svg x-show="row.type==='channel' && !row.avatar" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"><circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg></span>
                       <b><strong x-text="row.title"></strong><small x-text="row.type==='channel' ? 'Channel' : row.channel"></small></b>
                     </button>
+                    <div role="gridcell" x-show="row.type==='channel'">
+                      <button type="button" class="ytSuggestionFollow" :aria-label="(row.subscribed ? 'Unsubscribe from ' : 'Subscribe to ') + row.title"
+                              :disabled="!!row.savingFollow" @click="toggleSuggestionFollow(row)"
+                              x-text="row.subscribed ? 'Unsubscribe' : 'Subscribe'"></button>
+                    </div>
+                    </div>
                   </template>
                 <p x-show="!loading && !rows.length" x-text="failed ? 'Suggestions unavailable. Press Enter to search.' : 'No matches'"></p>
               </section>
@@ -9667,7 +9674,7 @@
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
 <script defer src="/js/youtube-recommendations.js?v=7"></script>
 <script defer src="/js/youtube-profile.js?v=3"></script>
-<script defer src="/js/watch-youtube.js?v=49"></script>
+<script defer src="/js/watch-youtube.js?v=50"></script>
 <script defer src="/js/phone/pm3.js?v=563"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>

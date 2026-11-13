@@ -1968,7 +1968,7 @@
         const target = this.target();
         this.rows = [
           ...(data.channels || []).slice(0, 2).map(item => ({
-            ...item, type: 'channel', avatar: target?.channelDetails.get(item.id)?.avatar || '',
+            ...item, type: 'channel', subscribed: !!target?.isSubscribed(item.id), avatar: target?.channelDetails.get(item.id)?.avatar || '',
           })),
           ...(data.items || []).slice(0, 6).map(item => ({ ...item, type: 'video' })),
         ];
@@ -1983,6 +1983,17 @@
         if (this.open && query === this.query.trim()) this.failed = true;
       } finally {
         if (this.open && query === this.query.trim()) this.loading = false;
+      }
+    },
+    async toggleSuggestionFollow(row) {
+      const target = this.target();
+      if (!target?.profile?.active() || row.savingFollow) return;
+      row.savingFollow = true;
+      row.subscribed = target.toggleFollow({ channel_id: row.id, channel: row.title });
+      try { await target.profile.queue; }
+      finally {
+        row.subscribed = target.isSubscribed(row.id);
+        row.savingFollow = false;
       }
     },
     step(direction) {
