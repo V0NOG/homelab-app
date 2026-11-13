@@ -251,7 +251,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=14', '/css/watch-youtube.css?v=35'].map(href => {
+      const links = ['/css/watch.css?v=14', '/css/watch-youtube.css?v=36'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -277,6 +277,11 @@
       const app = window.Alpine?.store('app');
       this.identity = app?.user?.jellyfin_id || app?.user?.username || '';
       this.theaterPreference = null;
+      const cacheKey = this.identity && 'pimedia.youtube.uploads.v1:' + this.identity;
+      this.subscriptionUploads = new Map();
+      try {
+        if (cacheKey) this.subscriptionUploads = new Map(JSON.parse(localStorage.getItem(cacheKey) || '[]'));
+      } catch {}
       this.profile = new PiMediaYouTubeProfile(this.identity, this.legacyProfile(),
         (before, after, kind) => this.profileChanged(before, after, kind),
         (kind, error) => {
@@ -801,21 +806,35 @@
         this.subscriptionUploads.set(id, { ...this.subscriptionUploads.get(id), loading: true });
       }
       if (active()) this.renderRecentUploads();
+      const cache = this.subscriptionUploads;
+      const updates = [];
       const worker = async () => {
-        while (pending.length && active()) {
+        while (pending.length && this.isConnected) {
           const id = pending.shift();
+          const previous = this.subscriptionUploads.get(id);
           try {
             const { items } = await API.ytChannelUploads(id, 1, refresh);
-            this.subscriptionUploads.set(id, { items: items || [], expires: Date.now() + 10 * 60_000 });
+            updates.push([id, { items: items || [], expires: Date.now() + 10 * 60_000 }]);
           } catch {
-            const previous = this.subscriptionUploads.get(id);
-            this.subscriptionUploads.set(id, { items: previous?.items || [], expires: Date.now() + 60_000 });
+            updates.push([id, { items: previous?.items || [], expires: Date.now() + 60_000 }]);
           }
-          if (active()) this.renderRecentUploads();
         }
       };
-      await worker();
-      for (const id of pending) this.subscriptionUploads.delete(id);
+      await Promise.all(Array.from({ length: Math.min(3, pending.length) }, worker));
+      if (cache !== this.subscriptionUploads) return;
+      for (const [id, data] of updates) cache.set(id, data);
+      for (const id of pending) {
+        const previous = this.subscriptionUploads.get(id);
+        if (previous) previous.loading = false;
+      }
+      try {
+        if (this.identity && updates.length) {
+          const saved = [...this.subscriptionUploads].filter(([id, value]) =>
+            !value.loading && ids.includes(id)).slice(0, 100);
+          localStorage.setItem('pimedia.youtube.uploads.v1:' + this.identity, JSON.stringify(saved));
+        }
+      } catch {}
+      if (active()) this.renderRecentUploads();
     }
 
     recentSubscriptionUploads() {
@@ -885,7 +904,6 @@
       if (!active()) return;
       const subscribed = [...linked, ...uploads];
       const topics = recommendations.seeds(subscribed.filter(row => row.title), true);
-      if (subscribed.length) publish(subscribed, topics);
       const seeds = [...recommendations.seeds(history), ...topics].slice(0, history.length ? 3 : 2);
       const matches = await this.recommendationCandidates(seeds, []);
       if (active()) {
@@ -904,7 +922,11 @@
       const request = this.suggestionRequest;
       const pages = this.suggestionPages.slice(0, 4);
       this.loadingMoreSuggestions = true;
-      this.renderBrowse();
+      const more = this.ui.content.querySelector('.recommendations-more');
+      if (more) {
+        more.disabled = true;
+        more.textContent = 'Loading more videos…';
+      }
       const results = await Promise.all(pages.map(async ({ id, page }) => {
         try { return { id, ...await API.ytChannelUploads(id, page) }; }
         catch { return { id, items: [] }; }
@@ -919,7 +941,20 @@
       }).filter(row => !existing.has(row.id));
       this.suggestions = [...this.suggestions, ...next];
       this.loadingMoreSuggestions = false;
-      if (this.isConnected && this.view === 'home' && !this.query && !this.channelView && !this.watchCurrent) this.renderBrowse();
+      if (!this.isConnected || this.view !== 'home' || this.query || this.channelView || this.watchCurrent) return;
+      const grid = this.ui.content.querySelector('.home-recommendations .results');
+      if (!grid || !more?.isConnected) { this.renderBrowse(); return; }
+      for (const item of next) {
+        const card = this.card(item, () => this.suggestions);
+        const image = card.querySelector('img[data-artwork]');
+        if (image) image.src = image.dataset.artwork;
+        grid.append(card);
+      }
+      if (!this.suggestionPages.length) more.remove();
+      else {
+        more.disabled = false;
+        more.textContent = 'Load more recommendations';
+      }
     }
 
     makeButton(label, action) {
@@ -1364,11 +1399,13 @@
           content.append(featured);
         } else content.append(this.videoActions(resumable, feature));
       }
-      this.list(content, this.recommendationFollows().length ? 'Recommended for you' : 'Related to what you watched', this.suggestions.filter(item => !featuredIds.has(item.id)));
+      const recommended = node('div', 'home-recommendations');
+      this.list(recommended, this.recommendationFollows().length ? 'Recommended for you' : 'Related to what you watched', this.suggestions.filter(item => !featuredIds.has(item.id)));
+      if (recommended.childElementCount) content.append(recommended);
       if (this.suggestions.length && (this.loadingMoreSuggestions || this.suggestionPages?.length)) {
         const more = this.makeButton(this.loadingMoreSuggestions ? 'Loading more videos…' : 'Load more recommendations',
           () => this.loadMoreSuggestions());
-        more.classList.add('list-action');
+        more.classList.add('list-action', 'recommendations-more');
         more.disabled = this.loadingMoreSuggestions;
         content.append(more);
         if (this.suggestions.length >= 12 && !this.loadingMoreSuggestions) this.recommendationObserver.observe(more);
@@ -1534,7 +1571,10 @@
     backWithinYouTube() {
       if (this.watchCurrent) {
         const player = this.player();
-        if (player?.external?.inlineSlot === this.ui['video-slot']) player.close();
+        if (player?.external?.inlineSlot === this.ui['video-slot']) {
+          if (this.minimized) this.closeMini();
+          else player.external.onBack();
+        }
         else this.closeWatch();
         return true;
       }
