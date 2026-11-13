@@ -183,7 +183,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=14'].map(href => {
+      const links = ['/css/watch.css?v=12', '/css/watch-youtube.css?v=15'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -822,7 +822,7 @@
       thumb.append(this.image(item));
       const seconds = Math.floor(item.duration);
       if (seconds > 0) thumb.append(node('span', 'duration', `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`));
-      const meta = node('span');
+      const meta = node('span', 'video-meta');
       const byline = node('small', 'video-byline', item.channel || 'YouTube');
       const uploaded = videoUploadTime(item);
       if (uploaded) byline.append(document.createTextNode(' · '), uploaded);
@@ -834,16 +834,23 @@
 
     videoActions(item, button) {
       const card = node('div', 'video-actions' + (button.classList.contains('feature') ? ' featured-actions' : ''));
-      const trigger = this.makeButton('⋯', event => this.openVideoActions(item, trigger, event));
-      trigger.classList.add('video-more');
-      trigger.setAttribute('aria-label', 'More options for ' + item.title);
-      trigger.setAttribute('aria-expanded', 'false');
+      const trigger = this.videoMore(item);
       card.append(button, trigger);
       card.addEventListener('contextmenu', event => {
         event.preventDefault();
         this.openVideoActions(item, trigger, event);
       });
       return card;
+    }
+
+    videoMore(item) {
+      const trigger = node('button', 'video-more');
+      trigger.type = 'button';
+      trigger.setAttribute('aria-label', 'More options for ' + item.title);
+      trigger.setAttribute('aria-expanded', 'false');
+      trigger.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="13" cy="8" r="1.2"/></svg>';
+      trigger.addEventListener('click', event => this.openVideoActions(item, trigger, event));
+      return trigger;
     }
 
     async openVideoActions(item, trigger, event) {
@@ -868,11 +875,19 @@
       this.videoMenu = { trigger, close };
       trigger.setAttribute('aria-expanded', 'true');
       popup.append(save);
+      if (popup.showPopover) popup.popover = 'manual';
       this.shadowRoot.append(popup);
+      popup.showPopover?.();
       const bounds = trigger.getBoundingClientRect();
-      const point = event?.type === 'contextmenu' ? [event.clientX, event.clientY] : [bounds.right - popup.offsetWidth, bounds.bottom + 4];
-      popup.style.left = Math.max(8, Math.min(point[0], innerWidth - popup.offsetWidth - 8)) + 'px';
-      popup.style.top = Math.max(8, Math.min(point[1], innerHeight - popup.offsetHeight - 8)) + 'px';
+      const viewport = window.visualViewport;
+      const left = viewport?.offsetLeft ?? 0, top = viewport?.offsetTop ?? 0;
+      const right = left + (viewport?.width ?? innerWidth);
+      const bottom = top + (viewport?.height ?? innerHeight);
+      const x = bounds.right - popup.offsetWidth;
+      const y = bounds.bottom + 3 + popup.offsetHeight <= bottom - 8
+        ? bounds.bottom + 3 : bounds.top - popup.offsetHeight - 3;
+      popup.style.left = Math.max(left + 8, Math.min(x, right - popup.offsetWidth - 8)) + 'px';
+      popup.style.top = Math.max(top + 8, Math.min(y, bottom - popup.offsetHeight - 8)) + 'px';
       document.addEventListener('pointerdown', e => {
         if (!e.composedPath().some(target => target === popup || target === trigger)) close();
       }, { signal, capture: true });
@@ -1065,10 +1080,13 @@
       const resumable = history.find(item => item.position > 0 && (!item.duration || item.position < item.duration - 3));
       if (resumable) {
         const feature = node('button', 'feature');
-        const copy = node('div');
+        const copy = node('span', 'feature-meta');
         copy.append(node('span', '', 'Continue watching'), node('strong', '', resumable.title),
-                    node('span', '', resumable.channel), node('span', 'resume', '▶ Resume'));
-        feature.append(this.featureImage(resumable, feature), copy);
+                    node('span', '', resumable.channel));
+        feature.setAttribute('aria-label', 'Resume ' + resumable.title);
+        const artwork = node('span', 'feature-art');
+        artwork.append(this.featureImage(resumable), node('span', 'resume', '▶ Resume'));
+        feature.append(artwork, copy);
         feature.addEventListener('click', () => this.play(resumable, this.feed?.items || this.suggestions));
         if (this.hasAttribute('workspace')) {
           const featured = node('div', 'home-featured');
@@ -1103,7 +1121,7 @@
         .append(this.makeButton('Try again', () => { this.discovery.delete(this.topic); this.loadDiscovery(); }));
     }
 
-    featureImage(item, feature) {
+    featureImage(item) {
       const image = node('img');
       image.alt = '';
       image.decoding = 'async';
@@ -1112,14 +1130,11 @@
       const load = () => { image.src = `https://i.ytimg.com/vi/${item.id}/${sizes[index]}.jpg`; };
       const fallback = () => {
         if (++index < sizes.length) load();
-        else { image.hidden = true; feature.classList.add('is-compact'); }
+        else image.hidden = true;
       };
       image.addEventListener('error', fallback);
       image.addEventListener('load', () => {
-        if (image.naturalWidth < 300) { fallback(); return; }
-        if (this.hasAttribute('workspace') && image.naturalWidth < (feature.clientWidth || 0)) {
-          feature.classList.add('is-compact');
-        }
+        if (image.naturalWidth < 300) fallback();
       });
       load();
       return image;
@@ -1249,10 +1264,7 @@
       const content = this.ui['watch-info'];
       const title = node('div', 'watch-heading');
       title.append(node('h1', '', item.title));
-      const more = this.makeButton('⋯', event => this.openVideoActions(item, more, event));
-      more.classList.add('video-more');
-      more.setAttribute('aria-label', 'More video options');
-      more.setAttribute('aria-expanded', 'false');
+      const more = this.videoMore(item);
       title.append(more);
       content.replaceChildren(title);
       if (channelId.test(item.channel_id)) {
