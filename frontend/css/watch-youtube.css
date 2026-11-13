@@ -366,3 +366,14 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 
 :host([workspace][navbar-tabs]) .segments { display: none; }
 :host([workspace][navbar-tabs]) .heading:has(.account[hidden]) { display: none; }
+
+.watch-grab { display: none; }
+:host(:not([workspace])) .watch-grab {
+  display: grid; place-items: center; width: 100%; height: 24px; touch-action: none;
+}
+.watch-grab::before {
+  content: ""; width: 34px; height: 4px; border-radius: 999px;
+  background: var(--yt-muted); opacity: .55;
+}
+
+:host([workspace][navbar-tabs]) .heading h1 { display: none; }
