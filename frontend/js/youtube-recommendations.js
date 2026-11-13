@@ -82,10 +82,10 @@
     return relatedTopics.find(([pattern]) => pattern.test(title || ''))?.[1] || '';
   }
 
-  function rank({ current, history = [], follows = [], subscriptionSeeds = [], signals = [], candidates = [], limit = 10 }) {
-    const watched = new Set(history.map(row => row.id));
+  function rank({ current, history = [], follows = [], subscriptionSeeds = [], signals = [], candidates = [], limit = 10, excluded = [] }) {
+    const watched = new Set([...history, ...excluded].map(row => row.id));
     const channels = new Set(follows.map(row => row.id));
-    const seenTitles = [...history, ...(current ? [current] : [])].map(titleSignature);
+    const seenTitles = [...history, ...excluded, ...(current ? [current] : [])].map(titleSignature);
     const signatures = new Map();
     const pool = [...new Map(candidates.filter(row => /^[\w-]{11}$/.test(row?.id) && row.title)
       .map(row => [row.id, row])).values()].filter(row => {
@@ -192,6 +192,12 @@
       result.push(row);
       if (channels.has(row.channel_id)) subscribedCount++;
       if (row.channel_id) counts.set(row.channel_id, (counts.get(row.channel_id) || 0) + 1);
+    }
+    if (current && result.length < limit) {
+      return [...result, ...rank({
+        history, follows, subscriptionSeeds, signals, excluded: [...excluded, current, ...result],
+        candidates: pool, limit: limit - result.length,
+      })];
     }
     return result;
   }
