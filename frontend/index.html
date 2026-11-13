@@ -28,7 +28,7 @@
   <link rel="stylesheet" href="/css/glass-pages.css?v=19" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=23" />
-  <link rel="stylesheet" href="/css/watch.css?v=16" />
+  <link rel="stylesheet" href="/css/watch.css?v=17" />
   <link rel="stylesheet" href="/css/streaming.css?v=7" />
   <link rel="stylesheet" href="/css/library.css?v=10" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '653';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '654';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -9528,7 +9528,7 @@
      @pointerdown="p.startMobileVideoSwipe($event)" @pointerup="p.endMobileVideoSwipe($event)" @pointercancel="p.endMobileVideoSwipe($event)" :role="(p.inline || p.minimized) && !p.fullscreen ? 'region' : 'dialog'" :aria-modal="(p.inline || p.minimized) && !p.fullscreen ? null : 'true'" :aria-label="'Playing ' + p.title()">
   <video id="pmPlayerVideo" playsinline preload="auto" x-webkit-airplay="allow" @click="p.menu ? (p.menu='') : p.toggle()" @dblclick="p.toggleFullscreen()"
          @webkitbeginfullscreen="p.enterNativeFullscreen()" @webkitendfullscreen="p.leaveNativeFullscreen()"
-         @timeupdate="p.onTime(true)" @progress="p.onTime()" @seeked="p.resetPlaybackClock()" @play="p.onPlay()" @pause="p.onPause()" @waiting="p.onWaiting()"
+         @timeupdate="p.onTime(true)" @progress="p.onTime()" @seeked="p.onSeeked()" @play="p.onPlay()" @pause="p.onPause()" @waiting="p.onWaiting()"
          @playing="p.onPlaying()" @ended="p.onEnded()" @error="p.onError()" @loadedmetadata="p.onTime(); p.syncVideoAspect()" @resize="p.syncVideoAspect()"></video>
   <div class="watch-mini-actions" x-show="p.minimized" x-cloak :data-controls="p.miniControls || null"
        @pointerenter="if ($event.pointerType === 'mouse' && !p.miniClosing) p.miniControls=true"
@@ -9581,7 +9581,7 @@
     <button type="button" class="pmPPill" x-show="p.item?.series_id && !p.local" @click="p.openMenu('episodes')"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Episodes</button>
   </header>
 
-  <button type="button" class="pmPSkip" x-show="p.skipLabel() && !p.upNextVisible()" x-cloak @click="p.skipSegment()"><span x-text="p.skipLabel()"></span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+  <button type="button" class="pmPSkip" x-show="(p.skipPending || p.skipLabel()) && !p.upNextVisible() && !p.error" x-cloak @click="p.skipSegment()" :disabled="p.skipPending" :aria-busy="p.skipPending"><span aria-live="polite" x-text="p.skipPending ? 'Skipping…' : p.skipLabel()"></span><span class="pmPSkipSpin" x-show="p.skipPending" aria-hidden="true"></span><svg x-show="!p.skipPending" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
 
   <section class="pmPUpNext" x-show="p.upNextVisible()" x-cloak>
     <img :src="p.next?.thumb || p.next?.backdrop || p.next?.poster" alt="">
@@ -9700,7 +9700,7 @@
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=458"></script>
-<script defer src="/js/views/watch.js?v=31"></script>
+<script defer src="/js/views/watch.js?v=32"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=435"></script>
 <script defer src="/js/views/music-cinema.js?v=465"></script>
@@ -9720,7 +9720,7 @@
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
 <script defer src="/js/youtube-recommendations.js?v=9"></script>
 <script defer src="/js/youtube-profile.js?v=4"></script>
-<script defer src="/js/watch-youtube.js?v=57"></script>
+<script defer src="/js/watch-youtube.js?v=58"></script>
 <script defer src="/js/phone/pm3.js?v=565"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>

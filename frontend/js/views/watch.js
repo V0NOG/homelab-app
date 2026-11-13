@@ -297,8 +297,7 @@
       pct() { return this.duration ? Math.min(100, this.current / this.duration * 100) : 0; },
       bufferedPct() { return this.duration ? Math.min(100, this.buffered / this.duration * 100) : 0; },
       remaining() { return '−' + fmt(Math.max(0, this.duration - this.current)); },
-      activeSegment() {
-        const t = this.current;
+      activeSegment(t = this.current) {
         return this.segments.find(s => t >= s.start && t < s.end - 1) || null;
       },
       skipLabel() { const s = this.activeSegment(); return s ? (SEGMENT_LABELS[s.type] || 'Skip') : ''; },
@@ -573,6 +572,7 @@
       },
 
       _detach() {
+        this.clearSkip();
         if (this._backgroundAudio) {
           document.removeEventListener('visibilitychange', this._backgroundVisibility);
           this._backgroundActive = false;
@@ -771,7 +771,26 @@
         return `width:${Math.round(th.w * k)}px;height:${Math.round(th.h * k)}px;background-image:url("${th.url}");`
           + `background-size:${Math.round(th.sw * k)}px ${Math.round(th.sh * k)}px;background-position:-${Math.round(th.x * k)}px -${Math.round(th.y * k)}px`;
       },
-      skipSegment() { const s = this.activeSegment(); if (s) this.seekTo(s.end); },
+      skipPending: false,
+      skipSegment() {
+        const video = this.video();
+        if (!video || this.skipPending) return;
+        const segment = this.activeSegment(video.currentTime);
+        if (!segment) return;
+        this.skipPending = true;
+        this._skipTimer = setTimeout(() => this.clearSkip(), 12000);
+        try { this.seekTo(segment.end); }
+        catch { this.clearSkip(); }
+      },
+      clearSkip() {
+        clearTimeout(this._skipTimer);
+        this.skipPending = false;
+      },
+      onSeeked() {
+        this.resetPlaybackClock();
+        this.onTime();
+        this.clearSkip();
+      },
       setVolume(v) {
         this.volume = Math.max(0, Math.min(1, Number(v)));
         this.muted = this.volume === 0;
@@ -1072,6 +1091,7 @@
         this.loading = false;
       },
       onEnded() {
+        this.clearSkip();
         if (this.ended || this.closing || this.advancing) return;
         this.ended = true; this.paused = true; this.controls = true;
         this._report('ended');
