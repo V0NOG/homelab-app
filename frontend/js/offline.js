@@ -643,6 +643,10 @@ const PiMediaOffline = (() => {
       headers,
     }));
     if (!ok) return null;
+    if (total > 0 && saved !== total && response.headers.has('content-length') && !response.headers.has('content-encoding')) {
+      await cacheDelete(url).catch(() => false);
+      throw new Error('The download was incomplete. Try saving it again.');
+    }
     return {
       size: saved || total || 0,
       content_type: contentType || response.headers.get('content-type') || 'application/octet-stream',
@@ -670,6 +674,7 @@ const PiMediaOffline = (() => {
       }
       throw new Error(detail || `Could not save file offline (${res.status})`);
     }
+    if (options.validateResponse) options.validateResponse(res);
     const responseContentType = String(res.headers.get('content-type') || '').toLowerCase();
     const blockedTypes = Array.isArray(options.blockedContentTypes) ? options.blockedContentTypes : [];
     if (blockedTypes.some(type => responseContentType.startsWith(type))) {
@@ -694,7 +699,7 @@ const PiMediaOffline = (() => {
       const minBytes = Number(options.minBytes || 0);
       const expectedSize = Number(options.expectedSize || item?.size || 0);
       const ratio = Number(options.minExpectedRatio || 0);
-      if (minBytes > 0 && savedSize > 0 && savedSize < minBytes) {
+      if (minBytes > 0 && savedSize < minBytes) {
         if (blobRecord.cache_only) await cacheDelete(stableUrl).catch(() => false);
         throw new Error(options.invalidMessage || 'The saved file is too small to be the selected media');
       }
@@ -715,14 +720,14 @@ const PiMediaOffline = (() => {
       ext: item?.ext || extFromName(filename),
       size: Number(blobRecord.size || item?.size || blob?.size || 0),
       mtime: Number(item?.mtime || 0),
-      type: blobRecord.content_type || blob.type || '',
+      type: blobRecord.content_type || blob?.type || '',
       browser_playable: !!item?.browser_playable,
       browser_transcoded: !!item?.browser_transcoded,
       original_ext: item?.original_ext || '',
       original_filename: item?.original_filename || '',
       jellyfin_id: item?.jellyfin_id || '',
       ...(item?.youtube_id ? { youtube_id: item.youtube_id, youtube_owner: item.youtube_owner,
-        youtube_subtitles: item.youtube_subtitles || [] } : {}),
+        youtube_subtitles: item.youtube_subtitles || [], youtube_compatible: !!item.youtube_compatible } : {}),
       series_title: item?.series_title || '',
       poster_url: item?.poster_url || '',
       url: stableUrl,

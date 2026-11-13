@@ -930,6 +930,9 @@ function offlineView() {
         actions.push({ label: 'Open in another app', primary: !actions.length, run: () => this.openVideoOutside(video) });
       }
       const offline = Alpine.store('app')?.offlineMode || navigator.onLine === false;
+      if (!message && video?.youtube_id) {
+        message = 'This saved YouTube copy could not play. Open the video menu while online and choose Replace offline copy if available.';
+      }
       if (!message && video?.browser_transcoded) {
         message = 'This saved copy would not play. It may not have finished saving. Remove it and save it again while PiMedia is reachable.';
       }

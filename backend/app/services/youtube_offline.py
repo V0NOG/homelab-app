@@ -15,8 +15,10 @@ _slots = asyncio.Semaphore(2)
 _max_bytes = 512 * 1024 * 1024
 OFFLINE_HEIGHTS = {720, 1080, 1440, 2160}
 _FORMAT = (
-    "bestvideo[ext=mp4][height<={height}]+bestaudio[ext=m4a][acodec^=mp4a]"
-    "/best[ext=mp4][acodec^=mp4a][height<={height}]"
+    "bestvideo[ext=mp4][vcodec^=avc1][height<={height}]+bestaudio[ext=m4a][acodec^=mp4a]"
+    "/best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={height}]"
+    "/bestvideo[vcodec^=avc1][height<={height}][protocol^=m3u8]+bestaudio[acodec^=mp4a][protocol^=m3u8]"
+    "/best[vcodec^=avc1][acodec^=mp4a][height<={height}][protocol^=m3u8]"
 )
 
 
@@ -70,7 +72,7 @@ async def prepare(binary: str, video_id: str, request: Request, height: int = 10
         if path.stat().st_size > _max_bytes:
             raise HTTPException(413, "This video is too large to save offline.")
         return FileResponse(path, media_type="video/mp4", filename=f"{video_id}.mp4",
-                            headers={"Cache-Control": "private, no-store"}, background=BackgroundTask(folder.cleanup))
+                            headers={"Cache-Control": "private, no-store", "X-PiMedia-Video-Codecs": "h264,aac"}, background=BackgroundTask(folder.cleanup))
     except BaseException:
         if proc and proc.returncode is None:
             try:
