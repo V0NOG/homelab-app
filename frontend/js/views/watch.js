@@ -42,13 +42,13 @@
   }
 
   function parseTime(t) {
-    const parts = t.trim().split(':').map(Number);
+    const parts = t.trim().replace(',', '.').split(':').map(Number);
     while (parts.length < 3) parts.unshift(0);
     return parts[0] * 3600 + parts[1] * 60 + parts[2];
   }
   function parseVtt(text) {
     const cues = [];
-    const blocks = String(text || '').replace(/\r/g, '').split(/\n\n+/);
+    const blocks = String(text || '').replace(/\r\n?/g, '\n').split(/\n[ \t]*\n+/);
     for (const block of blocks) {
       const lines = block.split('\n');
       const i = lines.findIndex(l => l.includes('-->'));
@@ -336,7 +336,7 @@
         Object.assign(this, {
           open: true, loading: true, waiting: false, error: '', item: opts.item || null, ended: false, upNext: 0, upNextDismissed: false,
           menu: '', current: Number(opts.start || 0), duration: 0, buffered: 0, cues: [], caption: '', subtitles: [], subIndex: -1, segments: [], next: null,
-          subDelay: 0, speed: 1, episodes: [], episodesSeason: '', trickplay: null, hover: null, scrubbing: false, subsFetching: false,
+          subDelay: opts.subDelay ?? 0, speed: 1, episodes: [], episodesSeason: '', trickplay: null, hover: null, scrubbing: false, subsFetching: false,
         });
         if (opts.keepMini && this.minimized) {
           opts.external?.onMinimize?.();
@@ -572,6 +572,7 @@
       },
 
       _detach() {
+        this._subtitleRequest = (this._subtitleRequest || 0) + 1;
         this.clearSkip();
         if (this._backgroundAudio) {
           document.removeEventListener('visibilitychange', this._backgroundVisibility);
@@ -596,11 +597,12 @@
           const match = this.subtitles.find(s => !s.forced && s.language === p.subLang) || this.subtitles.find(s => s.language === p.subLang);
           if (match) return this.setSub(match.index, false);
         }
-        const forced = this.subtitles.find(s => s.forced);
-        this.setSub(forced ? forced.index : -1, false);
+        const initial = this.subtitles.find(s => s.forced) || this.subtitles.find(s => s.default);
+        this.setSub(initial?.index ?? -1, false);
       },
 
       async setSub(index, remember = true) {
+        const request = this._subtitleRequest = (this._subtitleRequest || 0) + 1;
         this.subIndex = index;
         if (this.video()?.webkitDisplayingFullscreen) this.prepareNativeCaptions();
         this._nativeCaptionTracks?.forEach(({ element, track }) => {
@@ -622,11 +624,13 @@
             if (!res.ok) throw new Error();
             text = await res.text();
           }
-          if (this.subIndex !== index || this.selectedSub() !== sub) return;
+          if (request !== this._subtitleRequest || this.selectedSub()?.url !== sub.url || this.subIndex !== index) return;
           this.cues = parseVtt(text);
+          if (!this.cues.length) throw new Error('No subtitle cues');
           this._tickCaption();
         } catch {
-          if (this.subIndex === index && this.selectedSub()?.url === sub.url) {
+          if (request === this._subtitleRequest && this.subIndex === index) {
+            this.subIndex = -1;
             Alpine.store('app')?.toast?.('Those subtitles could not be loaded.', 'warn');
           }
         }
@@ -644,7 +648,7 @@
           const data = await API.watchFetchSubtitles(token, language);
           if (this.token !== token || !data?.subtitles?.length) return;
           this.subtitles = data.subtitles;
-          if (p.subLang) this._autoSub();
+          if (p.subLang && this.subIndex < 0) this._autoSub();
           Alpine.store('app')?.toast?.('Subtitles found for this title.', 'ok');
         } catch { /* optional: the title just stays without subtitles */ }
         finally { if (this.token === token) this.subsFetching = false; }
@@ -658,23 +662,17 @@
       },
 
       _tickCaption() {
-        if (!this.cues.length) { this.caption = ''; return; }
-        const t = this.current - this.subDelay;
-        let lo = 0, hi = this.cues.length - 1, hit = '';
-        while (lo <= hi) {
-          const mid = (lo + hi) >> 1, c = this.cues[mid];
-          if (t < c.start) hi = mid - 1;
-          else if (t >= c.end) lo = mid + 1;
-          else { hit = c.text; break; }
-        }
-        this.caption = hit;
+        if (!this.cues.length || this.video()?.webkitDisplayingFullscreen) { this.caption = ''; return; }
+        const t = (this.video()?.currentTime ?? this.current) - this.subDelay;
+        this.caption = this.cues.filter(cue => cue.start <= t && t < cue.end)
+          .map(cue => cue.text).join('\n');
       },
 
       async setAudio(index) {
         if (this.selectedAudio()?.index === index) { this.menu = ''; return; }
         const pos = this.video()?.currentTime || this.current;
         this.menu = '';
-        await this.play(this.item.id, { item: this.item, audio_index: index, start: pos, replace_token: this.token, keepSub: this.subIndex });
+        await this.play(this.item.id, { item: this.item, audio_index: index, start: pos, replace_token: this.token, keepSub: this.subIndex, subDelay: this.subDelay });
       },
 
       async setQuality(q) {
@@ -682,7 +680,7 @@
         const p = readPrefs(); p.quality = q; writePrefs(p);
         const pos = this.video()?.currentTime || this.current;
         this.menu = '';
-        await this.play(this.item.id, { item: this.item, audio_index: this.selectedAudio()?.index, start: pos, replace_token: this.token, keepSub: this.subIndex });
+        await this.play(this.item.id, { item: this.item, audio_index: this.selectedAudio()?.index, start: pos, replace_token: this.token, keepSub: this.subIndex, subDelay: this.subDelay });
       },
 
       async setYoutubeQuality(height) {
@@ -691,7 +689,7 @@
         if (!external || this.loading || external.height === height) return;
         const start = this.video()?.currentTime ?? this.current;
         external.quality = height;
-        await this.play(this.item.id, { item: this.item, start, external, keepSub: this.subIndex });
+        await this.play(this.item.id, { item: this.item, start, external, keepSub: this.subIndex, subDelay: this.subDelay });
       },
 
       setSpeed(s) { this.speed = s; const v = this.video(); if (v) v.playbackRate = s; },
@@ -803,14 +801,14 @@
         const p = readPrefs(); p.muted = this.muted; writePrefs(p);
       },
       prepareNativeCaptions() {
-        if (this.item?.type !== 'youtube' || this._nativeCaptionTracks?.length) return;
+        if (this._nativeCaptionTracks?.length) return;
         const video = this.video();
         if (!video) return;
         this._nativeCaptionTracks = this.subtitles.map(track => {
           const element = document.createElement('track');
           element.kind = 'captions';
           element.label = track.label;
-          element.srclang = track.language;
+          element.srclang = track.language || 'und';
           element.src = track.text ? URL.createObjectURL(new Blob([track.text], { type: 'text/vtt' })) : track.url;
           video.append(element);
           element.track.mode = track.index === this.subIndex ? 'showing' : 'disabled';
