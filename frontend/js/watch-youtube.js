@@ -198,7 +198,7 @@
       this.ui['loading-error'].querySelector('button').addEventListener('click', () => { this.stylesReady = this.loadStyles(); });
       this.stylesReady = this.loadStyles();
       this.addEventListener('pointerover', () => window.PiMediaWarmVideoEngine?.(), { once: true });
-      this.ui.account.addEventListener('click', () => this.account?.connected ? this.switchView('subscriptions') : this.connect());
+      this.ui.account.addEventListener('click', () => this.account?.connected ? this.navigateView('subscriptions') : this.connect());
       this.onFocus = () => {
         if (document.hidden) return;
         this.profile?.refresh();
@@ -699,9 +699,9 @@
     async navigateView(view) {
       if (this.watchCurrent && !this.minimized) {
         const player = this.player();
-        if (player?.external?.inlineSlot === this.ui['video-slot']) await player.close();
+        if (player?.external?.inlineSlot === this.ui['video-slot']) await player.backFromVideo();
         else this.closeWatch();
-        if (this.watchCurrent) return;
+        if (this.watchCurrent && !this.minimized) return;
       }
       const direction = Math.sign(views.indexOf(view) - views.indexOf(this.view));
       this.tabAnimation?.cancel();
