@@ -248,7 +248,7 @@
       this.profile = new PiMediaYouTubeProfile(this.identity, this.legacyProfile(),
         (before, after, kind) => this.profileChanged(before, after, kind),
         (kind, error) => {
-          if (kind === 'watch') return;
+          if (kind === 'watch' || kind === 'interest') return;
           const message = { follow: 'Could not save this subscription.', unfollow: 'Could not remove this subscription.',
             'clear-history': 'Could not clear YouTube history.' }[kind];
           const hint = error?.status === 422 ? ' PiMedia rejected the update.' : ' Try again when PiMedia is reachable.';
@@ -269,6 +269,12 @@
         scroll.addEventListener('touchcancel', () => this.endBrowseTouch(true), { signal });
       }
       window.addEventListener('focus', this.onFocus);
+      this.offlineEvents = new AbortController();
+      const { signal } = this.offlineEvents;
+      for (const event of ['pimedia:offline-mode-change', 'pimedia:offline-downloads-changed']) {
+        window.addEventListener(event, () => this.loadSavedVideos(), { signal });
+      }
+      this.loadSavedVideos();
       this.renderBrowse();
       this.refreshAccount();
       if (this.view === 'home') this.loadSuggestions();
@@ -280,6 +286,7 @@
       this.request++;
       this.suggestionRequest++;
       this.touchEvents?.abort();
+      this.offlineEvents?.abort();
       clearInterval(this.profilePoll);
       document.removeEventListener('visibilitychange', this.onFocus);
       this.endBrowseTouch(true);
@@ -342,6 +349,8 @@
         if (kind === 'clear-history') this.suggestions = [];
         if (this.view === 'home') this.loadSuggestions();
       }
+      const interestsChanged = JSON.stringify(before.interests || []) !== JSON.stringify(after.interests || []);
+      if (interestsChanged && this.view === 'home' && !this.query && !this.watchCurrent) this.loadSuggestions();
       if (followsChanged || (historyChanged && !this.watchCurrent)) this.renderBrowse();
     }
 
@@ -886,10 +895,18 @@
       return groups.flat();
     }
 
+    recordInterest(action, title, channel = '') {
+      const topic = recommendations.query(title).slice(0, 200);
+      if (topic && !Alpine.store('app').offlineMode) {
+        this.profile?.change({ kind: 'interest', interest: { action, title: topic, channel_id: channel || '' } });
+      }
+    }
+
     homeSignals() {
       return JSON.stringify([
         this.history().slice(0, 15).map(row => [row.id, row.completed || row.position >= Math.min(45, (row.duration || 85) * .35)]),
         this.recommendationFollows().map(row => row.id).sort(),
+        this.profile?.state.interests || [],
       ]);
     }
 
@@ -914,13 +931,15 @@
         if (!active()) return;
         this.suggestions = recommendations.rank({
           history: this.history(), follows, subscriptionSeeds, candidates, limit: 24,
+          signals: profile?.state.interests,
         });
         if (!this.query && this.view === 'home' && !this.channelView && !this.watchCurrent) this.renderBrowse();
       };
       const linked = this.feed?.items || [];
       const watched = recommendations.seeds(history);
       const genre = watched.map(item => recommendations.topicQuery(item.title)).find(Boolean);
-      const seeds = [...watched, ...(genre ? [{ title: genre }] : [])].slice(0, 3);
+      const recentInterest = profile?.state.interests?.[0];
+      const seeds = [...watched.slice(0, 1), ...(recentInterest ? [recentInterest] : []), ...(genre ? [{ title: genre }] : []), ...watched.slice(1)].slice(0, 3);
       const uploadsRequest = this.recommendationCandidates([], channels, refresh);
       const watchMatches = this.recommendationCandidates(seeds, []);
       const uploads = await uploadsRequest;
@@ -1002,6 +1021,14 @@
       img.alt = '';
       img.loading = 'lazy';
       img.decoding = 'async';
+      if (item.offlineRecord) {
+        window.PiMediaOffline.youtubeCoverObjectUrl(item.offlineRecord).then(url => {
+          if (!url) return;
+          if (!img.isConnected) { URL.revokeObjectURL(url); return; }
+          img.addEventListener('load', () => URL.revokeObjectURL(url), { once: true });
+          img.src = url;
+        }).catch(() => {});
+      }
       return img;
     }
 
@@ -1063,7 +1090,10 @@
       const queue = this.makeButton(queued ? 'Remove from queue' : 'Add to queue', () => {
         if (queue.getAttribute('aria-disabled') === 'true') return;
         if (queued) this.playQueue = this.playQueue.filter(row => row.id !== item.id);
-        else this.playQueue.push(item);
+        else {
+          this.playQueue.push(item);
+          this.recordInterest('queue', item.title, item.channel_id);
+        }
         close(true);
         this.player()?.external?.refreshQueue?.();
         Alpine.store('app')?.toast(queued ? 'Removed from queue' : 'Added to queue');
@@ -1303,12 +1333,32 @@
       return bar;
     }
 
+    async loadSavedVideos() {
+      if (!Alpine.store('app').offlineMode) {
+        if (this.savedVideos) { this.savedVideos = null; this.renderBrowse(); }
+        return;
+      }
+      const files = await window.PiMediaOffline.listFiles().catch(() => []);
+      if (!this.isConnected || !Alpine.store('app').offlineMode) return;
+      this.savedVideos = files.filter(item => item.youtube_id).map(item => ({
+        ...item, id: item.youtube_id, title: item.title || item.filename, offlineRecord: item,
+      }));
+      this.renderBrowse();
+    }
+
     renderBrowseContent(content) {
       if (!this.browseTouch) this.ui.segments.style.setProperty('--tab-position', views.indexOf(this.view));
       this.ui.segments.toggleAttribute('data-selected', !this.query);
       this.ui.segments.querySelectorAll('button').forEach(button =>
         button.setAttribute('aria-pressed', String(!this.query && !this.channelView && button.dataset.view === this.view)));
       if (this.hasAttribute('workspace')) this.dispatchEvent(new CustomEvent('pimedia:youtube-view', { bubbles: true }));
+      if (Alpine.store('app').offlineMode) {
+        const saved = this.savedVideos;
+        if (!saved) this.showLoading(content);
+        else if (saved.length) this.list(content, 'Saved on this device', saved);
+        else this.empty(content, 'No saved YouTube videos', 'Save a video while online to watch it here.');
+        return;
+      }
       if (this.channelView) {
         const channel = this.channelView;
         const uploads = this.channelUploads.get(channel.id + ':' + this.channelFilter);
@@ -1489,7 +1539,14 @@
 
     player() { return window.Alpine?.store('player'); }
 
-    scroller() { return this.closest('.scroll, .torrentDesktopV3Body'); }
+    scroller() {
+      const workspace = this.closest('.scroll, .torrentDesktopV3Workspace');
+      if (workspace) return workspace;
+      for (let parent = this.parentElement; parent; parent = parent.parentElement) {
+        if (/^(auto|scroll)$/.test(getComputedStyle(parent).overflowY) && parent.scrollHeight > parent.clientHeight) return parent;
+      }
+      return document.scrollingElement;
+    }
 
     startWatchDismiss(event) {
       if (event.pointerType !== 'touch' || !event.isPrimary || this.dismissAnimation || this.minimized ||
@@ -1541,7 +1598,7 @@
       this.toggleAttribute('data-watching', !minimized);
       this.ui.browse.hidden = !minimized;
       this.ui['watch-page'].hidden = minimized;
-      const scroller = this.scroller();
+      const scroller = this.watchScroller || this.scroller();
       if (scroller) {
         if (minimized) scroller.scrollTop = this.watchScroll || 0;
         else {
@@ -1574,7 +1631,7 @@
       this.ui.browse.hidden = false;
       if (this.isConnected) {
         this.renderBrowse();
-        const scroller = this.scroller();
+        const scroller = this.watchScroller || this.scroller();
         if (scroller && !wasMinimized) scroller.scrollTop = this.watchScroll || 0;
         if (this.view === 'home' && !this.query && !this.channelView) this.loadSuggestions();
       }
@@ -1582,7 +1639,10 @@
 
     showWatch(item, upcoming, keepMini) {
       const scroller = this.scroller();
-      if (!this.watchCurrent || this.minimized) this.watchScroll = scroller?.scrollTop || 0;
+      if (!this.watchCurrent || this.minimized) {
+        this.watchScroller = scroller;
+        this.watchScroll = scroller?.scrollTop || 0;
+      }
       this.watchCurrent = item;
       this.ui['video-slot'].parentElement.style.removeProperty('--watch-aspect');
       this.ui['watch-comments'].open = false;
@@ -1757,6 +1817,10 @@
     }
 
     play(item, queue = this.feed?.items || this.searchResults, keepMini = false) {
+      if (item.offlineRecord) {
+        const page = document.querySelector('.offlinePage');
+        return page && Alpine.$data(page).playVideoInPlayer(item.offlineRecord);
+      }
       if (!videoId.test(item.id)) return;
       const player = this.player();
       if (!player) { this.status('PiMedia player is unavailable.'); return; }
@@ -1923,6 +1987,7 @@
         if (request !== this.request) return;
         this.searching = false;
         this.searchResults = items || [];
+        if (this.searchResults.length || channels?.length) this.recordInterest('search', query);
         this.searchChannels = channels || [];
         this.renderBrowse();
         this.searchChannels.forEach(channel => this.loadChannelDetails(channel.id));

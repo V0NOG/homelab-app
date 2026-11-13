@@ -551,3 +551,28 @@ html.gs-glass .fmSelectionToolbarInner .btn { border-radius: 999px !important; h
   .gsYouTubeTopBar .torrentDesktopV3TopSearch { min-width: 0; }
   .gsYouTubeTopBar .torrentDesktopV3TopSearch button[type="submit"] { display: none !important; }
 }
+
+.pm-offline-workspaces :is(.musicDesktopV2Page, .booksDesktopV2Main) > :not(.pmOfflineShelf),
+.pm-offline-workspaces .mangaDesktopV2 .torrentCinemaMain > :not(.pmOfflineShelf, .mangaDesktopV2Top),
+.pm-offline-workspaces .torrentDesktopV3Body > :not(.pmOfflineShelf, .pmWatch:has(pm-youtube)) { display: none !important; }
+.pm-offline-workspaces .mangaDesktopV2 .pmOfflineShelf {
+  padding: 22px 24px;
+  min-height: calc(100vh - 104px);
+  border-radius: var(--gs-panel-r, 24px);
+  background: var(--gs-sheen), var(--gs-tint-panel);
+}
+.pmOfflineShelf .pmShelfHead { margin-bottom: 18px; }
+.pmOfflineShelf .pmShelfHead p { color: var(--gs-ink-mute); }
+.pmOfflineVideoGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 18px; }
+.pmOfflineShelf button { min-width: 0; text-align: left; }
+.pmOfflineVideoGrid button { border: 0; background: transparent; color: inherit; padding: 0; }
+.pmOfflineShelf button > strong, .pmOfflineShelf button > small { display: block; margin-top: 5px; }
+.pmOfflineCover {
+  display: block;
+  background: var(--utility-cover) center / cover, linear-gradient(135deg, var(--utility-cover-a), var(--utility-cover-b));
+  border-radius: 10px;
+  aspect-ratio: 2 / 3;
+}
+.pmOfflineVideoGrid .pmOfflineCover { aspect-ratio: 16 / 9; }
+.pmOfflineShelf .musicDesktopV2Tracks > button { grid-template-columns: 40px minmax(0, 1fr) auto; }
+.pmOfflineShelf .musicDesktopV2Tracks .pmOfflineCover { width: 36px; aspect-ratio: 1; }

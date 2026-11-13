@@ -98,3 +98,10 @@ test('Home mixes about 85 percent subscriptions and rotates subscribed creators'
   assert.equal(result.filter(row => row.channel_id !== 'outside').length, 17);
   assert.equal(new Set(result.slice(0, 3).map(row => row.channel_id)).size, 3);
 });
+
+test('repeated searches and queued channels can shape Home without a watch history', () => {
+  const machining = { ...related, title: 'CNC machining with a desktop mill' };
+  const signals = [{ action: 'search', title: 'CNC machining', count: 3 }];
+  assert.deepEqual(rank({ candidates: [unrelated, machining], signals }), [machining]);
+  assert.deepEqual(rank({ candidates: [unrelated, machining] }), []);
+});
