@@ -169,7 +169,7 @@ def rename(roots: list[Path], rel: str, new_name: str) -> str:
     return new_name
 
 
-def delete(roots: list[Path], rel: str) -> None:
+def delete(roots: list[Path], rel: str) -> Path:
     p = resolve_safe(roots, rel)
     _reject_root(roots, p)
     if not p.exists():
@@ -179,6 +179,7 @@ def delete(roots: list[Path], rel: str) -> None:
     else:
         p.unlink()
     logger.info("Deleted: %s", p)
+    return p
 
 
 def mkdir(roots: list[Path], rel: str, name: str) -> str:

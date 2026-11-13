@@ -1061,6 +1061,9 @@
           setTimeout(() => this.wOpenTitle(it), 30);
         });
         window.addEventListener('pimedia:watch-changed', () => { this.wLoadHome(true); if (this.wTitle) this.wOpenTitle(this.wTitle.item, this.wTitle.season_id, true); });
+        window.addEventListener('pimedia:library-refreshed', ({ detail }) => {
+          if (detail === 'watch' && this.wGridType) this.wLoadGrid();
+        });
       },
       wSection() {
         return this.desktopTorrentSection;

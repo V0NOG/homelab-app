@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '618';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '619';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -2252,7 +2252,7 @@
   </div>
 
 
-  <div x-show="$store.app.activeTab==='music_cinema' &amp;&amp; !$store.app.offlineMode" x-data="musicCinemaView()" x-init="PiMediaLazyInit($data, 'music_cinema')"
+  <div x-show="$store.app.activeTab==='music_cinema' &amp;&amp; !$store.app.offlineMode" x-data="musicCinemaView()" @pimedia:library-refreshed.window="if ($event.detail==='music' &amp;&amp; $store.app.activeTab==='music_cinema') { loadLibrary(true); loadPlaylists(true) }" x-init="PiMediaLazyInit($data, 'music_cinema')"
        class="wrap torrentCinemaPage musicCinemaPage" x-cloak>
     <section class="torrentCinemaFrame music">
       <section class="musicMobileV2"
@@ -7042,7 +7042,7 @@
   <!-- ════════════════════════════════════════════════════════
        BOOKS TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='books' &amp;&amp; !$store.app.offlineMode" x-data="booksView()" @pimedia:auth-changed.window="bookRecommendations = []; audioRecommendations = []; bookRecommendationsLoading = false; audioRecommendationsLoading = false" x-init="bindBookQueueAutomation(); PiMediaLazyInit($data, 'books')" class="wrap torrentCinemaPage booksCinemaPage" :data-books-section="section" :class="{'booksCinemaLibraryMode': section === 'library', 'booksMobileDiscoverSelected': section === 'search' && bookMobileDiscoverPane === 'selected', 'booksMobileReaderActive': section === 'reader' && !!bookReaderItem, 'booksDesktopReaderOpen': section === 'reader' && !!bookReaderItem}">
+  <div x-show="$store.app.activeTab==='books' &amp;&amp; !$store.app.offlineMode" x-data="booksView()" @pimedia:library-refreshed.window="if ($store.app.activeTab==='books') { if ($event.detail==='books') refreshMixedLibrary(); if ($event.detail==='audiobooks') loadAudioTab(true) }" @pimedia:auth-changed.window="bookRecommendations = []; audioRecommendations = []; bookRecommendationsLoading = false; audioRecommendationsLoading = false" x-init="bindBookQueueAutomation(); PiMediaLazyInit($data, 'books')" class="wrap torrentCinemaPage booksCinemaPage" :data-books-section="section" :class="{'booksCinemaLibraryMode': section === 'library', 'booksMobileDiscoverSelected': section === 'search' && bookMobileDiscoverPane === 'selected', 'booksMobileReaderActive': section === 'reader' && !!bookReaderItem, 'booksDesktopReaderOpen': section === 'reader' && !!bookReaderItem}">
     <div class="booksAddScrim" x-show="bookAddOpen" x-transition.opacity x-cloak @click.self="closeBookAdd()" @keydown.escape.window="bookAddOpen && closeBookAdd()">
       <section class="booksAddSheet" role="dialog" aria-modal="true" :aria-label="bookAddKind === 'audiobook' ? 'Add an audiobook' : 'Add a book'" x-transition.scale.origin.center>
         <nav class="booksAddWays">
@@ -9620,11 +9620,11 @@
 <script defer src="/js/shader.js?v=327"></script>
 <script defer src="/js/api.js?v=543"></script>
 <script defer src="/js/offline.js?v=421"></script>
-<script defer src="/js/app.js?v=493"></script>
+<script defer src="/js/app.js?v=494"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=458"></script>
-<script defer src="/js/views/watch.js?v=21"></script>
+<script defer src="/js/views/watch.js?v=22"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=435"></script>
 <script defer src="/js/views/music-cinema.js?v=465"></script>
@@ -9645,7 +9645,7 @@
 <script defer src="/js/youtube-recommendations.js?v=4"></script>
 <script defer src="/js/youtube-profile.js?v=3"></script>
 <script defer src="/js/watch-youtube.js?v=25"></script>
-<script defer src="/js/phone/pm3.js?v=562"></script>
+<script defer src="/js/phone/pm3.js?v=563"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>
