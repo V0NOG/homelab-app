@@ -45,26 +45,33 @@
   }
 
   const uploadAge = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+  const recentUploadAge = new Intl.RelativeTimeFormat(undefined, { numeric: 'always' });
   const uploadDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
   const skeletonCards = '<div class="skeleton-grid" aria-hidden="true">' +
     '<div class="skeleton-card"><i></i><i></i></div>'.repeat(4) + '</div>';
 
   function uploadTimestamp(item) {
-    let date = item.published_at;
-    if (!date && /^\d{8}$/.test(item.upload_date || '')) {
-      date = `${item.upload_date.slice(0, 4)}-${item.upload_date.slice(4, 6)}-${item.upload_date.slice(6)}`;
-    }
-    return (date ? Date.parse(date) : item.published_at_estimate * 1000) || 0;
+    const timestamp = Date.parse(item.published_at) || Number(item.published_at_estimate) * 1000;
+    if (timestamp > 0) return timestamp;
+    if (!/^\d{8}$/.test(item.upload_date || '')) return 0;
+    const date = item.upload_date;
+    return Date.parse(`${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)}`) || 0;
   }
 
   function videoUploadTime(item) {
     const ms = uploadTimestamp(item);
     if (!ms || ms > Date.now()) return null;
-    const approximate = !item.published_at && !item.upload_date;
-    const days = Math.floor((Date.now() - ms) / 86400000);
+    const age = Date.now() - ms;
+    const hasTime = Boolean(Date.parse(item.published_at) || item.published_at_estimate);
+    const approximate = !item.published_at && Boolean(item.published_at_estimate);
+    const days = Math.floor(age / 86400000);
     const [unit, value] = days >= 365 ? ['year', days / 365] : days >= 30 ? ['month', days / 30]
       : days > 10 ? ['week', days / 7] : ['day', days];
-    const time = node('time', 'upload-age', uploadAge.format(-Math.floor(value), unit));
+    const hours = Math.floor(age / 3600000);
+    const label = hasTime && hours < 48
+      ? hours ? recentUploadAge.format(-hours, 'hour') : uploadAge.format(-Math.floor(age / 60000), 'minute')
+      : uploadAge.format(-Math.floor(value), unit);
+    const time = node('time', 'upload-age', label);
     if (!approximate) {
       time.dateTime = new Date(ms).toISOString();
       time.title = uploadDate.format(ms);
@@ -1772,12 +1779,17 @@
         row.append(channel, button);
         content.append(row);
       }
-      if (item.description || item.views != null || item.upload_date) {
+      const uploaded = videoUploadTime(item);
+      if (item.description || item.views != null || uploaded) {
         const about = node('details', 'watch-description');
-        const parts = [];
-        if (typeof item.views === 'number') parts.push(new Intl.NumberFormat().format(item.views) + ' views');
-        if (/^\d{8}$/.test(item.upload_date || '')) parts.push(`${item.upload_date.slice(0,4)}-${item.upload_date.slice(4,6)}-${item.upload_date.slice(6)}`);
-        about.append(node('summary', '', parts.join(' · ') || 'About this video'), node('p', '', item.description));
+        const summary = node('summary');
+        if (typeof item.views === 'number') summary.append(new Intl.NumberFormat().format(item.views) + ' views');
+        if (uploaded) {
+          if (summary.hasChildNodes()) summary.append(' · ');
+          summary.append(uploaded);
+        }
+        if (!summary.hasChildNodes()) summary.textContent = 'About this video';
+        about.append(summary, node('p', '', item.description));
         content.append(about);
       }
     }
@@ -1907,7 +1919,9 @@
           Object.assign(current, {
             title: data.title || current.title, channel: data.channel || current.channel,
             channel_id: data.channel_id || current.channel_id, duration: data.duration || current.duration,
-            description: data.description, views: data.views, upload_date: data.upload_date,
+            description: data.description, views: data.views ?? current.views,
+            upload_date: data.upload_date || current.upload_date,
+            published_at_estimate: data.published_at_estimate ?? current.published_at_estimate,
           });
           if (this.watchCurrent === current) {
             upcoming = rank(candidates);
