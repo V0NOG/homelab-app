@@ -68,6 +68,16 @@ function offlineView() {
     _bookSwipe: null,
     bookReader: booksView(),
 
+    mediaWorkspace() {
+      if (!Alpine.store('app').offlineMode) return '';
+      return ({ torrent_cinema: 'video', music_cinema: 'music', books: 'book', manga_cinema: 'manga' })[Alpine.store('app').activeTab] || '';
+    },
+
+    workspaceRows() {
+      const kind = this.mediaWorkspace();
+      return this.managerRows(true).filter(row => kind === row.kind || (kind === 'book' && row.kind === 'audiobook'));
+    },
+
     async lazyInit() {
       this.loadMangaProgress();
       await this.loadAll();
@@ -76,7 +86,7 @@ function offlineView() {
         this._bound = true;
         this.activeVideoTimer = setInterval(() => this.refreshActiveVideoConversions(), 5000);
         window.addEventListener('pimedia:offline-downloads-changed', () => this.loadSaved());
-        window.addEventListener('pimedia:offline-mode-change', () => this.refreshForTab());
+        window.addEventListener('pimedia:offline-mode-change', () => this.loadAll());
         window.addEventListener('pimedia:offline-tab', (event) => this.setTab(event.detail?.tab || 'movies'));
         document.addEventListener('fullscreenchange', () => {
           if (!document.fullscreenElement) this.bookReaderFullscreen = false;
@@ -132,7 +142,7 @@ function offlineView() {
       }
     },
 
-    managerRows() {
+    managerRows(all = false) {
       const videos = (this.videoItems || []).map(item => ({
         key: `video:${item.id}`, kind: 'video', label: this.videoRoot(item) === 'tv' ? 'TV' : 'Movie',
         title: item.title || item.filename || 'Offline video', meta: this.mediaMeta(item), size: Number(item.size || 0), savedAt: item.saved_at || 0, item,
@@ -157,8 +167,8 @@ function offlineView() {
       }));
       const q = this.managerQuery.trim().toLowerCase();
       return [...videos, ...books, ...manga, ...music, ...audiobooks]
-        .filter(row => this.managerKind === 'all' || row.kind === this.managerKind)
-        .filter(row => !q || `${row.title} ${row.meta} ${row.label}`.toLowerCase().includes(q))
+        .filter(row => all || this.managerKind === 'all' || row.kind === this.managerKind)
+        .filter(row => all || !q || `${row.title} ${row.meta} ${row.label}`.toLowerCase().includes(q))
         .sort((a, b) => Number(b.savedAt || 0) - Number(a.savedAt || 0));
     },
 
@@ -318,7 +328,7 @@ function offlineView() {
         this.loadManga(),
         Alpine.store('app')?.offlineMode ? Promise.resolve() : Promise.all([this.loadRecentBooks(), this.loadBookBrowse()]),
       ]);
-      if (this.tab === 'movies') await this.loadBrowse();
+      if (this.tab === 'movies' && !Alpine.store('app').offlineMode) await this.loadBrowse();
     },
 
     async loadSaved() {
