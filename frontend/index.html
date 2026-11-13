@@ -27,7 +27,7 @@
   <link rel="stylesheet" href="/css/glass.css?v=18" />
   <link rel="stylesheet" href="/css/glass-pages.css?v=19" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
-  <link rel="stylesheet" href="/css/glass-layout.css?v=22" />
+  <link rel="stylesheet" href="/css/glass-layout.css?v=23" />
   <link rel="stylesheet" href="/css/watch.css?v=16" />
   <link rel="stylesheet" href="/css/streaming.css?v=7" />
   <link rel="stylesheet" href="/css/library.css?v=10" />
@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '651';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '652';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -168,7 +168,7 @@
 <!-- ════════════════════════════════════════════════════════
      MAIN APP
 ════════════════════════════════════════════════════════ -->
-<div x-show="$store.app.authed" x-cloak class="app-shell migration-shell" :class="{'sidebar-collapsed': $store.app.sidebarCollapsed, 'offline-mode': $store.app.offlineMode && !$store.app.offlineBannerDismissed}">
+<div x-show="$store.app.authed" x-cloak class="app-shell migration-shell" :class="{'pm-offline-workspaces': $store.app.offlineMode, 'sidebar-collapsed': $store.app.sidebarCollapsed, 'offline-mode': $store.app.offlineMode && !$store.app.offlineBannerDismissed}">
   <div class="updateBanner" x-show="$store.app.updateAvailable" x-cloak>
     <span>Update available</span>
     <button class="btn sm primary" @click="$store.app.reloadForUpdate()">Reload</button>
@@ -221,7 +221,7 @@
   <!-- ════════════════════════════════════════════════════════
        OFFLINE TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='offline' || mediaWorkspace()" x-data="offlineView()" x-init="PiMediaLazyInit($data, 'offline'); $watch('$store.app.offlineMode', offline => { if (offline) loadAll() }); if ($store.app.offlineMode) loadAll()" class="wrap offlinePage" :class="{'pmDetailActive':player.open || mangaReader.open || (tab==='books' && bookView==='reader')}">
+  <div x-show="$store.app.activeTab==='offline' || (mediaWorkspace() &amp;&amp; (openingCount || player.open || mangaReader.open || (tab==='books' &amp;&amp; bookView==='reader')))" x-data="offlineView()" x-init="PiMediaLazyInit($data, 'offline'); $watch('$store.app.offlineMode', offline => { if (offline) loadAll() }); if ($store.app.offlineMode) loadAll()" class="wrap offlinePage" :class="{'pmDetailActive':player.open || mangaReader.open || (tab==='books' && bookView==='reader')}">
     <div class="offlineOpening" x-show="openingCount > 0" x-cloak role="status" aria-live="polite"><span class="offlineOpeningSpin" aria-hidden="true"></span><span><strong x-text="openingTitle ? 'Opening ' + openingTitle : 'Opening'"></strong><small>Reading it from this device…</small></span></div>
     <section class="pmMobileUtility pmOfflineMobile" x-show="!player.open && !mangaReader.open && !(tab==='books' && bookView==='reader')" x-cloak>
       <header class="pmMobileTop"><button class="pmMobileBrand" type="button" @click="PiMediaGlass.openSwitcher($el)"><small x-text="managerKindCount('all') + ' items · ' + fmtSize(managerTotalSize())"></small><strong>Offline</strong></button><span><button type="button" @click="PiMediaGlass.openSwitcher($el)" aria-label="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.5"/></svg></button><button type="button" @click="$store.app.openSettingsOverlay()" aria-label="Open settings"><svg viewBox="0 0 24 24"><path d="M9.5 3.8 10 2h4l.5 1.8a8.5 8.5 0 0 1 1.7.7L18 3.6l2.8 2.8-.9 1.8c.3.5.5 1.1.7 1.7l1.9.6v4l-1.9.5a8.5 8.5 0 0 1-.7 1.7l.9 1.8-2.8 2.8-1.8-.9a8.5 8.5 0 0 1-1.7.7L14 22h-4l-.5-1.9a8.5 8.5 0 0 1-1.7-.7l-1.8.9-2.8-2.8.9-1.8a8.5 8.5 0 0 1-.7-1.7l-1.9-.5v-4l1.9-.6c.2-.6.4-1.2.7-1.7l-.9-1.8L6 3.6l1.8.9a8.5 8.5 0 0 1 1.7-.7Z"/><circle cx="12" cy="12" r="3"/></svg></button></span></header>
@@ -240,15 +240,6 @@
     <header class="utilityDesktopV2Top"><div><small>PIMEDIA / OFFLINE</small><strong x-text="({manage:'Library',movies:'Movies &amp; TV',books:'Books',manga:'Manga',downloads:'Downloads'})[tab] || 'Offline'"></strong></div><span><button type="button" @click="PiMediaGlass.openSwitcher($el)" aria-label="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="$store.app.openSettingsOverlay()" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A8 8 0 0 0 15 6l-.3-2.6h-4L10.5 6A8 8 0 0 0 9 7.1l-2.4-1-2 3.4L6.7 11a7 7 0 0 0 0 2l-2.1 1.5 2 3.4 2.4-1A8 8 0 0 0 10.5 18l.2 2.6h4L15 18a8 8 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1Z"/></svg></button></span></header>
     <div class="utilityDesktopV2Switcher" x-show="mobileAppSwitcherOpen" x-cloak @click.self="mobileAppSwitcherOpen=false"><section><header><span><small>PiMedia</small><h2>Go somewhere else</h2><p>Switch apps without losing your offline place.</p></span><button type="button" @click="mobileAppSwitcherOpen=false">×</button></header><div><template x-for="app in [{id:'activity',n:'Home'},{id:'torrent_cinema',n:'Watch'},{id:'music_cinema',n:'Music'},{id:'books',n:'Books'},{id:'manga_cinema',n:'Manga'},{id:'offline',n:'Offline'},{id:'files',n:'Files'},{id:'workout',n:'Workout'},{id:'settings',n:'Settings'}]" :key="'offline-desktop-switch:'+app.id"><button type="button" :class="{active:app.id==='offline'}" @click="mobileVisitApp(app.id)"><span><svg viewBox="0 0 24 24" x-html="$store.app.mobileAppIcon(app.id)"></svg></span><b><strong x-text="app.n"></strong><small x-text="app.id==='offline'?'You are here':'Open workspace'"></small></b></button></template></div></section></div>
     <main class="offlineDesktopV3Content" x-show="!player.open &amp;&amp; !mangaReader.open &amp;&amp; !(tab==='books' &amp;&amp; bookView==='reader')" x-cloak>
-      <section class="lk" x-show="mediaWorkspace()" aria-label="Saved media">
-        <div class="lkHead"><div><h1 x-text="({video:'Watch',music:'Music',book:'Books &amp; Audiobooks',manga:'Manga'})[mediaWorkspace()]"></h1><p>Saved on this device</p></div></div>
-        <div class="lkList">
-          <template x-for="row in workspaceRows()" :key="row.key">
-            <button type="button" class="btn" @click="openManagerRow(row)" :disabled="openingCount > 0"><strong x-text="row.title"></strong><small x-text="row.meta"></small></button>
-          </template>
-          <p x-show="!workspaceRows().length">Nothing saved here yet.</p>
-        </div>
-      </section>
       <!-- Desktop Offline page (library kit): stats, type tabs, saving-now and saved rows -->
       <section class="lk lkOff" aria-label="Offline" x-show="!mediaWorkspace() &amp;&amp; (tab==='manage' || tab==='downloads')" x-init="lkCheckStorage()">
         <div class="lkHead"><div><h1>Offline</h1><p>Saved in this browser, ready with no connection</p></div>
@@ -1807,7 +1798,7 @@
     </div>
   </div>
 
-  <div x-show="$store.app.activeTab==='torrent_cinema' &amp;&amp; !$store.app.offlineMode" x-data="torrentsView()" @pimedia:auth-changed.window="torrentRecommendations = []; torrentRecommendationsLoading = false" x-init="PiMediaLazyInit($data, 'torrent_cinema'); if (new URLSearchParams(location.search).get('watch') === 'youtube') setTorrentDesktopSection('youtube')"
+  <div x-show="$store.app.activeTab==='torrent_cinema'" x-data="torrentsView()" @pimedia:auth-changed.window="torrentRecommendations = []; torrentRecommendationsLoading = false" x-init="PiMediaLazyInit($data, 'torrent_cinema'); if (new URLSearchParams(location.search).get('watch') === 'youtube') setTorrentDesktopSection('youtube')"
        class="wrap torrentCinemaPage torrentCinemaMobilePage" x-cloak>
     <section class="torrentCinemaFrame torrent">
       <div class="torrentMobileV2" :data-section="mobileTorrentSection">
@@ -2018,6 +2009,20 @@
           </header>
 
           <main class="torrentDesktopV3Body">
+            <section class="pmOfflineShelf" x-show="$store.app.offlineMode &amp;&amp; desktopTorrentSection!=='youtube'" x-data="offlineView()"
+                     x-init="initWorkspace('video')" x-cloak aria-label="Saved Movies &amp; TV">
+              <header class="pmShelfHead"><h2>Movies &amp; TV</h2><p>Saved on this device</p></header>
+              <div class="pmOfflineVideoGrid">
+                <template x-for="row in workspaceRows('video')" :key="row.key">
+                  <button type="button" @click="openWorkspaceRow(row)">
+                    <span class="pmOfflineCover" :style="desktopOfflineArtwork(row.item, row.kind)"></span>
+                    <strong x-text="row.title"></strong><small x-text="row.meta"></small>
+                  </button>
+                </template>
+              </div>
+              <p x-show="!workspaceRows('video').length">Nothing saved on this device yet.</p>
+            </section>
+
             <template x-if="desktopTorrentSection==='youtube' && $store.app.activeTab==='torrent_cinema'">
               <section class="pmWatch"><pm-youtube workspace></pm-youtube></section>
             </template>
@@ -2256,7 +2261,7 @@
   </div>
 
 
-  <div x-show="$store.app.activeTab==='music_cinema' &amp;&amp; !$store.app.offlineMode" x-data="musicCinemaView()" @pimedia:library-refreshed.window="if ($event.detail==='music' &amp;&amp; $store.app.activeTab==='music_cinema') { loadLibrary(true); loadPlaylists(true) }" x-init="PiMediaLazyInit($data, 'music_cinema')"
+  <div x-show="$store.app.activeTab==='music_cinema'" x-data="musicCinemaView()" @pimedia:library-refreshed.window="if ($event.detail==='music' &amp;&amp; $store.app.activeTab==='music_cinema') { loadLibrary(true); loadPlaylists(true) }" x-init="PiMediaLazyInit($data, 'music_cinema')"
        class="wrap torrentCinemaPage musicCinemaPage" x-cloak>
     <section class="torrentCinemaFrame music">
       <section class="musicMobileV2"
@@ -2492,6 +2497,20 @@
           </header>
 
           <main class="musicDesktopV2Page" :class="{pmAlbumOpen: !!musicAlbum}">
+            <section class="pmOfflineShelf" x-show="$store.app.offlineMode" x-data="offlineView()"
+                     x-init="initWorkspace('music')" x-cloak aria-label="Saved Music">
+              <header class="pmShelfHead"><h2>Music</h2><p>Saved on this device</p></header>
+              <div class="musicDesktopV2Tracks">
+                <template x-for="row in workspaceRows('music')" :key="row.key">
+                  <button type="button" @click="openWorkspaceRow(row)">
+                    <span class="pmOfflineCover" :style="desktopOfflineArtwork(row.item, row.kind)"></span>
+                    <strong x-text="row.title"></strong><small x-text="row.meta"></small>
+                  </button>
+                </template>
+              </div>
+              <p x-show="!workspaceRows('music').length">Nothing saved on this device yet.</p>
+            </section>
+
             <section class="pmAlbum" x-show="musicAlbum" x-cloak>
               <button type="button" class="pmAlbumBack" @click="musicAlbum=null"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>Back</button>
               <div class="pmAlbumHead"><span class="cv" :class="{round: musicAlbum?.kind==='artist'}" :style="coverStyle(musicAlbum?.item||{})"></span><div><small x-text="musicAlbum?.kind==='artist' ? 'ARTIST' : 'ALBUM'"></small><h1 x-text="musicAlbum?.label"></h1><p x-text="musicAlbumMeta()"></p></div></div>
@@ -6285,7 +6304,7 @@
   <!-- ════════════════════════════════════════════════════════
        NEW MANGA TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='manga_cinema' &amp;&amp; !$store.app.offlineMode" x-data="mangaCinemaView()" @pimedia:auth-changed.window="recommendations = []; discoverRows = []; _recommendationsLoaded = false; _discoverLoaded = false; recommendationsLoading = false; discoverLoading = false" x-init="PiMediaLazyInit($data, 'manga_cinema')"
+  <div x-show="$store.app.activeTab==='manga_cinema'" x-data="mangaCinemaView()" @pimedia:auth-changed.window="recommendations = []; discoverRows = []; _recommendationsLoaded = false; _discoverLoaded = false; recommendationsLoading = false; discoverLoading = false" x-init="PiMediaLazyInit($data, 'manga_cinema')"
        class="wrap torrentCinemaPage mangaCinemaPage" :class="{'mangaMobileReaderActive':section==='reader'}" x-cloak>
     <section class="torrentCinemaFrame manga">
       <section class="mangaMobileV2" x-show="section!=='reader'">
@@ -6372,6 +6391,19 @@
             <div class="mangaDesktopV2GlobalSearch" @click.outside="mangaDesktopTopSearchOpen=false"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg><input x-model="query" type="search" placeholder="Search title, creator, genre or format" @focus="mangaDesktopTopSearchOpen=true; searchSuggestionOpen=true; openSearchSuggestions()" @input="mangaDesktopTopSearchOpen=true; scheduleSearchSuggestions()" @keydown.enter.prevent="mangaDesktopTopSearchOpen=false; searchSubmit()"/><button type="button" @click="mangaDesktopTopSearchOpen=false; searchSubmit()" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg></button><section x-show="mangaDesktopTopSearchOpen && searchSuggestionOpen && (searchSuggestions.length || searchSuggestionLoading)" x-cloak><p x-show="searchSuggestionLoading">Searching enabled Manga sources…</p><template x-for="(item,index) in searchSuggestions.slice(0,7)" :key="'manga-desktop-top-search:'+index"><button type="button" @mousedown.prevent @click="mangaDesktopTopSearchOpen=false; searchSuggestionOpen=false; selectCinemaSuggestion(item)"><span class="mangaDesktopTopResultCover" :style="mangaCoverStyle(item)"></span><span><strong x-text="item.title || item.label || 'Manga'"></strong><small x-text="recommendationSeedMeta(item) || sourceLabel(item.source)"></small></span><i>↗</i></button></template></section></div>
             <div class="mangaDesktopV2TopActions"><button type="button" @click="PiMediaGlass.openSwitcher($el)" title="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="mangaDesktopSelectionContext='offline'; setSection('offline')" title="Offline downloads"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 19h14"/></svg><i x-show="offlineItems.length" x-text="offlineItems.length"></i></button><button type="button" @click="$store.app.openSettingsSection('manga')" title="Settings"><svg viewBox="0 0 24 24"><path d="M9.5 3.8 10 2h4l.5 1.8 1.7.7 1.8-.9 2.8 2.8-.9 1.8.7 1.7 1.9.6v4l-1.9.5-.7 1.7.9 1.8-2.8 2.8-1.8-.9-1.7.7L14 22h-4l-.5-1.9-1.7-.7-1.8.9-2.8-2.8.9-1.8-.7-1.7-1.9-.5v-4l1.9-.6.7-1.7-.9-1.8L6 3.6l1.8.9Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
           </header>
+            <section class="pmOfflineShelf" x-show="$store.app.offlineMode" x-data="offlineView()"
+                     x-init="initWorkspace('manga')" x-cloak aria-label="Saved Manga">
+              <header class="pmShelfHead"><h2>Manga</h2><p>Saved on this device</p></header>
+              <div class="booksDesktopV2BookGrid pmBookShelf">
+                <template x-for="row in workspaceRows('manga')" :key="row.key">
+                  <button type="button" @click="openWorkspaceRow(row)">
+                    <span class="pmOfflineCover" :style="desktopOfflineArtwork(row.item, row.kind)"></span>
+                    <strong x-text="row.title"></strong><small x-text="row.meta"></small>
+                  </button>
+                </template>
+              </div>
+              <p x-show="!workspaceRows('manga').length">Nothing saved on this device yet.</p>
+            </section>
           <section class="torrentCinemaHero torrentHero mangaCinemaHero" x-show="section==='dashboard' || section==='results'" x-cloak @click="if (!$event.target.closest('.torrentCinemaSearchWrap')) searchSuggestionOpen=false" @click.outside="searchSuggestionOpen=false">
             <div class="mangaDesktopHeroCopy"><span class="chip blue">Discover</span><h1>What do you want to read next?</h1><p class="subtitle">Search every connected manga source, follow a series, and keep new chapters and offline reading in one private library.</p><div class="torrentCinemaSearchWrap"><form class="torrentCinemaSearch torrentSearch" @submit.prevent="searchSubmit()"><input x-model="query" data-main-search data-manga-cinema-search placeholder="Title, creator, genre or format" autocomplete="off" @focus="mangaDesktopTopSearchOpen=false; openSearchSuggestions()" @input="scheduleSearchSuggestions()" @keydown.enter.prevent="searchSubmit()"/><button type="submit" class="btn primary" :disabled="searchSuggestionLoading || !query.trim()"><span class="spinner sm" x-show="searchSuggestionLoading" aria-hidden="true"></span><span x-text="searchSuggestionLoading ? 'Searching…' : 'Search Manga'"></span></button></form><div class="torrentCinemaSuggestionDropdown torrentSuggestionDropdown mangaCinemaDropdown" x-show="searchSuggestionOpen && !mangaDesktopTopSearchOpen && (searchSuggestions.length || searchSuggestionLoading)" x-cloak><div class="mangaSmartDropdownHeader"><strong x-text="query.trim().length >= 2 ? 'Search results' : 'Recommended manga'"></strong><span x-text="searchSuggestionLoading ? 'Searching enabled sources…' : searchSuggestionStatus"></span></div><template x-for="(item,index) in searchSuggestions" :key="'manga-cinema-suggestion-'+index+'-'+(item.source_id || item.id || item.title)"><button type="button" class="torrentCinemaSuggestion torrentSuggestion" @mousedown.prevent @click="searchSuggestionOpen=false; selectCinemaSuggestion(item)"><span class="torrentCinemaSuggestionArt torrentSuggestionArt mangaCinemaThumb" :style="mangaCoverStyle(item)"></span><span class="torrentCinemaSuggestionText"><strong x-text="item.title || item.label || 'Manga result'"></strong><small x-text="recommendationSeedMeta(item) || 'Manga source result'"></small></span><span class="pill sm info" x-text="sourceLabel(item.source || '') || 'Manga'"></span></button></template><div class="torrentCinemaSkeletonRow" x-show="searchSuggestionLoading && !searchSuggestions.length"><span class="skel poster"></span><span><i class="skel skel-line lg"></i><i class="skel skel-line"></i></span></div></div></div></div>
             <div class="mangaDesktopHeroVisual" aria-hidden="true"><template x-for="(item,index) in [...recommendations,...library].slice(0,3)" :key="'manga-hero-cover-'+index+'-'+(item.source_id || item.id || item.title)"><span :class="'cover-'+index" :style="mangaCoverStyle(item)"><i x-show="!cover(item)" x-text="item.title"></i></span></template></div>
@@ -7045,7 +7077,7 @@
   <!-- ════════════════════════════════════════════════════════
        BOOKS TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='books' &amp;&amp; !$store.app.offlineMode" x-data="booksView()" @pimedia:library-refreshed.window="if ($store.app.activeTab==='books') { if ($event.detail==='books') refreshMixedLibrary(); if ($event.detail==='audiobooks') loadAudioTab(true) }" @pimedia:auth-changed.window="bookRecommendations = []; audioRecommendations = []; bookRecommendationsLoading = false; audioRecommendationsLoading = false" x-init="bindBookQueueAutomation(); PiMediaLazyInit($data, 'books')" class="wrap torrentCinemaPage booksCinemaPage" :data-books-section="section" :class="{'booksCinemaLibraryMode': section === 'library', 'booksMobileDiscoverSelected': section === 'search' && bookMobileDiscoverPane === 'selected', 'booksMobileReaderActive': section === 'reader' && !!bookReaderItem, 'booksDesktopReaderOpen': section === 'reader' && !!bookReaderItem}">
+  <div x-show="$store.app.activeTab==='books'" x-data="booksView()" @pimedia:library-refreshed.window="if ($store.app.activeTab==='books') { if ($event.detail==='books') refreshMixedLibrary(); if ($event.detail==='audiobooks') loadAudioTab(true) }" @pimedia:auth-changed.window="bookRecommendations = []; audioRecommendations = []; bookRecommendationsLoading = false; audioRecommendationsLoading = false" x-init="bindBookQueueAutomation(); PiMediaLazyInit($data, 'books')" class="wrap torrentCinemaPage booksCinemaPage" :data-books-section="section" :class="{'booksCinemaLibraryMode': section === 'library', 'booksMobileDiscoverSelected': section === 'search' && bookMobileDiscoverPane === 'selected', 'booksMobileReaderActive': section === 'reader' && !!bookReaderItem, 'booksDesktopReaderOpen': section === 'reader' && !!bookReaderItem}">
     <div class="booksAddScrim" x-show="bookAddOpen" x-transition.opacity x-cloak @click.self="closeBookAdd()" @keydown.escape.window="bookAddOpen && closeBookAdd()">
       <section class="booksAddSheet" role="dialog" aria-modal="true" :aria-label="bookAddKind === 'audiobook' ? 'Add an audiobook' : 'Add a book'" x-transition.scale.origin.center>
         <nav class="booksAddWays">
@@ -7338,6 +7370,20 @@
           </header>
 
           <main class="booksDesktopV2Main">
+            <section class="pmOfflineShelf" x-show="$store.app.offlineMode" x-data="offlineView()"
+                     x-init="initWorkspace('book')" x-cloak aria-label="Saved Books &amp; Audiobooks">
+              <header class="pmShelfHead"><h2>Books &amp; Audiobooks</h2><p>Saved on this device</p></header>
+              <div class="booksDesktopV2BookGrid pmBookShelf">
+                <template x-for="row in workspaceRows('book')" :key="row.key">
+                  <button type="button" @click="openWorkspaceRow(row)">
+                    <span class="pmOfflineCover" :style="desktopOfflineArtwork(row.item, row.kind)"></span>
+                    <strong x-text="row.title"></strong><small x-text="row.meta"></small>
+                  </button>
+                </template>
+              </div>
+              <p x-show="!workspaceRows('book').length">Nothing saved on this device yet.</p>
+            </section>
+
             <section x-show="['search','recommendations'].includes(section)" x-cloak>
               <section class="booksDesktopV2Hero">
                 <div><span>Discover</span><h1>What do you want to read next?</h1><p>Search books and audiobooks together. PiMedia shows the best edition first, then makes library, offline, and e-reader destinations clear.</p><div class="booksDesktopV2HeroSearch" @click.outside="closeBookSuggestions('desktop-hero')"><form @submit.prevent="searchDropdownOnly('desktop-hero')"><input x-model="query" type="search" placeholder="Title, author, series or ISBN" @focus="openBookSuggestions('desktop-hero')" @input.debounce.120ms="scheduleBookSuggestions('desktop-hero')" @keydown.escape="closeBookSuggestions('desktop-hero')" /><button type="submit" :disabled="loading || !query.trim()" x-text="loading ? 'Searching…' : 'Search Books'"></button></form><section class="booksDesktopV2HeroSuggestions" x-show="bookSuggestionsOpen && bookSuggestionsOwner==='desktop-hero' && (bookSuggestionItems().length || bookSuggestionLoading || loading)" x-cloak><p x-show="bookSuggestionLoading || loading" x-text="source==='oceanofpdf' ? 'Checking OceanofPDF for downloadable editions…' : 'Checking book sources…'"></p><template x-for="(item,index) in bookSuggestionItems().slice(0,7)" :key="'desktop-hero-search:' + bookSuggestionKey(item,index)"><button type="button" @mousedown.prevent @click="openBookSuggestion(item)"><span class="booksDesktopV2TinyCover" :style="'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)'" x-text="bookRealCoverUrl(item) ? '' : bookInitial(item)"></span><span><strong x-text="bookTitle(item)"></strong><small x-text="[bookAuthor(item),bookSuggestionSourceLabel(item)].filter(Boolean).join(' · ')"></small></span><i>↗</i></button></template></section></div></div>
@@ -9665,17 +9711,17 @@
 <script defer src="/js/views/manga.js?v=449"></script>
 <script defer src="/js/views/manga-cinema.js?v=426"></script>
 <script defer src="/js/views/books.js?v=538"></script>
-<script defer src="/js/views/offline-page.js?v=434"></script>
+<script defer src="/js/views/offline-page.js?v=435"></script>
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
 <script defer src="/js/glass-select.js?v=1"></script>
 <script defer src="/js/glass-shell.js?v=15"></script>
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
-<script defer src="/js/youtube-recommendations.js?v=8"></script>
-<script defer src="/js/youtube-profile.js?v=3"></script>
-<script defer src="/js/watch-youtube.js?v=55"></script>
-<script defer src="/js/phone/pm3.js?v=564"></script>
+<script defer src="/js/youtube-recommendations.js?v=9"></script>
+<script defer src="/js/youtube-profile.js?v=4"></script>
+<script defer src="/js/watch-youtube.js?v=56"></script>
+<script defer src="/js/phone/pm3.js?v=565"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>

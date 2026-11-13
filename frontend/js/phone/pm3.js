@@ -1267,7 +1267,7 @@
     const hero = typeof d.hero === 'function' ? d.hero(p) : d.hero;
     const root = !!d.root;
     let main;
-    const localKind = app()?.offlineMode && !d.imm ? ({
+    const localKind = app()?.offlineMode && !d.imm && r !== 'youtube' && r !== 'offline' ? ({
       watch: 'video', music: 'music', read: 'read', search: 'all',
     })[S.tab] : '';
     try {
@@ -1276,7 +1276,7 @@
         main = PAGE_TABS.read.options.map(([key]) =>
           `<div class="pagePane" data-shelf="${key}"${key === active ? '' : ' inert'}>${savedWorkspaceRows({ books: 'book', audio: 'audio', manga: 'manga' }[key])}</div>`).join('');
       } else if (localKind) {
-        main = savedWorkspaceRows(localKind === 'read' ? 'all' : localKind);
+        main = savedWorkspaceRows(r === 'watchlib' ? selectedPageTab(r, p) : localKind === 'read' ? 'all' : localKind);
         if (PAGE_TABS[r]) main = `<div class="pagePane">${main}</div>`;
       } else if (r === 'read') {
         const active = selectedPageTab(r, p);
@@ -3065,8 +3065,15 @@
     return gate(['offline'], 'list', 'downloads on this device', () => {
       const rows = offRows();
       LISTS.off = rows;
-      const matching = rows.map((item, i) => [item, i]).filter(([item]) => kind === 'all' || item.k === kind);
+      const matching = rows.map((item, i) => [item, i]).filter(([item]) => {
+        if (kind === 'movie' || kind === 'series') return item.k === 'video' && (item.item?.root === 'tv') === (kind === 'series');
+        return kind === 'all' || item.k === kind;
+      });
       if (!matching.length) return empty({ ic: 'dl', t: 'Nothing saved here yet' });
+      if (kind !== 'music' && kind !== 'all') {
+        return H('Saved on this device') + `<div class="grid3">${matching.map(([item, i]) =>
+          `<div class="pc"${B + act('offopen', { i })}><div class="pw">${img(item.art || item.item?.poster_url, 'po', item.t)}</div><div class="pt">${esc(item.t)}</div><div class="ps">${esc(item.s || '')}</div></div>`).join('')}</div>`;
+      }
       return group(matching.map(([item, i]) => row({
         ...(item.art ? { img: item.art, imgc: 'sq' } : { tile: OFF_K[item.k].slice(0, 2) }),
         t: item.t, s: item.s, chev: 1, act: 'offopen', p: { i },

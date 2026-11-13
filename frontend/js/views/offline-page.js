@@ -73,9 +73,21 @@ function offlineView() {
       return ({ torrent_cinema: 'video', music_cinema: 'music', books: 'book', manga_cinema: 'manga' })[Alpine.store('app').activeTab] || '';
     },
 
-    workspaceRows() {
-      const kind = this.mediaWorkspace();
-      return this.managerRows(true).filter(row => kind === row.kind || (kind === 'book' && row.kind === 'audiobook'));
+    initWorkspace() {
+      const refresh = () => { if (Alpine.store('app').offlineMode) this.loadAll(); };
+      this.$watch('$store.app.offlineMode', refresh);
+      window.addEventListener('pimedia:offline-downloads-changed', refresh);
+      refresh();
+    },
+
+    workspaceRows(kind) {
+      const rows = this.managerRows(true);
+      return rows.filter(row => row.kind === kind || (kind === 'book' && row.kind === 'audiobook'));
+    },
+
+    openWorkspaceRow(row) {
+      const page = document.querySelector('.offlinePage');
+      if (page) return Alpine.$data(page).openManagerRow(row);
     },
 
     async lazyInit() {

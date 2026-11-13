@@ -35,12 +35,19 @@ class Legacy(BaseModel):
     theater: bool | None = None
 
 
+class Interest(BaseModel):
+    action: Literal["search", "queue"]
+    title: str = Field(min_length=1, max_length=200)
+    channel_id: str = Field(default="", max_length=100)
+
+
 class Mutation(BaseModel):
-    kind: Literal["watch", "clear-history", "follow", "unfollow", "theater", "import"]
+    kind: Literal["watch", "clear-history", "follow", "unfollow", "theater", "import", "interest"]
     video: Video | None = None
     channel: Channel | None = None
     theater: bool | None = None
     legacy: Legacy | None = None
+    interest: Interest | None = None
 
 
 def update(user: str, change: Mutation | None = None) -> dict:
@@ -53,7 +60,7 @@ def update(user: str, change: Mutation | None = None) -> dict:
         if change:
             apply(profile, change)
             db.execute("INSERT OR REPLACE INTO profiles VALUES (?, ?)", (user, json.dumps(profile)))
-    return {field: profile[field] for field in ("history", "follows", "theater")}
+    return {**{field: profile[field] for field in ("history", "follows", "theater")}, "interests": profile.get("interests", [])}
 
 
 def apply(profile: dict, change: Mutation):
@@ -64,7 +71,16 @@ def apply(profile: dict, change: Mutation):
         previous = next((item for item in history if item["id"] == video["id"]), {})
         video["completed"] = video["completed"] or previous.get("completed", False)
         profile["history"] = [video, *(item for item in history if item["id"] != video["id"])][:40]
+    elif change.kind == "interest" and change.interest:
+        item = change.interest.model_dump()
+        entries = profile.get("interests", [])
+        previous = next((entry for entry in entries if all(entry[key] == item[key] for key in item)), {})
+        profile["interests"] = [
+            {**item, "count": min(12, previous.get("count", 0) + 1)},
+            *(entry for entry in entries if not all(entry[key] == item[key] for key in item)),
+        ][:60]
     elif change.kind == "clear-history":
+        profile["interests"] = []
         profile["history"] = []
         profile["history_cleared"] = True
     elif change.kind in ("follow", "unfollow") and change.channel:

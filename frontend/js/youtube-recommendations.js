@@ -82,7 +82,7 @@
     return relatedTopics.find(([pattern]) => pattern.test(title || ''))?.[1] || '';
   }
 
-  function rank({ current, history = [], follows = [], subscriptionSeeds = [], candidates = [], limit = 10 }) {
+  function rank({ current, history = [], follows = [], subscriptionSeeds = [], signals = [], candidates = [], limit = 10 }) {
     const watched = new Set(history.map(row => row.id));
     const channels = new Set(follows.map(row => row.id));
     const seenTitles = [...history, ...(current ? [current] : [])].map(titleSignature);
@@ -103,6 +103,10 @@
     const profile = interests(history).filter(entry => entry.item.id !== current?.id).map(entry =>
       ({ ...entry, terms: words(entry.item.title) }));
     const subscribedTopics = subscriptionSeeds.map(item => ({ item, terms: words(item.title) }));
+    const behaviors = signals.slice(0, 20).map((signal, index) => ({
+      ...signal, terms: words(signal.title), genre: topicQuery(signal.title),
+      weight: (signal.action === 'queue' ? 1 : .65) * (1 + Math.log2(Math.max(1, signal.count || 1))) / (1 + index * .15),
+    }));
     const currentTerms = words(current?.title);
     const currentTopic = topicQuery(current?.title);
     const focus = [...String(current?.title || '').matchAll(/\b(?:this|that|these)\s+([\p{L}]+)/giu)]
@@ -144,8 +148,14 @@
       } else {
         const similarCreator = Math.max(0, ...subscribedTopics.map(({ item, terms: topic }) =>
           item.id === row.id ? 0 : similarity(item, topic, row, rowTerms).score));
-        if (!followed && !preference && !similarCreator) continue;
-        const score = preference + similarCreator * 0.65 + (followed ? 18 : 0);
+        const behavior = Math.max(0, ...behaviors.map(signal => {
+          const shared = signal.terms.filter(word => rowTerms.includes(word));
+          const sameChannel = signal.channel_id && signal.channel_id === row.channel_id;
+          const matches = shared.length >= 2 || (genre && signal.genre === genre) || sameChannel;
+          return matches ? Math.min(8, signal.weight * (sameChannel ? 6 : 5)) : 0;
+        }));
+        if (!followed && !preference && !similarCreator && !behavior) continue;
+        const score = preference + behavior + similarCreator * 0.65 + (followed ? 18 : 0);
         if (followed || score >= 3) ranked.push({ row, score });
       }
     }

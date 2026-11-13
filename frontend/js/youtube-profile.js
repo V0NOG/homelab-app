@@ -26,7 +26,8 @@
         return { ...profile, history: [{ ...video, completed: video.completed || !!previous?.completed },
           ...profile.history.filter(row => row.id !== video.id)].slice(0, 40) };
       }
-      if (kind === 'clear-history') return { ...profile, history: [] };
+      if (kind === 'clear-history') return { ...profile, history: [], interests: [] };
+      if (kind === 'interest') return profile;
       if (kind === 'theater') return { ...profile, theater };
       const remaining = profile.follows.filter(row => row.id !== channel.id);
       return { ...profile, follows: kind === 'follow' ? [channel, ...remaining] : remaining };
