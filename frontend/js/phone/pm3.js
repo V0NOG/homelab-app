@@ -2112,6 +2112,12 @@
       const k = offline ? 'phone' : ui('dl', 'server');
       let h = offline ? H('This ' + phoneName()) : `<div class="pad">${seg('dl', [['server', 'Server'], ['phone', 'This ' + phoneName()]], k)}</div>`;
       if (k === 'phone') {
+        const saves = (store('offlineDownloads')?.items || []).filter(item => item.id?.startsWith('youtube-offline:' + API.cacheIdentity() + ':') &&
+          ['active', 'failed'].includes(item.status)).slice(0, 5);
+        if (saves.length) h += group(saves.map(item => row({
+          tile: ['dl', '#0088ff'], t: item.title, s: item.error || item.subtitle,
+          x: item.status === 'active' ? bar(item.progress || 1, { wavy: 1 }) : '',
+        })), { h: 'YouTube downloads' });
         need('offline', loadOffline, 15000);
         const c = app()?.offlineMediaCounts || {};
         const videos = offRows().filter(row => row.k === 'video').length;
@@ -4775,7 +4781,12 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
       if (S.on) render(true);
     });
     window.addEventListener('pimedia:offline-downloads-changed', event => {
-      if (!S.on || event.detail?.kind !== 'file') return;
+      if (!S.on) return;
+      if (!event.detail) {
+        if (cur().r === 'dl' && (app()?.offlineMode || ui('dl', 'server') === 'phone')) render(true);
+        return;
+      }
+      if (event.detail.kind !== 'file') return;
       refresh('offline');
       if (['dl', 'offline'].includes(cur().r)) { need('offline', loadOffline, 15000); render(true); }
     });
@@ -4784,5 +4795,5 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
   if (window.Alpine && window.Alpine.store && window.Alpine.store('app')) start();
   else document.addEventListener('alpine:initialized', start);
 
-  window.PiMediaPhone = { sync, classic, exitClassic, open: navTo, tab: switchTab, back, render, get state() { return S; } };
+  window.PiMediaPhone = { sync, classic, toast, exitClassic, open: navTo, tab: switchTab, back, render, get state() { return S; } };
 })();

@@ -1698,12 +1698,18 @@
       const job = 'youtube-offline:' + owner + ':' + item.id;
       const downloads = window.Alpine?.store('offlineDownloads');
       const app = window.Alpine?.store('app');
+      const notify = (message, tone) => {
+        if (window.PiMediaPhone?.state.on) {
+          window.PiMediaPhone.toast(message, { ic: tone === 'bad' ? 'warn' : tone === 'ok' ? 'check' : 'dl', long: tone === 'bad' });
+        } else app?.toast?.(message, tone);
+      };
       this.offlineBusy.add(item.id);
+      notify('Preparing YouTube download…');
       downloads?.upsert({ id: job, kind: 'video', title: item.title, subtitle: 'Preparing an offline copy', status: 'active', total: 100, progress: 1 });
       try {
         if ((await offline.getFile(root, rel))?.youtube_compatible) {
           downloads?.complete(job, { title: item.title, subtitle: 'Already saved offline' });
-          app?.toast?.('Already saved offline.', 'ok');
+          notify('Already saved offline.', 'ok');
           return;
         }
         const tracks = [...(this.player()?.item?.id === item.id ? this.player().subtitles : [])].sort((a, b) =>
@@ -1733,11 +1739,11 @@
             }
           }, blockedContentTypes: ['text/', 'application/json'] });
         downloads?.complete(job, { title: item.title, subtitle: 'Ready offline' });
-        app?.toast?.('YouTube video saved offline.', 'ok');
+        notify('YouTube video saved offline.', 'ok');
       } catch (error) {
         const message = error?.message || 'Could not save the YouTube video.';
         downloads?.fail(job, message);
-        app?.toast?.(message, 'bad');
+        notify(message, 'bad');
       } finally {
         this.offlineBusy.delete(item.id);
       }
