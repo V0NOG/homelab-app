@@ -174,6 +174,7 @@ def test_missing_subtitles_are_downloaded_best_match_first(monkeypatch):
     async def fake_get(path, **params):
         if "/RemoteSearch/Subtitles/" in path:
             assert path.endswith("/eng")
+            assert params["isPerfectMatch"] == "true"
             return [{"Id": "low", "DownloadCount": 5}, {"Id": "hash", "IsHashMatch": True, "DownloadCount": 1}]
         if path.startswith("/Users/viewer-1/Items/"):
             streams = [{"Type": "Video", "Index": 0}, {"Type": "Audio", "Index": 1}]
@@ -200,7 +201,7 @@ def test_missing_subtitles_are_downloaded_best_match_first(monkeypatch):
     assert res.json()["subtitles"][0]["url"].endswith("/subs/2.vtt")
 
 
-def _subtitle_fetch_setup(monkeypatch, *, send_status, appears_after_polls):
+def _subtitle_fetch_setup(monkeypatch, *, send_status, appears_after_polls, hash_match=True):
     """A title without subtitles whose download Jellyfin answers with `send_status`
     (599 = no answer before our timeout) and whose track shows up after N item reads."""
     watch._SESSIONS.clear()
@@ -215,7 +216,7 @@ def _subtitle_fetch_setup(monkeypatch, *, send_status, appears_after_polls):
 
     async def fake_get(path, **params):
         if "/RemoteSearch/Subtitles/" in path:
-            return [{"Id": f"919898_srt-eng-{n}", "DownloadCount": 10 - n} for n in range(1, 5)]
+            return [{"Id": f"919898_srt-eng-{n}", "DownloadCount": 10 - n, "IsHashMatch": hash_match} for n in range(1, 5)]
         if path.startswith("/Users/viewer-1/Items/"):
             streams = [{"Type": "Video", "Index": 0}, {"Type": "Audio", "Index": 1}]
             if sent:
@@ -259,6 +260,12 @@ def test_subtitle_download_timeout_without_a_track_stops_after_one(monkeypatch):
     res, sent = _subtitle_fetch_setup(monkeypatch, send_status=599, appears_after_polls=None)
     assert res.json()["subtitles"] == []
     assert len(sent) == 1
+
+
+def test_subtitle_download_rejects_name_only_matches(monkeypatch):
+    res, sent = _subtitle_fetch_setup(monkeypatch, send_status=204, appears_after_polls=None, hash_match=False)
+    assert res.json()["subtitles"] == []
+    assert sent == []
 
 
 def test_next_episode_uses_episode_order_and_skips_duplicate_versions(monkeypatch):
