@@ -84,3 +84,17 @@ test('Home uses engineering watch history to recommend a related genre without s
   assert.deepEqual(rank({ history: [music], candidates }), []);
   assert.deepEqual(rank({ history: [watched], follows: [{ id: 'cooking' }], candidates }), [unrelated, engineering]);
 });
+
+test('Home mixes about 85 percent subscriptions and rotates subscribed creators', () => {
+  const follows = ['makerA', 'makerB', 'makerC'].map(id => ({ id }));
+  const titles = ['CNC Milling', 'Welding Stainless', 'Robot Actuators', 'Mechanical Prototypes', 'Machining Brass', 'Bridge Engineering', 'Fabrication Fixtures', '3D Printing'];
+  const candidates = [...follows.map(row => row.id), 'outside'].flatMap((channel_id, channel) =>
+    titles.map((title, index) => ({
+      id: 'feed' + String(channel * 10 + index).padStart(7, '0'),
+      title: title + ' ' + (channel + 1), channel_id, duration: 700,
+    })));
+  const history = [{ ...space, title: 'Engineering a turbine', completed: true }];
+  const result = rank({ candidates, follows, history, limit: 20 });
+  assert.equal(result.filter(row => row.channel_id !== 'outside').length, 17);
+  assert.equal(new Set(result.slice(0, 3).map(row => row.channel_id)).size, 3);
+});

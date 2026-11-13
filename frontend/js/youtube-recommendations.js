@@ -152,8 +152,19 @@
 
     const result = [];
     const counts = new Map();
+    let subscribedCount = 0;
     while (ranked.length && result.length < limit) {
+      const preferSubscribed = subscribedCount < Math.ceil((result.length + 1) * .85);
       ranked.sort((a, b) => {
+        if (!current) {
+          const priority = Number(channels.has(b.row.channel_id) === preferSubscribed) -
+            Number(channels.has(a.row.channel_id) === preferSubscribed);
+          if (priority) return priority;
+          if (channels.has(a.row.channel_id) && channels.has(b.row.channel_id)) {
+            const spread = (counts.get(a.row.channel_id) || 0) - (counts.get(b.row.channel_id) || 0);
+            if (spread) return spread;
+          }
+        }
         const penalty = entry => entry.row.channel_id ? (counts.get(entry.row.channel_id) || 0) * (current ? 1.6 : 2.8) : 0;
         return (b.score - penalty(b)) - (a.score - penalty(a));
       });
@@ -162,6 +173,7 @@
       if (seenTitles.some(seen => sameTitle(seen, signature))) continue;
       seenTitles.push(signature);
       result.push(row);
+      if (channels.has(row.channel_id)) subscribedCount++;
       if (row.channel_id) counts.set(row.channel_id, (counts.get(row.channel_id) || 0) + 1);
     }
     return result;
