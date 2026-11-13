@@ -4,24 +4,28 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: promote-dad
-  cancel-in-progress: false
+  group: promote-dad-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test-and-promote:
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Check out main
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: ${{ github.event_name != 'pull_request' }}
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -40,13 +44,27 @@ jobs:
         run: python -m pytest tests
 
       - name: Validate PiMedia image build
+        if: github.event_name != 'pull_request'
         run: docker build --file ops/pimedia/Dockerfile --tag pimedia-promotion-check:${{ github.sha }} .
 
       - name: Validate Workout API image build
+        if: github.event_name != 'pull_request'
         run: docker build --file ops/workout/Dockerfile.api --tag workout-api-promotion-check:${{ github.sha }} ops/workout
 
       - name: Validate Workout web image build
+        if: github.event_name != 'pull_request'
         run: docker build --file ops/workout/Dockerfile.web --tag workout-web-promotion-check:${{ github.sha }} ops/workout
 
+  promote:
+    needs: test-and-promote
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
       - name: Promote tested commit
         run: git push origin HEAD:refs/heads/dad-stable --force
