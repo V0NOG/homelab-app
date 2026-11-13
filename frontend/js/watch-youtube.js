@@ -194,8 +194,8 @@
         const target = event.target.closest('[data-view]');
         if (target) this.navigateView(target.dataset.view);
       });
-      this.ui['loading-error'].querySelector('button').addEventListener('click', () => this.loadStyles());
-      this.loadStyles();
+      this.ui['loading-error'].querySelector('button').addEventListener('click', () => { this.stylesReady = this.loadStyles(); });
+      this.stylesReady = this.loadStyles();
       this.addEventListener('pointerover', () => window.PiMediaWarmVideoEngine?.(), { once: true });
       this.ui.account.addEventListener('click', () => this.account?.connected ? this.switchView('subscriptions') : this.connect());
       this.onFocus = () => {
@@ -1698,31 +1698,59 @@
         id: row.id, title: row.title, type: 'youtube', channel_id: row.channel_id, channel: row.channel,
         runtime_seconds: row.duration, thumb: thumb(row.id),
       });
+      let watch = this;
+      let theaterBeforeMinimize = this.theater;
       const external = {
         inlineSlot: slot,
-        onMinimize: () => this.setMinimized(true),
-        onExpand: () => this.setMinimized(false),
-        onClose: () => this.closeWatch(),
+        restoreInline: async () => {
+          const phone = document.documentElement.classList.contains('pm3-on');
+          if (phone) window.PiMediaPhone.open('youtube');
+          else window.PiMediaGlass.openYouTube();
+          await Alpine.nextTick();
+          const target = phone
+            ? document.getElementById('pm3')?.shadowRoot?.querySelector('.app:not(.txo) pm-youtube')
+            : document.querySelector('pm-youtube[workspace]');
+          if (!target) return;
+          await target.stylesReady;
+          if (!target.isConnected || target.ui.surface.hidden || player.external?.resolve !== external.resolve) return;
+          watch = target;
+          const active = player.external;
+          active.inlineSlot = watch.ui['video-slot'];
+          active.setTheater = watch.hasAttribute('workspace') ? theater => watch.setTheater(theater, true) : undefined;
+          watch.setTheater(theaterBeforeMinimize, true);
+          watch.showWatch(current, ordered(), true);
+          watch.commentsFor = current;
+          watch.loadComments(current);
+        },
+        onMinimize: () => {
+          if (!watch.minimized) theaterBeforeMinimize = watch.theater;
+          watch.setMinimized(true);
+        },
+        onExpand: () => {
+          watch.setTheater(theaterBeforeMinimize);
+          watch.setMinimized(false);
+        },
+        onClose: () => watch.closeWatch(),
         theater: this.theater, setTheater: this.hasAttribute('workspace') ? theater => this.setTheater(theater, true) : undefined,
         subscribed: this.isSubscribed(item.channel_id),
-        subscribe: () => this.toggleFollow(current),
+        subscribe: () => watch.toggleFollow(current),
         upcoming: ordered().map(label),
         refreshQueue: () => {
           if (player.external?.resolve !== external.resolve) return;
           const rows = ordered();
           player.external.upcoming = rows.map(label);
           player.next = rows.length ? label(rows[0]) : null;
-          this.renderUpNext(rows);
+          watch.renderUpNext(rows);
         },
         playNext: id => {
           const rows = ordered();
           const next = id ? rows.find(row => row.id === id) : rows[0];
-          if (next) return this.play({ ...next, position: 0 }, upcoming, player.minimized);
+          if (next) return watch.play({ ...next, position: 0 }, upcoming, player.minimized);
         },
         onProgress: (event, position, duration) => {
           if (!duration && !position) return;
           if (duration > 0) current.duration = duration;
-          this.saveHistory(current, event === 'ended' ? 0 : position, event === 'ended');
+          watch.saveHistory(current, event === 'ended' ? 0 : position, event === 'ended');
           if (this.isConnected && !this.query && ['ended', 'stop'].includes(event)) this.renderBrowse();
         },
         resolve: async position => {

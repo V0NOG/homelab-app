@@ -172,13 +172,24 @@
         if (!this.minimized || this.miniClosing || this.closing) return;
         const root = this.root();
         const from = root.getBoundingClientRect();
+        const external = this.external;
+        let slot = external?.inlineSlot;
+        if (external?.restoreInline && !slot?.getRootNode().host?.getClientRects().length) {
+          if (this.restoringInline) return;
+          this.restoringInline = true;
+          try { await external.restoreInline(); }
+          finally { this.restoringInline = false; }
+          if (this.external !== external || !this.open || this.closing || this.miniClosing) return;
+          slot = external.inlineSlot;
+          if (!slot?.getRootNode().host?.getClientRects().length) return;
+        }
         this.miniAnimation?.cancel();
         this.minimized = false;
         this.miniControls = false;
-        const slot = this.external?.inlineSlot;
         if (slot?.isConnected && slot.getRootNode().host?.getClientRects().length) {
-          this.external.onExpand?.();
+          external.onExpand?.();
           this.presentExternal(slot);
+          this.syncVideoAspect();
         } else this.presentExternal(null);
         await Alpine.nextTick();
         if (!this.open || this.minimized || this.closing || matchMedia('(prefers-reduced-motion: reduce)').matches) return;

@@ -102,6 +102,7 @@
     WALLPAPERS,
     MODES,
     get mode() { return mode; },
+    openYouTube() { go('youtube'); },
     get youtubeSidebar() { return youtubeSidebar(); },
     setYouTubeSidebar(on) {
       write('hl_youtube_sidebar', on ? '1' : '0');
