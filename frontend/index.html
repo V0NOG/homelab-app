@@ -28,7 +28,7 @@
   <link rel="stylesheet" href="/css/glass-pages.css?v=19" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=23" />
-  <link rel="stylesheet" href="/css/watch.css?v=17" />
+  <link rel="stylesheet" href="/css/watch.css?v=18" />
   <link rel="stylesheet" href="/css/streaming.css?v=7" />
   <link rel="stylesheet" href="/css/library.css?v=10" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '659';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '660';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -9523,6 +9523,7 @@
 
 <!-- In-app player (Watch). Opened from anywhere with $store.player.play(id). -->
 <div id="pmPlayer" class="pmPlayer" x-data="{ get p() { return $store.player } }" x-show="p.open" x-cloak
+     :data-mini-corner="p.minimized ? p.miniCorner : null"
      :class="{ idle: !p.controls && !p.notice && !p.closing, paused: p.paused, local: p.local, 'in-fullscreen': p.fullscreen, pmPAppFullscreen: p.appFullscreen, pmPMinimized: p.minimized, noticing: !!p.notice, ['sub-'+p.subSize]: true }"
      @mousemove="p.poke()" @touchstart.passive="p.poke()"
      @pointerdown="p.startMobileVideoSwipe($event)" @pointerup="p.endMobileVideoSwipe($event)" @pointercancel="p.endMobileVideoSwipe($event)" :role="(p.inline || p.minimized) && !p.fullscreen ? 'region' : 'dialog'" :aria-modal="(p.inline || p.minimized) && !p.fullscreen ? null : 'true'" :aria-label="'Playing ' + p.title()">
@@ -9531,12 +9532,14 @@
          @timeupdate="p.onTime(true)" @progress="p.onTime()" @seeked="p.onSeeked()" @play="p.onPlay()" @pause="p.onPause()" @waiting="p.onWaiting()"
          @playing="p.onPlaying()" @ended="p.onEnded()" @error="p.onError()" @loadedmetadata="p.onTime(); p.syncVideoAspect()" @resize="p.syncVideoAspect()"></video>
   <div class="watch-mini-actions" x-show="p.minimized" x-cloak :data-controls="p.miniControls || null"
+       @pointerdown="p.startMiniDrag($event)" @pointermove="p.moveMiniDrag($event)"
+       @pointerup="p.endMiniDrag($event)" @pointercancel="p.endMiniDrag($event)" @lostpointercapture="p.endMiniDrag($event)"
        @pointerenter="if ($event.pointerType === 'mouse' && !p.miniClosing) p.miniControls=true"
        @pointerleave="if ($event.pointerType === 'mouse' && !$el.contains(document.activeElement)) p.miniControls=false"
        @keydown.escape.stop="p.miniControls=false; $refs.miniReveal.focus()">
     <button type="button" class="watch-mini-reveal" x-ref="miniReveal" :aria-expanded="p.miniControls"
             :aria-label="p.miniControls ? 'Hide mini player controls' : 'Show mini player controls'"
-            @click="if (!p.miniClosing) { p.miniControls=!p.miniControls; if (p.miniControls) $nextTick(() => $refs.miniPlayback.focus()) }"></button>
+            @click="if (!p.miniClosing && !p._miniDragClick) { p.miniControls=!p.miniControls; if (p.miniControls) $nextTick(() => $refs.miniPlayback.focus()) }"></button>
     <div class="watch-mini-controls" :inert="!p.miniControls">
       <button type="button" class="watch-mini-expand" aria-label="Expand video" @click="p.expandVideo()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5v3m11-3h3v3M5 16v3h3m11-3v3h-3"/></svg></button>
       <button type="button" class="watch-mini-playback" x-ref="miniPlayback" :aria-label="p.paused ? 'Play' : 'Pause'" @click="p.toggle()">
@@ -9700,7 +9703,7 @@
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=458"></script>
-<script defer src="/js/views/watch.js?v=33"></script>
+<script defer src="/js/views/watch.js?v=34"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=435"></script>
 <script defer src="/js/views/music-cinema.js?v=465"></script>

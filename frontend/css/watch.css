@@ -395,6 +395,7 @@ html .torrentDesktopV3Rail.pmDiscoverRail {
 
 .pmPlayer.pmPMinimized {
   --mini-width: min(28vw, 300px);
+  --mini-side: 24px;
   margin: 0;
   padding: 0;
   inset: auto 24px 24px auto;
@@ -413,12 +414,26 @@ html .torrentDesktopV3Rail.pmDiscoverRail {
 }
 html.pm3-on .pmPlayer.pmPMinimized {
   --mini-width: min(46vw, 208px);
+  --mini-side: 16px;
   right: 16px;
   bottom: calc(max(env(safe-area-inset-bottom, 0px), 10px) + 84px);
 }
 html.pm3-on .pmPlayer.pmPMinimized[data-ios] {
   bottom: calc(max(env(safe-area-inset-bottom, 0px) - 12px, 10px) + 66px);
 }
+:root .pmPlayer.pmPMinimized[data-mini-corner$="-left"] {
+  left: max(var(--mini-side), env(safe-area-inset-left, 0px));
+  right: auto;
+}
+:root .pmPlayer.pmPMinimized[data-mini-corner^="top-"][data-mini-corner] {
+  top: calc(env(safe-area-inset-top, 0px) + var(--mini-side));
+  bottom: auto;
+}
+:root .pmPlayer.pmPMinimized[data-mini-corner$="-right"] {
+  right: max(var(--mini-side), env(safe-area-inset-right, 0px));
+}
+.watch-mini-actions .watch-mini-reveal { touch-action: none; cursor: grab; }
+.watch-mini-actions .watch-mini-reveal:active { cursor: grabbing; }
 .watch-mini-actions { position: absolute; inset: 0; z-index: 1; }
 .watch-mini-reveal { border: 0; padding: 0; background: transparent; cursor: pointer; position: absolute; inset: 0; width: 100%; transition: background-color .18s ease; }
 .watch-mini-actions[data-controls] .watch-mini-reveal { background: #0009; }
