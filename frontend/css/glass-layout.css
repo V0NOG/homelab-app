@@ -532,3 +532,22 @@ html.gs-glass .fmSelectionToolbarInner .btn { border-radius: 999px !important; h
   }
   html.gs-glass .queueV2 .unifiedQueuePanel { min-height: calc(100vh - 166px); }
 }
+
+@media (761px <= width < 1024px) {
+  html.gs-glass .gsYouTubeTopBar {
+    display: grid !important; grid-template-columns: auto minmax(0, 1fr) auto !important;
+    gap: 8px !important;
+  }
+  .gsYouTubeTopBar > :is(:first-child, .gsTopTitle) { display: none !important; }
+  .gsYouTubeTopBar .gsTopTabs {
+    display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px;
+    background: var(--gs-hover); border: 1px solid var(--gs-edge-soft);
+  }
+  .gsYouTubeTopBar .gsTopTabs button {
+    padding: 0 8px; height: 29px; border: 0; border-radius: 999px;
+    background: transparent; color: var(--gs-ink-mute); font: inherit; font-size: 12px; font-weight: 600;
+  }
+  .gsYouTubeTopBar .gsTopTabs button.is-on { background: var(--gs-lens); color: var(--gs-ink-on-lens); }
+  .gsYouTubeTopBar .torrentDesktopV3TopSearch { min-width: 0; }
+  .gsYouTubeTopBar .torrentDesktopV3TopSearch button[type="submit"] { display: none !important; }
+}

@@ -89,8 +89,11 @@
     img.src = src;
   }
 
+  function watchWorkspaceElement() {
+    return document.querySelector('.torrentDesktopV3Workspace');
+  }
   function watchWorkspace() {
-    const element = document.querySelector('.torrentCinemaPage:not(.musicCinemaPage):not(.mangaCinemaPage) .torrentDesktopV3Workspace');
+    const element = watchWorkspaceElement();
     return element && window.Alpine?.$data(element);
   }
   function youtubeSidebar() { return read('hl_youtube_sidebar', '1') === '1'; }
@@ -173,6 +176,7 @@
     side.addEventListener('click', onSideClick);
     tabsInner.addEventListener('click', onSubClick);
     window.addEventListener('resize', schedule, { passive: true });
+    window.addEventListener('pimedia:youtube-view', schedule);
     tabletSidebar.addEventListener('change', () => { syncSidebar(); schedule(); });
     syncSidebar();
     document.addEventListener('keydown', onKey);
@@ -275,7 +279,10 @@
 
   function paintSubs(container, subs, kind) {
     const sig = subs.map(s => `${s.label}|${s.badge}|${s.on ? 1 : 0}`).join('~');
-    if (container.dataset.sig === sig) return;
+    if (container.dataset.sig === sig) {
+      container.querySelectorAll('[data-sub]').forEach(b => origins.set(b, subs[Number(b.dataset.sub)].el));
+      return;
+    }
     container.dataset.sig = sig;
     const keep = kind === 'tabs' ? container.querySelector('.gsLens') : null;
     container.innerHTML = subs.map((s, i) => kind === 'top'
@@ -387,10 +394,12 @@
     return null;
   }
   function paintTopBar(tab, subs) {
-    const wide = window.innerWidth >= 1024;
+    const youtube = tab === 'youtube' && !app()?.offlineMode
+      ? watchWorkspaceElement()?.querySelector('pm-youtube[workspace]') : null;
+    const wide = window.innerWidth >= (youtube ? 761 : 1024);
     const header = wide && tab !== 'settings' ? currentHeader() : null;
     if (topHeader && topHeader !== header) {
-      topHeader.classList.remove('gsTopBar');
+      topHeader.classList.remove('gsTopBar', 'gsYouTubeTopBar');
       topTitle?.remove(); topTabs?.remove();
       topTitle = topTabs = null;
     }
@@ -408,8 +417,14 @@
       const first = header.firstElementChild;
       first.after(topTitle, topTabs);
     }
+    header.classList.toggle('gsYouTubeTopBar', !!youtube);
+    youtube?.toggleAttribute('navbar-tabs', true);
+    if (!youtube) watchWorkspaceElement()?.querySelector('pm-youtube[workspace]')?.removeAttribute('navbar-tabs');
     topTitle.textContent = def?.label || '';
-    const list = subs.length > 1 ? subs : [];
+    const list = youtube ? Array.from(youtube.shadowRoot.querySelectorAll('.segments button'), el => ({
+      el, label: el.textContent, on: el.getAttribute('aria-pressed') === 'true',
+    })) : subs.length > 1 ? subs : [];
+    topTabs.setAttribute('aria-label', youtube ? 'YouTube views' : 'Sections');
     paintSubs(topTabs, list, 'top');
     topTabs.hidden = !list.length;
   }
