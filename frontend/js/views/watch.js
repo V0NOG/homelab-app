@@ -393,6 +393,9 @@
         }
         this._bufferPosition = v.currentTime;
         this.armYoutubeStall();
+        if (this.item?.type === 'youtube') {
+          try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+        }
         try { await v.play(); } catch (error) {
           if (attachment === this._attachSerial) {
             this.paused = true;
@@ -780,8 +783,8 @@
           ].filter(Boolean);
           const meta = {
             title: it.title || 'PiMedia',
-            artist: ep ? [it.series_title, it.code].filter(Boolean).join(' · ') : [it.year, it.rating].filter(Boolean).join(' · '),
-            album: ep ? (it.series_title || '') : 'Movie',
+            artist: it.type === 'youtube' ? (it.channel || 'YouTube') : ep ? [it.series_title, it.code].filter(Boolean).join(' · ') : [it.year, it.rating].filter(Boolean).join(' · '),
+            album: it.type === 'youtube' ? 'YouTube' : ep ? (it.series_title || '') : 'Movie',
             artwork: window.pmMediaArtwork ? window.pmMediaArtwork(sources) : [],
           };
           const sig = JSON.stringify([it.id, meta.title, meta.artist]);

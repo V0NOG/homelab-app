@@ -400,3 +400,30 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   animation: youtube-player-spin .85s linear infinite;
 }
 @keyframes youtube-player-spin { to { rotate: 360deg; } }
+
+
+:host([data-minimized]) .watch-page > .watch-layout > :not(.watch-player) { display: none; }
+:host([data-minimized]) .watch-player {
+  position: fixed;
+  z-index: 28;
+  right: 16px;
+  bottom: calc(var(--sab, 10px) + 86px);
+  width: min(46vw, 208px);
+  margin: 0;
+  border: 1px solid #ffffff35;
+  border-radius: 16px;
+  box-shadow: 0 8px 26px #0006;
+  aspect-ratio: var(--watch-aspect, 1.7777778);
+}
+:host([data-minimized]) .video-slot .pmPlayer > :not(video, .pmPCenter) { visibility: hidden; }
+.watch-mini-actions { position: absolute; inset: 0; z-index: 1; }
+.watch-mini-expand { position: absolute; inset: 0; }
+.watch-mini-close {
+  position: absolute; top: 5px; right: 5px;
+  display: grid; place-items: center; width: 36px; height: 36px;
+  border-radius: 50%; border: 1px solid #ffffff55; color: #fff;
+  background: linear-gradient(145deg, #ffffff38, #202b3eb5);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+}
+.watch-mini-close svg { width: 16px; height: 16px; stroke-width: 2.2; }
