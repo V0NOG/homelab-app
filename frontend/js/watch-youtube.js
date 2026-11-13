@@ -1002,8 +1002,13 @@
         Alpine.store('app')?.toast(queued ? 'Removed from queue' : 'Added to queue');
       });
       queue.classList.add('video-option');
+      const queueLabel = node('span', '', queue.textContent);
+      const queueTile = node('span', 'video-option-icon');
+      const queueMark = queued ? 'M17 16h5' : 'M19.5 13.5v5M17 16h5';
+      queueTile.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h16M3 11h12M3 16h10' + queueMark + '"/></svg>';
+      queue.replaceChildren(queueTile, queueLabel);
       if (item.id === this.watchCurrent?.id) {
-        queue.textContent = 'Now playing';
+        queueLabel.textContent = 'Now playing';
         queue.setAttribute('aria-disabled', 'true');
       }
       popup.append(queue, save);
