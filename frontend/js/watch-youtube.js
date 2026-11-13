@@ -63,7 +63,7 @@
     const approximate = !item.published_at && !item.upload_date;
     const days = Math.floor((Date.now() - ms) / 86400000);
     const [unit, value] = days >= 365 ? ['year', days / 365] : days >= 30 ? ['month', days / 30]
-      : days >= 7 ? ['week', days / 7] : ['day', days];
+      : days > 10 ? ['week', days / 7] : ['day', days];
     const time = node('time', 'upload-age', uploadAge.format(-Math.floor(value), unit));
     if (!approximate) {
       time.dateTime = new Date(ms).toISOString();
