@@ -2111,9 +2111,18 @@
       const k = ui('dl', 'server');
       let h = `<div class="pad">${seg('dl', [['server', 'Server'], ['phone', 'This ' + phoneName()]], k)}</div>`;
       if (k === 'phone') {
+        need('offline', loadOffline, 15000);
         const c = app()?.offlineMediaCounts || {};
-        const r = [['film', '#0088ff', 'Movies & TV', c.files], ['note', '#ff2d55', 'Music', c.music], ['book', '#34c759', 'Books', c.books], ['lyrics', '#ff8d28', 'Audiobooks', c.audiobooks], ['manga', '#6155f5', 'Manga', c.manga]];
-        return h + group(r.map(([i, col, t, n]) => row({ tile: [i, col], t, v: n ? String(n) : '', chev: 1, go: 'offline', p: { k: ({ 'Movies & TV': 'video', Music: 'music', Books: 'book', Audiobooks: 'audio', Manga: 'manga' })[t] } })), { f: `Everything saved on this ${phoneName()} plays without a connection.` });
+        const videos = offRows().filter(row => row.k === 'video').length;
+        const youtube = offRows().filter(row => row.k === 'youtube').length;
+        const categories = [
+          ['video', 'Movies & TV', videos], ['music', 'Music', c.music], ['book', 'Books', c.books],
+          ['audio', 'Audiobooks', c.audiobooks], ['manga', 'Manga', c.manga],
+        ];
+        if (youtube) categories.splice(1, 0, ['youtube', 'YouTube', youtube]);
+        return h + group(categories.map(([kind, title, count]) => row({
+          tile: OFF_K[kind].slice(0, 2), t: title, v: count ? String(count) : '', chev: 1, go: 'offline', p: { k: kind },
+        })), { f: 'To save something, open its menu and look for Save offline or Download.' });
       }
       return h + gate(['torrents'], 'list', 'downloads', () => {
         const q = items(val('torrents'));
@@ -3082,19 +3091,20 @@
     });
   }
   R.offline = {
-    tab: 'any', large: p => `Saved on this ${phoneName()}`, title: 'Saved',
+    tab: 'any', large: p => OFF_K[p.k]?.[2] || `Saved on this ${phoneName()}`, title: 'Saved',
     body(p) {
       need('offline', loadOffline, 15000);
       return gate(['offline'], 'list', 'saved items', () => {
         const { rows = [], est } = val('offline') || {};
         LISTS.off = rows;
-        const kinds = [...new Set([...rows.map(r => r.k), 'youtube'])];
-        const f = ui('offk', p.k || 'all');
+        const kinds = [...new Set(rows.map(r => r.k))];
+        const selected = ui('offk', 'all');
+        const f = p.k || (kinds.includes(selected) ? selected : 'all');
         let h = '';
         if (est && est.usage) h += `<div class="stc"><div class="stt"><b>Space used</b><span>${esc(fmtBytes(est.usage))}${est.quota ? ` of ${esc(fmtBytes(est.quota))}` : ''}</span></div>${est.quota ? `<div class="stbar"><i class="s1" style="width:${pct((est.usage / est.quota) * 100)}%"></i></div>` : ''}</div>`;
-        h += chips([{ l: 'All', on: f === 'all', act: 'ui:offk:all' }, ...kinds.map(k => ({ l: OFF_K[k][2], on: f === k, act: 'ui:offk:' + k }))], { cls: 'pad' });
+        if (!p.k && kinds.length > 1) h += chips([{ l: 'All', on: f === 'all', act: 'ui:offk:all' }, ...kinds.map(k => ({ l: OFF_K[k][2], on: f === k, act: 'ui:offk:' + k }))], { cls: 'pad' });
         if (f === 'youtube' && !rows.some(row => row.k === f)) return h + empty({ ic: 'film', t: 'No offline YouTube videos', s: 'Use Save offline from a YouTube video menu.' });
-        if (!rows.length) return h + empty({ ic: 'phone', t: 'Nothing saved yet', s: 'Use Save offline to keep media on this device.' });
+        if (!rows.some(row => f === 'all' || row.k === f)) return h + empty({ ic: 'phone', t: 'Nothing saved yet', s: 'Use Save offline to keep media on this device.' });
         const busy = ui('offbusy', '');
         h += group(rows.map((r, i) => [r, i]).filter(([r]) => f === 'all' || r.k === f).map(([r, i]) => row({
           ...(r.art ? { img: r.art, imgc: (r.k === 'music' || r.k === 'audio' || r.k === 'youtube') ? 'sq' : 'po', alt: r.t } : { tile: [OFF_K[r.k][0], OFF_K[r.k][1]] }),
@@ -4763,7 +4773,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     window.addEventListener('pimedia:offline-downloads-changed', event => {
       if (!S.on || event.detail?.kind !== 'file') return;
       refresh('offline');
-      if (cur().r === 'off') { need('offline', loadOffline, 15000); render(true); }
+      if (['dl', 'offline'].includes(cur().r)) { need('offline', loadOffline, 15000); render(true); }
     });
     window.addEventListener('pimedia:auth-ready', () => { Object.keys(D).forEach(k => delete D[k]); S.stacks = {}; S.trail = []; S.tab = 'home'; sync(); });
   }
