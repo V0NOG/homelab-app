@@ -1065,8 +1065,8 @@
       const close = this.openOptions(popup, trigger);
       const record = await window.PiMediaOffline?.getFile?.(this.offlineRoot(), item.id + '.mp4').catch(() => null);
       if (this.offlineBusy.has(item.id) || record) {
-        saveLabel.textContent = record ? 'Saved offline' : 'Saving…';
-        save.setAttribute('aria-disabled', 'true');
+        saveLabel.textContent = this.offlineBusy.has(item.id) ? 'Saving…' : record.youtube_compatible ? 'Saved offline' : 'Replace offline copy';
+        if (this.offlineBusy.has(item.id) || record?.youtube_compatible) save.setAttribute('aria-disabled', 'true');
       }
     }
 
@@ -1612,7 +1612,7 @@
       this.offlineBusy.add(item.id);
       downloads?.upsert({ id: job, kind: 'video', title: item.title, subtitle: 'Preparing an offline copy', status: 'active', total: 100, progress: 1 });
       try {
-        if (await offline.getFile(root, rel)) {
+        if ((await offline.getFile(root, rel))?.youtube_compatible) {
           downloads?.complete(job, { title: item.title, subtitle: 'Already saved offline' });
           app?.toast?.('Already saved offline.', 'ok');
           return;
@@ -1631,14 +1631,18 @@
         const token = localStorage.getItem('hl_token');
         await offline.saveFile({
           root, rel, filename: rel, title: item.title, ext: 'mp4', browser_playable: true,
-          youtube_id: item.id, youtube_owner: owner, youtube_subtitles: captions.filter(Boolean),
+          youtube_id: item.id, youtube_owner: owner, youtube_compatible: true, youtube_subtitles: captions.filter(Boolean),
           poster_url: `https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`,
         }, `/api/v1/youtube/offline/${item.id}?height=${height}`, progress => {
           const percent = progress.total > 1 ? Math.min(100, Math.round(progress.saved * 100 / progress.total)) : 0;
           downloads?.upsert({ id: job, kind: 'video', title: item.title, status: 'active',
             subtitle: progress.saved ? 'Saving to this device' : 'Preparing an offline copy', progress: percent || 1 });
         }, { headers: { Authorization: 'Bearer ' + token }, contentType: 'video/mp4',
-          streamToCache: true, minBytes: 1, blockedContentTypes: ['text/', 'application/json'] });
+          streamToCache: true, minBytes: 1, validateResponse: response => {
+            if (response.headers.get('X-PiMedia-Video-Codecs') !== 'h264,aac') {
+              throw new Error('PiMedia did not return a compatible offline video.');
+            }
+          }, blockedContentTypes: ['text/', 'application/json'] });
         downloads?.complete(job, { title: item.title, subtitle: 'Ready offline' });
         app?.toast?.('YouTube video saved offline.', 'ok');
       } catch (error) {
