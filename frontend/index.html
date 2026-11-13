@@ -24,7 +24,7 @@
   <link rel="stylesheet" href="/css/app.css?v=455" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
   <link rel="stylesheet" href="/css/glass-sweep.css?v=6" />
-  <link rel="stylesheet" href="/css/glass.css?v=14" />
+  <link rel="stylesheet" href="/css/glass.css?v=15" />
   <link rel="stylesheet" href="/css/glass-pages.css?v=19" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=21" />
@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '610';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '611';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -1988,10 +1988,10 @@
                 <p x-show="loading" role="status"><span class="spinner sm"></span> Searching YouTube…</p>
                   <template x-for="(row, index) in rows" :key="row.id">
                     <button type="button" role="option" tabindex="-1" :id="'yt-suggestion-' + index"
-                            :aria-selected="active === index" :style="active === index ? 'background: rgba(114,184,255,.15)' : null"
+                            :aria-selected="active === index" :data-kind="row.type"
                             @mousedown.prevent @mouseenter="active = index" @click="submit(row)">
-                      <span><img x-show="row.type==='video'" :src="row.type==='video' ? 'https://i.ytimg.com/vi/' + row.id + '/mqdefault.jpg' : null" alt="">
-                        <svg x-show="row.type==='channel'" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"><circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg></span>
+                      <span><img x-show="row.type==='video' || row.avatar" :src="row.type==='video' ? 'https://i.ytimg.com/vi/' + row.id + '/mqdefault.jpg' : (row.avatar || null)" @error="if(row.type==='channel') row.avatar=''" alt="">
+                        <svg x-show="row.type==='channel' && !row.avatar" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"><circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg></span>
                       <b><strong x-text="row.title"></strong><small x-text="row.type==='channel' ? 'Channel' : row.channel"></small></b>
                     </button>
                   </template>
@@ -9627,7 +9627,7 @@
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
 <script defer src="/js/youtube-recommendations.js?v=4"></script>
 <script defer src="/js/youtube-profile.js?v=2"></script>
-<script defer src="/js/watch-youtube.js?v=20"></script>
+<script defer src="/js/watch-youtube.js?v=21"></script>
 <script defer src="/js/phone/pm3.js?v=561"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
