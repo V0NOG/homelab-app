@@ -646,7 +646,7 @@
       thumbStyle() {
         const th = this.hover?.thumb;
         if (!th) return '';
-        const width = this.inline && !this.fullscreen && this.item?.type === 'youtube' ? 160 : 220;
+        const width = this.inline && this.item?.type === 'youtube' ? 160 : 220;
         const k = width / th.w;
         return `width:${Math.round(th.w * k)}px;height:${Math.round(th.h * k)}px;background-image:url("${th.url}");`
           + `background-size:${Math.round(th.sw * k)}px ${Math.round(th.sh * k)}px;background-position:-${Math.round(th.x * k)}px -${Math.round(th.y * k)}px`;
