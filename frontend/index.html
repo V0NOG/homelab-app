@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '638';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '639';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -2365,7 +2365,7 @@
               <div class="musicMobileV2Rows" x-show="mobileLibraryHeading && playlistSelected?.id">
                 <template x-for="(track,index) in (playlistSelected?.tracks || [])" :key="'mobile-playlist-track-'+index+'-'+itemTitle(track)"><button type="button" class="musicMobileV2Track" @contextmenu.prevent="openSongMenu(track,$event,index)" @pointerdown="warmLibraryTrack(track);songMenuHoldStart($event,track,index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()) playPlaylistTrack(track,index)"><span class="musicMobileV2Art musicMobileV2RowArt" :style="coverStyle(track)"></span><span class="musicMobileV2RowCopy"><strong x-text="itemTitle(track)"></strong><small x-text="itemSubtitle(track)"></small></span><span class="musicMobileV2RowAction" x-text="playlistTrackPreviewState(track,index)==='playing' ? 'Ⅱ' : '•••'"></span></button></template>
               </div>
-              <div class="musicMobileV2Empty" x-show="libraryLoading || playlistLoading">Loading your private music library…</div>
+              <div class="musicMobileV2Empty" x-show="(mobileLibraryMode==='songs' && libraryLoading && !visibleLibraryItems().length) || (mobileLibraryMode==='playlists' && playlistLoading && !playlistItems.length)">Loading your private music library…</div>
               <div class="musicMobileV2Empty" x-show="!libraryLoading && mobileLibraryMode==='songs' && !visibleLibraryItems().length">No songs match this view.</div>
               <div class="musicMobileV2Empty" x-show="mobileLibraryMode==='offline' && !offlineMusicItems.length" x-text="offlineMusicStatus || 'No songs downloaded to this device yet.'"></div>
               <div class="musicMobileV2LibrarySentinel" x-show="mobileLibraryMode==='songs' && libraryRemainingCount()" x-init="observeMobileLibrarySentinel($el)"><span class="spinner sm"></span><span x-text="'Loading '+Math.min(60,libraryRemainingCount())+' more songs…'"></span></div>
@@ -9648,9 +9648,9 @@
 <script defer src="/js/glass-shell.js?v=14"></script>
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
-<script defer src="/js/youtube-recommendations.js?v=6"></script>
+<script defer src="/js/youtube-recommendations.js?v=7"></script>
 <script defer src="/js/youtube-profile.js?v=3"></script>
-<script defer src="/js/watch-youtube.js?v=43"></script>
+<script defer src="/js/watch-youtube.js?v=44"></script>
 <script defer src="/js/phone/pm3.js?v=563"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>

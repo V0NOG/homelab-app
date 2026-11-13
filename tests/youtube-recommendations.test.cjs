@@ -75,3 +75,12 @@ test('channel sampling reserves room to rotate through subscriptions', () => {
   assert.deepEqual(subscriptionChannels(follows, [{ ...space, channel_id: 'e' }], 2, 0), ['e', 'a']);
   assert.deepEqual(subscriptionChannels(follows, [{ ...space, channel_id: 'e' }], 2, 1), ['e', 'b']);
 });
+
+test('Home uses engineering watch history to recommend a related genre without shared title words', () => {
+  const watched = { ...space, title: 'Restoring a vintage milling machine with CNC' };
+  const engineering = { ...related, title: 'Robotics and fabrication in a tiny workshop' };
+  const candidates = [engineering, unrelated];
+  assert.deepEqual(rank({ history: [watched], candidates }), [engineering]);
+  assert.deepEqual(rank({ history: [music], candidates }), []);
+  assert.deepEqual(rank({ history: [watched], follows: [{ id: 'cooking' }], candidates }), [unrelated, engineering]);
+});
