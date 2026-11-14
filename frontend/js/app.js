@@ -1433,6 +1433,7 @@ document.addEventListener('alpine:init', () => {
         id,
         kind: item.kind || existing?.kind || 'offline',
         artwork: item.artwork ?? existing?.artwork ?? '',
+        retry: item.retry ?? existing?.retry ?? null,
         title: item.title || existing?.title || 'Offline download',
         subtitle: item.subtitle ?? existing?.subtitle ?? '',
         status: item.status || existing?.status || 'queued',
@@ -3284,7 +3285,7 @@ document.addEventListener('alpine:init', () => {
       const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : this.duration;
       // Short songs, and the end of the queue while radio picks are still
       // being fetched, end normally.
-      if (!dur || dur < this.crossfadeSeconds * 3 + 5) return false;
+      if (!dur || dur < (this.item?.provider === 'offline' ? this.crossfadeSeconds + 2 : this.crossfadeSeconds * 3 + 5)) return false;
       if (this._radioAtEnd() || !this.hasNext || !this.nextCandidate()) return false;
       return true;
     },
@@ -3294,7 +3295,8 @@ document.addEventListener('alpine:init', () => {
       const D = this.crossfadeSeconds;
       const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : this.duration;
       const remaining = dur - a.currentTime;
-      if (!dur || remaining < 1 || remaining > D + (this.crossfadeVolume ? 30 : 60)) return;
+      if (!dur || remaining < 1) return;
+      if (this.item?.provider !== 'offline' && remaining > D + (this.crossfadeVolume ? 30 : 60)) return;
       if (!this._xfCanRun(a)) return;
       this._xfPrepare(a);
       if (remaining > D) return;
@@ -3372,7 +3374,7 @@ document.addEventListener('alpine:init', () => {
       try { auth = localStorage.getItem('hl_token') || ''; } catch {}
       const ctl = typeof AbortController === 'function' ? new AbortController() : null;
       token.ctl = ctl;
-      fetch(url, { credentials: 'include', headers: auth ? { Authorization: `Bearer ${auth}` } : {}, signal: ctl?.signal })
+      fetch(url, { credentials: 'include', headers: auth && !url.startsWith('blob:') ? { Authorization: `Bearer ${auth}` } : {}, signal: ctl?.signal })
         .then(r => {
           if (!r.ok) throw new Error(`The song couldn't be loaded again (${r.status}).`);
           const type = String(r.headers.get('content-type') || '').toLowerCase();

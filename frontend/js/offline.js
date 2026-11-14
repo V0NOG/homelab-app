@@ -859,7 +859,7 @@ const PiMediaOffline = (() => {
   }
 
   let savingMusicBatch = false;
-  async function saveMusicBatch(title, loadTracks) {
+  async function saveMusicBatch(title, loadTracks, retry) {
     if (savingMusicBatch) { Alpine.store('app').toast('Songs are already being saved.'); return; }
     const owner = API.cacheIdentity();
     if (!owner || Alpine.store('app').offlineMode) return;
@@ -867,7 +867,7 @@ const PiMediaOffline = (() => {
     const app = Alpine.store('app');
     const id = 'offline-music-batch:' + owner;
     savingMusicBatch = true;
-    const progress = (done, total, subtitle) => downloads.upsert({ id, kind: 'music', title, status: 'active',
+    const progress = (done, total, subtitle) => downloads.upsert({ id, kind: 'music', title, retry, status: 'active',
       done, total, progress: Math.round(done * 100 / total), subtitle });
     progress(0, 1, 'Finding songs');
     try {
@@ -963,7 +963,7 @@ const PiMediaOffline = (() => {
     };
     poll();
     try {
-      const data = await api.filesBrowserVideoLink(rel, root, { force_transcode: true });
+      const data = await api.filesBrowserVideoLink(rel, root, { prefer_compatible_mp4: true });
       const url = new URL(data.direct_url || data.url, location.origin).href;
       const outputName = data.filename || `${String(item?.filename || label).replace(/\.[^.]+$/, '')}.browser.mp4`;
       const outputType = data.content_type || 'video/mp4';
@@ -977,7 +977,7 @@ const PiMediaOffline = (() => {
         ext: extFromName(outputName) || 'mp4',
         type: outputType,
         browser_playable: true,
-        browser_transcoded: true,
+        browser_transcoded: !data.already_playable,
         original_ext: extFromName(item?.filename || rel),
         original_filename: item?.filename || rel.split('/').pop() || '',
       }, url, progress => {
@@ -987,6 +987,7 @@ const PiMediaOffline = (() => {
         onProgress?.({ phase: 'save', saved, total, progress: Math.round((saved / Math.max(1, total)) * 100) });
       }, {
         contentType: outputType,
+        nativeCache: /iPad|iPhone|iPod/.test(navigator.userAgent),
         streamToCache: true,
         minBytes: 512 * 1024,
         blockedContentTypes: ['text/html', 'application/json', 'text/plain'],

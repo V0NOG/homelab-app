@@ -2931,7 +2931,7 @@
   };
   SH.msave = p => ({
     title: 'Save for offline reading',
-    body: group([5, 10, 25].map(n => row({ icon: 'get', t: `Next ${n} chapters`, s: 'From where you are reading', act: 'msave', p: { ...p, n } })), { f: 'Saved chapters read with no connection, from Saved on this phone.' }),
+    body: group([...[5, 10, 25].map(n => row({ icon: 'get', t: `Next ${n} chapters`, s: 'From where you are reading', act: 'msave', p: { ...p, n } })), row({ icon: 'get', t: 'All chapters', act: 'msave', p: { ...p, n: 'all' } })], { f: 'Saved chapters read with no connection, from Saved on this phone.' }),
   });
 
   /* ---------- Audiobook search ---------- */
@@ -3048,13 +3048,13 @@
   const offVideoSaved = id => !!id && offRows().some(r => r.k === 'video' && String(r.item.jellyfin_id || '') === String(id));
   // Runs one save with progress in Downloads, a toast at each end, and a
   // refresh of "Saved on this phone".
-  async function offlineSave(key, kind, title, artwork, run) {
+  async function offlineSave(key, kind, title, artwork, run, retry) {
     if (offBusyIds[key]) { toast('Already downloading'); return; }
     const dl = store('offlineDownloads');
     const id = 'pm3-offline:' + key;
     offBusyIds[key] = 1;
     render(true);
-    const upd = (pc, sub) => dl?.upsert({ id, kind, title, artwork, subtitle: sub || `Saving to this ${phoneName()}`, status: 'active', done: pc, total: 100, progress: pc });
+    const upd = (pc, sub) => dl?.upsert({ id, kind, title, artwork, retry, subtitle: sub || `Saving to this ${phoneName()}`, status: 'active', done: pc, total: 100, progress: pc });
     upd(1);
     try {
       await run(upd);
@@ -3163,6 +3163,60 @@
       ? 'Download couldn’t finish' : error;
   }
 
+  async function retryOfflineDownload(job) {
+    const data = job.retry || {};
+    const books = view('.booksCinemaPage');
+    if (job.id.startsWith('youtube-offline:')) {
+      window.PiMediaYouTubeOffline?.act(job.id, 'retry', job.title);
+    } else if (job.id.startsWith('pm3-offline:video:')) {
+      const id = job.id.slice('pm3-offline:video:'.length);
+      const result = findWatchItem(id) || (await API.watchItem(id)).item || { id, title: job.title };
+      saveVideoOffline(result);
+    } else if (job.id.startsWith('pm3-offline:music:')) {
+      const id = job.id.slice('pm3-offline:music:'.length);
+      const track = items(await API.naviSongs(5000)).find(row => String(row.id) === id);
+      if (!track) throw new Error('This song is no longer available in Music.');
+      saveSongOffline(track);
+    } else if (job.id.startsWith('offline-music-batch:')) {
+      const playlist = data.playlist;
+      await window.PiMediaOffline.saveMusicBatch(job.title, async () => {
+        if (!playlist) return items(await API.naviSongs(5000));
+        const result = await API.naviPlaylist(playlist);
+        return (result.item || result).tracks || [];
+      }, data);
+    } else if (job.id.startsWith('audiobook-offline:')) {
+      const id = data.id || job.id.slice('audiobook-offline:'.length);
+      const item = items(await API.audiobooksLibrary()).find(row => String(row.id || row.rel) === String(id));
+      if (!item || !books) throw new Error('Open the audiobook in Read to try the save again.');
+      if (await window.PiMediaOffline.getAudiobook?.(id)) {
+        store('offlineDownloads').complete(job.id, { subtitle: 'Ready offline' });
+      } else if (!books.isAudiobookOffline?.(item)) {
+        await books.toggleAudiobookOffline(item);
+      }
+    } else if (job.kind === 'book' && books && (data.rel || job.id.startsWith('book:'))) {
+      await books.saveBookOffline({ rel: data.rel || job.id.slice(5), name: job.title });
+    } else if (job.kind === 'manga' && data.series && data.chapters?.length) {
+      saveMangaOffline(data.series, data.chapters);
+    } else {
+      throw new Error('Open this item in its library and choose Save offline again.');
+    }
+  }
+
+  function saveMangaOffline(series, chapters) {
+    const page = view('.offlinePage');
+    if (!page) return;
+    const retry = { series, chapters };
+    offlineSave('manga:' + series.source + ':' + series.source_id, 'manga', series.title, series.cover_url, async update => {
+      let done = 0;
+      for (const chapter of chapters) {
+        page.mangaSelected = series;
+        await page.saveMangaChapter(chapter, { quiet: true });
+        done++;
+        update(Math.floor(done * 100 / chapters.length), `Saved ${done} of ${chapters.length} chapters`);
+      }
+    }, retry);
+  }
+
   SH.offlineDownload = p => {
     const job = deviceDownloadJobs().find(item => item.id === p.id);
     if (!job) return { title: 'Offline download', body: '' };
@@ -3173,6 +3227,7 @@
       else actions.push(['retry', job.status === 'paused' ? 'Resume download' : 'Restart download', 'dl']);
       if (!failed) actions.push(['cancel', 'Cancel download', 'x']);
     }
+    if (failed && !job.id.startsWith('youtube-offline:')) actions.push(['retry', 'Retry download', 'dl']);
     if (failed) actions.push(['dismiss', 'Remove from list', 'trash']);
     return { title: job.title, body: group(actions.map(([action, title, icon]) =>
       row({ icon, t: title, act: 'offlineDownloadControl', p: { id: job.id, action, title: job.title } })),
@@ -4092,16 +4147,8 @@
         if (!vw || !window.PiMediaOffline || !chs.length) { toast("Can't save offline here"); break; }
         const from = chapterFor(chs, mLib(p));
         const start = Math.max(0, chs.indexOf(from));
-        const pick = chs.slice(start, start + (+p.n || 5));
-        vw.mangaSelected = mSeries(p);
-        offlineSave('manga:' + p.src + ':' + p.sid, 'manga', p.t || 'Manga', p.img, async update => {
-          let done = 0;
-          for (const chapter of pick) {
-            await vw.saveMangaChapter(chapter, { quiet: true });
-            done++;
-            update(Math.floor(done * 100 / pick.length), `Saved ${done} of ${pick.length} chapters`);
-          }
-        });
+        const pick = p.n === 'all' ? chs : chs.slice(start, start + (+p.n || 5));
+        if (pick.length) saveMangaOffline(mSeries(p), pick);
         break;
       }
       case 'asearch': S.ui.aqRun = String(S.ui.aq || '').trim(); render(true); break;
@@ -4134,12 +4181,15 @@
       case 'offlineDownloadControl':
         closeSheet();
         if (p.action === 'dismiss') store('offlineDownloads')?.dismissFailed([p.id]);
-        else window.PiMediaYouTubeOffline?.act(p.id, p.action, p.title);
+        else if (p.action === 'retry') {
+          const job = deviceDownloadJobs().find(item => item.id === p.id);
+          if (job) retryOfflineDownload(job).catch(error => toast(error.message, { ic: 'warn', long: 1 }));
+        } else window.PiMediaYouTubeOffline?.act(p.id, p.action, p.title);
         break;
       case 'offopen': offlineOpen(p); break;
       case 'songsaveall': {
         const tracks = LISTS[p.k] || [];
-        window.PiMediaOffline?.saveMusicBatch(p.title, async () => p.k === 'all' ? (await API.naviSongs(5000)).items || [] : tracks);
+        window.PiMediaOffline?.saveMusicBatch(p.title, async () => p.k === 'all' ? (await API.naviSongs(5000)).items || [] : tracks, { playlist: p.k.startsWith('pl:') ? p.k.slice(3) : '' });
         break;
       }
       case 'songsave': { closeSheet(); saveSongOffline((LISTS[p.k] || [])[+p.i]); break; }
@@ -4162,7 +4212,11 @@
         closeSheet();
         if (rec) {
           offBusy(p.i);
-          readerMode('manga_cinema', v => v.openOfflineRecord(rec), v => v.section === 'reader' && !!v.readerOpen, v => v.closeReader(), v => !!v.readerOpen);
+          readerMode('manga_cinema', async v => {
+            if (!rec.pages?.length) throw new Error('This chapter has no saved pages. Save it again while online.');
+            await v.openOfflineRecord(rec);
+            return v.section === 'reader' && v.readerPages.length > 0;
+          }, v => v.section === 'reader' && !!v.readerOpen, v => v.closeReader(), v => !!v.readerOpen);
           offReaderSettled().then(() => offBusy(null));
         }
         break;
