@@ -555,6 +555,7 @@ html.gs-glass .fmSelectionToolbarInner .btn { border-radius: 999px !important; h
 .pm-offline-workspaces :is(.musicDesktopV2Page, .booksCinemaPage:not(.booksDesktopReaderOpen) .booksDesktopV2Main) > :not(.pmOfflineShelf),
 .pm-offline-workspaces .mangaCinemaPage:not(.mangaMobileReaderActive) .mangaDesktopV2 .torrentCinemaMain > :not(.pmOfflineShelf, .mangaDesktopV2Top),
 .pm-offline-workspaces .torrentDesktopV3Body > :not(.pmOfflineShelf, .pmWatch:has(pm-youtube)) { display: none !important; }
+.pm-offline-workspaces .mangaDesktopV2 .pmOfflineShelf { background: var(--gs-sheen), var(--gs-tint-panel); border: 1px solid var(--gs-edge-soft); border-radius: var(--gs-panel-r, 24px); }
 .pmOfflineShelf { padding: clamp(16px, 2vw, 28px); min-width: 0; }
 .pm-offline-workspaces :is(.mangaMobileReaderActive, .booksDesktopReaderOpen) .pmOfflineShelf { display: none !important; }
 .pmOfflineShelf .pmOfflineGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 145px), 1fr)); gap: 20px 16px; }

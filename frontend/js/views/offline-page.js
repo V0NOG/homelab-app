@@ -290,16 +290,22 @@ function offlineView() {
 
     async _openManagerRow(row) {
       if (row.kind === 'book') {
-        this.setTab('books');
-        await this.openBook(row.item);
+        const reader = document.querySelector('.booksCinemaPage');
+        if (!reader) return;
+        Alpine.store('app').showTab('books');
+        await Alpine.nextTick();
+        await Alpine.$data(reader).openOfflineBook(row.item);
       } else if (row.kind === 'music') {
         await this.playOfflineMusic(row.item);
       } else if (row.kind === 'audiobook') {
         await this.playOfflineAudiobook(row.item);
       } else if (row.kind === 'manga') {
         if (row.group) return this.openMobileMangaGroup(row.group);
-        this.setTab('manga');
-        this.openManga(row.item);
+        const reader = document.querySelector('.mangaCinemaPage');
+        if (!reader) return;
+        Alpine.store('app').showTab('manga_cinema');
+        await Alpine.nextTick();
+        await Alpine.$data(reader).openOfflineRecord(row.item);
       } else if (await this.playVideoInPlayer(row.item)) {
         // Played in the Watch player.
       } else {
