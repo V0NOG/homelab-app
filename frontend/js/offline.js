@@ -823,10 +823,9 @@ const PiMediaOffline = (() => {
       throw error;
     }
     if (previous?.opfsName && previous.opfsName !== cleanRecord.opfsName) await removeLargeVideo(previous.opfsName);
-    if (cleanRecord.youtube_id) {
-      const cover = await youtubeCoverObjectUrl(cleanRecord);
+    if (cleanRecord.youtube_id) youtubeCoverObjectUrl(cleanRecord).then(cover => {
       if (cover) URL.revokeObjectURL(cover);
-    }
+    }).catch(() => {});
     window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'file', id: cleanRecord.id } }));
     return cleanRecord;
   }
