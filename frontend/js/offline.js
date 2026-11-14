@@ -62,6 +62,7 @@ const PiMediaOffline = (() => {
       let result;
       tx.oncomplete = () => resolve(result);
       tx.onerror = () => reject(tx.error || new Error('Offline database failed'));
+      tx.onabort = () => reject(tx.error || new Error('Offline database transaction was interrupted'));
       result = fn(store);
     });
   }
@@ -672,34 +673,127 @@ const PiMediaOffline = (() => {
     return cover;
   }
 
-  async function saveLargeVideo(url, headers, first, total, onProgress, signal) {
-    const directory = await navigator.storage.getDirectory();
-    const name = 'offline-video-' + crypto.randomUUID();
-    const file = await directory.getFileHandle(name, { create: true });
+  const VIDEO_CHUNK_SIZE = 4 * 1024 * 1024;
+  const VIDEO_CHUNK_TIMEOUT = 90000;
+
+  function checkDownloadSignal(signal) {
+    if (signal?.aborted) throw signal.reason || new DOMException('Download cancelled', 'AbortError');
+  }
+
+  function downloadDelay(ms, signal) {
+    checkDownloadSignal(signal);
+    return new Promise((resolve, reject) => {
+      const finish = () => { signal?.removeEventListener('abort', abort); resolve(); };
+      const timer = setTimeout(finish, ms);
+      const abort = () => {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', abort);
+        reject(signal.reason || new DOMException('Download cancelled', 'AbortError'));
+      };
+      signal?.addEventListener('abort', abort, { once: true });
+    });
+  }
+
+  async function videoChunk(url, options, start, knownTotal = 0, validator = '') {
+    const end = knownTotal ? Math.min(start + VIDEO_CHUNK_SIZE, knownTotal) - 1 : VIDEO_CHUNK_SIZE - 1;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      checkDownloadSignal(options.signal);
+      const controller = new AbortController();
+      const abort = () => controller.abort(options.signal.reason);
+      options.signal?.addEventListener('abort', abort, { once: true });
+      const timer = setTimeout(() => controller.abort(), VIDEO_CHUNK_TIMEOUT);
+      let response;
+      try {
+        response = await fetch(url, { cache: 'no-store', credentials: 'same-origin', signal: controller.signal,
+          headers: { ...options.headers, Range: `bytes=${start}-${end}`, ...(validator ? { 'If-Range': validator } : {}) } });
+        if ([408, 429, 500, 502, 503, 504].includes(response.status)) {
+          throw Object.assign(new Error('The server temporarily interrupted the video transfer.'), { retryable: true });
+        }
+        if (response.status === 401 || response.status === 403) throw new Error('Sign in again, then retry the offline download.');
+        if (response.status === 404) throw new Error('The prepared video has expired. Retry the offline download.');
+        if (response.status !== 206) throw new Error('The server did not return a resumable video download. Update PiMedia and retry.');
+        const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get('content-range') || '');
+        const total = Number(range?.[3]);
+        const currentValidator = response.headers.get('etag') || response.headers.get('last-modified') || '';
+        if (!Number.isSafeInteger(total) || total <= 0 || Number(range?.[1]) !== start
+            || Number(range?.[2]) !== Math.min(end, total - 1) || (knownTotal && knownTotal !== total)
+            || (validator && currentValidator !== validator)) {
+          throw new Error('The video changed during download. Retry to save a complete copy.');
+        }
+        options.validateResponse?.(response);
+        const buffer = await response.arrayBuffer();
+        if (buffer.byteLength !== Math.min(end, total - 1) - start + 1) {
+          throw Object.assign(new Error('A video chunk was incomplete.'), { retryable: true });
+        }
+        return { buffer, total, validator: currentValidator, type: response.headers.get('content-type') || 'video/mp4' };
+      } catch (error) {
+        checkDownloadSignal(options.signal);
+        const retryable = error.retryable || error.name === 'TypeError' || controller.signal.aborted;
+        if (!retryable) throw error;
+        if (attempt === 3) throw new Error('The connection kept interrupting the video download. Keep PiMedia open and retry when connected.');
+      } finally {
+        clearTimeout(timer);
+        options.signal?.removeEventListener('abort', abort);
+        await response?.body?.cancel().catch(() => {});
+      }
+      await downloadDelay(500 * 2 ** attempt, options.signal);
+    }
+  }
+
+  async function discardVideo(record) {
+    if (record?.opfsName) await removeLargeVideo(record.opfsName);
+    for (const key of record?.chunkKeys || []) await deleteMediaBlob(key).catch(() => {});
+  }
+
+  async function saveLargeVideo(url, options, stableUrl, onProgress) {
+    const first = await videoChunk(url, options, 0);
+    const { total, validator } = first;
+    const estimate = await navigator.storage?.estimate?.().catch(() => null);
+    if (estimate?.quota && total > estimate.quota - (estimate.usage || 0)) {
+      throw new Error('This device is out of space for the offline video.');
+    }
+    const type = options.contentType || first.type;
+    const record = { size: total, content_type: type };
+    const name = 'offline-video-' + (globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`);
     let writer;
     try {
-      writer = await file.createWritable();
-      await writer.write(first);
-      const chunkSize = 8 * 1024 * 1024;
-      for (let start = chunkSize; start < total; start += chunkSize) {
-        onProgress?.({ saved: start, total, bytes: start });
-        const end = Math.min(start + chunkSize, total) - 1;
-        const response = await fetch(url, { cache: 'no-store', credentials: 'same-origin', signal,
-          headers: { ...headers, Range: `bytes=${start}-${end}` } });
-        if (response.status !== 206 || response.headers.get('content-range') !== `bytes ${start}-${end}/${total}`) {
-          await response.body?.cancel();
-          throw new Error('The server interrupted the video transfer. Try again.');
+      // Some iPhones and LAN HTTP origins have IndexedDB but no OPFS writer.
+      // Keep their transfer bounded too; never cache an entire movie response.
+      if (navigator.storage?.getDirectory && window.FileSystemFileHandle?.prototype.createWritable) {
+        try {
+          const directory = await navigator.storage.getDirectory();
+          const file = await directory.getFileHandle(name, { create: true });
+          record.opfsName = name;
+          writer = await file.createWritable();
+        } catch (error) {
+          if (record.opfsName) await removeLargeVideo(record.opfsName);
+          delete record.opfsName;
+          if (error.name === 'QuotaExceededError') throw error;
         }
-        const buffer = await response.arrayBuffer();
-        if (buffer.byteLength !== end - start + 1) throw new Error('A video chunk was incomplete. Try again.');
-        await writer.write(buffer);
       }
-      await writer.close();
-      onProgress?.({ saved: total, total, bytes: total });
-      return name;
+      if (!writer) record.chunkKeys = [];
+      let saved = 0;
+      let chunk = first;
+      while (saved < total) {
+        checkDownloadSignal(options.signal);
+        if (writer) await writer.write(chunk.buffer);
+        else {
+          const key = `${stableUrl}.${name}.${saved}`;
+          record.chunkKeys.push(key);
+          await putMediaBlobRecord(key, new Blob([chunk.buffer], { type }), type);
+        }
+        saved += chunk.buffer.byteLength;
+        chunk = null;
+        onProgress?.({ saved, total, bytes: saved });
+        if (saved < total) chunk = await videoChunk(url, options, saved, total, validator);
+      }
+      checkDownloadSignal(options.signal);
+      if (writer) await writer.close();
+      return record;
     } catch (error) {
       await writer?.abort().catch(() => {});
-      await directory.removeEntry(name).catch(() => {});
+      await discardVideo(record);
+      if (error.name === 'QuotaExceededError') throw new Error('This device is out of space for offline downloads.');
       throw error;
     }
   }
@@ -711,123 +805,121 @@ const PiMediaOffline = (() => {
     const root = String(item?.root || item?.rootName || item?.sourceRoot || 'files');
     const stableUrl = offlineFileBlobKey(root, rel);
     onProgress?.({ saved: 0, total: Number(item?.size || 1), bytes: 0 });
-    const useChunks = options.largeVideo && navigator.storage?.getDirectory && window.FileSystemFileHandle?.prototype.createWritable;
-    const headers = useChunks ? { ...options.headers, Range: 'bytes=0-8388607' } : options.headers;
-    const res = await fetch(url, { cache: 'reload', credentials: 'same-origin', headers, signal: options.signal });
-    if (!res.ok) {
-      let detail = '';
-      try {
-        const data = await res.clone().json();
-        detail = typeof data?.detail === 'string' ? data.detail : '';
-      } catch {}
-      if (!detail) {
-        try { detail = (await res.clone().text()).trim().slice(0, 220); } catch {}
-      }
-      throw new Error(detail || `Could not save file offline (${res.status})`);
-    }
-    if (options.validateResponse) options.validateResponse(res);
-    const responseContentType = String(res.headers.get('content-type') || '').toLowerCase();
-    const blockedTypes = Array.isArray(options.blockedContentTypes) ? options.blockedContentTypes : [];
-    if (blockedTypes.some(type => responseContentType.startsWith(type))) {
-      throw new Error(options.invalidMessage || 'The download link returned a page instead of the media file');
-    }
-    const contentType = options.contentType || preferredFileType(item, res.headers.get('content-type') || '');
     let blob = null;
     let blobRecord = null;
-    if (useChunks && res.status === 206) {
-      const range = /^bytes 0-(\d+)\/(\d+)$/.exec(res.headers.get('content-range') || '');
-      const total = Number(range?.[2]);
-      if (!total || Number(range[1]) !== Math.min(total, 8388608) - 1) {
-        await res.body?.cancel();
-        throw new Error('The server returned an incomplete video download.');
+    let contentType = options.contentType || preferredFileType(item, '');
+    if (options.largeVideo) {
+      blobRecord = await saveLargeVideo(url, options, stableUrl, onProgress);
+      contentType = blobRecord.content_type;
+    } else {
+      const res = await fetch(url, { cache: 'reload', credentials: 'same-origin', headers: options.headers, signal: options.signal });
+      if (!res.ok) {
+        let detail = '';
+        try {
+          const data = await res.clone().json();
+          detail = typeof data?.detail === 'string' ? data.detail : '';
+        } catch {}
+        if (!detail) {
+          try { detail = (await res.clone().text()).trim().slice(0, 220); } catch {}
+        }
+        throw new Error(detail || `Could not save file offline (${res.status})`);
       }
-      const size = Number(range[1]) + 1;
-      const first = await res.arrayBuffer();
-      if (first.byteLength !== size) throw new Error('The video transfer was interrupted. Try again.');
-      const estimate = await navigator.storage.estimate?.().catch(() => null);
-      if (estimate?.quota && total > estimate.quota - (estimate.usage || 0)) {
-        throw new Error('This device is out of space for the offline video.');
+      if (options.validateResponse) options.validateResponse(res);
+      const responseContentType = String(res.headers.get('content-type') || '').toLowerCase();
+      const blockedTypes = Array.isArray(options.blockedContentTypes) ? options.blockedContentTypes : [];
+      if (blockedTypes.some(type => responseContentType.startsWith(type))) {
+        throw new Error(options.invalidMessage || 'The download link returned a page instead of the media file');
       }
-      const opfsName = await saveLargeVideo(url, options.headers, first, total, onProgress, options.signal);
-      blobRecord = { size: total, content_type: contentType, opfsName };
-    } else if (options.nativeCache && cacheApi()) {
-      const size = Number(res.headers.get('content-length') || 0);
-      if (!size || res.status !== 200) throw new Error('The server returned an incomplete download.');
-      try {
-        await cachePutResponse(stableUrl, res);
-        blobRecord = { size, content_type: contentType, cache_only: true };
-        onProgress?.({ saved: size, total: size, bytes: size });
-      } catch (error) {
-        if (options.signal?.aborted) throw error;
-        if (error.name === 'QuotaExceededError') throw new Error('This device is out of space for offline downloads.');
-        throw new Error('The video transfer stopped. Restart the download to try again.');
+      contentType = options.contentType || preferredFileType(item, res.headers.get('content-type') || '');
+      if (options.nativeCache && cacheApi()) {
+        const size = Number(res.headers.get('content-length') || 0);
+        if (!size || res.status !== 200) throw new Error('The server returned an incomplete download.');
+        try {
+          await cachePutResponse(stableUrl, res);
+          blobRecord = { size, content_type: contentType, cache_only: true };
+          onProgress?.({ saved: size, total: size, bytes: size });
+        } catch (error) {
+          if (options.signal?.aborted) throw error;
+          if (error.name === 'QuotaExceededError') throw new Error('This device is out of space for offline downloads.');
+          throw new Error('The video transfer stopped. Restart the download to try again.');
+        }
+      } else if (options.streamToCache) {
+        blobRecord = await cacheWithProgress(stableUrl, res, onProgress, contentType, Number(item?.size || 0));
       }
-    } else if (options.streamToCache) {
-      blobRecord = await cacheWithProgress(stableUrl, res, onProgress, contentType, Number(item?.size || 0));
-    }
-    if (!blobRecord) {
-      blob = await blobWithProgress(res, onProgress, Number(item?.size || 0));
-      if (contentType && blob.type !== contentType) {
-        blob = new Blob([blob], { type: contentType });
-      }
-      blobRecord = await putMediaBlobRecord(stableUrl, blob, contentType);
-      await cachePut(stableUrl, new Response(blob, { headers: { 'Content-Type': blobRecord.content_type } })).catch(() => false);
-    }
-    if (options.validateSize || options.minBytes) {
-      const savedSize = Number(blobRecord.size || blob?.size || 0);
-      const minBytes = Number(options.minBytes || 0);
-      const expectedSize = Number(options.expectedSize || item?.size || 0);
-      const ratio = Number(options.minExpectedRatio || 0);
-      if (minBytes > 0 && savedSize < minBytes) {
-        if (blobRecord.cache_only) await cacheDelete(stableUrl).catch(() => false);
-        throw new Error(options.invalidMessage || 'The saved file is too small to be the selected media');
-      }
-      if (expectedSize > 1024 * 1024 && ratio > 0 && savedSize < expectedSize * ratio) {
-        if (blobRecord.cache_only) await cacheDelete(stableUrl).catch(() => false);
-        throw new Error(options.invalidMessage || 'The saved file does not match the selected media size');
+      if (!blobRecord) {
+        blob = await blobWithProgress(res, onProgress, Number(item?.size || 0));
+        if (contentType && blob.type !== contentType) {
+          blob = new Blob([blob], { type: contentType });
+        }
+        blobRecord = await putMediaBlobRecord(stableUrl, blob, contentType);
+        await cachePut(stableUrl, new Response(blob, { headers: { 'Content-Type': blobRecord.content_type } })).catch(() => false);
       }
     }
-    const now = Math.floor(Date.now() / 1000);
-    const filename = item?.name || item?.filename || rel.split('/').pop() || 'Offline file';
-    const record = {
-      id: fileKey(root, rel),
-      kind: 'file',
-      title: item?.title || filename,
-      filename,
-      rel,
-      root,
-      ext: item?.ext || extFromName(filename),
-      size: Number(blobRecord.size || item?.size || blob?.size || 0),
-      mtime: Number(item?.mtime || 0),
-      type: blobRecord.content_type || blob?.type || '',
-      browser_playable: !!item?.browser_playable,
-      browser_transcoded: !!item?.browser_transcoded,
-      original_ext: item?.original_ext || '',
-      original_filename: item?.original_filename || '',
-      jellyfin_id: item?.jellyfin_id || '',
-      ...(item?.youtube_id ? { youtube_id: item.youtube_id, youtube_owner: item.youtube_owner,
-        youtube_subtitles: item.youtube_subtitles || [], youtube_compatible: !!item.youtube_compatible, youtube_height: item.youtube_height } : {}),
-      series_title: item?.series_title || '',
-      poster_url: item?.poster_url || '',
-      url: stableUrl,
-      ...(blobRecord.opfsName ? { opfsName: blobRecord.opfsName } : {}),
-      saved_at: now,
-      updated_at: now,
-    };
-    const cleanRecord = plainJson(record, record);
-    const previous = await getFile(root, rel);
     try {
-      await storeOp(FILE_STORE, 'readwrite', store => store.put(cleanRecord));
+      if (options.validateSize || options.minBytes) {
+        const savedSize = Number(blobRecord.size || blob?.size || 0);
+        const minBytes = Number(options.minBytes || 0);
+        const expectedSize = Number(options.expectedSize || item?.size || 0);
+        const ratio = Number(options.minExpectedRatio || 0);
+        if (minBytes > 0 && savedSize < minBytes) {
+          if (blobRecord.cache_only) await cacheDelete(stableUrl).catch(() => false);
+          throw new Error(options.invalidMessage || 'The saved file is too small to be the selected media');
+        }
+        if (expectedSize > 1024 * 1024 && ratio > 0 && savedSize < expectedSize * ratio) {
+          if (blobRecord.cache_only) await cacheDelete(stableUrl).catch(() => false);
+          throw new Error(options.invalidMessage || 'The saved file does not match the selected media size');
+        }
+      }
+      const now = Math.floor(Date.now() / 1000);
+      const filename = item?.name || item?.filename || rel.split('/').pop() || 'Offline file';
+      const record = {
+        id: fileKey(root, rel),
+        kind: 'file',
+        title: item?.title || filename,
+        filename,
+        rel,
+        root,
+        ext: item?.ext || extFromName(filename),
+        size: Number(blobRecord.size || item?.size || blob?.size || 0),
+        mtime: Number(item?.mtime || 0),
+        type: blobRecord.content_type || blob?.type || '',
+        browser_playable: !!item?.browser_playable,
+        browser_transcoded: !!item?.browser_transcoded,
+        original_ext: item?.original_ext || '',
+        original_filename: item?.original_filename || '',
+        jellyfin_id: item?.jellyfin_id || '',
+        ...(item?.youtube_id ? { youtube_id: item.youtube_id, youtube_owner: item.youtube_owner,
+          youtube_subtitles: item.youtube_subtitles || [], youtube_compatible: !!item.youtube_compatible, youtube_height: item.youtube_height } : {}),
+        series_title: item?.series_title || '',
+        poster_url: item?.poster_url || '',
+        url: stableUrl,
+        ...(blobRecord.opfsName ? { opfsName: blobRecord.opfsName } : {}),
+        ...(blobRecord.chunkKeys ? { chunkKeys: blobRecord.chunkKeys } : {}),
+        saved_at: now,
+        updated_at: now,
+      };
+      const cleanRecord = plainJson(record, record);
+      const previous = await getFile(root, rel);
+      try {
+        await storeOp(FILE_STORE, 'readwrite', store => store.put(cleanRecord));
+      } catch (error) {
+        if (cleanRecord.opfsName) await removeLargeVideo(cleanRecord.opfsName);
+        throw error;
+      }
+      if (previous) await discardVideo(previous);
+      if (options.largeVideo) {
+        await cacheDelete(stableUrl).catch(() => false);
+        await deleteMediaBlob(stableUrl).catch(() => false);
+      }
+      if (cleanRecord.youtube_id) youtubeCoverObjectUrl(cleanRecord).then(cover => {
+        if (cover) URL.revokeObjectURL(cover);
+      }).catch(() => {});
+      window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'file', id: cleanRecord.id } }));
+      return cleanRecord;
     } catch (error) {
-      if (cleanRecord.opfsName) await removeLargeVideo(cleanRecord.opfsName);
+      if (options.largeVideo) await discardVideo(blobRecord);
       throw error;
     }
-    if (previous?.opfsName && previous.opfsName !== cleanRecord.opfsName) await removeLargeVideo(previous.opfsName);
-    if (cleanRecord.youtube_id) youtubeCoverObjectUrl(cleanRecord).then(cover => {
-      if (cover) URL.revokeObjectURL(cover);
-    }).catch(() => {});
-    window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'file', id: cleanRecord.id } }));
-    return cleanRecord;
   }
 
   async function saveMusic(item, streamUrl, onProgress) {
@@ -1226,7 +1318,7 @@ const PiMediaOffline = (() => {
     const existing = await getFile(rootOrId, path);
     if (!existing) return false;
     const url = existing.url || offlineFileBlobKey(existing.root, existing.rel);
-    if (existing.opfsName) await removeLargeVideo(existing.opfsName);
+    await discardVideo(existing);
     await cacheDelete(url).catch(() => false);
     await deleteMediaBlob(url).catch(() => false);
     if (existing.youtube_id) await deleteMediaBlob(url + '.cover').catch(() => false);
@@ -1235,12 +1327,30 @@ const PiMediaOffline = (() => {
     return true;
   }
 
+  async function savedVideoBlob(item) {
+    if (item.opfsName) return await largeVideoFile(item.opfsName);
+    if (item.chunkKeys?.length) {
+      const parts = [];
+      let size = 0;
+      for (const key of item.chunkKeys) {
+        const record = await getMediaBlob(key);
+        const part = record?.blob || record?.buffer;
+        if (!part) throw new Error('Offline video data is missing. Save it again while online.');
+        parts.push(part);
+        size += part.size ?? part.byteLength;
+      }
+      if (size !== item.size) throw new Error('Offline video data is incomplete. Save it again while online.');
+      return new Blob(parts, { type: item.type || 'video/mp4' });
+    }
+    const cached = await mediaResponse(item.url || offlineFileBlobKey(item.root, item.rel));
+    if (!cached) throw new Error('Offline file data is missing. Save it again while online.');
+    return await cached.blob();
+  }
+
   async function fileObjectUrl(record) {
     const item = record?.id ? record : await getFile(record?.root || record, record?.rel || '');
     if (!item) throw new Error('Offline file is not saved');
-    const cached = item.opfsName ? null : await mediaResponse(item.url || offlineFileBlobKey(item.root, item.rel));
-    if (!cached && !item.opfsName) throw new Error('Offline file data is missing. Save it again while online.');
-    let blob = item.opfsName ? await largeVideoFile(item.opfsName) : await cached.blob();
+    let blob = await savedVideoBlob(item);
     const type = preferredFileType(item, blob.type || item.type || '');
     if (type && blob.type !== type) {
       blob = new Blob([blob], { type });
@@ -1251,9 +1361,7 @@ const PiMediaOffline = (() => {
   async function shareFile(record) {
     const item = record?.id ? record : await getFile(record?.root || record, record?.rel || '');
     if (!item) throw new Error('Offline file is not saved');
-    const cached = item.opfsName ? null : await mediaResponse(item.url || offlineFileBlobKey(item.root, item.rel));
-    if (!cached && !item.opfsName) throw new Error('Offline file data is missing. Save it again while online.');
-    const blob = item.opfsName ? await largeVideoFile(item.opfsName) : await cached.blob();
+    const blob = await savedVideoBlob(item);
     const filename = item.filename || item.title || 'offline-video';
     const type = preferredFileType(item, blob.type || item.type || '') || 'application/octet-stream';
     const file = new File([blob], filename, { type, lastModified: Date.now() });
