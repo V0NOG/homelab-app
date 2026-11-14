@@ -975,12 +975,32 @@ const PiMediaOffline = (() => {
     return true;
   }
 
+  async function musicCoverObjectUrl(item) {
+    const cached = item.cover_url || offlineMusicCoverKey(item.track_id);
+    const local = await mediaObjectUrl(cached).catch(() => '');
+    if (local) return local;
+    const candidates = [item.original_cover_url, item.track_id ? API.naviCoverUrl(item.track_id) : '']
+      .filter(url => url && url.startsWith('/api/v1/navidrome/'));
+    for (const url of new Set(candidates)) {
+      const response = await caches.match(url).catch(() => null);
+      if (response?.ok && response.headers.get('content-type')?.startsWith('image/')) {
+        await putMediaBlob(cached, response).catch(() => {});
+        return mediaObjectUrl(cached);
+      }
+    }
+    if (navigator.onLine !== false && !Alpine.store('app')?.offlineMode) {
+      const key = await fetchCoverInto(cached, candidates);
+      if (key) return mediaObjectUrl(key);
+    }
+    return '';
+  }
+
   async function musicObjectUrl(itemOrId) {
     const item = typeof itemOrId === 'object' && itemOrId?.url ? itemOrId : await getMusic(itemOrId);
     if (!item) throw new Error('Offline song is not saved');
     const url = await mediaObjectUrl(item.url || offlineMusicBlobKey(item.track_id));
     if (!url) throw new Error('Offline song data is missing. Download it again while online.');
-    const coverObjectUrl = item.cover_url ? await mediaObjectUrl(item.cover_url).catch(() => '') : '';
+    const coverObjectUrl = await musicCoverObjectUrl(item).catch(() => '');
     return { item, url, coverObjectUrl };
   }
 
@@ -1347,6 +1367,7 @@ const PiMediaOffline = (() => {
     listMusic,
     removeMusic,
     musicObjectUrl,
+    musicCoverObjectUrl,
     exportMusic,
     saveLibraryVideo,
     audiobookKey,

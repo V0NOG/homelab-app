@@ -552,15 +552,15 @@ html.gs-glass .fmSelectionToolbarInner .btn { border-radius: 999px !important; h
   .gsYouTubeTopBar .torrentDesktopV3TopSearch button[type="submit"] { display: none !important; }
 }
 
-.pm-offline-workspaces :is(.musicDesktopV2Page, .booksDesktopV2Main) > :not(.pmOfflineShelf),
+.pm-offline-workspaces :is(.musicDesktopV2Page, .booksCinemaPage:not(.booksDesktopReaderOpen) .booksDesktopV2Main) > :not(.pmOfflineShelf),
 .pm-offline-workspaces .mangaCinemaPage:not(.mangaMobileReaderActive) .mangaDesktopV2 .torrentCinemaMain > :not(.pmOfflineShelf, .mangaDesktopV2Top),
 .pm-offline-workspaces .torrentDesktopV3Body > :not(.pmOfflineShelf, .pmWatch:has(pm-youtube)) { display: none !important; }
-.pm-offline-workspaces .mangaDesktopV2 .pmOfflineShelf {
-  padding: 22px 24px;
-  min-height: calc(100vh - 104px);
-  border-radius: var(--gs-panel-r, 24px);
-  background: var(--gs-sheen), var(--gs-tint-panel);
-}
+.pmOfflineShelf { padding: clamp(16px, 2vw, 28px); min-width: 0; }
+.pm-offline-workspaces :is(.mangaMobileReaderActive, .booksDesktopReaderOpen) .pmOfflineShelf { display: none !important; }
+.pmOfflineShelf .pmOfflineGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 145px), 1fr)); gap: 20px 16px; }
+.pmOfflineShelf .pmOfflineGrid > button { display: grid; align-content: start; gap: 4px; padding: 0; border: 0; background: none; color: inherit; }
+.pmOfflineShelf .pmOfflineGrid > button:focus-visible { outline: 2px solid var(--gs-lens); outline-offset: 4px; border-radius: 10px; }
+.pmOfflineShelf button > small { color: var(--gs-ink-mute); }
 .pmOfflineShelf .pmShelfHead { margin-bottom: 18px; }
 .pmOfflineShelf .pmShelfHead p { color: var(--gs-ink-mute); }
 .pmOfflineVideoGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 18px; }
@@ -569,6 +569,7 @@ html.gs-glass .fmSelectionToolbarInner .btn { border-radius: 999px !important; h
 .pmOfflineShelf button > strong, .pmOfflineShelf button > small { display: block; margin-top: 5px; }
 .pmOfflineCover {
   display: block;
+  width: 100%;
   background: var(--utility-cover) center / cover, linear-gradient(135deg, var(--utility-cover-a), var(--utility-cover-b));
   border-radius: 10px;
   aspect-ratio: 2 / 3;
@@ -577,4 +578,3 @@ html.gs-glass .fmSelectionToolbarInner .btn { border-radius: 999px !important; h
 .pmOfflineShelf .musicDesktopV2Tracks > button { grid-template-columns: 40px minmax(0, 1fr) auto; }
 .pmOfflineShelf .musicDesktopV2Tracks .pmOfflineCover { width: 36px; aspect-ratio: 1; }
 
-.pm-offline-workspaces .mangaMobileReaderActive .pmOfflineShelf { display: none !important; }

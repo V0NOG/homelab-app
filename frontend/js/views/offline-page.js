@@ -349,9 +349,16 @@ function offlineView() {
         const rows = await window.PiMediaOffline?.listFiles?.().catch(() => []) || [];
         const previousVideos = this.videoItems;
         this.videoItems = await Promise.all(rows.filter(item => this.isVideo(item)).map(async item => {
-          if (!item.youtube_id) return item;
           const cached = previousVideos.find(row => row.id === item.id && row.cover_object_url);
-          const cover = cached?.cover_object_url || await window.PiMediaOffline.youtubeCoverObjectUrl(item);
+          let cover = cached?.cover_object_url;
+          if (!cover && item.youtube_id) cover = await window.PiMediaOffline.youtubeCoverObjectUrl(item).catch(() => '');
+          if (!cover && item.poster_url?.startsWith('/')) {
+            cover = await window.PiMediaOffline.mediaObjectUrl(item.poster_url).catch(() => '');
+            if (!cover) {
+              const response = await caches.match(item.poster_url).catch(() => null);
+              if (response?.ok) cover = URL.createObjectURL(await response.blob());
+            }
+          }
           return { ...item, cover_object_url: cover };
         }));
         for (const item of previousVideos) {
@@ -361,7 +368,7 @@ function offlineView() {
         }
         this.musicItems = await window.PiMediaOffline?.listMusic?.().catch(() => []) || [];
         const audiobooks = await window.PiMediaOffline?.listAudiobooks?.().catch(() => []) || [];
-        const musicCovers = await Promise.all(this.musicItems.map(item => (item.cover_url ? window.PiMediaOffline.mediaObjectUrl(item.cover_url).catch(() => '') : '')));
+        const musicCovers = await Promise.all(this.musicItems.map(item => window.PiMediaOffline.musicCoverObjectUrl(item).catch(() => '')));
         this.musicItems = this.musicItems.map((item, index) => (musicCovers[index] ? { ...item, cover_object_url: musicCovers[index] } : item));
         const audioCovers = await Promise.all(audiobooks.map(item => window.PiMediaOffline.audiobookCoverObjectUrl?.(item).catch(() => '') || ''));
         this.audiobookItems = audiobooks.map((item, index) => (audioCovers[index] ? { ...item, cover_object_url: audioCovers[index] } : item));
