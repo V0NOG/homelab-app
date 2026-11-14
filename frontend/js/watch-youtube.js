@@ -1959,10 +1959,12 @@
         resolve: async position => {
           let data;
           try {
-            data = await API.ytPlay(item.id, external.quality ?? (this.hasAttribute('workspace') ? 1080 : 720));
+            data = await API.ytPlay(item.id, external.quality ?? Number(localStorage.getItem('pimedia.youtube.playback-height') || 1080));
           } catch (error) {
-            if (![502, 503, 504].includes(error.status) || this.watchCurrent !== current || player.closing) throw error;
-            data = await API.ytPlay(item.id, external.quality ?? (this.hasAttribute('workspace') ? 720 : 480));
+            if (error.status !== 503 || this.watchCurrent !== current || player.closing) throw error;
+            await new Promise(resolve => setTimeout(resolve, 350));
+            if (this.watchCurrent !== current || player.closing) throw error;
+            data = await API.ytPlay(item.id, external.quality ?? Number(localStorage.getItem('pimedia.youtube.playback-height') || 1080));
           }
           Object.assign(current, {
             title: data.title || current.title, channel: data.channel || current.channel,
