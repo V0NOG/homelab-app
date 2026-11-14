@@ -42,8 +42,9 @@ class Interest(BaseModel):
 
 
 class Mutation(BaseModel):
-    kind: Literal["watch", "clear-history", "follow", "unfollow", "theater", "import", "interest"]
+    kind: Literal["watch", "clear-history", "follow", "unfollow", "theater", "import", "interest", "dismiss"]
     video: Video | None = None
+    dismissed_video: str | None = Field(default=None, pattern=VIDEO)
     channel: Channel | None = None
     theater: bool | None = None
     legacy: Legacy | None = None
@@ -60,7 +61,7 @@ def update(user: str, change: Mutation | None = None) -> dict:
         if change:
             apply(profile, change)
             db.execute("INSERT OR REPLACE INTO profiles VALUES (?, ?)", (user, json.dumps(profile)))
-    return {**{field: profile[field] for field in ("history", "follows", "theater")}, "interests": profile.get("interests", [])}
+    return {**{field: profile[field] for field in ("history", "follows", "theater")}, "interests": profile.get("interests", []), "dismissed": profile.get("dismissed", [])}
 
 
 def apply(profile: dict, change: Mutation):
@@ -79,6 +80,9 @@ def apply(profile: dict, change: Mutation):
             {**item, "count": min(12, previous.get("count", 0) + 1)},
             *(entry for entry in entries if not all(entry[key] == item[key] for key in item)),
         ][:60]
+    elif change.kind == "dismiss" and change.dismissed_video:
+        ident = change.dismissed_video
+        profile["dismissed"] = [ident, *(item for item in profile.get("dismissed", []) if item != ident)][:500]
     elif change.kind == "clear-history":
         profile["interests"] = []
         profile["history"] = []

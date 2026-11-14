@@ -258,7 +258,7 @@
         (kind, error) => {
           if (kind === 'watch' || kind === 'interest') return;
           const message = { follow: 'Could not save this subscription.', unfollow: 'Could not remove this subscription.',
-            'clear-history': 'Could not clear YouTube history.' }[kind];
+            'clear-history': 'Could not clear YouTube history.', dismiss: 'Could not save recommendation feedback.' }[kind];
           const hint = error?.status === 422 ? ' PiMedia rejected the update.' : ' Try again when PiMedia is reachable.';
           window.Alpine?.store('app')?.toast?.(message + hint, 'warn');
         });
@@ -356,6 +356,11 @@
       if (historyChanged && (kind === 'clear-history' || (!kind && !this.watchCurrent))) {
         if (kind === 'clear-history') this.suggestions = [];
         if (this.view === 'home') this.loadSuggestions();
+      }
+      if (JSON.stringify(before.dismissed || []) !== JSON.stringify(after.dismissed || [])) {
+        if (this.view === 'home' && !this.query && !this.channelView && !this.watchCurrent) this.renderBrowse();
+        this.player()?.external?.refreshQueue?.();
+        if (this.view === 'home' && !this.query) this.loadSuggestions();
       }
       const interestsChanged = JSON.stringify(before.interests || []) !== JSON.stringify(after.interests || []);
       if (interestsChanged && this.view === 'home' && !this.query && !this.watchCurrent) this.loadSuggestions();
@@ -915,11 +920,17 @@
       }
     }
 
+    recommendedItems(rows) {
+      const dismissed = new Set(this.profile?.state.dismissed || []);
+      return rows.filter(item => !dismissed.has(item.id));
+    }
+
     homeSignals() {
       return JSON.stringify([
         this.history().slice(0, 15).map(row => [row.id, row.completed || row.position >= Math.min(45, (row.duration || 85) * .35)]),
         this.recommendationFollows().map(row => row.id).sort(),
         this.profile?.state.interests || [],
+        this.profile?.state.dismissed || [],
       ]);
     }
 
@@ -944,7 +955,7 @@
         if (!active()) return;
         this.suggestions = recommendations.rank({
           history: this.history(), follows, subscriptionSeeds, candidates, limit: 24,
-          signals: profile?.state.interests,
+          signals: profile?.state.interests, dismissed: profile?.state.dismissed,
         });
         if (!this.query && this.view === 'home' && !this.channelView && !this.watchCurrent) this.renderBrowse();
       };
@@ -1008,6 +1019,7 @@
       const existing = new Set(this.suggestions.map(row => row.id));
       const next = recommendations.rank({
         history: this.history(), follows: this.recommendationFollows(), candidates, limit: 48,
+        signals: this.profile?.state.interests, dismissed: this.profile?.state.dismissed,
       }).filter(row => !existing.has(row.id));
       this.suggestions = [...this.suggestions, ...next];
       this.loadingMoreSuggestions = false;
@@ -1128,6 +1140,20 @@
         queue.setAttribute('aria-disabled', 'true');
       }
       popup.append(queue, save);
+      if (this.profile?.active()) {
+        const dismissed = this.profile.state.dismissed?.includes(item.id);
+        const feedback = this.makeButton('Not interested', () => {
+          if (dismissed || !this.profile?.active()) return;
+          close(true);
+          this.profile.change({ kind: 'dismiss', dismissed_video: item.id });
+        });
+        feedback.classList.add('video-option');
+        feedback.disabled = !!dismissed;
+        const icon = node('span', 'video-option-icon');
+        icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="m6.4 6.4 11.2 11.2"/></svg>';
+        feedback.replaceChildren(icon, node('span', '', dismissed ? 'Marked not interested' : 'Not interested'));
+        popup.append(feedback);
+      }
       const close = this.openOptions(popup, trigger);
       const record = await window.PiMediaOffline?.getFile?.(this.offlineRoot(), item.id + '.mp4').catch(() => null);
       const savedAtQuality = record?.youtube_compatible && record.youtube_height === window.PiMediaYouTubeDownloadQuality.get();
@@ -1492,7 +1518,7 @@
         feature.addEventListener('click', () => this.play(resumable, this.feed?.items || this.suggestions));
         if (this.hasAttribute('workspace')) {
           const featured = node('div', 'home-featured');
-          const available = [...new Map(this.suggestions
+          const available = [...new Map(this.recommendedItems(this.suggestions)
             .filter(item => videoId.test(item.id) && !history.some(row => row.id === item.id))
             .map(item => [item.id, item])).values()];
           const companions = available.slice(0, available.length >= 4 ? 4 : 2);
@@ -1502,7 +1528,7 @@
         } else content.append(this.videoActions(resumable, feature));
       }
       const recommended = node('div', 'home-recommendations');
-      this.list(recommended, this.recommendationFollows().length ? 'Recommended for you' : 'Related to what you watched', this.suggestions.filter(item => !featuredIds.has(item.id)));
+      this.list(recommended, this.recommendationFollows().length ? 'Recommended for you' : 'Related to what you watched', this.recommendedItems(this.suggestions).filter(item => !featuredIds.has(item.id)));
       if (recommended.childElementCount) content.append(recommended);
       if (this.suggestions.length && (this.loadingMoreSuggestions || this.suggestionPages?.length)) {
         const more = this.makeButton(this.loadingMoreSuggestions ? 'Loading more videos…' : 'Load more recommendations',
@@ -1892,11 +1918,11 @@
       const rank = rows => recommendations.rank({
         current, history: this.history(), follows: this.recommendationFollows(), candidates: rows,
         subscriptionSeeds: rows.filter(row => followedIds.has(row.channel_id)).slice(0, 24),
-        signals: this.profile?.state.interests,
+        signals: this.profile?.state.interests, dismissed: this.profile?.state.dismissed,
       });
       let upcoming = rank(candidates);
       let recommendationRequest = 0;
-      const ordered = () => [...this.playQueue, ...upcoming.filter(row => !this.playQueue.some(queued => queued.id === row.id))];
+      const ordered = () => [...this.playQueue, ...this.recommendedItems(upcoming).filter(row => !this.playQueue.some(queued => queued.id === row.id))];
       this.showWatch(current, ordered(), keepMini);
       const thumb = id => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
       const label = row => ({
