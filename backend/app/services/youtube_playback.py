@@ -11,7 +11,7 @@ import socket
 import time
 import struct
 from collections import OrderedDict
-from math import ceil
+from math import ceil, isfinite
 from dataclasses import dataclass, field
 from urllib.parse import parse_qs, urljoin, urlsplit
 
@@ -203,8 +203,9 @@ async def _get(client: httpx.AsyncClient, url: str, headers: dict, *, stream=Fal
             url = urljoin(url, target)
             continue
         if response.status_code not in (200, 206):
+            status = response.status_code
             await response.aclose()
-            raise HTTPException(502, "YouTube could not deliver this video.")
+            raise HTTPException(502, f"YouTube's media server returned HTTP {status}.")
         if stream:
             return response
         try:
@@ -316,6 +317,16 @@ async def _load_source(key: tuple[str, str, int], avoid: str = ""):
         try:
             async with asyncio.timeout(18):
                 for formats in chosen:
+                    # yt-dlp's downloader honors this per-format timestamp.
+                    # Metadata-only extraction leaves the wait to the caller.
+                    available_at = max(
+                        (value for fmt in formats if isinstance(value := fmt.get("available_at"), (int, float))
+                         and isfinite(value)),
+                        default=0,
+                    )
+                    delay = available_at - time.time()
+                    if delay > 0:
+                        await asyncio.sleep(delay)
                     try:
                         async with asyncio.timeout(4):
                             prepared = await _prepare_source(info, formats)
@@ -323,7 +334,8 @@ async def _load_source(key: tuple[str, str, int], avoid: str = ""):
                         error = exc
                         failures.append(exc)
                         logger.info("YouTube playback %s: source validation failed at %sp (%s)",
-                                    key[1], formats[0].get("height"), type(exc).__name__)
+                                    key[1], formats[0].get("height"),
+                                    exc.detail if isinstance(exc, HTTPException) else type(exc).__name__)
                         continue
                     result = (info, formats, prepared)
                     actual = formats[0].get("height") or 0
