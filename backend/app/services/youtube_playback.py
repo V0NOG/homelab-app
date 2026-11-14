@@ -128,6 +128,7 @@ async def _resolve(binary: str, video_id: str, height: int, *, direct: bool = Fa
             proc = await asyncio.create_subprocess_exec(
                 binary, "--ignore-config", "--js-runtimes", "node", "--dump-single-json",
                 "--no-playlist", "--socket-timeout", "8", "--retries", "0",
+                *(("--check-formats",) if direct else ()),
                 "--format", (DIRECT_FORMAT if direct else FORMAT).format(height=height), "--", f"https://www.youtube.com/watch?v={video_id}",
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, start_new_session=True,
             )
@@ -251,7 +252,7 @@ async def open_session(binary: str, video_id: str, owner: str, height: int = 108
         raise HTTPException(422, "This video is unavailable in the PiMedia player.")
     headers = {
         k: v for k, v in (info.get("http_headers") or {}).items()
-        if k.lower() in {"user-agent", "accept", "accept-language", "referer", "origin"} and isinstance(v, str)
+        if k.lower() in {"user-agent", "accept", "accept-language", "referer", "origin", "sec-fetch-mode"} and isinstance(v, str)
     }
     try:
         async with httpx.AsyncClient(timeout=5, trust_env=False, follow_redirects=False) as client:
