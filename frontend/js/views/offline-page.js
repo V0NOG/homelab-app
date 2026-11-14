@@ -21,6 +21,7 @@ function offlineView() {
     musicItems: [],
     audiobookItems: [],
     _playerObjectUrls: [],
+    _offlineMusicRun: 0,
     bookItems: [],
     bookSearchQuery: '',
     bookSearchResults: [],
@@ -67,11 +68,6 @@ function offlineView() {
     bookPageTurnClass: '',
     _bookSwipe: null,
     bookReader: booksView(),
-
-    mediaWorkspace() {
-      if (!Alpine.store('app').offlineMode) return '';
-      return ({ torrent_cinema: 'video', music_cinema: 'music', books: 'book', manga_cinema: 'manga' })[Alpine.store('app').activeTab] || '';
-    },
 
     initWorkspace() {
       const refresh = () => { if (Alpine.store('app').offlineMode) this.loadAll(); };
@@ -373,14 +369,7 @@ function offlineView() {
         this.videoItems = await Promise.all(rows.filter(item => this.isVideo(item)).map(async item => {
           const cached = previousVideos.find(row => row.id === item.id && row.cover_object_url);
           let cover = cached?.cover_object_url;
-          if (!cover && item.youtube_id) cover = await window.PiMediaOffline.youtubeCoverObjectUrl(item).catch(() => '');
-          if (!cover && item.poster_url?.startsWith('/')) {
-            cover = await window.PiMediaOffline.mediaObjectUrl(item.poster_url).catch(() => '');
-            if (!cover) {
-              const response = await caches.match(item.poster_url).catch(() => null);
-              if (response?.ok) cover = URL.createObjectURL(await response.blob());
-            }
-          }
+          if (!cover) cover = await window.PiMediaOffline.videoCoverObjectUrl(item).catch(() => '');
           return { ...item, cover_object_url: cover };
         }));
         for (const item of previousVideos) {
@@ -411,24 +400,63 @@ function offlineView() {
     },
 
     async playOfflineMusic(item) {
-      return this._withOpening(item?.title, () => this._playOfflineMusicNow(item));
+      const player = Alpine.store('previewPlayer');
+      // Unlock Web Audio synchronously, before IndexedDB gives up the tap.
+      if (!player || !item?.id) return;
+      player._xfUnlock();
+      if (player.openKey === `offline-music:${item.id}` && player.active) { player.toggle(); return; }
+      const run = ++this._offlineMusicRun;
+      return this._withOpening(item?.title, async () => {
+        try {
+          const storage = window.PiMediaOffline;
+          const result = await storage.musicObjectUrl(item, { cover: false });
+          const toTrack = result => {
+            const song = result.item;
+            return {
+              key: `offline-music:${song.id}`, id: `offline-music:${song.id}`, url: result.url, streamUrl: result.url,
+              title: song.title, sub: [song.artist, song.album].filter(Boolean).join(' · '), artist: song.artist, album: song.album,
+              artworkUrl: result.coverObjectUrl || '', provider: 'offline', sourceLabel: 'On this device', duration: song.duration || 0,
+            };
+          };
+          if (run !== this._offlineMusicRun) {
+            [result.url, result.coverObjectUrl].filter(Boolean).forEach(url => URL.revokeObjectURL(url));
+            return;
+          }
+          const current = toTrack(result);
+          player.play(current, [current]);
+          this._swapPlayerObjectUrls([result.url, result.coverObjectUrl]);
+          this.fillOfflineMusicQueue(player, storage, result.item.id, run).catch(() => {});
+        } catch (e) {
+          Alpine.store('app').toast(e.message || 'Could not play the offline song', 'bad', 7000);
+        }
+      });
     },
 
-    async _playOfflineMusicNow(item) {
-      try {
-        const result = await window.PiMediaOffline.musicObjectUrl(item);
-        this._swapPlayerObjectUrls([result.url, result.coverObjectUrl]);
-        Alpine.store('previewPlayer')?.play({
-          key: `offline-music:${item.id}`, id: `offline-music:${item.id}`, url: result.url, streamUrl: result.url,
-          title: item.title, sub: [item.artist, item.album].filter(Boolean).join(' · '), artist: item.artist, album: item.album,
-          artworkUrl: result.coverObjectUrl || '', provider: 'offline', sourceLabel: 'On this device', duration: item.duration || 0,
-        });
-      } catch (e) {
-        Alpine.store('app').toast(e.message || 'Could not play the offline song', 'bad', 7000);
+    async fillOfflineMusicQueue(player, storage, selectedId, run) {
+      const songs = await storage.listMusic();
+      const selected = songs.findIndex(song => song.id === selectedId);
+      const following = songs.slice(selected + 1).concat(songs.slice(0, Math.max(selected, 0)));
+      for (const song of following) {
+        if (run !== this._offlineMusicRun || player.item?.provider !== 'offline' || player.item?.mediaKind === 'audiobook') break;
+        if (player.queue.some(track => track.key === `offline-music:${song.id}`)) continue;
+        const media = await storage.musicObjectUrl(song, { cover: false }).catch(() => null);
+        if (!media) continue;
+        const urls = [media.url, media.coverObjectUrl].filter(Boolean);
+        if (run !== this._offlineMusicRun || player.item?.provider !== 'offline' || player.item?.mediaKind === 'audiobook'
+            || player.queue.some(track => track.key === `offline-music:${song.id}`)) {
+          urls.forEach(url => URL.revokeObjectURL(url));
+          continue;
+        }
+        this._playerObjectUrls.push(...urls);
+        const key = `offline-music:${song.id}`;
+        player.queue = [...player.queue, { ...song, key, id: key, url: media.url, streamUrl: media.url,
+          artworkUrl: media.coverObjectUrl || '', provider: 'offline', sourceLabel: 'On this device' }];
+        player.prebufferNext();
       }
     },
 
     async playOfflineAudiobook(item) {
+      ++this._offlineMusicRun;
       return this._withOpening(item?.title, () => this._playOfflineAudiobookNow(item));
     },
 
@@ -1751,6 +1779,9 @@ function offlineView() {
     lkQuotaLeft: '',
     lkSavingRows() {
       return this.downloadRows().filter(job => ['active', 'queued', 'paused', 'pausing', 'cancelling'].includes(job.status));
+    },
+    lkTransferRows() {
+      return this.downloadRows().filter(job => !['done', 'cancelled'].includes(job.status));
     },
     async lkCheckStorage() {
       try {

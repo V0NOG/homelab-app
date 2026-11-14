@@ -239,18 +239,16 @@ html.gs-glass {
   html.gs-glass .lkSortH:hover { color: var(--lk-ink); }
 }
 
-/* ══ Offline ══════════════════════════════════════════════════════════════
-   The kit page covers the overview and device transfers; the saved Movies,
-   Books and Manga sub-pages keep their panels with a back pill on top. */
+/* Desktop and tablet share the same Offline library. The older reader and
+   utility sections outside it belong to the compact phone view. */
+@media (max-width: 760px) {
+  .offlineDesktopV3Content { display: none; }
+}
 @media (min-width: 761px) {
-  html.gs-glass .offlineDesktopV3Content > :is(.utilityV3Hero, .pmOfflineFilter, .pmInProgress, .pmBackLink),
-  html.gs-glass .offlineDesktopV3Content > .offlineLegacyTransfers { display: none !important; }
+  html.gs-glass .offlinePage > :is(.offlinePageHdr, .offlineHeroGrid, .offlinePillNav, .offlinePageGrid) { display: none !important; }
   html.gs-glass .offlineDesktopV3Content > .lkOff { height: calc(100vh - 108px); height: calc(100dvh - 108px); min-height: 320px; }
   html.gs-glass .lkOffArt { background: var(--utility-cover) center / cover no-repeat, linear-gradient(135deg, var(--utility-cover-a), var(--utility-cover-b)); }
-  html.gs-glass .lkBackBar { display: inline-flex; align-items: center; gap: 4px; height: 32px; margin: 0 0 12px; padding: 0 14px 0 10px; border-radius: 999px; border: 1px solid rgba(232,244,255,.14); background: rgba(24,37,50,.56); color: #f3f7fb; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
-  html.gs-glass .lkBackBar svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; }
 }
-@media (max-width: 760px) { .lkBackBar { display: none; } }
 
 @media (min-width: 761px) and (max-width: 1023px) {
   html.gs-glass body .migration-shell > .app-main > .wrap.offlinePage:not(.pmDetailActive) {

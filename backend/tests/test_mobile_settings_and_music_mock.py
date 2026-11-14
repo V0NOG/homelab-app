@@ -63,11 +63,14 @@ def test_home_offline_files_desktop_redesigns_and_workout_return_are_functional(
         'class="offlineDesktopV3Content"',
         'class="filesDesktopV3Content"',
         'Recent offline files',
-        "mobileVisitApp('files')",
+        'class="lk lkOff"',
         "mobileVisitApp('offline')",
     ):
         assert marker in html
     assert "Available without PiMedia" not in html
+    desktop_offline = html.split('class="offlineDesktopV3Content"', 1)[1].split("</main>", 1)[0]
+    assert "utilityV3Panel" not in desktop_offline
+    assert "openDesktopManagerRow(row)" in desktop_offline
     for method in (
         "homeDesktopSetSection(section)",
         "homeDesktopVisitApp(tab)",

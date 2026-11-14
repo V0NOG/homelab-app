@@ -226,3 +226,25 @@ test('opening a video pauses the track and cancels late music startup without cl
   assert.equal(audio.paused, true);
   assert.equal(state.playing, false);
 });
+
+
+test('offline crossfade prepares the saved track tail using only its blob', async () => {
+  const samples = new Float32Array(120);
+  const { state, media } = player(async (url, options) => {
+    assert.equal(url, 'blob:saved-track');
+    assert.deepEqual(Object.keys(options.headers), []);
+    return new Response('saved audio', { headers: { 'content-type': 'audio/mpeg' } });
+  });
+  state.item = { provider: 'offline' };
+  state.crossfadeSeconds = 6;
+  state.crossfadeFade = 2;
+  media.ctx = {
+    decodeAudioData: async () => ({ length: 120, sampleRate: 1, numberOfChannels: 1, getChannelData: () => samples }),
+    createBuffer: (_, length) => ({ length, copyToChannel() {} }),
+  };
+  state._xfPrepare({ currentSrc: 'blob:saved-track', duration: 120, currentTime: 10 });
+  await new Promise(setImmediate);
+  assert.equal(media.buf.start, 111);
+  assert.equal(media.buf.buffer.length, 9);
+  assert.equal(state.crossfadeFadeLength(), 2);
+});

@@ -51,7 +51,7 @@
     { group: 'Library' },
     { tab: 'queue', label: 'Downloads', icon: 'queue', badge: () => store('queue')?.badgeCount },
     { tab: 'files', label: 'Files', icon: 'files', subs: '.filesPage .utilityDesktopV2Side nav' },
-    { tab: 'offline', label: 'Offline', icon: 'offline', subs: '.offlinePage .utilityDesktopV2Side nav' },
+    { tab: 'offline', label: 'Offline', icon: 'offline' },
     { tab: 'settings', label: 'Settings', icon: 'settings', subs: '.settingsPageOverlay .settingsSidebar' },
   ];
 
@@ -204,10 +204,6 @@
     if (a.activeTab === 'settings' && a.closeSettingsPage) a.closeSettingsPage();
     const youtube = tab === 'youtube';
     a.showTab(youtube ? 'torrent_cinema' : tab);
-    if (tab === 'offline' && window.innerWidth >= 761) {
-      const page = document.querySelector('.offlinePage');
-      if (page) Alpine.$data(page)?.setTab?.('manage');
-    }
     if (youtube || (tab === 'torrent_cinema' && youtubeSidebar() && watchWorkspace()?.desktopTorrentSection === 'youtube')) {
       watchWorkspace()?.setTorrentDesktopSection(youtube ? 'youtube' : 'home');
       schedule();

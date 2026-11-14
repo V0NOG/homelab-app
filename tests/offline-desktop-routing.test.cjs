@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-function setup(wide) {
+function setup(wide, stores = {}) {
   const calls = [];
   const reader = {
     loadOfflineItems: async () => calls.push('load saved chapters'),
@@ -11,12 +11,13 @@ function setup(wide) {
     openOfflineBook: async record => calls.push(record.id),
   };
   const ctx = vm.createContext({
-    window: { matchMedia: () => ({ matches: wide }), scrollTo() {} },
+    window: { matchMedia: () => ({ matches: wide }), scrollTo() {}, PiMediaOffline: stores.storage },
+    URL,
     localStorage: { getItem: key => key === 'hl_offline_tab' ? 'books' : null },
     booksView: () => ({}),
     document: { querySelector: () => reader },
     Alpine: {
-      store: () => ({ showTab: tab => calls.push(tab) }),
+      store: name => name === 'previewPlayer' ? stores.player : { showTab: tab => calls.push(tab), toast: message => assert.fail(message) },
       nextTick: async cb => cb?.(),
       $data: element => element,
     },
@@ -46,4 +47,28 @@ test('desktop Offline launches the current book reader and shared video player',
   await view.openDesktopManagerRow({ kind: 'youtube', item: { id: 'saved-video' } });
   assert.deepEqual(calls, ['books', 'saved-book', 'saved-video']);
   assert.equal(view.tab, 'manage');
+});
+
+
+test('the phone unlocks audio before storage and queues the next saved song without requests', async () => {
+  const frames = [];
+  const player = {
+    _xfUnlock: () => frames.push('unlock'),
+    play(item, queue) { this.item = item; this.queue = queue; frames.push(item.id); },
+    prebufferNext: () => frames.push('ready'),
+  };
+  const songs = [{ id: 'one', title: 'One' }, { id: 'two', title: 'Two' }];
+  const storage = {
+    musicObjectUrl: async (item, options) => {
+      assert.equal(options.cover, false);
+      frames.push('storage:' + item.id);
+      return { item, url: 'blob:' + item.id };
+    },
+    listMusic: async () => songs,
+  };
+  const { view } = setup(false, { player, storage });
+  await view.playOfflineMusic(songs[0]);
+  await new Promise(setImmediate);
+  assert.deepEqual(frames, ['unlock', 'storage:one', 'offline-music:one', 'storage:two', 'ready']);
+  assert.equal(player.queue[1].streamUrl, 'blob:two');
 });

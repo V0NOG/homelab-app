@@ -11,9 +11,9 @@ function offline(fetch) {
   const begin = source.indexOf('  async function storeOp(');
   const end = source.indexOf('  function plainJson(', begin);
   const ctx = vm.createContext({
-    fetch, AbortController, DOMException, TypeError, Blob, URL, Response, clearTimeout,
+    fetch, AbortController, AbortSignal, DOMException, TypeError, Blob, URL, URLSearchParams, Response, clearTimeout,
     setTimeout: (fn, ms) => setTimeout(fn, ms < 3000 ? 0 : ms),
-    navigator: { storage: {} }, window: { dispatchEvent() {} }, CustomEvent: class {},
+    navigator: { storage: {}, onLine: true }, localStorage: { getItem: () => '' }, window: { dispatchEvent() {} }, CustomEvent: class {},
     location: { origin: 'http://pimedia.local' },
     API: { cacheIdentity: () => 'viewer' }, stores,
   });
@@ -25,7 +25,7 @@ function offline(fetch) {
     }
     function requestResult(value) { return value; }
   ` + source.slice(end), ctx, { filename: path });
-  return { api: ctx.window.PiMediaOffline, stores };
+  return { api: ctx.window.PiMediaOffline, stores, navigator: ctx.navigator };
 }
 
 const partSize = 4 * 1024 * 1024;
@@ -73,4 +73,30 @@ test('failed replacement preserves a previously saved copy and removes partial c
   await assert.rejects(api.saveFile(video, '/video', null, { largeVideo: true }), /connection kept interrupting/);
   assert.equal((await api.getFile(initial.id)).chunkKeys[0], initial.chunkKeys[0]);
   assert.equal(stores.get('media_blobs').size, 2);
+});
+
+
+test('a saved movie, episode and YouTube video retain cover bytes after disconnecting', async () => {
+  const requests = [];
+  const { api, navigator } = offline(async url => {
+    assert.equal(navigator.onLine, true, 'saved artwork must not need the network');
+    requests.push(url);
+    return new Response('image data', { headers: { 'Content-Type': 'image/jpeg' } });
+  });
+  const saved = [
+    { ...video, poster_url: '/api/v1/watch/img/movie/primary' },
+    { root: 'tv', rel: 'Episode.mp4', jellyfin_id: 'episode' },
+    { root: 'youtube-viewer', rel: 'Video.mp4', youtube_id: 'aqz-KE-bpKQ' },
+  ];
+  for (const item of saved) URL.revokeObjectURL(await api.videoCoverObjectUrl(item));
+  assert.equal(requests[0], '/api/v1/watch/img/movie/primary');
+  assert.equal(requests[1], '/api/v1/watch/img/episode/primary');
+  assert.match(requests[2], /^\/api\/v1\/downloads\/cover\?kind=video/);
+  navigator.onLine = false;
+  for (const item of saved) {
+    const url = await api.videoCoverObjectUrl(item);
+    assert.equal(await (await fetch(url)).text(), 'image data');
+    URL.revokeObjectURL(url);
+  }
+  assert.equal(requests.length, 3);
 });

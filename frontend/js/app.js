@@ -1862,7 +1862,7 @@ document.addEventListener('alpine:init', () => {
           return true;
         });
       };
-      const offline = Alpine.store('app')?.offlineMode || navigator.onLine === false;
+      const offline = this.item?.provider === 'offline' || Alpine.store('app')?.offlineMode || navigator.onLine === false;
       const localPicks = async () => {
         const storage = window.PiMediaOffline;
         const rows = await storage?.listMusic() || [];
@@ -2107,6 +2107,8 @@ document.addEventListener('alpine:init', () => {
       this._nextPreloadKey = key;
       this._prebufferedNext = next;
       this._dropNextMedia();
+
+      if (next.provider === 'offline' && streamUrl.startsWith('blob:')) return;
 
       const onPhone = isApplePhoneMedia || !this.crossfadeVolume;
       const prepare = onPhone && next.provider === 'navidrome' && next.streamUrl && this.item?.mediaKind !== 'audiobook';
@@ -3264,8 +3266,8 @@ document.addEventListener('alpine:init', () => {
     // session, see play()). So at the crossfade point the end of the current
     // song plays through Web Audio from a decoded copy (_xfTail) and fades out
     // there, while the main element moves on to the next song and fades it
-    // in. iPhone and iPad Safari ignore audio.volume, so crossfade is off
-    // there (crossfadeSupported) and playback works exactly as before.
+    // in where the browser supports media volume. iPhone and iPad use the
+    // Web Audio tail fade and keep the main element for the incoming song.
     setCrossfade(on) {
       this.crossfade = !!on;
       try { localStorage.setItem('hl_music_crossfade', this.crossfade ? 'on' : 'off'); } catch {}
@@ -3387,13 +3389,15 @@ document.addEventListener('alpine:init', () => {
       const ctx = this._xfContext();
       const url = a.currentSrc || a.src;
       if (!ctx || !/^(https?:|blob:)/.test(url || '')) { this._xfFail(key, 'This browser has no Web Audio.'); return; }
-      const token = { key, buffer: null, el: false, start: Math.max(0, a.currentTime - 2) };
+      const end = Number.isFinite(a.duration) ? a.duration : this.duration;
+      const start = this.item?.provider === 'offline' ? Math.max(0, end - this.crossfadeSeconds - 3) : Math.max(0, a.currentTime - 2);
+      const token = { key, buffer: null, el: false, start };
       pmXf.buf = token;
       let auth = '';
       try { auth = localStorage.getItem('hl_token') || ''; } catch {}
       const ctl = typeof AbortController === 'function' ? new AbortController() : null;
       token.ctl = ctl;
-      fetch(url, { credentials: 'include', headers: auth && !url.startsWith('blob:') ? { Authorization: `Bearer ${auth}` } : {}, signal: ctl?.signal })
+      fetch(url, { credentials: url.startsWith('blob:') ? 'omit' : 'include', headers: auth && !url.startsWith('blob:') ? { Authorization: `Bearer ${auth}` } : {}, signal: ctl?.signal })
         .then(r => {
           if (!r.ok) throw new Error(`The song couldn't be loaded again (${r.status}).`);
           const type = String(r.headers.get('content-type') || '').toLowerCase();
@@ -3490,7 +3494,7 @@ document.addEventListener('alpine:init', () => {
       // Without volume control the main element can't dip, so the ending
       // comes in almost at once and the main element switches right away.
       const ramp = canDip ? 0.12 : 0.02;
-      const F = this.item?.provider === 'offline' ? this.crossfadeSeconds : this.crossfadeFadeLength();
+      const F = this.crossfadeFadeLength();
       let src = null, gain, tailLen;
       try {
         const t0 = ctx.currentTime + lead;
