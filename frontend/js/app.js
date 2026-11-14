@@ -1191,6 +1191,11 @@ document.addEventListener('alpine:init', () => {
     },
 
     reloadForUpdate() {
+      const downloads = Alpine.store('offlineDownloads')?.items || [];
+      if (downloads.some(item => ['active', 'queued', 'cancelling'].includes(item.status))) {
+        this.toast('Finish your offline downloads before reloading.', 'info');
+        return;
+      }
       if (this.waitingServiceWorker) {
         this._reloadingForUpdate = true;
         this.waitingServiceWorker.postMessage({ type: 'SKIP_WAITING', userInitiated: true });
@@ -3836,7 +3841,7 @@ if ('serviceWorker' in navigator) {
       const app = () => Alpine.store('app');
       const hadController = !!navigator.serviceWorker.controller;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!hadController) return;
+        if (!hadController || !app()?._reloadingForUpdate) return;
         const version = String(window.PIMEDIA_ASSET_VERSION || 'unknown');
         const key = `hl_sw_controller_reload_${version}`;
         try {
