@@ -25,7 +25,7 @@
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
   <link rel="stylesheet" href="/css/glass-sweep.css?v=6" />
   <link rel="stylesheet" href="/css/glass.css?v=18" />
-  <link rel="stylesheet" href="/css/glass-pages.css?v=19" />
+  <link rel="stylesheet" href="/css/glass-pages.css?v=20" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=23" />
   <link rel="stylesheet" href="/css/watch.css?v=19" />
@@ -1185,7 +1185,11 @@
                     <div class="pmStrip"><template x-for="it in (wRows().find(r => r.key === 'continue')?.items || [])" :key="'home-cw-' + it.id"><button type="button" class="pmCard" @click="wActivate(it)" :aria-label="wCardTitle(it)"><span class="wide"><span class="art"><img :src="wWideArt(it)" alt="" loading="lazy"><span class="pl"><svg viewBox="0 0 24 24" class="fill"><path d="M7 5v14l11-7z"/></svg></span><i class="pb" x-show="it.progress_pct"><b :style="'width:' + it.progress_pct + '%'"></b></i></span><b x-text="wCardTitle(it)"></b><small x-text="wCardSub(it)"></small></span></button></template></div>
                   </section>
                 </section>
-              <section class="gsHomeFeature" :style="gsHomeFeatureStyle()" x-show="!wBillboard()">
+              <section class="gsHomeSkeleton" x-show="!wBillboard() && (wHomeLoading || (loading && !dashboard))" x-cloak aria-label="Loading Home" role="status">
+                <div class="gsHomeSkeletonHero"><i></i><i></i><i></i><i></i></div>
+                <div class="gsHomeSkeletonRail" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+              </section>
+              <section class="gsHomeFeature" :style="gsHomeFeatureStyle()" x-show="!wBillboard() && !(wHomeLoading || (loading && !dashboard))">
                 <div class="gsHomeFeatureBody">
                   <span class="gsKicker" x-text="gsHomeKicker()"></span>
                   <h2 x-text="gsHomeTitle()"></h2>
