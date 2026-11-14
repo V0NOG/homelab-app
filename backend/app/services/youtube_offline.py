@@ -17,15 +17,15 @@ from app.services.youtube_playback import VIDEO_ID
 _slots = asyncio.Semaphore(2)
 _max_bytes = 512 * 1024 * 1024
 OFFLINE_HEIGHTS = {720, 1080, 1440, 2160}
-_FORMAT = (
-    "bestvideo[ext=mp4][vcodec^=avc1][height={height}]+bestaudio[ext=m4a][acodec^=mp4a]"
+_BEST_FORMAT = (
+    'bestvideo*[vcodec^=avc1][acodec~="^(none|mp4a)"][height<={height}]+bestaudio[acodec^=mp4a]'
+    "/best[vcodec^=avc1][acodec^=mp4a][height<={height}]"
 )
 _HLS_FORMAT = (
-    "bestvideo[vcodec^=avc1][height={height}][protocol^=m3u8]+bestaudio[acodec^=mp4a][protocol^=m3u8]"
-    "/best[vcodec^=avc1][acodec^=mp4a][height={height}][protocol^=m3u8]"
+    "bestvideo[vcodec^=avc1][height<={height}][protocol^=m3u8]+bestaudio[acodec^=mp4a][protocol^=m3u8]"
+    "/best[vcodec^=avc1][acodec^=mp4a][height<={height}][protocol^=m3u8]"
 )
-
-_SINGLE_FILE_FORMAT = "best[ext=mp4][vcodec^=avc1][acodec^=mp4a][protocol=https][height={height}]"
+_SINGLE_FILE_FORMAT = "best[ext=mp4][vcodec^=avc1][acodec^=mp4a][protocol=https][height<={height}]"
 
 
 def working_size(folder: Path) -> int:
@@ -52,7 +52,7 @@ async def prepare(binary: str, video_id: str, request: Request, height: int = 10
         async with _slots:
             try:
                 async with asyncio.timeout(240):
-                    for index, selector in enumerate((_FORMAT, _HLS_FORMAT, _SINGLE_FILE_FORMAT)):
+                    for index, selector in enumerate((_BEST_FORMAT, _HLS_FORMAT, _SINGLE_FILE_FORMAT)):
                         if await request.is_disconnected():
                             raise HTTPException(499, "The device disconnected.")
                         attempt = Path(folder.name) / str(index)
@@ -64,7 +64,7 @@ async def prepare(binary: str, video_id: str, request: Request, height: int = 10
                                 "--match-filter", "!is_live & live_status!=is_upcoming",
                                 "--socket-timeout", "10", "--retries", "1", "--fragment-retries", "2",
                                 "--max-filesize", str(_max_bytes), "--abort-on-unavailable-fragments",
-                                "--format", selector.format(height=height), "--merge-output-format", "mp4",
+                                "--format", selector.format(height=height), "--format-sort", "res", "--merge-output-format", "mp4",
                                 "--output", str(path), "--", f"https://www.youtube.com/watch?v={video_id}",
                                 stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
                                 start_new_session=True,
@@ -84,18 +84,21 @@ async def prepare(binary: str, video_id: str, request: Request, height: int = 10
             except TimeoutError as exc:
                 raise HTTPException(504, "YouTube took too long to prepare this video.") from exc
         if proc.returncode or not path.is_file() or not path.stat().st_size:
-            raise HTTPException(422, f"YouTube could not deliver a compatible {height}p download. Try another quality in Settings.")
+            raise HTTPException(422, "YouTube could not deliver a compatible offline copy for this video.")
         if path.stat().st_size > _max_bytes:
             raise HTTPException(413, "This video is too large to save offline.")
         probe = await asyncio.create_subprocess_exec(
-            "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=height",
+            "ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name,height",
             "-of", "json", str(path), stdout=asyncio.subprocess.PIPE,
         )
         output, _ = await probe.communicate()
         streams = json.loads(output).get("streams", [])
-        actual = int(streams[0].get("height") or 0) if streams else 0
-        if probe.returncode or actual != height:
-            raise HTTPException(422, f"The prepared video could not be verified at {height}p.")
+        actual = next((int(stream.get("height") or 0) for stream in streams
+                       if stream.get("codec_type") == "video" and stream.get("codec_name") == "h264"), 0)
+        has_aac = any(stream.get("codec_type") == "audio" and stream.get("codec_name") == "aac"
+                      for stream in streams)
+        if probe.returncode or not 0 < actual <= height or not has_aac:
+            raise HTTPException(422, "The prepared video could not be verified for offline playback.")
         return FileResponse(path, media_type="video/mp4", filename=f"{video_id}.mp4",
                             headers={"Cache-Control": "private, no-store", "X-PiMedia-Video-Codecs": "h264,aac", "X-PiMedia-Video-Height": str(actual)}, background=BackgroundTask(folder.cleanup))
     except BaseException:
@@ -174,8 +177,8 @@ def status(owner, token):
     task = job(owner, token)
     if not task.done():
         return {"ready": False}
-    task.result()
-    return {"ready": True}
+    prepared = task.result()
+    return {"ready": True, "height": int(prepared.headers["X-PiMedia-Video-Height"])}
 
 
 def take(owner, token):

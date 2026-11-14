@@ -11,7 +11,7 @@ function offline(fetch) {
   const begin = source.indexOf('  async function storeOp(');
   const end = source.indexOf('  function plainJson(', begin);
   const ctx = vm.createContext({
-    fetch, AbortController, AbortSignal, DOMException, TypeError, Blob, URL, URLSearchParams, Response, clearTimeout,
+    fetch, crypto: require('node:crypto').webcrypto, AbortController, AbortSignal, DOMException, TypeError, Blob, URL, URLSearchParams, Response, clearTimeout,
     setTimeout: (fn, ms) => setTimeout(fn, ms < 3000 ? 0 : ms),
     navigator: { storage: {}, onLine: true }, localStorage: { getItem: () => '' }, window: { dispatchEvent() {} }, CustomEvent: class {},
     location: { origin: 'http://pimedia.local' },
@@ -122,4 +122,26 @@ test('saved music retains embedded artwork when catalogue art is unavailable', a
   const cover = await api.musicCoverObjectUrl(record);
   try { assert.equal(await (await fetch(cover)).text(), coverBytes); }
   finally { URL.revokeObjectURL(cover); }
+});
+
+test('manga saves retry a transient page error and isolate chapter images', async () => {
+  let attempts = 0;
+  const { api, navigator } = offline(async url => {
+    assert.equal(url, '/api/v1/manga/image?url=https%3A%2F%2Fexample.test%2Fpage.jpg');
+    if (++attempts === 1) return new Response('Unavailable', { status: 502 });
+    return new Response('image data', { headers: { 'content-type': 'image/jpeg' } });
+  });
+  const download = id => api.saveMangaChapter({
+    series: { title: 'A series' },
+    chapter: { source: 'test', source_id: id },
+    pages: [{ url: 'https://example.test/page.jpg' }],
+  });
+  const first = await download('one');
+  const second = await download('two');
+  assert.equal(attempts, 3);
+  assert.notEqual(first.pages[0].offline_url, second.pages[0].offline_url);
+  navigator.onLine = false;
+  const image = await api.mediaObjectUrl(second.pages[0].offline_url);
+  assert.equal(await (await fetch(image)).text(), 'image data');
+  URL.revokeObjectURL(image);
 });

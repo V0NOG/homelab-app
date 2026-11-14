@@ -1534,17 +1534,24 @@ function offlineView() {
     async saveMangaChapter(chapter, opts = {}) {
       if (!chapter || this.isMangaChapterSaved(chapter) || this.saving[this.mangaSavingKey(chapter)]) return;
       const key = this.mangaSavingKey(chapter);
-      const title = this.mangaSelected?.title || 'Manga chapter';
+      const series = opts.series || this.mangaSelected || {};
+      const title = series.title || 'Manga chapter';
       const jobId = `manga:${chapter.source}:${chapter.source_id}`;
       this.saving = { ...this.saving, [key]: true };
       if (!opts.quiet) {
         Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'manga', title, subtitle: `Chapter ${chapter.chapter || ''}`, status: 'active' });
       }
       try {
-        const data = await API.mangaChapterPages(chapter.source, chapter.source_id, true);
+        let data;
+        try {
+          data = await API.mangaChapterPages(chapter.source, chapter.source_id, true);
+        } catch (error) {
+          if (error.status && error.status < 500) throw error;
+        }
+        if (!data?.pages?.length) data = await API.mangaChapterPages(chapter.source, chapter.source_id, false);
         const pages = data.pages || [];
         const record = await window.PiMediaOffline.saveMangaChapter({
-          series: this.mangaSelected || {},
+          series,
           chapter,
           pages,
         }, progress => {
@@ -1561,7 +1568,7 @@ function offlineView() {
             });
           }
         });
-        await this.loadManga();
+        if (!opts.deferRefresh) await this.loadManga();
         if (!opts.quiet) {
           Alpine.store('offlineDownloads')?.complete(jobId, { title: record.series?.title || title, subtitle: `Chapter ${record.chapter?.chapter || chapter.chapter || ''} saved offline` });
           Alpine.store('app').toast('Manga chapter saved offline', 'ok');

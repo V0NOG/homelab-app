@@ -435,10 +435,10 @@
       const id = origToast.call(this, msg, type, duration, opts);
       if (live()) {
         const o = (duration && typeof duration === 'object') ? duration : (opts || {});
-        const title = String(o.title || msg || ''), detail = o.title ? String(msg || '') : '';
+        const title = String(o.title || msg || ''), detail = String(o.title ? msg || o.detail || '' : o.detail || '');
         const acts = (Array.isArray(o.actions) ? o.actions : []).filter(x => x && x.label);
         const first = acts[0];
-        toast(detail ? `${title}: ${detail}` : title, { ic: type === 'bad' || type === 'warn' ? 'warn' : 'check', btn: first ? first.label : '', run: first ? () => { if (typeof first.run === 'function') first.run(); else routeToNative(first.route); } : null, long: type === 'bad' || type === 'warn' || !!first });
+        toast(title, { detail, art: o.thumb, ic: type === 'bad' || type === 'warn' ? 'warn' : type === 'ok' ? 'check' : 'bell', btn: first ? first.label : '', run: first ? () => { if (typeof first.run === 'function') first.run(); else routeToNative(first.route); } : null, long: type === 'bad' || type === 'warn' || !!first });
       }
       return id;
     };
@@ -501,6 +501,7 @@
   function saveY() { const sc = scroller(); if (sc) cur().y = sc.scrollTop; }
   function navTo(r, p) {
     if (!R[r]) return;
+    if (r === 'bell') app()?.markNotificationsRead?.();
     if (R[r].root) { switchTab(r === 'search' ? 'search' : R[r].tab, p); return; }
     saveY();
     remember();
@@ -744,7 +745,7 @@
   }
   function rootActs(r, p = {}) {
     const a = [];
-    if (r === 'home') a.push({ ic: 'bell', go: 'bell', l: 'Notifications' });
+    if (r === 'home') a.push({ ic: 'bell', go: 'bell', l: 'Notifications', badge: app()?.notifUnreadCount?.() || 0 });
     if (r === 'read') a.push(readAddAction(p));
     if (r === 'watch') a.push({ ic: 'plus', go: 'find', l: 'Find movies and TV shows' });
     if (r === 'music') a.push({ ic: 'plus', act: 'musicreq', l: 'Request music' });
@@ -818,15 +819,22 @@
     const progress = Math.round(pct(job.progress || 0));
     const kind = job.kind === 'audiobook' ? 'audio' : job.kind;
     const icon = OFF_K[kind]?.[0] || 'dl';
-    const art = job.artwork ? img(job.artwork, 'downloadNoticeArt', '') : `<span class="downloadNoticeArt">${ic(icon)}</span>`;
+    const art = notificationArt(icon, job.artwork);
     return `<button type="button" data-download-notice="${esc(job.id)}" class="toast downloadNotice ${ios() ? 'glass' : ''}"${go('dl', { segment: 'phone' })}
       aria-label="Open offline downloads: ${esc(job.title)}${progress > 1 ? ', ' + progress + '%' : ''}">
-      ${art}<span class="downloadNoticeText"><strong>${esc(job.title)}</strong><small>${esc(job.subtitle || 'Preparing download')}${jobs.length > 1 ? ' · +' + (jobs.length - 1) : ''}</small>
+      ${art}<span class="downloadNoticeText phoneNoticeCopy"><strong>${esc(job.title)}</strong><small>${esc(job.subtitle || 'Preparing download')}${jobs.length > 1 ? ' · +' + (jobs.length - 1) : ''}</small>
       ${bar(progress, { cls: progress > 1 ? '' : 'downloadPending' })}</span>
       <span class="downloadNoticePercent">${progress > 1 ? progress + '%' : ''}</span>${ic('chev')}</button>`;
   }
+  function notificationArt(icon, artwork) {
+    return `<span class="phoneNoticeIcon" data-tone="${esc(icon)}">${ic(icon)}${artwork ? `<img src="${esc(artwork)}" alt="" onerror="this.remove()">` : ''}</span>`;
+  }
   function toastHTML(t) {
-    return `<div class="toast${ios() ? ' glass' : ''}${t === shownToast ? ' still' : ''}${t.btn ? ' tact' : ''}">${ios() ? ic(t.ic || 'check') : ''}<span>${esc(t.m)}</span>${t.btn ? `<button class="tbtn"${act('toastgo')}>${esc(t.btn)}</button>` : ''}</div>`;
+    const icon = t.ic || 'check';
+    return `<div class="toast phoneNotice${ios() ? ' glass' : ''}${t === shownToast ? ' still' : ''}">
+      <div class="phoneNoticeMessage" role="status">${notificationArt(icon, t.art)}<span class="phoneNoticeCopy"><strong>${esc(t.m)}</strong>${t.detail ? `<small>${esc(t.detail)}</small>` : ''}</span></div>
+      ${t.btn ? `<button type="button" class="tbtn"${act('toastgo')}>${esc(t.btn)}</button>` : ''}
+      <button type="button" class="phoneNoticeClose"${act('toastclose')} aria-label="Dismiss notification">${ic('x')}</button></div>`;
   }
   let toastTimer = 0;
   function toast(m, o = {}) {
@@ -1540,17 +1548,32 @@
       });
     },
   };
+  function notificationRows(list) {
+    return `<div class="phoneNoticeList">${list.map(note => {
+      const icon = note.type === 'bad' || note.type === 'warn' ? 'warn' : note.type === 'ok' ? 'check' : 'bell';
+      const route = note.route ? act('phone-notification-open', { id: note.id }) : '';
+      const content = `${notificationArt(icon, note.thumb)}<span class="phoneNoticeCopy"><strong>${esc(note.title || 'Update')}</strong>
+        ${note.detail ? `<small>${esc(note.detail)}</small>` : ''}<time>${esc(ago(note.time))}</time></span>`;
+      return route ? `<button type="button" class="phoneNoticeCard"${route}>${content}${ic('chev')}</button>` : `<article class="phoneNoticeCard">${content}</article>`;
+    }).join('')}</div>`;
+  }
   R.bell = {
     tab: 'any', large: 'Notifications', title: 'Notifications',
     acts: () => [{ txt: 'Activity', go: 'activity' }],
     body() {
+      if (!app()?.offlineMode) need('notes');
       const enable = typeof Notification !== 'undefined' && Notification.permission === 'default'
         ? `<div class="pad">${btn('Allow device notifications', { act: 'phone-notification-permission' })}</div>` : '';
-      return enable + gate(['notes'], 'list', 'notifications', () => {
-        const list = items(val('notes'));
-        if (!list.length) return empty({ ic: 'bell', t: 'No notifications', s: 'You get one when a download finishes, a new chapter is out, or something needs you.' });
-        return group(list.slice(0, 40).map(n => row({ tile: [n.severity === 'bad' || n.severity === 'warn' ? 'warn' : 'bell', n.severity === 'bad' ? '#ff383c' : n.severity === 'warn' ? '#ff8d28' : '#0088ff'], t: n.title || 'Update', s: [n.message, ago(n.ts || n.created_at)].filter(Boolean).join(' · ') })));
-      });
+      const local = app()?.notifications || [];
+      const server = items(val('notes')).map(n => ({
+        title: n.title, detail: n.message, type: n.severity, time: n.ts || n.created_at,
+      }));
+      const known = new Set(local.map(n => JSON.stringify([n.title, n.detail])));
+      const list = [...local, ...server.filter(n => !known.has(JSON.stringify([n.title, n.detail])))];
+      const timestamp = n => Number(n.time) > 1e12 ? Number(n.time) : Number(n.time || 0) * 1000;
+      if (list.length) return enable + notificationRows(list.sort((a, b) => timestamp(b) - timestamp(a)).slice(0, 40));
+      const emptyInbox = () => empty({ ic: 'bell', t: 'No notifications', s: 'Updates about downloads and your library appear here.' });
+      return enable + (app()?.offlineMode ? emptyInbox() : gate(['notes'], 'list', 'notifications', emptyInbox));
     },
   };
 
@@ -2094,7 +2117,7 @@
     },
   };
   R.abook = {
-    tab: 'read', kind: 'detail', cls: 'audiobookDetail',
+    tab: 'read', kind: 'detail', cls: 'fullCoverDetail',
     hero(p) {
       const item = items(val('audio'))[+p.i];
       return !app()?.offlineMode && !!item && !!bookCover(item);
@@ -2898,8 +2921,13 @@
       });
     },
   };
+  function mangaSeriesCover(p) {
+    const library = mLib(p);
+    return mangaCover(p.img || library?.cover_url || library?.series_cover_url || '');
+  }
   R.mseries = {
-    tab: 'read', kind: 'detail', title: p => p.t || 'Manga',
+    tab: 'read', kind: 'detail', cls: 'fullCoverDetail', title: p => p.t || 'Manga',
+    hero: p => !app()?.offlineMode && !!mangaSeriesCover(p),
     acts: p => [{ ic: 'retry', act: 'mrefresh', p, l: 'Check for new chapters' }],
     body(p) {
       need('manga');
@@ -2924,7 +2952,7 @@
         const order = ui('mord', 'new');
         const list = order === 'new' ? sorted : sorted.slice().reverse();
         const nextCh = chapterFor(chs, lib);
-        const cover = mangaCover(p.img || (lib && (lib.cover_url || lib.series_cover_url)) || '');
+        const cover = mangaSeriesCover(p);
         const status = v.chapter_status || {};
         let h = `<div class="bkh">${cover ? `<div class="alg" style="background-image:url('${esc(cover)}')"></div>` : ''}${img(cover, 'bki', p.t)}<h1>${esc(p.t || 'Manga')}</h1>` +
           `<div class="alm">${esc([chs.length ? `${chs.length} chapter${chs.length === 1 ? '' : 's'}` : '', status.max_chapter ? `up to ${status.max_chapter}` : '', lib && Number(lib.unread_count) ? `${lib.unread_count} new` : ''].filter(Boolean).join(' · '))}</div></div>`;
@@ -3239,13 +3267,30 @@
     const page = view('.offlinePage');
     if (!page) return;
     const retry = { series, chapters };
-    offlineSave('manga:' + series.source + ':' + series.source_id, 'manga', series.title, series.cover_url, async update => {
-      let done = 0;
-      for (const chapter of chapters) {
-        page.mangaSelected = series;
-        await page.saveMangaChapter(chapter, { quiet: true });
-        done++;
-        update(Math.floor(done * 100 / chapters.length), `Saved ${done} of ${chapters.length} chapters`);
+    return offlineSave('manga-series:' + series.source + ':' + series.source_id, 'manga', series.title, mangaCover(series), async update => {
+      let saved = 0;
+      const failed = [];
+      for (const [index, chapter] of chapters.entries()) {
+        try {
+          const offline = window.PiMediaOffline;
+          if (!await offline.getMangaChapter(chapter.source, chapter.source_id)) {
+            await page.saveMangaChapter(chapter, { quiet: true, series, deferRefresh: true });
+            if (!await offline.getMangaChapter(chapter.source, chapter.source_id)) {
+              throw new Error('Chapter is still saving');
+            }
+          }
+          saved++;
+        } catch (error) {
+          failed.push({ chapter, error });
+        }
+        update(Math.floor((index + 1) * 100 / chapters.length), `Saved ${saved} of ${chapters.length} chapters`);
+        if (navigator.onLine === false || failed.at(-1)?.error?.status === 401) break;
+      }
+      await page.loadManga();
+      if (saved !== chapters.length) {
+        const first = failed[0];
+        const detail = first ? ` Chapter ${first.chapter.chapter || '?'}: ${first.error?.message || 'Download failed.'}` : '';
+        throw new Error(`Saved ${saved} of ${chapters.length} chapters.${detail} Retry to finish.`);
       }
     }, retry);
   }
@@ -3945,7 +3990,7 @@
     if (route.section !== undefined && route.section !== null) { navTo(SET_MAP[route.section] || 'settings'); return true; }
     const t = route.tab;
     if (!t) return false;
-    if (t === 'queue' || t === 'torrents') navTo('dl');
+    if (t === 'queue' || t === 'torrents') navTo('dl', route.deviceLocal ? { segment: 'phone' } : undefined);
     else if (t === 'settings') navTo('settings');
     else if (t === 'offline' || t === 'files') navTo(t);
     else if (t === 'activity') switchTab('home');
@@ -4052,8 +4097,14 @@
     switch (k) {
       case 'noop': break;
       case 'phone-setup': a$?.editPhoneSetup(); break;
+      case 'phone-notification-open': {
+        const note = a$?.notifications?.find(item => String(item.id) === String(p.id));
+        if (note) a$.openRoute(note.route);
+        break;
+      }
       case 'phone-notification-permission': a$?.requestPhoneNotificationPermission().then(() => render(true)); break;
-      case 'toastgo': { const t = S.toast; S.toast = null; clearTimeout(toastTimer); render(true); if (t && t.run) t.run(); break; }
+      case 'toastclose':
+      case 'toastgo': { const t = S.toast; S.toast = null; clearTimeout(toastTimer); render(true); if (k === 'toastgo') t?.run?.(); break; }
       case 'back': if (cur().r === 'youtube' && scroller()?.querySelector('pm-youtube')?.backWithinYouTube()) break; if (!back()) switchTab('home'); break;
       case 'close': back(); break;
       case 'retry': retryAll(); break;
@@ -4947,7 +4998,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
       window.Alpine.effect(() => {
         const s = window.Alpine.store('app');
         // Touch the fields that should switch or redraw the layout.
-        void [s.authed, s.token, s.offlineMode, s.theme, s.themePreference, s.isAdmin, s.user, s.installHintOpen, s.mobileSetupOpen, s.mobileDockChoices];
+        void [s.authed, s.token, s.offlineMode, s.theme, s.themePreference, s.isAdmin, s.user, s.installHintOpen, s.mobileSetupOpen, s.mobileDockChoices, s.notifications?.length, s.notifUnreadCount?.()];
         Promise.resolve().then(() => { if (s.token) { try { API.watchArtCookie(); } catch { /* old api */ } } sync(); });
       });
       window.Alpine.effect(() => {
@@ -4974,7 +5025,12 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
           const previous = offlineJobStates.get(job.id);
           offlineJobStates.set(job.id, job.status);
           if (!['active', 'queued'].includes(job.status)) dismissedDownloadNotices.delete(job.id);
-          if (job.id?.startsWith('youtube-offline:') || previous === job.status) continue;
+          if (previous === job.status) continue;
+          if (previous && ['done', 'failed'].includes(job.status)) {
+            app()?.notify?.({ type: job.status === 'failed' ? 'bad' : 'ok', title: job.title,
+              detail: job.error || job.subtitle, thumb: job.artwork, route: { tab: 'queue', deviceLocal: true } });
+          }
+          if (/^(youtube-offline:|pm3-offline:)/.test(job.id || '')) continue;
           if (previous && job.status === 'done') toast('Saved ' + job.title);
           if (previous && job.status === 'failed') toast(job.error || "Couldn't save " + job.title, { ic: 'warn', long: 1 });
         }

@@ -1180,7 +1180,7 @@
       }
       const close = this.openOptions(popup, trigger);
       const record = await window.PiMediaOffline?.getFile?.(this.offlineRoot(), item.id + '.mp4').catch(() => null);
-      const savedAtQuality = record?.youtube_compatible && record.youtube_height === window.PiMediaYouTubeDownloadQuality.get();
+      const savedAtQuality = record?.youtube_compatible && (record.youtube_requested_height ?? record.youtube_height) === window.PiMediaYouTubeDownloadQuality.get();
       if (this.offlineBusy.has('youtube-offline:' + API.cacheIdentity() + ':' + item.id) || record) {
         saveLabel.textContent = this.offlineBusy.has('youtube-offline:' + API.cacheIdentity() + ':' + item.id) ? 'Saving…' : savedAtQuality ? 'Saved offline' : 'Replace offline copy';
         if (this.offlineBusy.has('youtube-offline:' + API.cacheIdentity() + ':' + item.id) || savedAtQuality) save.setAttribute('aria-disabled', 'true');
@@ -1795,7 +1795,7 @@
       downloads?.upsert({ id: job, kind: 'video', title: item.title, artwork: 'https://i.ytimg.com/vi/' + item.id + '/mqdefault.jpg', subtitle: 'Preparing an offline copy', status: 'active', total: 100, progress: 1 });
       try {
         const saved = await offline.getFile(root, rel);
-        if (saved?.youtube_compatible && saved.youtube_height === height) {
+        if (saved?.youtube_compatible && (saved.youtube_requested_height ?? saved.youtube_height) === height) {
           downloads?.complete(job, { title: item.title, subtitle: 'Already saved offline' });
           notify('Already saved offline.', 'ok');
           return;
@@ -1813,14 +1813,20 @@
         if (API.cacheIdentity() !== owner) throw new Error('Sign in again to save this video.');
         const { token } = await request(`/api/v1/youtube/offline/${item.id}/prepare?height=${height}`, 'POST');
         jobUrl = '/api/v1/youtube/offline/jobs/' + token;
-        while (!(await request(jobUrl)).ready) {
+        let prepared = await request(jobUrl);
+        while (!prepared.ready) {
           await new Promise(resolve => setTimeout(resolve, 2000));
           if (signal.aborted) throw signal.reason;
+          prepared = await request(jobUrl);
+        }
+        const actualHeight = Number(prepared.height);
+        if (!Number.isInteger(actualHeight) || actualHeight < 1 || actualHeight > height) {
+          throw new Error('Atrium did not return a compatible offline video.');
         }
         downloads?.upsert({ id: job, subtitle: 'Saving to this device' });
         await offline.saveFile({
           root, rel, filename: rel, title: item.title, ext: 'mp4', browser_playable: true,
-          youtube_id: item.id, youtube_owner: owner, youtube_compatible: true, youtube_height: height, youtube_subtitles: captions.filter(Boolean),
+          youtube_id: item.id, youtube_owner: owner, youtube_compatible: true, youtube_height: actualHeight, youtube_requested_height: height, youtube_subtitles: captions.filter(Boolean),
           poster_url: `https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`,
         }, jobUrl + '/file', progress => {
           const percent = progress.total > 1 ? Math.min(100, Math.round(progress.saved * 100 / progress.total)) : 0;
@@ -1828,12 +1834,12 @@
             subtitle: progress.saved ? 'Saving to this device' : 'Preparing an offline copy', progress: percent || 1 });
         }, { headers, signal, largeVideo: true, contentType: 'video/mp4',
           minBytes: 1, validateResponse: response => {
-            if (response.headers.get('X-PiMedia-Video-Codecs') !== 'h264,aac' || Number(response.headers.get('X-PiMedia-Video-Height')) !== height) {
+            if (response.headers.get('X-PiMedia-Video-Codecs') !== 'h264,aac' || Number(response.headers.get('X-PiMedia-Video-Height')) !== actualHeight) {
               throw new Error('Atrium did not return a compatible offline video.');
             }
           }, blockedContentTypes: ['text/', 'application/json'] });
         downloads?.complete(job, { title: item.title, subtitle: 'Ready offline' });
-        notify('YouTube video saved offline.', 'ok');
+        notify(`YouTube video saved offline at ${actualHeight}p.`, 'ok');
       } catch (error) {
         if (transfer.stopped) {
           const paused = transfer.stopped === 'pause';

@@ -309,8 +309,11 @@ const PiMediaOffline = (() => {
   async function saveMangaChapter({ series, chapter, pages }, onProgress, control = {}) {
     if (!chapter?.source || !chapter?.source_id) throw new Error('Chapter is missing source metadata');
     if (!Array.isArray(pages) || !pages.length) throw new Error('This source did not return any pages to download');
-    const urls = pageUrls(pages);
-    if (!urls.length) throw new Error('This chapter did not include downloadable page images');
+    const sources = pages.map(page => imageUrl(page.offline_url || page.url));
+    if (sources.some(url => !url)) throw new Error('This chapter has missing page images');
+    // Keys owned by this save keep cleanup from deleting another chapter's images.
+    const batch = crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const urls = sources.map((_, index) => `/__offline_manga_pages/${batch}/${index}`);
     await requestPersistentStorage();
     const coverPromise = cacheMangaCover({
       ...series,
@@ -334,12 +337,30 @@ const PiMediaOffline = (() => {
           error.code = 'OFFLINE_CANCELLED';
           throw error;
         }
+        if (cursor >= urls.length || workerError) return;
         const index = cursor++;
         const url = urls[index];
         try {
-          const res = await fetch(url, { cache: 'reload', credentials: 'same-origin', signal: control.signal });
-          if (!res.ok) throw new Error(`Page ${index + 1} could not be downloaded (${res.status})`);
-          await putMediaBlob(url, res);
+          let res;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+              const signal = AbortSignal.timeout(20000);
+              const combined = control.signal ? AbortSignal.any([signal, control.signal]) : signal;
+              res = await fetch(sources[index], { cache: 'reload', credentials: 'same-origin', signal: combined });
+              if (res.ok) break;
+              if (res.status < 500 && res.status !== 429) break;
+              await res.body?.cancel().catch(() => {});
+            } catch (error) {
+              if (attempt === 2 || control.signal?.aborted || navigator.onLine === false) throw error;
+            }
+            if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 300 * (attempt + 1)));
+          }
+          if (!res?.ok || !res.headers.get('content-type')?.startsWith('image/')) {
+            throw new Error(`Page ${index + 1} could not be downloaded${res?.status ? ` (HTTP ${res.status})` : ''}`);
+          }
+          const image = await res.blob();
+          if (!image.size) throw new Error(`Page ${index + 1} returned an empty image`);
+          await putMediaBlobRecord(url, image, res.headers.get('content-type'));
           storedUrls.push(url);
           saved += 1;
           onProgress?.({ saved, total: urls.length });
@@ -398,7 +419,12 @@ const PiMediaOffline = (() => {
       updated_at: now,
     };
     const cleanRecord = plainJson(record, record);
-    await storeOp(MANGA_STORE, 'readwrite', store => store.put(cleanRecord));
+    try {
+      await storeOp(MANGA_STORE, 'readwrite', store => store.put(cleanRecord));
+    } catch (error) {
+      await Promise.allSettled(storedUrls.map(url => deleteMediaBlob(url)));
+      throw error;
+    }
     window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'manga', id: cleanRecord.id } }));
     return cleanRecord;
   }
@@ -914,7 +940,7 @@ const PiMediaOffline = (() => {
         original_filename: item?.original_filename || '',
         jellyfin_id: item?.jellyfin_id || '',
         ...(item?.youtube_id ? { youtube_id: item.youtube_id, youtube_owner: item.youtube_owner,
-          youtube_subtitles: item.youtube_subtitles || [], youtube_compatible: !!item.youtube_compatible, youtube_height: item.youtube_height } : {}),
+          youtube_subtitles: item.youtube_subtitles || [], youtube_compatible: !!item.youtube_compatible, youtube_height: item.youtube_height, youtube_requested_height: item.youtube_requested_height } : {}),
         series_title: item?.series_title || '',
         poster_url: item?.poster_url || '',
         url: stableUrl,

@@ -2,7 +2,7 @@
 
 ## What ships
 - `frontend/manifest.webmanifest` — name, theme/background `#070A10`, standalone.
-- `frontend/sw.js` — static shell cache (current: `pimedia-shell-v707`). `/api/*` and `/health` are excluded.
+- `frontend/sw.js` — static shell cache (current: `pimedia-shell-v708`). `/api/*` and `/health` are excluded.
 - `frontend/icons/`
   - `app-icon.svg` / `maskable-icon.svg` (SVG wrappers for the master artwork)
   - `apple-touch-icon.png` (180×180)
@@ -17,7 +17,7 @@ Desktop Chrome / Safari devtools (on `http://pimedia.local:8009/`):
 1. **Network tab** — confirm `manifest.webmanifest` returns 200.
 2. **Application → Manifest** — name `Atrium`, theme `#070A10`, all icons resolve, no warnings.
 3. **Application → Service Workers** — `sw.js` registered, status `activated and is running`.
-4. **Application → Cache Storage** — `pimedia-shell-v707` is populated with the app shell.
+4. **Application → Cache Storage** — `pimedia-shell-v708` is populated with the app shell.
 5. **DevTools console** — no Alpine warnings, no failed asset requests.
 
 ## iPhone (Safari → Add to Home Screen)
