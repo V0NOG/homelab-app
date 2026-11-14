@@ -19,8 +19,9 @@ this app while connected.
    in the simulator. On a physical iPhone, enter your HTTPS Atrium address
    or the server’s `.local` address. For a `.local` address, put the iPhone and
    Mac on the same network and allow local network access if prompted.
-3. Sign in using your Jellyfin credentials. To change the server, use the
-   button on sign-in or open **Settings → Change server** in Atrium.
+3. Sign in using your Jellyfin credentials. Use **Change server** if the
+   saved address is unreachable. The Simulator also offers **Use Atrium on
+   this Mac**, which connects to `http://localhost:8009`.
 
 ## Run on your iPhone
 

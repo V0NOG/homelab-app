@@ -30,7 +30,12 @@ final class AtriumRelay {
 
     init(root: URL, upstream: URL, port: UInt16) throws {
         self.root = root
-        self.upstream = upstream
+        if upstream.host == "localhost", var endpoint = URLComponents(url: upstream, resolvingAgainstBaseURL: false) {
+            endpoint.host = "127.0.0.1"
+            self.upstream = endpoint.url ?? upstream
+        } else {
+            self.upstream = upstream
+        }
         origin = URL(string: "http://localhost:\(port)")!
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!)
@@ -92,6 +97,38 @@ final class AtriumRelay {
             client.start()
         }
         listener.start(queue: queue)
+    }
+
+    func checkHealth() async -> Bool {
+        struct Health: Decodable {
+            let status: String
+            let app: String
+        }
+
+        let address = URL(string: "http://127.0.0.1:\(origin.port!)/health")!
+        var request = URLRequest(url: address)
+        request.setValue("localhost:\(origin.port!)", forHTTPHeaderField: "Host")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.timeoutInterval = 5
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForResource = 5
+        let session = URLSession(configuration: configuration)
+        defer { session.finishTasksAndInvalidate() }
+
+        do {
+            let (bytes, response) = try await session.bytes(for: request)
+            guard response.url == request.url,
+                  (response as? HTTPURLResponse)?.statusCode == 200 else { return false }
+            var data = Data()
+            for try await byte in bytes {
+                guard data.count < 4096 else { return false }
+                data.append(byte)
+            }
+            let health = try JSONDecoder().decode(Health.self, from: data)
+            return health.status == "ok" && health.app == "pimedia"
+        } catch {
+            return false
+        }
     }
 
     func stop() {

@@ -16,21 +16,29 @@ private struct AtriumHome: View {
     @State private var error: String?
     @State private var settings = false
     @State private var connecting = false
+    @State private var serverUnavailable = false
+    @State private var pageRevision = 0
 
     var body: some View {
         Group {
             if let page {
                 AtriumWebView(url: page, changeServer: showSettings)
                     .ignoresSafeArea()
-                    .id(page)
+                    .id(pageRevision)
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        if serverUnavailable { recoveryBanner }
+                    }
             } else {
                 connect
             }
         }
         .task {
-            if !savedServer.isEmpty { start(savedServer) }
+            if !savedServer.isEmpty {
+                address = savedServer
+                start(savedServer, restoring: true)
+            }
         }
-        .sheet(isPresented: $settings) {
+        .sheet(isPresented: $settings, onDismiss: { error = nil }) {
             NavigationStack {
                 connect
                     .toolbar {
@@ -40,6 +48,25 @@ private struct AtriumHome: View {
                     }
             }
         }
+    }
+
+    private var recoveryBanner: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Can’t reach Atrium").font(.subheadline.bold())
+            Text(savedServer).font(.caption).foregroundStyle(.secondary)
+                .lineLimit(1).truncationMode(.middle)
+            HStack {
+                Button("Retry") { start(savedServer) }
+                    .disabled(connecting)
+                Button("Change server", action: showSettings)
+            }
+            .buttonStyle(.bordered)
+            .font(.subheadline)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(.regularMaterial)
     }
 
     private var serverExample: String {
@@ -68,6 +95,13 @@ private struct AtriumHome: View {
                     .autocorrectionDisabled()
                     .padding()
                     .background(.regularMaterial, in: .rect(cornerRadius: 16))
+                #if targetEnvironment(simulator)
+                Button("Use Atrium on this Mac") {
+                    address = serverExample
+                    start(address)
+                }
+                .disabled(connecting)
+                #endif
                 if let error {
                     Text(error).font(.callout).foregroundStyle(.red)
                 }
@@ -88,39 +122,60 @@ private struct AtriumHome: View {
         settings = true
     }
 
-    private func start(_ value: String) {
+    private func start(_ value: String, restoring: Bool = false) {
         guard !connecting else { return }
         do {
             let server = try AtriumRelay.serverURL(value)
-            if server.absoluteString == savedServer, page != nil {
-                settings = false
+            error = nil
+            connecting = true
+            if let relay, server.absoluteString == savedServer {
+                verify(relay, server: server)
                 return
             }
             guard let root = Bundle.main.resourceURL?.appending(path: "Web"),
                   FileManager.default.fileExists(atPath: root.appending(path: "index.html").path) else {
+                connecting = false
                 error = "The Atrium interface is missing. Rebuild the app in Xcode."
                 return
             }
             let next = try AtriumRelay(root: root, upstream: server, port: port(for: server))
-            connecting = true
             next.start { result in
                 DispatchQueue.main.async {
-                    connecting = false
                     switch result {
                     case .success:
-                        relay?.stop()
-                        relay = next
-                        savedServer = server.absoluteString
-                        page = next.origin
-                        error = nil
-                        settings = false
+                        verify(next, server: server, restoring: restoring)
                     case .failure(let issue):
+                        connecting = false
                         error = issue.localizedDescription
                     }
                 }
             }
         } catch {
+            connecting = false
             self.error = error.localizedDescription
+        }
+    }
+
+    private func verify(_ candidate: AtriumRelay, server: URL, restoring: Bool = false) {
+        Task { @MainActor in
+            let reachable = await candidate.checkHealth()
+            connecting = false
+            if reachable || restoring {
+                if relay !== candidate { relay?.stop() }
+                relay = candidate
+                savedServer = server.absoluteString
+                page = candidate.origin
+                pageRevision += 1
+                serverUnavailable = !reachable
+                settings = false
+            } else {
+                if relay !== candidate { candidate.stop() }
+                if settings || page == nil {
+                    error = "Couldn’t reach an Atrium server at \(server.absoluteString). Check the address and port."
+                } else {
+                    serverUnavailable = true
+                }
+            }
         }
     }
 
