@@ -319,7 +319,7 @@ def test_books_manage_offline_only_copies_and_reject_blank_reader_files():
 def test_pdf_reader_blob_urls_are_allowed_by_the_app_content_policy():
     main = (ROOT / "backend/app/main.py").read_text()
 
-    assert "frame-src 'self' blob:;" in main
+    assert "frame-src 'self' blob: https://www.youtube-nocookie.com;" in main
     assert "media-src 'self' blob:;" in main
     assert "connect-src 'self' blob:;" in main
 

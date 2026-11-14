@@ -438,6 +438,7 @@
           if (load !== this._loadSerial || this.closing) return;
           this.loading = false;
           this.error = e?.message || 'This title could not be played.';
+          if (![401, 403].includes(e?.status)) await this.tryEmbeddedYouTube();
         }
       },
 
@@ -495,6 +496,14 @@
       },
       async runNoticeAction(action) {
         try { await action?.run?.(); } catch (e) { Alpine.store('app')?.toast?.(e?.message || 'That did not work.', 'bad'); }
+      },
+      async tryEmbeddedYouTube() {
+        const external = this.external;
+        const slot = external?.inlineSlot;
+        if (!external?.openEmbedded || !slot?.isConnected || !slot.getClientRects().length || this.minimized || this.closing) return false;
+        const position = this.video()?.currentTime || this.current || 0;
+        await this.close({ keepExternalPage: true });
+        return external.openEmbedded(position);
       },
       canRetry() { return !this.local || !!this._localRetry; },
       retry() {
@@ -1112,6 +1121,7 @@
         if (this._youtubeRecovered || !this.external) {
           this.loading = this.waiting = false;
           this.error = 'YouTube’s stream stopped delivering video. Try again to resume from here.';
+          this.tryEmbeddedYouTube().catch(() => {});
           return;
         }
         const start = Math.max(0, this.video()?.currentTime || this.current || 0);
@@ -1231,10 +1241,10 @@
         release?.();
       },
 
-      async close() {
+      async close({ keepExternalPage = false } = {}) {
         if (this.closing || !this.open) return;
         this.closing = true;
-        const onClose = this.external?.onClose;
+        const onClose = keepExternalPage ? null : this.external?.onClose;
         this.controls = true;
         this.cancelUpNext();
         try {

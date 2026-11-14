@@ -217,7 +217,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=20', '/css/watch-youtube.css?v=40'].map(href => {
+      const links = ['/css/watch.css?v=21', '/css/watch-youtube.css?v=41'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -304,6 +304,7 @@
       this.followedArtwork.disconnect();
       this.recommendationObserver.disconnect();
       clearInterval(this.watchTimer);
+      this.removeEmbeddedPlayer();
       const player = this.player();
       if (player?.external?.inlineSlot === this.ui['video-slot'] && !player.minimized && !player.closing) {
         player.minimizeVideo();
@@ -1660,6 +1661,7 @@
     }
 
     setMinimized(minimized) {
+      if (minimized) this.removeEmbeddedPlayer();
       this.minimized = minimized;
       this.toggleAttribute('data-watching', !minimized);
       this.ui.browse.hidden = !minimized;
@@ -1688,6 +1690,7 @@
     }
 
     closeWatch() {
+      this.removeEmbeddedPlayer();
       clearInterval(this.watchTimer);
       const wasMinimized = this.minimized;
       this.watchCurrent = null;
@@ -1704,6 +1707,7 @@
     }
 
     showWatch(item, upcoming, keepMini) {
+      this.removeEmbeddedPlayer();
       const scroller = this.scroller();
       if (!this.watchCurrent || this.minimized) {
         this.watchScroller = scroller;
@@ -1722,6 +1726,40 @@
       this.ui['watch-comment-list'].replaceChildren(node('p', 'status', 'Loading comments…'));
       clearInterval(this.watchTimer);
       this.watchTimer = setInterval(() => this.syncWatchSubscription(), 250);
+    }
+
+    removeEmbeddedPlayer() {
+      if (!this.embeddedPlayer) return;
+      this.embeddedPlayer.remove();
+      this.embeddedPlayer = null;
+    }
+
+    openEmbeddedPlayer(item, position) {
+      if (!this.isConnected || this.watchCurrent !== item || this.minimized || !videoId.test(item.id)) return false;
+      const slot = this.ui['video-slot'];
+      const rect = slot.getBoundingClientRect();
+      if (!rect.width || !rect.height) return false;
+      this.removeEmbeddedPlayer();
+      const frame = node('iframe', 'watch-embedded-player');
+      frame.title = item.title || 'YouTube video';
+      frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+      frame.allowFullscreen = true;
+      const visibleWidth = Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0);
+      const visibleHeight = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0);
+      const params = new URLSearchParams({ playsinline: '1' });
+      if (visibleWidth > 0 && visibleHeight > 0 && visibleWidth * visibleHeight > rect.width * rect.height / 2) params.set('autoplay', '1');
+      if (Number.isFinite(position) && position >= 1) params.set('start', String(Math.floor(position)));
+      frame.src = `https://www.youtube-nocookie.com/embed/${item.id}?${params}`;
+      this.embeddedPlayer = frame;
+      slot.append(frame);
+      this.saveHistory(item, position);
+      this.renderWatchInfo();
+      if (this.commentsFor !== item) {
+        this.commentsFor = item;
+        this.loadComments(item);
+      }
+      return true;
     }
 
     renderUpNext(items) {
@@ -1839,6 +1877,7 @@
 
     renderWatchDetails(content, item) {
       const title = node('div', 'watch-heading');
+      if (this.embeddedPlayer) title.append(this.makeButton('Back', () => this.closeWatch()));
       title.append(node('h1', '', item.title));
       const more = this.videoMore(item);
       title.append(more);
@@ -1952,7 +1991,7 @@
       let watch = this;
       let theaterBeforeMinimize = this.theater;
       const external = {
-        youtubeUrl: `https://www.youtube.com/watch?v=${encodeURIComponent(item.id)}`,
+        openEmbedded: position => watch.openEmbeddedPlayer(current, position),
         inlineSlot: slot,
         restoreInline: async () => {
           const phone = document.documentElement.classList.contains('pm3-on');
