@@ -656,21 +656,54 @@ const PiMediaOffline = (() => {
     };
   }
 
-  async function youtubeCoverObjectUrl(item) {
-    if (!/^[\w-]{11}$/.test(item?.youtube_id || '')) return '';
+  const videoCoverTasks = new Map();
+
+  function videoCoverCandidates(item) {
+    if (/^[\w-]{11}$/.test(item.youtube_id || '')) {
+      const query = new URLSearchParams({ kind: 'video', url: `https://www.youtube.com/watch?v=${item.youtube_id}` });
+      return [`/api/v1/downloads/cover?${query}`];
+    }
+    const candidates = [item.poster_url].filter(url => /^\/api\/v1\/watch\/img\/[\w-]+\/(primary|thumb|backdrop)(?:\?[^#]*)?$/.test(url || ''));
+    if (/^[\w-]+$/.test(item.jellyfin_id || '')) candidates.push(`/api/v1/watch/img/${item.jellyfin_id}/primary`);
+    return [...new Set(candidates)];
+  }
+
+  async function cacheVideoCover(item) {
     const key = (item.url || offlineFileBlobKey(item.root, item.rel)) + '.cover';
-    let cover = await mediaObjectUrl(key).catch(() => '');
-    if (cover || navigator.onLine === false) return cover;
-    try {
-      const response = await fetch(`https://i.ytimg.com/vi/${item.youtube_id}/mqdefault.jpg`, {
-        signal: AbortSignal.timeout(3000),
-      });
-      if (response.ok && response.headers.get('content-type')?.startsWith('image/')) {
-        await putMediaBlob(key, response);
-        cover = await mediaObjectUrl(key);
-      }
-    } catch {}
-    return cover;
+    if ((await getMediaBlob(key))?.size) return key;
+    let task = videoCoverTasks.get(key);
+    if (!task) {
+      task = (async () => {
+        const candidates = videoCoverCandidates(item);
+        const usable = response => response?.ok && !response.headers.get('x-pimedia-art-pending')
+          && /^image\/(jpeg|png|webp|avif)/i.test(response.headers.get('content-type') || '');
+        for (const url of candidates) {
+          let response = await cacheApi()?.match(url).catch(() => null);
+          if (!usable(response) && navigator.onLine !== false && !window.Alpine?.store('app')?.offlineMode) {
+            const token = localStorage.getItem('hl_token');
+            const headers = token ? { Authorization: `Bearer ${token}` } : {};
+            response = await fetch(url, { headers, signal: AbortSignal.timeout(4000) }).catch(() => null);
+          }
+          if (!usable(response)) continue;
+          const blob = await response.blob();
+          if (!blob.size || blob.size > 4 * 1024 * 1024) continue;
+          await putMediaBlobRecord(key, blob);
+          return key;
+        }
+        return '';
+      })().finally(() => videoCoverTasks.delete(key));
+      videoCoverTasks.set(key, task);
+    }
+    return task;
+  }
+
+  async function videoCoverObjectUrl(item) {
+    const key = await cacheVideoCover(item);
+    return key ? await mediaObjectUrl(key) : '';
+  }
+
+  async function youtubeCoverObjectUrl(item) {
+    return await videoCoverObjectUrl(item);
   }
 
   const VIDEO_CHUNK_SIZE = 4 * 1024 * 1024;
@@ -899,9 +932,9 @@ const PiMediaOffline = (() => {
         await cacheDelete(stableUrl).catch(() => false);
         await deleteMediaBlob(stableUrl).catch(() => false);
       }
-      if (cleanRecord.youtube_id) youtubeCoverObjectUrl(cleanRecord).then(cover => {
-        if (cover) URL.revokeObjectURL(cover);
-      }).catch(() => {});
+      if (cleanRecord.youtube_id || cleanRecord.jellyfin_id || cleanRecord.poster_url) {
+        await cacheVideoCover(cleanRecord).catch(() => '');
+      }
       window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'file', id: cleanRecord.id } }));
       return cleanRecord;
     } catch (error) {
@@ -1074,12 +1107,12 @@ const PiMediaOffline = (() => {
     return '';
   }
 
-  async function musicObjectUrl(itemOrId) {
+  async function musicObjectUrl(itemOrId, { cover = true } = {}) {
     const item = typeof itemOrId === 'object' && itemOrId?.url ? itemOrId : await getMusic(itemOrId);
     if (!item) throw new Error('Offline song is not saved');
     const url = await mediaObjectUrl(item.url || offlineMusicBlobKey(item.track_id));
     if (!url) throw new Error('Offline song data is missing. Download it again while online.');
-    const coverObjectUrl = await musicCoverObjectUrl(item).catch(() => '');
+    const coverObjectUrl = cover ? await musicCoverObjectUrl(item).catch(() => '') : await mediaObjectUrl(item.cover_url || offlineMusicCoverKey(item.track_id)).catch(() => '');
     return { item, url, coverObjectUrl };
   }
 
@@ -1307,7 +1340,8 @@ const PiMediaOffline = (() => {
     await discardVideo(existing);
     await cacheDelete(url).catch(() => false);
     await deleteMediaBlob(url).catch(() => false);
-    if (existing.youtube_id) await deleteMediaBlob(url + '.cover').catch(() => false);
+    await videoCoverTasks.get(url + '.cover')?.catch(() => {});
+    await deleteMediaBlob(url + '.cover').catch(() => false);
     await storeOp(FILE_STORE, 'readwrite', store => store.delete(existing.id));
     window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'file', id: existing.id, removed: true } }));
     return true;
@@ -1451,6 +1485,7 @@ const PiMediaOffline = (() => {
     listFiles,
     removeFile,
     fileObjectUrl,
+    videoCoverObjectUrl,
     youtubeCoverObjectUrl,
     shareFile,
     musicKey,

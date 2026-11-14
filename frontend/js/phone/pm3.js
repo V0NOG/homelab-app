@@ -3024,7 +3024,7 @@
     // connection. Each load makes fresh blob: URLs and frees the last set.
     const arts = await Promise.all(rows.map(r => {
       const it = r.item || {};
-      if (r.k === 'youtube') return O.youtubeCoverObjectUrl?.(it).catch(() => '') || '';
+      if (r.k === 'youtube' || r.k === 'video') return O.videoCoverObjectUrl?.(it).catch(() => '') || '';
       if (r.k === 'book') return O.bookCoverObjectUrl?.(it).catch(() => '') || '';
       if (r.k === 'manga') return O.mangaCoverObjectUrl?.(it).catch(() => '') || '';
       if (r.k === 'audio') return O.audiobookCoverObjectUrl?.(it).catch(() => '') || '';
@@ -3099,7 +3099,7 @@
       const src = await API.watchOfflineSource(it.id);
       await O.saveLibraryVideo({
         root: src.root, rel: src.path, filename: src.filename, size: src.size, title,
-        jellyfin_id: it.id, series_title: it.series_title || '', poster_url: it.poster || '',
+        jellyfin_id: it.id, series_title: it.series_title || '', poster_url: it.poster || it.thumb || it.backdrop || '',
       }, pr => upd(Math.max(1, Math.min(99, Number(pr.progress) || 1)), pr.phase === 'save' ? `Saving to this ${phoneName()}` : 'Making a playable copy on the server'));
     });
   }
