@@ -227,6 +227,17 @@ async def _load_source(key: tuple[str, str, int]) -> dict:
 
 async def _stream_source(key: tuple[str, str, int]) -> dict:
     cached = _sources.get(key)
+    if cached is None:
+        binary, video_id, height = key
+        # A checked progressive MP4 can also serve other requested ceilings.
+        # Avoid resolving the same lower-resolution fallback for each device.
+        cached = next((entry for (source_binary, source_id, ceiling), entry in reversed(_sources.items())
+                       if source_binary == binary and source_id == video_id and ceiling >= height
+                       and entry[1].get("protocol") == "https"
+                       and 0 < (entry[1].get("height") or 0) <= height
+                       and entry[0] > time.monotonic()), None)
+        if cached:
+            return cached[1]
     if cached and cached[0] > time.monotonic():
         _sources.move_to_end(key)
         return cached[1]
@@ -291,7 +302,7 @@ async def open_session(binary: str, video_id: str, owner: str, height: int = 108
         "url": f"/api/v1/youtube/playback/{token}/" + ("file" if direct else "index.m3u8"),
         "background_audio_url": f"/api/v1/youtube/playback/{token}/audio.m3u8" if "audio" in tracks else None,
         "height": formats[0].get("height"),
-        "qualities": sorted({
+        "qualities": [formats[0]["height"]] if direct and formats[0].get("height") else sorted({
             fmt["height"] for fmt in info.get("formats") or []
             if isinstance(fmt.get("height"), int) and 144 <= fmt["height"] <= 2160
             and str(fmt.get("vcodec", "")).startswith("avc1")

@@ -415,6 +415,9 @@
             this.external.subscribed = !!data.subscribed;
             this.external.qualities = data.qualities || [];
             this.external.height = data.height;
+            if (opts.external.quality && data.height && data.height !== opts.external.quality) {
+              Alpine.store('app')?.toast?.(`This video is currently available at ${data.height}p.`, 'info');
+            }
           }
           this.kind = data.kind;
           this.duration = Number(data.duration || 0);
@@ -748,6 +751,7 @@
         if (!external || this.loading || external.height === height) return;
         const start = this.video()?.currentTime ?? this.current;
         external.quality = height;
+        localStorage.setItem('pimedia.youtube.playback-height', String(height));
         await this.play(this.item.id, { item: this.item, start, external, keepSub: this.subIndex, subDelay: this.subDelay });
       },
 
