@@ -577,4 +577,3 @@ html.gs-glass .fmSelectionToolbarInner .btn { border-radius: 999px !important; h
 .pmOfflineVideoGrid .pmOfflineCover { aspect-ratio: 16 / 9; }
 .pmOfflineShelf .musicDesktopV2Tracks > button { grid-template-columns: 40px minmax(0, 1fr) auto; }
 .pmOfflineShelf .musicDesktopV2Tracks .pmOfflineCover { width: 36px; aspect-ratio: 1; }
-
