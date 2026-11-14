@@ -2220,8 +2220,8 @@
         let b = group([...needs.map(torrentRow), ...mNeeds.map(mreqRow)], { h: 'Needs you' });
         b += group([...active.map(torrentRow), ...mActive.map(mreqRow)], { h: 'Downloading' });
         b += group(done, { h: 'Finished' });
-        if (!needs.length && !active.length && !done.length && !mNeeds.length && !mActive.length) b += empty({ ic: 'dl', t: 'Nothing downloading', s: 'Things you get show up here until they are ready.' });
         b += group([row({ icon: 'list', t: 'Full history and recovery', s: 'Older downloads and advanced repair', chev: 1, act: 'classic:queue' })]);
+        if (!needs.length && !active.length && !done.length && !mNeeds.length && !mActive.length) b += empty({ ic: 'dl', t: 'Nothing downloading', s: 'Things you get show up here until they are ready.' });
         return b;
       });
     },

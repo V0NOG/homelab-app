@@ -75,9 +75,12 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '694';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '695';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
-  <style>[x-cloak]{display:none!important}</style>
+  <style>
+    [x-cloak] { display: none !important; }
+    body:has(.pmPhoneSetup) > .miniPlayer { display: none !important; }
+  </style>
 </head>
 <body x-data x-init="$store.app.start()"
       :class="{ 'has-mini-player': $store.nowPlaying?.active || $store.previewPlayer?.active, 'home-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'activity', 'books-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'books', 'manga-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'manga_cinema', 'music-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'music_cinema', 'torrent-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'torrent_cinema', 'queue-modern-shell-active': $store.app.authed && $store.app.activeTab === 'queue', 'settings-page-active': $store.app.authed && $store.app.activeTab === 'settings', 'utility-mobile-shell-active': $store.app.authed && ['offline','files','settings'].includes($store.app.activeTab) }">
@@ -9776,7 +9779,7 @@
 <script defer src="/js/youtube-recommendations.js?v=12"></script>
 <script defer src="/js/youtube-profile.js?v=5"></script>
 <script defer src="/js/watch-youtube.js?v=693"></script>
-<script defer src="/js/phone/pm3.js?v=693"></script>
+<script defer src="/js/phone/pm3.js?v=695"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>

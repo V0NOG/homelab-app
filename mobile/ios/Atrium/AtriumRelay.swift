@@ -305,7 +305,9 @@ private final class RelayConnection: @unchecked Sendable {
         let startupPaths = ["/health", "/api/v1/auth/me", "/api/v1/setup/status"]
         outgoing.timeoutInterval = startupPaths.contains(local.path) ? 4 : 600
         outgoing.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        let allowed = ["accept", "authorization", "content-type", "range", "if-range", "if-none-match",
+        // WebKit applies the cookie path before sending the request. Relay that
+        // header for artwork and media that cannot send a Bearer header.
+        let allowed = ["accept", "authorization", "cookie", "content-type", "range", "if-range", "if-none-match",
                        "if-modified-since", "last-event-id", "user-agent"]
         for key in allowed {
             if let value = request.headers[key] { outgoing.setValue(value, forHTTPHeaderField: key) }
