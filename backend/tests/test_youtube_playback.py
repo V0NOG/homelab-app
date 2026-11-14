@@ -99,3 +99,39 @@ def test_storyboard_accepts_signed_youtube_sheets_and_picks_sharper_tiles():
         "width": 160, "height": 90, "cols": 5, "rows": 5, "interval": 5,
         "count": 25, "sheets": [url],
     }
+
+
+@pytest.mark.asyncio
+async def test_playback_tries_hd_before_sd_and_bypasses_cache_on_retry(monkeypatch):
+    from collections import OrderedDict
+
+    hd_hls = {"format_id": "a", "height": 1080, "protocol": "m3u8_native", "vcodec": "avc1.640028",
+              "acodec": "mp4a.40.2", "url": "https://manifest.googlevideo.com/hd"}
+    hd_video = {**hd_hls, "format_id": "b", "protocol": "https", "acodec": "none",
+                "url": "https://media.googlevideo.com/video"}
+    audio = {"format_id": "c", "protocol": "https", "vcodec": "none", "acodec": "mp4a.40.2",
+             "url": "https://media.googlevideo.com/audio"}
+    sd = {**hd_hls, "format_id": "d", "height": 360, "url": "https://manifest.googlevideo.com/sd"}
+    resolved = []
+    probes = []
+
+    async def resolve(*key):
+        resolved.append(key)
+        return {**sd, "formats": [audio, sd, hd_hls, hd_video]}
+
+    async def prepare(info, formats):
+        probes.append(formats)
+        if formats == [hd_hls]:
+            raise HTTPException(502, "Upstream manifest unavailable")
+        return "", True, {}, {}, {}
+
+    monkeypatch.setattr(playback, "_sources", OrderedDict())
+    monkeypatch.setattr(playback, "_source_tasks", {})
+    monkeypatch.setattr(playback, "_resolve", resolve)
+    monkeypatch.setattr(playback, "_prepare_source", prepare)
+    monkeypatch.setattr(playback, "_sessions", {})
+    for fresh in [False, False, True]:
+        result = await playback.open_session("yt-dlp", "aqz-KE-bpKQ", "viewer", fresh=fresh)
+        assert result["height"] == 1080
+    assert len(resolved) == 2
+    assert probes == [[hd_hls], [hd_video, audio]] * 2

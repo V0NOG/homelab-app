@@ -4,6 +4,7 @@ import os
 import signal
 import secrets
 import json
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -109,10 +110,30 @@ async def prepare(binary: str, video_id: str, request: Request, height: int = 10
 
 
 _jobs = {}
+_job_deadlines = {}
+_JOB_IDLE_TTL = 600
+
+
+def _touch_job(key):
+    # Renew on status/range requests so a slow phone can finish its transfer.
+    _job_deadlines[key] = time.monotonic() + _JOB_IDLE_TTL
+
+
+async def _expire_idle(key, task):
+    if _jobs.get(key) is not task:
+        return
+    remaining = _job_deadlines.get(key, 0) - time.monotonic()
+    if remaining > 0:
+        asyncio.get_running_loop().call_later(
+            remaining, lambda: asyncio.create_task(_expire_idle(key, task)))
+        return
+    await _expire(key, task)
+
 
 
 async def _expire(key, task):
     job = _jobs.pop(key, None)
+    _job_deadlines.pop(key, None)
     if job is None:
         return
     if not task.done():
@@ -135,8 +156,9 @@ def start(binary, video_id, owner, height):
     token = secrets.token_urlsafe(24)
     key = (owner, token)
     task = asyncio.create_task(prepare(binary, video_id, _BackgroundDevice(), height))
-    asyncio.get_running_loop().call_later(600, lambda: asyncio.create_task(_expire(key, task)))
     _jobs[key] = task
+    _touch_job(key)
+    asyncio.get_running_loop().call_later(_JOB_IDLE_TTL, lambda: asyncio.create_task(_expire_idle(key, task)))
     return {"token": token}
 
 
@@ -144,6 +166,7 @@ def job(owner, token):
     task = _jobs.get((owner, token))
     if task is None:
         raise HTTPException(404, "This offline download has expired. Restart it.")
+    _touch_job((owner, token))
     return task
 
 

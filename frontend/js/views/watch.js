@@ -403,7 +403,7 @@
           if (opts.external && window.MediaSource && !(appleMobile && this.video()?.canPlayType('application/vnd.apple.mpegurl'))) {
             loadHls().catch(() => {});
           }
-          const data = opts.external ? await opts.external.resolve(Number(opts.start || 0)) : await API.watchPlay(itemId, body);
+          const data = opts.external ? await opts.external.resolve(Number(opts.start || 0), !!(opts.recovering || opts.fresh)) : await API.watchPlay(itemId, body);
           if (!this.open || this.closing || load !== this._loadSerial) {
             if (opts.external) data.release?.();
             return;
@@ -497,7 +497,7 @@
       canRetry() { return !this.local || !!this._localRetry; },
       retry() {
         if (this.external) {
-          this.play(this.item?.id, { item: this.item, start: this.current, external: this.external });
+          this.play(this.item?.id, { item: this.item, start: this.current, external: this.external, fresh: true });
           return;
         }
         if (this.local) {

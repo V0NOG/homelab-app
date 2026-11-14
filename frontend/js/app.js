@@ -196,7 +196,8 @@ document.addEventListener('alpine:init', () => {
     pendingSettingsSection: '',
 
     // Theme — reactive so glass switcher + bindings update
-    theme: localStorage.getItem('hl_theme') || 'dark',
+    themePreference: localStorage.getItem('hl_theme') || 'dark',
+    theme: document.documentElement.dataset.theme || 'dark',
 
     // Toast system (glass toasts: actions, countdown ring, hover pauses,
     // at most 3 visible; the rest fold into the notification centre).
@@ -233,11 +234,11 @@ document.addEventListener('alpine:init', () => {
     _tabScroll: Object.create(null),
 
     start() {
-      const theme = localStorage.getItem('hl_theme') || 'dark';
-      this.theme = theme;
-      document.documentElement.setAttribute('data-theme', theme);
-      const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.content = theme === 'dark' ? '#070A10' : '#f2f2f7';
+      const systemTheme = window.matchMedia('(prefers-color-scheme: light)');
+      systemTheme.addEventListener('change', () => {
+        if (this.themePreference === 'system') this.applyTheme();
+      });
+      this.applyTheme();
       this.browserOnline = navigator.onLine !== false;
       this.offlineMode = !this.browserOnline;
       window.addEventListener('online', () => this._handleNetworkChange(true));
@@ -654,12 +655,19 @@ document.addEventListener('alpine:init', () => {
       if (start.edge === 'left' && dx >= 68) this.goBack();
     },
 
-    setTheme(t) {
-      this.theme = t;
-      document.documentElement.setAttribute('data-theme', t);
-      localStorage.setItem('hl_theme', t);
+    setTheme(preference) {
+      if (!['light', 'dark', 'system'].includes(preference)) return;
+      this.themePreference = preference;
+      localStorage.setItem('hl_theme', preference);
+      this.applyTheme();
+    },
+
+    applyTheme() {
+      const light = this.themePreference === 'light' || (this.themePreference === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches);
+      this.theme = light ? 'light' : 'dark';
+      document.documentElement.dataset.theme = this.theme;
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.content = t === 'dark' ? '#070A10' : '#f2f2f7';
+      if (meta) meta.content = light ? '#f2f2f7' : '#070A10';
     },
 
     toggleTheme() {
