@@ -162,13 +162,13 @@ async def youtube_account_disconnect(req: Request):
 
 
 @router.get("/account/feed")
-async def youtube_account_feed(req: Request, refresh: bool = False):
+async def youtube_account_feed(req: Request, refresh: bool = False, channels_only: bool = False):
     user = account.user_key(require_auth(req))
     config = account.settings()
     if not config:
         raise HTTPException(503, "Ask your PiMedia admin to configure Google OAuth.")
     try:
-        data = await account.feed(user, config, refresh=refresh)
+        data = await account.feed(user, config, refresh=refresh, channels_only=channels_only)
     except (httpx.HTTPError, ValueError, KeyError) as exc:
         raise HTTPException(502, "YouTube could not load your subscriptions.") from exc
     return JSONResponse(data, headers={"Cache-Control": "no-store"})
@@ -208,8 +208,9 @@ async def _public_catalog(target: str, limit: int, *, comments=False, start: int
     return data
 
 
-async def _public_videos(target: str, limit: int, *, start: int = 1) -> list[dict]:
+async def _public_upload_page(target: str, limit: int, *, start: int = 1) -> tuple[list[dict], bool]:
     data = await _public_catalog(target, limit, start=start)
+    entries = data.get("entries") or []
     return [
         {"id": item["id"], "title": item.get("title") or "Untitled video",
          "channel": item.get("channel") or item.get("uploader") or "",
@@ -218,9 +219,16 @@ async def _public_videos(target: str, limit: int, *, start: int = 1) -> list[dic
          "duration": item.get("duration"),
          "upload_date": item.get("upload_date"),
          "published_at_estimate": item.get("timestamp"), "views": item.get("view_count")}
-        for item in (data.get("entries") or [])
+        for item in entries
         if isinstance(item, dict) and re.fullmatch(r"[A-Za-z0-9_-]{11}", str(item.get("id", "")))
-    ]
+        and item.get("availability") not in playback.RESTRICTED_AVAILABILITY
+        and item.get("live_status") not in {"is_live", "is_upcoming"}
+    ], len(entries) >= limit
+
+
+async def _public_videos(target: str, limit: int, *, start: int = 1) -> list[dict]:
+    items, _ = await _public_upload_page(target, limit, start=start)
+    return items
 
 
 async def _cached_public_data(target: str, load, *, refresh: bool = False):
@@ -345,14 +353,13 @@ async def youtube_channel_uploads(req: Request, channel_id: str, page: int = Que
         tab = "shorts" if sort == "shorts" else "videos"
         url = f"https://www.youtube.com/channel/{channel_id}/{tab}"
     limit = 12
-    if page == 1:
-        items = await _cached_public_videos(url, limit, refresh=refresh)
-    else:
-        start = (page - 1) * limit + 1
-        items = await _cached_public_data(
-            f"uploads:{channel_id}:{sort}:{page}", lambda: _public_videos(url, limit, start=start),
-        )
-    return {"items": items, **({"next_page": page + 1} if len(items) == limit and page < 50 else {})}
+    start = (page - 1) * limit + 1
+    items, has_more = await _cached_public_data(
+        f"uploads:{channel_id}:{sort}:{page}", lambda: _public_upload_page(url, limit, start=start),
+        refresh=refresh,
+    )
+    return {"items": items, **({"next_page": page + 1} if has_more and page < 50 else {})}
+
 
 
 async def _video_comments(video_id: str) -> dict:

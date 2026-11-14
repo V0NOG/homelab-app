@@ -81,6 +81,13 @@ function offlineView() {
       return rows.filter(row => row.kind === kind || (kind === 'book' && row.kind === 'audiobook'));
     },
 
+    workspaceVideoRows(section) {
+      const kind = { movies: 'Movie', shows: 'TV' }[section];
+      const query = this.managerQuery.trim().toLowerCase();
+      return this.workspaceRows('video').filter(row => (!kind || row.label === kind)
+        && (!query || [row.title, row.item.series_title].some(text => text?.toLowerCase().includes(query))));
+    },
+
     openWorkspaceRow(row) {
       const page = document.querySelector('.offlinePage');
       if (page) return Alpine.$data(page).openDesktopManagerRow(row);
@@ -399,7 +406,7 @@ function offlineView() {
       this._playerObjectUrls = urls.filter(Boolean);
     },
 
-    async playOfflineMusic(item) {
+    async playOfflineMusic(item, orderedSongs = null) {
       const player = Alpine.store('previewPlayer');
       // Unlock Web Audio synchronously, before IndexedDB gives up the tap.
       if (!player || !item?.id) return;
@@ -423,34 +430,43 @@ function offlineView() {
             return;
           }
           const current = toTrack(result);
+          current.offlineQueueLoading = true;
           player.play(current, [current]);
           this._swapPlayerObjectUrls([result.url, result.coverObjectUrl]);
-          this.fillOfflineMusicQueue(player, storage, result.item.id, run).catch(() => {});
+          this.fillOfflineMusicQueue(player, storage, result.item.id, run, orderedSongs, current.key).catch(() => {}).finally(() => {
+            if (player.queue?.[0]?.key !== current.key || run !== this._offlineMusicRun) return;
+            for (const row of player.queue) row.offlineQueueLoading = false;
+            if (player.item) player.item.offlineQueueLoading = false;
+            player._maybeAutoplay?.();
+            const audio = player._audioEl;
+            if (audio?.ended && !player.playing) player.onEnded?.({ target: audio });
+          });
         } catch (e) {
           Alpine.store('app').toast(e.message || 'Could not play the offline song', 'bad', 7000);
         }
       });
     },
 
-    async fillOfflineMusicQueue(player, storage, selectedId, run) {
-      const songs = await storage.listMusic();
+    async fillOfflineMusicQueue(player, storage, selectedId, run, orderedSongs, queueKey) {
+      const songs = orderedSongs || await storage.listMusic();
       const selected = songs.findIndex(song => song.id === selectedId);
-      const following = songs.slice(selected + 1).concat(songs.slice(0, Math.max(selected, 0)));
+      const following = songs.slice(selected + 1).concat(orderedSongs ? [] : songs.slice(0, Math.max(selected, 0)));
+      const active = () => run === this._offlineMusicRun && player.queue[0]?.key === queueKey
+        && player.item?.provider === 'offline' && player.item?.mediaKind !== 'audiobook';
       for (const song of following) {
-        if (run !== this._offlineMusicRun || player.item?.provider !== 'offline' || player.item?.mediaKind === 'audiobook') break;
+        if (!active()) break;
         if (player.queue.some(track => track.key === `offline-music:${song.id}`)) continue;
         const media = await storage.musicObjectUrl(song, { cover: false }).catch(() => null);
         if (!media) continue;
         const urls = [media.url, media.coverObjectUrl].filter(Boolean);
-        if (run !== this._offlineMusicRun || player.item?.provider !== 'offline' || player.item?.mediaKind === 'audiobook'
-            || player.queue.some(track => track.key === `offline-music:${song.id}`)) {
+        if (!active() || player.queue.some(track => track.key === `offline-music:${song.id}`)) {
           urls.forEach(url => URL.revokeObjectURL(url));
           continue;
         }
         this._playerObjectUrls.push(...urls);
         const key = `offline-music:${song.id}`;
         player.queue = [...player.queue, { ...song, key, id: key, url: media.url, streamUrl: media.url,
-          artworkUrl: media.coverObjectUrl || '', provider: 'offline', sourceLabel: 'On this device' }];
+          artworkUrl: media.coverObjectUrl || '', provider: 'offline', sourceLabel: 'On this device', offlineQueueLoading: true }];
         player.prebufferNext();
       }
     },

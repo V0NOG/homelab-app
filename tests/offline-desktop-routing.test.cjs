@@ -72,3 +72,41 @@ test('the phone unlocks audio before storage and queues the next saved song with
   assert.deepEqual(frames, ['unlock', 'storage:one', 'offline-music:one', 'storage:two', 'ready']);
   assert.equal(player.queue[1].streamUrl, 'blob:two');
 });
+
+test('Watch filters downloaded movies and TV without mixing in YouTube or online titles', () => {
+  const { view } = setup(true);
+  view.videoItems = [
+    { id: 'movie', root: 'movies', title: 'Iron Man' },
+    { id: 'episode', root: 'tv', title: 'Pilot', series_title: 'Example Show' },
+    { id: 'youtube', youtube_id: 'aaaaaaaaaaa', title: 'Behind the scenes' },
+  ];
+  const ids = rows => Array.from(rows, row => row.item.id);
+  assert.deepEqual(ids(view.workspaceVideoRows('home')), ['movie', 'episode']);
+  assert.deepEqual(ids(view.workspaceVideoRows('movies')), ['movie']);
+  view.managerQuery = 'example';
+  assert.deepEqual(ids(view.workspaceVideoRows('shows')), ['episode']);
+});
+
+test('saved playlists keep their song order and route only downloaded songs to offline playback', () => {
+  const queued = [];
+  const context = vm.createContext({
+    window: { matchMedia: () => ({ matches: false }) },
+    Alpine: { store: () => ({ offlineMode: true }), $data: element => element },
+    document: { querySelector: () => ({ playOfflineMusic(item, tracks) {
+      queued.push(item.id, Array.from(tracks, row => row.id));
+    } }) },
+  });
+  vm.runInContext(fs.readFileSync('frontend/js/views/music-cinema.js', 'utf8'), context);
+  const view = context.musicCinemaView();
+  view.savedPlaylistIndex = [{ id: 'playlist', name: 'Playlist', tracks: ['2', 'nonsaved', '1'] }];
+  view.offlineMusicItems = [
+    { id: 'music:1', track_id: '1', offline: true },
+    { id: 'music:2', track_id: '2', offline: true, cover_object_url: 'blob:cover' },
+  ];
+  view.libraryItems = [{ id: 'online' }];
+  const current = view.displayedPlaylist();
+  assert.deepEqual(Array.from(current.coverUrls), ['blob:cover']);
+  assert.deepEqual(Array.from(view.musicLibraryRows(), row => row.id), ['music:1', 'music:2']);
+  view.playPlaylist();
+  assert.deepEqual(queued, ['music:2', ['music:2', 'music:1']]);
+});

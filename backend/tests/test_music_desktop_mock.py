@@ -16,7 +16,7 @@ def test_music_desktop_mock_is_bound_to_live_music_features():
         'class="musicDesktopV2Player"',
         'class="musicDesktopV2Detail"',
         'class="musicDesktopV2SourcePicker"',
-        "playlistCoverStyle(playlistSelected||{})",
+        "playlistCoverStyle(currentPlaylist||{})",
         "togglePlaylistVisibility()",
         "$store.previewPlayer.beginScrub($event)",
         "mobilePlayerRecommendations().slice(0,8)",

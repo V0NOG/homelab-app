@@ -20,6 +20,7 @@ from fastapi.responses import Response, StreamingResponse
 
 logger = logging.getLogger(__name__)
 
+RESTRICTED_AVAILABILITY = frozenset({"subscriber_only", "premium_only", "needs_auth", "private"})
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 TOKEN = re.compile(r"[A-Za-z0-9_-]{32}")
 FORMAT = (
@@ -128,6 +129,10 @@ def rewrite_playlist(text: str, source: str, track: str = "video") -> tuple[str,
     return "\n".join(lines) + "\n", tuple(segments)
 
 
+def restricted_video(message: str) -> HTTPException:
+    return HTTPException(422, detail={"code": "YOUTUBE_RESTRICTED", "message": message})
+
+
 async def _resolve(binary: str, video_id: str, height: int) -> dict:
     if _SLOTS.locked():
         raise HTTPException(503, "YouTube is busy. Try again in a moment.")
@@ -155,6 +160,10 @@ async def _resolve(binary: str, video_id: str, height: int) -> dict:
             raise HTTPException(504, "YouTube took too long to start.") from exc
     if proc.returncode:
         diagnostic = stderr.lower()
+        if any(marker in diagnostic for marker in (b"members-only", b"members only", b"join this channel", b"channel membership")):
+            raise restricted_video("This YouTube video is for channel members.")
+        if b"private video" in diagnostic:
+            raise restricted_video("This YouTube video is private.")
         reason = next((name for marker, name in (
             (b"sign in", "sign-in required"), (b"requested format", "no compatible formats"),
             (b"not available", "unavailable"), (b"timed out", "upstream timeout"),
@@ -167,13 +176,23 @@ async def _resolve(binary: str, video_id: str, height: int) -> dict:
         raise HTTPException(502, "YouTube returned an invalid video source.") from exc
     if not isinstance(info, dict) or info.get("has_drm") or info.get("is_live"):
         raise HTTPException(422, "This video is unavailable in the PiMedia player.")
+    if info.get("availability") in RESTRICTED_AVAILABILITY:
+        message = ("This YouTube video is for channel members." if info["availability"] == "subscriber_only"
+                   else "This YouTube video requires access that PiMedia does not have.")
+        raise restricted_video(message)
     return info
 
 
 async def _get(client: httpx.AsyncClient, url: str, headers: dict, *, stream=False, validate_url=media_url) -> httpx.Response:
     for _ in range(3):
         request = client.build_request("GET", validate_url(url), headers=headers)
-        response = await client.send(request, stream=True)
+        try:
+            response = await client.send(request, stream=True)
+        except (httpx.ConnectTimeout, httpx.ReadError, httpx.RemoteProtocolError):
+            if not stream:
+                raise
+            # A CDN can close an idle connection before sending any bytes.
+            response = await client.send(client.build_request("GET", request.url, headers=headers), stream=True)
         if response.is_redirect and (target := response.headers.get("location")):
             await response.aclose()
             url = urljoin(url, target)

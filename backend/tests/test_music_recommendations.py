@@ -564,7 +564,7 @@ def test_cinematic_playlist_songs_precede_recommendations_in_scrollable_editor()
     html = (root / "frontend" / "index.html").read_text()
     css = (root / "frontend" / "css" / "app.css").read_text()
 
-    track_list = html.index('<div class="musicDesktopV2Tracks"><template x-for="row in playlistTrackRows()"')
+    track_list = html.index('<div class="musicDesktopV2Tracks"><template x-for="row in playlistTrackRows(currentPlaylist)"')
     recommendations = html.index('<strong>Recommended songs</strong>')
     assert track_list < recommendations
     assert "grid-row: 7;" not in css

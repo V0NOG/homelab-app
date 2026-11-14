@@ -195,6 +195,31 @@ document.addEventListener('alpine:init', () => {
     // and clears it on tab activation.
     pendingSettingsSection: '',
 
+    mobileSetupOpen: false,
+    mobileSetupChoices: { watch: true, music: true, books: true, manga: true, notifications: false },
+    mobileLibraryChoices: {},
+
+    loadPhonePreferences() {
+      try { this.mobileLibraryChoices = JSON.parse(localStorage.getItem('hl_phone_libraries:' + API.cacheIdentity()) || '{}') || {}; }
+      catch { this.mobileLibraryChoices = {}; }
+    },
+
+    editPhoneSetup() {
+      this.mobileSetupChoices = { watch: true, music: true, books: true, manga: true,
+        ...this.mobileLibraryChoices, notifications: this.browserNotifications };
+      this.mobileSetupOpen = true;
+    },
+
+    savePhoneSetup() {
+      const { notifications, ...libraries } = this.mobileSetupChoices;
+      this.mobileLibraryChoices = libraries;
+      try { localStorage.setItem('hl_phone_libraries:' + API.cacheIdentity(), JSON.stringify(libraries)); } catch {}
+      this.mobileSetupOpen = false;
+      if (this.offlineMode || notifications === this.browserNotifications) return;
+      this.setBrowserNotificationsPreference(notifications).then(enabled =>
+        API.notificationPreferencesSave({ browser_notifications: enabled })).catch(() => {});
+    },
+
     // Theme — reactive so glass switcher + bindings update
     themePreference: localStorage.getItem('hl_theme') || 'dark',
     theme: document.documentElement.dataset.theme || 'dark',
@@ -239,6 +264,9 @@ document.addEventListener('alpine:init', () => {
         if (this.themePreference === 'system') this.applyTheme();
       });
       this.applyTheme();
+      this.loadPhonePreferences();
+      window.matchMedia('(max-width: 700px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) and (max-width: 1000px)')
+        .addEventListener('change', ({ matches }) => { if (!matches) this.mobileSetupOpen = false; });
       this.browserOnline = navigator.onLine !== false;
       this.offlineMode = !this.browserOnline;
       window.addEventListener('online', () => this._handleNetworkChange(true));
@@ -410,6 +438,10 @@ document.addEventListener('alpine:init', () => {
       this.token = data.access_token || data.token;
       localStorage.setItem('hl_token', this.token);
       this._scheduleAuthExpiry();
+      try { localStorage.setItem('hl_last_username', username); } catch {}
+      this.loadPhonePreferences();
+      if (window.matchMedia('(max-width: 700px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) and (max-width: 1000px)').matches
+          && !Object.keys(this.mobileLibraryChoices).length) this.editPhoneSetup();
       this.authNotice = '';
       await this._loadMe();
       window.dispatchEvent(new CustomEvent('pimedia:auth-changed', { detail: { username: this.user?.username || username } }));
@@ -433,6 +465,8 @@ document.addEventListener('alpine:init', () => {
       clearTimeout(this._authExpiryTimer);
       this._authExpiryTimer = null;
       this.token = '';
+      this.mobileSetupOpen = false;
+      this.mobileLibraryChoices = {};
       this.user = null;
       this.role = '';
       this.isAdmin = false;
@@ -1842,7 +1876,7 @@ document.addEventListener('alpine:init', () => {
 
     _maybeAutoplay(force = false) {
       const seed = this._autoplaySeed();
-      if (!this.autoplay || !seed) return Promise.resolve(false);
+      if (!this.autoplay || !seed || this.item?.offlineQueueLoading) return Promise.resolve(false);
       if (!force && this._autoplayFor === this.openKey) return this._autoplayPromise || Promise.resolve(false);
       const index = this.queue.findIndex(row => row?.key === this.openKey);
       // Only top up when fewer than three songs are left after this one, so a
@@ -1889,7 +1923,10 @@ document.addEventListener('alpine:init', () => {
           const library = await API.naviSongs?.(160);
           return distinct(library?.items).slice(0, 8);
         })).then(rows => {
-        if (this.openKey !== forKey || !this.autoplay) return false;
+        if (this.openKey !== forKey || !this.autoplay) {
+          for (const row of rows) if (offline) [row.url, row.artworkUrl].filter(Boolean).forEach(url => URL.revokeObjectURL(url));
+          return false;
+        }
         const picks = distinct(rows).map(s => {
           if (offline) return s;
           const cover = s.coverArt ? API.naviCoverUrl(s.coverArt) : (s.coverUrl || '');
@@ -2002,7 +2039,7 @@ document.addEventListener('alpine:init', () => {
     // the normal (often small, embedded) cover underneath as the fallback.
     hiresArtStyle(item = this.item) {
       const base = this.artStyle(item);
-      if (!item || item.mediaKind === 'audiobook') return base;
+      if (!item || item.mediaKind === 'audiobook' || item.provider === 'offline') return base;
       const src = item.sourceResult || {};
       const artist = item.artist || src.artist || src.artistName || '';
       const title = src.title || item.title || '';

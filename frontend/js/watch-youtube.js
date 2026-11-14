@@ -13,6 +13,7 @@
   };
   const recommendations = window.PiMediaYouTubeRecommendations;
   const views = ['home', 'subscriptions', 'history'];
+  const restrictedAvailability = new Set(['subscriber_only', 'premium_only', 'needs_auth', 'private']);
   const videoId = /^[\w-]{11}$/;
   const channelId = /^UC[\w-]{22}$/;
   const channelFilters = [['latest', 'Latest'], ['popular', 'Popular'], ['shorts', 'Shorts']];
@@ -217,7 +218,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=21', '/css/watch-youtube.css?v=41'].map(href => {
+      const links = ['/css/watch.css?v=21', '/css/watch-youtube.css?v=42'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -247,11 +248,16 @@
       this.suggestionPages = [];
       this.homeSnapshot = null;
       this.uploadRequests = new Map();
-      const cacheKey = this.identity && 'pimedia.youtube.uploads.v1:' + this.identity;
+      this.restrictedVideos = new Set();
+      try {
+        const ids = JSON.parse(localStorage.getItem('pimedia.youtube.restricted:' + this.identity) || '[]');
+        this.restrictedVideos = new Set(ids.filter(id => videoId.test(id)));
+      } catch {}
+      const cacheKey = this.identity && 'pimedia.youtube.uploads.v2:' + this.identity;
       this.subscriptionUploads = new Map();
       try {
         if (cacheKey) this.subscriptionUploads = new Map(JSON.parse(localStorage.getItem(cacheKey) || '[]'));
-        if (this.identity) this.homeSnapshot = JSON.parse(localStorage.getItem('pimedia.youtube.home.v2:' + this.identity) || 'null');
+        if (this.identity) this.homeSnapshot = JSON.parse(localStorage.getItem('pimedia.youtube.home.v3:' + this.identity) || 'null');
       } catch {}
       this.profile = new PiMediaYouTubeProfile(this.identity, this.legacyProfile(),
         (before, after, kind) => this.profileChanged(before, after, kind),
@@ -304,7 +310,6 @@
       this.followedArtwork.disconnect();
       this.recommendationObserver.disconnect();
       clearInterval(this.watchTimer);
-      this.removeEmbeddedPlayer();
       const player = this.player();
       if (player?.external?.inlineSlot === this.ui['video-slot'] && !player.minimized && !player.closing) {
         player.minimizeVideo();
@@ -816,8 +821,10 @@
     }
 
     async loadSubscriptionUploads(refresh = false) {
-      const provided = new Set((this.feed?.items || []).map(row => row.channel_id));
-      const ids = this.recommendationFollows().map(row => row.id).filter(id => !provided.has(id));
+      // The Google uploads playlist has no membership marker. Read the
+      // channel's public uploads, where yt-dlp can report availability.
+      const linked = (this.feed?.channels || []).slice(0, this.feed?.feed_channel_limit || 40);
+      const ids = [...new Set([...this.follows(), ...linked].map(row => row.id).filter(id => channelId.test(id)))];
       const now = Date.now();
       const active = () => this.isConnected && !this.query && this.view === 'subscriptions' && !this.channelView;
       const pending = ids.filter(id => {
@@ -859,19 +866,19 @@
       const followed = new Set(this.recommendationFollows().map(row => row.id));
       const saved = [...this.subscriptionUploads].filter(([id, entry]) =>
         followed.has(id) && entry.items && !entry.loading).slice(0, 100);
-      try { localStorage.setItem('pimedia.youtube.uploads.v1:' + this.identity, JSON.stringify(saved)); } catch {}
+      try { localStorage.setItem('pimedia.youtube.uploads.v2:' + this.identity, JSON.stringify(saved)); } catch {}
     }
 
     recentSubscriptionUploads() {
       const followed = this.recommendationFollows();
       const local = followed.map(row => this.subscriptionUploads.get(row.id)?.items || []);
-      const batches = [...local, this.feed?.items || []];
+      const batches = local;
       const items = new Map();
       const count = Math.max(0, ...batches.map(batch => batch.length));
       for (let index = 0; index < count; index++) {
         for (const batch of batches) {
           const row = batch[index];
-          if (row && (!items.has(row.id) || row.published_at)) items.set(row.id, row);
+          if (row && this.availableVideo(row) && (!items.has(row.id) || row.published_at)) items.set(row.id, row);
         }
       }
       return [...items.values()].sort((a, b) => uploadTimestamp(b) - uploadTimestamp(a));
@@ -921,9 +928,23 @@
       }
     }
 
+    availableVideo(item) {
+      return !this.restrictedVideos?.has(item.id) && !restrictedAvailability.has(item.availability);
+    }
+
+    hideRestrictedVideo(id) {
+      this.restrictedVideos.add(id);
+      if (this.restrictedVideos.size > 256) this.restrictedVideos.delete(this.restrictedVideos.values().next().value);
+      if (this.identity) {
+        try { localStorage.setItem('pimedia.youtube.restricted:' + this.identity, JSON.stringify([...this.restrictedVideos])); }
+        catch {}
+      }
+      this.renderBrowse();
+    }
+
     recommendedItems(rows) {
       const dismissed = new Set(this.profile?.state.dismissed || []);
-      return rows.filter(item => !dismissed.has(item.id));
+      return rows.filter(item => !dismissed.has(item.id) && this.availableVideo(item));
     }
 
     homeSignals() {
@@ -955,17 +976,17 @@
       const publish = (candidates, subscriptionSeeds = []) => {
         if (!active()) return;
         this.suggestions = recommendations.rank({
-          history: this.history(), follows, subscriptionSeeds, candidates, limit: 24,
+          history: this.history(), follows, subscriptionSeeds, candidates: candidates.filter(item => this.availableVideo(item)), limit: 24,
           signals: profile?.state.interests, dismissed: profile?.state.dismissed,
         });
         if (!this.query && this.view === 'home' && !this.channelView && !this.watchCurrent) this.renderBrowse();
       };
-      const linked = this.feed?.items || [];
+      const linked = this.recentSubscriptionUploads();
       const watched = recommendations.seeds(history);
       const genre = watched.map(item => recommendations.topicQuery(item.title)).find(Boolean);
       const recentInterest = profile?.state.interests?.[0];
       const seeds = [...watched.slice(0, 1), ...(recentInterest ? [recentInterest] : []), ...(genre ? [{ title: genre }] : []), ...watched.slice(1)].slice(0, 3);
-      const early = [...linked, ...this.recentSubscriptionUploads()];
+      const early = [...linked];
       const publishEarly = items => {
         early.push(...items);
         if (!this.suggestions.length && early.length) publish(early, linked);
@@ -991,7 +1012,7 @@
       publish(candidates, topics);
       if (this.identity && this.suggestions.length && this.homeSignals() === signals) {
         this.homeSnapshot = { signals, expires: Date.now() + 5 * 60_000, items: this.suggestions, pages: this.suggestionPages };
-        try { localStorage.setItem('pimedia.youtube.home.v2:' + this.identity, JSON.stringify(this.homeSnapshot)); } catch {}
+        try { localStorage.setItem('pimedia.youtube.home.v3:' + this.identity, JSON.stringify(this.homeSnapshot)); } catch {}
       }
     }
 
@@ -1526,7 +1547,7 @@
       }
       const discovery = this.discovery.get(this.topic);
       const featuredIds = new Set();
-      const resumable = history.find(item => item.position > 0 && (!item.duration || item.position < item.duration - 3));
+      const resumable = history.find(item => this.availableVideo(item) && item.position > 0 && (!item.duration || item.position < item.duration - 3));
       if (resumable) {
         const feature = node('button', 'feature');
         const copy = node('span', 'feature-meta');
@@ -1536,7 +1557,7 @@
         const artwork = node('span', 'feature-art');
         artwork.append(this.featureImage(resumable), node('span', 'resume', '▶ Resume'));
         feature.append(artwork, copy);
-        feature.addEventListener('click', () => this.play(resumable, this.feed?.items || this.suggestions));
+        feature.addEventListener('click', () => this.play(resumable, this.suggestions));
         if (this.hasAttribute('workspace')) {
           const featured = node('div', 'home-featured');
           const available = [...new Map(this.recommendedItems(this.suggestions)
@@ -1578,7 +1599,7 @@
         row.append(button);
       }
       explore.append(row);
-      if (discovery?.items?.length) this.list(explore, '', discovery.items.filter(item => !featuredIds.has(item.id)));
+      if (discovery?.items?.length) this.list(explore, '', discovery.items.filter(item => !featuredIds.has(item.id) && this.availableVideo(item)));
       else if (!discovery || discovery.loading) this.showLoading(explore);
       else this.empty(explore, 'Discovery unavailable', discovery.error || 'No videos were found for this topic.')
         .append(this.makeButton('Try again', () => { this.discovery.delete(this.topic); this.loadDiscovery(); }));
@@ -1661,7 +1682,6 @@
     }
 
     setMinimized(minimized) {
-      if (minimized) this.removeEmbeddedPlayer();
       this.minimized = minimized;
       this.toggleAttribute('data-watching', !minimized);
       this.ui.browse.hidden = !minimized;
@@ -1690,7 +1710,6 @@
     }
 
     closeWatch() {
-      this.removeEmbeddedPlayer();
       clearInterval(this.watchTimer);
       const wasMinimized = this.minimized;
       this.watchCurrent = null;
@@ -1707,7 +1726,6 @@
     }
 
     showWatch(item, upcoming, keepMini) {
-      this.removeEmbeddedPlayer();
       const scroller = this.scroller();
       if (!this.watchCurrent || this.minimized) {
         this.watchScroller = scroller;
@@ -1726,40 +1744,6 @@
       this.ui['watch-comment-list'].replaceChildren(node('p', 'status', 'Loading comments…'));
       clearInterval(this.watchTimer);
       this.watchTimer = setInterval(() => this.syncWatchSubscription(), 250);
-    }
-
-    removeEmbeddedPlayer() {
-      if (!this.embeddedPlayer) return;
-      this.embeddedPlayer.remove();
-      this.embeddedPlayer = null;
-    }
-
-    openEmbeddedPlayer(item, position) {
-      if (!this.isConnected || this.watchCurrent !== item || this.minimized || !videoId.test(item.id)) return false;
-      const slot = this.ui['video-slot'];
-      const rect = slot.getBoundingClientRect();
-      if (!rect.width || !rect.height) return false;
-      this.removeEmbeddedPlayer();
-      const frame = node('iframe', 'watch-embedded-player');
-      frame.title = item.title || 'YouTube video';
-      frame.referrerPolicy = 'strict-origin-when-cross-origin';
-      frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
-      frame.allowFullscreen = true;
-      const visibleWidth = Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0);
-      const visibleHeight = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0);
-      const params = new URLSearchParams({ playsinline: '1' });
-      if (visibleWidth > 0 && visibleHeight > 0 && visibleWidth * visibleHeight > rect.width * rect.height / 2) params.set('autoplay', '1');
-      if (Number.isFinite(position) && position >= 1) params.set('start', String(Math.floor(position)));
-      frame.src = `https://www.youtube-nocookie.com/embed/${item.id}?${params}`;
-      this.embeddedPlayer = frame;
-      slot.append(frame);
-      this.saveHistory(item, position);
-      this.renderWatchInfo();
-      if (this.commentsFor !== item) {
-        this.commentsFor = item;
-        this.loadComments(item);
-      }
-      return true;
     }
 
     renderUpNext(items) {
@@ -1877,7 +1861,6 @@
 
     renderWatchDetails(content, item) {
       const title = node('div', 'watch-heading');
-      if (this.embeddedPlayer) title.append(this.makeButton('Back', () => this.closeWatch()));
       title.append(node('h1', '', item.title));
       const more = this.videoMore(item);
       title.append(more);
@@ -1959,7 +1942,7 @@
       }
     }
 
-    play(item, queue = this.feed?.items || this.searchResults, keepMini = false) {
+    play(item, queue = this.searchResults.length ? this.searchResults : this.recentSubscriptionUploads(), keepMini = false) {
       if (item.offlineRecord) {
         const page = document.querySelector('.offlinePage');
         return page && Alpine.$data(page).playVideoInPlayer(item.offlineRecord);
@@ -1972,7 +1955,7 @@
       const start = Math.floor(item.position ?? previous?.position ?? 0);
       const current = { ...item };
       const slot = this.ui['video-slot'];
-      const candidates = [...queue, ...this.suggestions, ...(this.feed?.items || [])];
+      const candidates = [...queue, ...this.suggestions, ...this.recentSubscriptionUploads()];
       const followedIds = new Set(this.recommendationFollows().map(channel => channel.id));
       const rank = rows => recommendations.rank({
         current, history: this.history(), follows: this.recommendationFollows(), candidates: rows,
@@ -1981,7 +1964,7 @@
       });
       let upcoming = rank(candidates);
       let recommendationRequest = 0;
-      const ordered = () => [...this.playQueue, ...this.recommendedItems(upcoming).filter(row => !this.playQueue.some(queued => queued.id === row.id))];
+      const ordered = () => [...this.playQueue.filter(item => this.availableVideo(item)), ...this.recommendedItems(upcoming).filter(row => !this.playQueue.some(queued => queued.id === row.id))];
       this.showWatch(current, ordered(), keepMini);
       const thumb = id => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
       const label = row => ({
@@ -1991,7 +1974,6 @@
       let watch = this;
       let theaterBeforeMinimize = this.theater;
       const external = {
-        openEmbedded: position => watch.openEmbeddedPlayer(current, position),
         inlineSlot: slot,
         restoreInline: async () => {
           const phone = document.documentElement.classList.contains('pm3-on');
@@ -2050,10 +2032,18 @@
           try {
             data = await API.ytPlay(item.id, height, fresh, avoid);
           } catch (error) {
-            if (![502, 503, 504].includes(error.status) || this.watchCurrent !== current || player.closing) throw error;
-            await new Promise(resolve => setTimeout(resolve, 500));
-            if (this.watchCurrent !== current || player.closing) throw error;
-            data = await API.ytPlay(item.id, height, true, avoid);
+            try {
+              if (fresh || ![502, 503, 504].includes(error.status) || watch.watchCurrent !== current || player.closing) throw error;
+              await new Promise(resolve => setTimeout(resolve, 500));
+              if (watch.watchCurrent !== current || player.closing) throw error;
+              data = await API.ytPlay(item.id, height, true, avoid);
+            } catch (failure) {
+              if (failure.data?.detail?.code === 'YOUTUBE_RESTRICTED') {
+                if (player.external?.resolve === external.resolve) player.external.unavailable = true;
+                if (watch.watchCurrent === current) watch.hideRestrictedVideo(item.id);
+              }
+              throw failure;
+            }
           }
           Object.assign(current, {
             title: data.title || current.title, channel: data.channel || current.channel,
@@ -2076,7 +2066,7 @@
               if (this.watchCurrent !== current || !player.open || player.closing ||
                   player.external?.resolve !== external.resolve || player.ended || request !== recommendationRequest) return;
               discovered.push(...items);
-              upcoming = rank([...candidates, ...(this.feed?.items || []), ...discovered]);
+              upcoming = rank([...candidates, ...this.recentSubscriptionUploads(), ...discovered]);
               external.refreshQueue();
             }).catch(() => {});
             this.renderWatchInfo();

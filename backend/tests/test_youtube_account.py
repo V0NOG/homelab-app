@@ -81,8 +81,8 @@ async def test_feed_reads_linked_subscriptions_and_sorts_public_uploads(oauth, m
     assert await account.feed(user, oauth, refresh=True) == result
     expected = ["subscriptions", "subscriptions", "channels", "playlistItems"]
     assert calls == expected
-    expires, cached = account._feed_cache[user]
-    account._feed_cache[user] = (expires - account._FEED_REFRESH_INTERVAL - 1, cached)
+    expires, cached = account._feed_cache[(user, False)]
+    account._feed_cache[(user, False)] = (expires - account._FEED_REFRESH_INTERVAL - 1, cached)
     assert await account.feed(user, oauth, refresh=True) == result
     assert calls == expected * 2
 
@@ -132,14 +132,14 @@ def test_public_discovery_and_uploads_need_only_a_pimedia_session(monkeypatch):
     item = {"id": "dQw4w9WgXcQ", "channel_id": channel_id}
     targets = []
 
-    async def public_videos(target, limit, *, start=1):
+    async def public_upload_page(target, limit, *, start=1):
         assert limit == 12
         targets.append((target, start))
         if target.endswith("/videos") and start == 1:
-            return [{"id": f"fixture{i:04}", "channel_id": channel_id} for i in range(limit)]
-        return [item]
+            return [{"id": f"fixture{i:04}", "channel_id": channel_id} for i in range(limit - 1)], True
+        return [item], False
 
-    monkeypatch.setattr(youtube, "_public_videos", public_videos)
+    monkeypatch.setattr(youtube, "_public_upload_page", public_upload_page)
     with TestClient(app) as client:
         discover = "/api/v1/youtube/discover?topic=featured"
         assert client.get(discover).json() == {"items": [item]}
@@ -156,7 +156,7 @@ def test_public_discovery_and_uploads_need_only_a_pimedia_session(monkeypatch):
         assert client.get("/api/v1/youtube/discover?topic=unknown").status_code == 400
         uploads = f"/api/v1/youtube/channels/{channel_id}/uploads"
         first = client.get(uploads).json()
-        assert len(first["items"]) == 12
+        assert len(first["items"]) == 11
         assert first["next_page"] == 2
         for _ in range(2):
             assert client.get(f"{uploads}?page=2").json() == {"items": [item]}
@@ -242,3 +242,19 @@ def test_pimedia_profile_sync_isolated_and_legacy_import_is_idempotent(oauth, mo
         change(phone, "clear-history")
         state = change(desktop, "import", legacy={"follows": [channel], "history": [video], "theater": False})
         assert state == {"follows": [second], "history": [], "theater": True, "interests": [], "dismissed": [video["id"]]}
+
+
+@pytest.mark.asyncio
+async def test_public_youtube_pages_filter_members_only_and_keep_pagination(monkeypatch):
+    from app.routers import youtube
+
+    async def catalog(*args, **kwargs):
+        return {"entries": [
+            {"id": "aaaaaaaaaaa", "title": "Members", "availability": "subscriber_only"},
+            {"id": "bbbbbbbbbbb", "title": "Public"},
+        ]}
+
+    monkeypatch.setattr(youtube, "_public_catalog", catalog)
+    items, has_more = await youtube._public_upload_page("test", 2)
+    assert [row["id"] for row in items] == ["bbbbbbbbbbb"]
+    assert has_more

@@ -520,7 +520,6 @@ html.gs-glass .fmSelectionToolbarInner .btn { border-radius: 999px !important; h
   .gsYouTubeTopBar .torrentDesktopV3TopSearch button[type="submit"] { display: none !important; }
 }
 
-.pm-offline-workspaces .mangaDesktopV2 .pmOfflineShelf { background: transparent; border: 0; }
 .pmOfflineShelf { padding: clamp(16px, 2vw, 28px); min-width: 0; }
 .pm-offline-workspaces :is(.mangaMobileReaderActive, .booksDesktopReaderOpen) .pmOfflineShelf { display: none !important; }
 .pmOfflineShelf .pmOfflineGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 145px), 1fr)); gap: 20px 16px; }
@@ -529,9 +528,7 @@ html.gs-glass .fmSelectionToolbarInner .btn { border-radius: 999px !important; h
 .pmOfflineShelf button > small { color: var(--gs-ink-mute); }
 .pmOfflineShelf .pmShelfHead { margin-bottom: 18px; }
 .pmOfflineShelf .pmShelfHead p { color: var(--gs-ink-mute); }
-.pmOfflineVideoGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 18px; }
 .pmOfflineShelf button { min-width: 0; text-align: left; }
-.pmOfflineVideoGrid button { border: 0; background: transparent; color: inherit; padding: 0; }
 .pmOfflineShelf button > strong, .pmOfflineShelf button > small { display: block; margin-top: 5px; }
 .pmOfflineCover {
   display: block;
@@ -540,6 +537,46 @@ html.gs-glass .fmSelectionToolbarInner .btn { border-radius: 999px !important; h
   border-radius: 10px;
   aspect-ratio: 2 / 3;
 }
-.pmOfflineVideoGrid .pmOfflineCover { aspect-ratio: 16 / 9; }
-.pmOfflineShelf .musicDesktopV2Tracks > button { grid-template-columns: 40px minmax(0, 1fr) auto; }
-.pmOfflineShelf .musicDesktopV2Tracks .pmOfflineCover { width: 36px; aspect-ratio: 1; }
+
+.offlineModeBanner > svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+@media (min-width: 761px) {
+  html.gs-glass .app-shell .offlineModeBanner {
+    inset: auto 16px calc(18px + env(safe-area-inset-bottom, 0px)) auto;
+    transform: none;
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    justify-content: start;
+    gap: 10px;
+    padding: 6px 8px 6px 14px;
+    border: 1px solid var(--gs-edge-soft);
+    border-radius: 999px;
+    background: var(--gs-sheen), var(--gs-tint-panel);
+    color: var(--gs-ink);
+    box-shadow: var(--gs-depth);
+    backdrop-filter: blur(26px) saturate(150%);
+    -webkit-backdrop-filter: blur(26px) saturate(150%);
+  }
+  .offlineModeBanner .offlineModeActions button { border-radius: 999px; }
+  body.has-mini-player .app-shell .offlineModeBanner { bottom: 94px; }
+  .app-shell.offline-mode .app-main > .wrap:not(:is(.queueV2, .offlinePage, .filesPage, .torrentCinemaMobilePage)) {
+    padding-top: var(--sp-6);
+  }
+  html.gs-glass .app-shell.offline-mode .app-main > .wrap.torrentCinemaMobilePage { padding-top: 0; }
+  html.gs-glass .pm-offline-workspaces header.gsTopBar:has(.gsTopTabs:not([hidden])) > .gsTopTabs { margin-inline-end: auto; }
+  .pm-offline-workspaces .mangaOfflineCinemaGrid.is-local { grid-template-columns: minmax(0, 1fr); }
+  .pm-offline-workspaces .mangaOfflineCinemaGrid.is-local > .mangaOfflineLibraryPanel { max-width: none; }
+  .pmWatchGrid > .pmGrid .pmOfflineCover { background-size: cover; }
+}
+
+@media (761px <= width < 1024px) {
+  .pm-offline-workspaces .torrentDesktopV3Top { grid-template-columns: minmax(0, 1fr) auto; }
+  .pm-offline-workspaces .torrentDesktopV3Top.gsTopBar > :first-child { display: none; }
+}

@@ -171,3 +171,24 @@ async def test_youtube_recovery_tries_another_1080p_source(monkeypatch):
     result = await playback.open_session("yt-dlp", "aqz-KE-bpKQ", "viewer", fresh=True)
     assert result["source_id"] == recovered["source_id"]
     assert result["height"] == 1080
+
+
+@pytest.mark.asyncio
+async def test_members_only_error_is_permanent_and_safe_to_hide(monkeypatch):
+    class Process:
+        returncode = 1
+
+        async def communicate(self):
+            return b"", b"Join this channel to get access to members-only content"
+
+    async def process(*args, **kwargs):
+        return Process()
+
+    monkeypatch.setattr(playback.asyncio, "create_subprocess_exec", process)
+    with pytest.raises(HTTPException) as error:
+        await playback._resolve("yt-dlp", "aaaaaaaaaaa", 1080)
+    assert error.value.status_code == 422
+    assert error.value.detail == {
+        "code": "YOUTUBE_RESTRICTED",
+        "message": "This YouTube video is for channel members.",
+    }

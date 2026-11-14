@@ -12,13 +12,13 @@
   <meta name="theme-color" content="#070A10" />
   <title>PiMedia</title>
   <script>
+    document.documentElement.dataset.restoringSession = '';
     try {
       const root = document.documentElement;
       const preference = localStorage.getItem('hl_theme');
       const theme = preference === 'light' || (preference === 'system' && matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
       root.dataset.theme = theme;
       document.querySelector('meta[name="theme-color"]').content = theme === 'light' ? '#f2f2f7' : '#070A10';
-      if (localStorage.getItem('hl_token')) root.dataset.restoringSession = '';
     } catch {}
   </script>
   <style>
@@ -32,8 +32,19 @@
     }
     html[data-theme="light"] .pmSessionLaunch { background: #f2f2f7; color: #1c1c1e; }
     html[data-restoring-session] .pmSessionLaunch { opacity: 1; visibility: visible; pointer-events: auto; transition: none; }
-    .pmSessionLaunch img { border-radius: 16px; }
-    .pmSessionLaunch p { margin: 0; }
+    .pmSessionLaunch img { border-radius: 22px; }
+    .pmSessionLaunch strong { font-size: 28px; letter-spacing: -.03em; }
+    .pmSessionLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .pmPhoneAuthMark { display: none; }
+    @media (max-width: 700px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
+      .pmSessionLaunch { background: #101012; }
+      .pmSessionLaunch img, .loginBox .brand .logo-img { display: none; }
+      .pmPhoneAuthMark {
+        width: 92px; height: 92px; display: grid; place-items: center; border-radius: 23px;
+        background: linear-gradient(160deg, #63a6f5, #285fd7); color: white; box-shadow: 0 12px 30px #195ab23b;
+      }
+      .pmPhoneAuthMark svg { width: 49px; height: 49px; }
+    }
     .pmSessionSpinner { width: 20px; height: 20px; border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%; }
     html[data-restoring-session] .pmSessionSpinner { animation: pmSessionSpin .8s linear infinite; }
     @keyframes pmSessionSpin { to { transform: rotate(360deg); } }
@@ -57,9 +68,9 @@
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
   <link rel="stylesheet" href="/css/glass-sweep.css?v=6" />
   <link rel="stylesheet" href="/css/glass.css?v=19" />
-  <link rel="stylesheet" href="/css/glass-pages.css?v=24" />
+  <link rel="stylesheet" href="/css/glass-pages.css?v=25" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
-  <link rel="stylesheet" href="/css/glass-layout.css?v=28" />
+  <link rel="stylesheet" href="/css/glass-layout.css?v=29" />
   <link rel="stylesheet" href="/css/watch.css?v=21" />
   <link rel="stylesheet" href="/css/streaming.css?v=7" />
   <link rel="stylesheet" href="/css/library.css?v=14" />
@@ -70,7 +81,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '685';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '686';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -79,7 +90,9 @@
 
 <div class="pmSessionLaunch" role="status">
   <img src="/img/logo.svg" alt="" width="56" height="56" />
-  <p>Signing in to PiMedia…</p>
+  <span class="pmPhoneAuthMark" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="5" y="7" width="38" height="28" rx="6" fill="currentColor"/><path d="m21 15 10 6-10 6z" fill="#397be4"/><path d="M16 41h16" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg></span>
+  <strong>PiMedia</strong>
+  <span class="pmSessionLabel">Starting PiMedia</span>
   <span class="pmSessionSpinner" aria-hidden="true"></span>
 </div>
 
@@ -89,10 +102,15 @@
 <template x-if="!$store.app.authed">
 <div class="loginScreen"
      x-data="{u:(()=>{try{return localStorage.getItem('hl_last_username')||''}catch(_){return ''}})(),p:'',err:'',loading:false,recovery:false,showPassword:false,
-       async submit(){
-         if(this.loading||!this.u||!this.p)return;
+       async submit(form){
+         if(this.loading)return;
+         const values = new FormData(form);
+         const username = String(values.get('username') || '').trim();
+         const password = String(values.get('password') || '');
+         if(!username || !password)return;
          this.err='';this.loading=true;
-         try{ await $store.app.doLogin(this.u,this.p); }
+         try{ await $store.app.doLogin(username,password);
+           this.p = ''; }
          catch(e){
            if(e?.code==='TIMEOUT') this.err='Login timed out. Check PiMedia, Jellyfin and your network path.';
            else if(e?.code==='NETWORK_ERROR') this.err='Network error. Check that this address can reach PiMedia.';
@@ -170,42 +188,44 @@
 
     <p class="gsSetupError" role="alert" x-show="setupErr" x-text="setupErr"></p>
   </section>
-  <form class="loginBox" x-show="checked && !needsSetup && !recovery" x-cloak @submit.prevent="submit()" autocomplete="on">
-    <div class="brand" style="margin-bottom:24px;">
-      <img src="/img/logo.svg" alt="PiMedia" class="logo-img" style="width:44px;height:44px;border-radius:14px;" />
+  <form class="loginBox" x-show="checked && !needsSetup && !recovery" x-cloak @submit.prevent="submit($el)" autocomplete="on">
+    <div class="brand">
+      <img src="/img/logo.svg" alt="" class="logo-img" width="44" height="44" />
+      <span class="pmPhoneAuthMark" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="5" y="7" width="38" height="28" rx="6" fill="currentColor"/><path d="m21 15 10 6-10 6z" fill="#397be4"/><path d="M16 41h16" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg></span>
       <div>
         <h1>PiMedia</h1>
-        <div class="sub"><span class="pmAuthDarkCopy">Sign in to your media library</span><span class="pmAuthLightCopy">Sign in with your Jellyfin account</span></div>
+        <div class="sub">Sign in with your Jellyfin account</div>
       </div>
     </div>
     <div class="mini" x-show="$store.app.authNotice"
          style="color:var(--orange);min-height:18px;margin-bottom:10px;"
          x-text="$store.app.authNotice"></div>
     <div class="pmAuthError" role="alert" x-show="err" x-cloak>
-      <strong x-text="err"></strong>
-      <small x-show="err === 'That password didn’t work'">Use the same password as Jellyfin.</small>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 17H2L12 3Zm0 6v5m0 3h.01"/></svg>
+      <div><strong x-text="err"></strong>
+      <small x-show="err === 'That password didn’t work'">Use the same password as Jellyfin.</small></div>
     </div>
     <div class="pmAuthServer">
-      <span aria-hidden="true">▤</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>
       <div><strong x-text="location.host"></strong><small>Current PiMedia server</small></div>
     </div>
     <div class="pmAuthFields">
     <div class="field">
       <label class="mini" for="loginUsername">Username</label>
       <input id="loginUsername" name="username" x-model="u" type="text" placeholder="Jellyfin username"
-             autocomplete="username" autocapitalize="none" spellcheck="false" />
+             autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="next" required />
     </div>
     <div class="field">
       <label class="mini" for="loginPassword">Password</label>
-      <input id="loginPassword" name="password" x-model="p" :type="showPassword ? 'text' : 'password'" placeholder="Password"
-             autocomplete="current-password" />
+      <input id="loginPassword" name="password" x-model="p" type="password" :type="showPassword ? 'text' : 'password'" placeholder="Password"
+             autocomplete="current-password" enterkeyhint="go" required />
       <button type="button" class="pmAuthLink pmAuthShow" @click="showPassword=!showPassword" :aria-pressed="showPassword" x-text="showPassword ? 'Hide' : 'Show'"></button>
     </div>
     </div>
-    <button type="submit" class="btn primary" style="width:100%;margin-top:16px;padding:10px 14px;font-size:16px;justify-content:center;"
+    <button type="submit" class="btn primary pmAuthSubmit"
             :disabled="loading" :class="{'is-loading': loading}" :aria-busy="loading">
       <span class="spinner sm" x-show="loading" aria-hidden="true"></span>
-      <span x-text="loading ? 'Signing in…' : 'Sign In'"></span>
+      <span x-text="loading ? 'Signing in…' : 'Sign in'"></span>
     </button>
     <button type="button" class="pmAuthLink" @click="recovery=true; p=''; showPassword=false; err=''; $nextTick(() => $refs.recoveryTitle.focus())">Forgot password?</button>
     <button type="button" class="gsLoginSwitch" x-show="/Homeport\//.test(navigator.userAgent)" x-cloak @click="window.location.href='https://localhost/?switch=1'">Use a different server</button>
@@ -220,27 +240,39 @@
 </div>
 </template>
 
+<template x-if="$store.app.authed && $store.app.mobileSetupOpen">
+  <section class="loginScreen pmPhoneSetup" aria-labelledby="pmPhoneSetupTitle">
+    <form class="pmPhoneSetupForm" @submit.prevent="$store.app.savePhoneSetup()">
+      <header><h1 id="pmPhoneSetupTitle">What do you use?</h1><p>Choose what to show on your phone. You can change this in Appearance.</p></header>
+      <div class="pmPhoneSetupList">
+        <template x-for="item in [['watch','Watch','Movies, TV shows and anime','torrent_cinema'],['music','Music','Your music and requests','music_cinema'],['books','Books','Ebooks and audiobooks','books'],['manga','Manga','Series and saved chapters','manga_cinema'],['notifications','Notifications','Download and library updates','activity']]" :key="item[0]">
+          <label><span class="pmPhoneSetupIcon" :class="{alerts:item[0]==='notifications'}"><svg viewBox="0 0 24 24" aria-hidden="true" x-html="$store.app.mobileAppIcon(item[3])"></svg></span>
+            <span><strong x-text="item[1]"></strong><small x-text="item[2]"></small></span>
+            <input type="checkbox" role="switch" x-model="$store.app.mobileSetupChoices[item[0]]">
+          </label>
+        </template>
+      </div>
+      <button type="submit" class="btn primary pmAuthSubmit">Continue</button>
+    </form>
+  </section>
+</template>
+
 <!-- ════════════════════════════════════════════════════════
      MAIN APP
 ════════════════════════════════════════════════════════ -->
-<div x-show="$store.app.authed" x-cloak class="app-shell migration-shell" :class="{'pm-offline-workspaces': $store.app.offlineMode, 'sidebar-collapsed': $store.app.sidebarCollapsed, 'offline-mode': $store.app.offlineMode && !$store.app.offlineBannerDismissed}">
+<div x-show="$store.app.authed && !$store.app.mobileSetupOpen" x-cloak class="app-shell migration-shell" :class="{'pm-offline-workspaces': $store.app.offlineMode, 'sidebar-collapsed': $store.app.sidebarCollapsed, 'offline-mode': $store.app.offlineMode && !$store.app.offlineBannerDismissed}">
   <div class="updateBanner" x-show="$store.app.updateAvailable" x-cloak>
     <span>Update available</span>
     <button class="btn sm primary" @click="$store.app.reloadForUpdate()">Reload</button>
   </div>
-  <div class="offlineModeBanner" x-show="$store.app.offlineMode && !$store.app.offlineBannerDismissed && !window.PiMediaPhone?.state.on && !window.PiMediaPhone?.state.classic" x-cloak>
-    <div>
-      <strong>Offline Mode</strong>
-      <span x-text="$store.app.offlineReason || 'PiMedia is unreachable'"></span>
-    </div>
+  <aside class="offlineModeBanner" x-show="$store.app.offlineMode && !$store.app.offlineBannerDismissed && !window.PiMediaPhone?.state.on && !window.PiMediaPhone?.state.classic" x-cloak aria-label="Offline mode">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M2 8.5a16 16 0 0 1 3.5-2M9 5.2A16 16 0 0 1 22 8.5M5 12a11 11 0 0 1 4.3-2.2M13 9.6a11 11 0 0 1 6 2.4M8 15.5a6 6 0 0 1 8 0M12 19h.01"/></svg>
+    <strong role="status" :title="$store.app.offlineReason || 'PiMedia is unreachable'">Offline</strong>
     <div class="offlineModeActions">
-      <button class="btn sm primary" @click="$store.app.showTab('offline')">
-        Open Offline
-        <span x-text="$store.app.offlineMediaCounts.files + $store.app.offlineMediaCounts.books + $store.app.offlineMediaCounts.manga + $store.app.offlineMediaCounts.music + $store.app.offlineMediaCounts.audiobooks"></span>
-      </button>
-      <button class="btn sm" @click="$store.app.dismissOfflineBanner()">Hide</button>
+      <button type="button" class="btn sm" @click="$store.app.showTab('offline')">Saved items</button>
+      <button type="button" class="btn sm" @click="$store.app.dismissOfflineBanner()" aria-label="Dismiss offline status">×</button>
     </div>
-  </div>
+  </aside>
 
   <div class="helperCoach"
        x-show="$store.app.helper.show"
@@ -1986,7 +2018,7 @@
             <button type="button" :class="{active:desktopTorrentSection==='home'}" @click="setTorrentDesktopSection('home')"><span><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span><b><strong>Home</strong><small>Your library</small></b></button>
             <button type="button" :class="{active:desktopTorrentSection==='movies'}" @click="setTorrentDesktopSection('movies')"><span><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg></span><b><strong>Movies</strong><small>In your library</small></b></button>
             <button type="button" :class="{active:desktopTorrentSection==='shows'}" @click="setTorrentDesktopSection('shows')"><span><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M8 2l4 4 4-4"/></svg></span><b><strong>TV shows</strong><small>In your library</small></b></button>
-            <button type="button" :class="{active:['discover','search'].includes(desktopTorrentSection) || (desktopTorrentSection==='detail' && ['discover','search'].includes(desktopTorrentDetailReturn))}" @click="setTorrentDesktopSection('discover')"><span><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></span><b><strong>Find new</strong><small>Picks &amp; search</small></b></button>
+            <button type="button" x-show="!$store.app.offlineMode" :class="{active:['discover','search'].includes(desktopTorrentSection) || (desktopTorrentSection==='detail' && ['discover','search'].includes(desktopTorrentDetailReturn))}" @click="setTorrentDesktopSection('discover')"><span><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></span><b><strong>Find new</strong><small>Picks &amp; search</small></b></button>
             <button type="button" data-youtube-section :class="{active:desktopTorrentSection==='youtube'}" @click="setTorrentDesktopSection('youtube')"><span><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/></svg></span><b><strong>YouTube</strong></b></button>
           </nav>
           <div class="torrentDesktopV3SideBottom">
@@ -1998,7 +2030,7 @@
         <div class="torrentDesktopV3Workspace">
           <header class="torrentDesktopV3Top">
             <div><small x-text="'WATCH / ' + torrentDesktopSectionLabel().toUpperCase()"></small><strong x-text="torrentDesktopSectionLabel()"></strong></div>
-            <div class="torrentDesktopV3TopSearchWrap" x-show="desktopTorrentSection!=='youtube'" @click.outside="closeTorrentSeedSearch('desktop-top')">
+            <div class="torrentDesktopV3TopSearchWrap" x-show="!$store.app.offlineMode && (desktopTorrentSection!=='youtube')" @click.outside="closeTorrentSeedSearch('desktop-top')">
               <form class="torrentDesktopV3TopSearch" @submit.prevent="torrentDesktopSubmitSearch('desktop-top')">
                 <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
                 <input x-model="torrentSeedQuery" type="search" placeholder="Search title, year, actor or genre" autocomplete="off" @focus="focusTorrentSeedSearch('desktop-top')" @input="scheduleTorrentSeedSearch('desktop-top')" @keydown.enter.prevent.stop="torrentDesktopSubmitSearch('desktop-top')" @keydown.escape.prevent.stop="closeTorrentSeedSearch('desktop-top'); $event.target.blur()"/>
@@ -2011,7 +2043,7 @@
                 <p x-show="!torrentSeedLoading && !torrentSeedResults.length && torrentSeedQuery.trim()">No title match. Use Manual to search torrents directly.</p>
               </section>
             </div>
-            <div class="torrentDesktopV3TopSearchWrap" x-data="pmYouTubeSearch()" x-show="desktopTorrentSection==='youtube'" x-cloak
+            <div class="torrentDesktopV3TopSearchWrap" x-data="pmYouTubeSearch()" x-show="!$store.app.offlineMode && (desktopTorrentSection==='youtube')" x-cloak
                  x-effect="if (desktopTorrentSection!=='youtube') dismiss()" @click.outside="dismiss()">
               <form class="torrentDesktopV3TopSearch" @submit.prevent.stop="submit()">
                 <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
@@ -2048,24 +2080,27 @@
           </header>
 
           <main class="torrentDesktopV3Body">
-            <section class="pmOfflineShelf" x-show="$store.app.offlineMode &amp;&amp; desktopTorrentSection!=='youtube'" x-data="offlineView()"
-                     x-init="initWorkspace('video')" x-cloak aria-label="Saved Movies &amp; TV">
-              <header class="pmShelfHead"><h2>Movies &amp; TV</h2><p>Saved on this device</p></header>
-              <div class="pmOfflineVideoGrid">
-                <template x-for="row in workspaceRows('video')" :key="row.key">
-                  <button type="button" @click="openWorkspaceRow(row)">
-                    <span class="pmOfflineCover" :style="desktopOfflineArtwork(row.item, row.kind)"></span>
-                    <strong x-text="row.title"></strong><small x-text="row.meta"></small>
+            <section class="pmWatch pmWatchGrid" x-show="$store.app.offlineMode && desktopTorrentSection!=='youtube'" x-data="offlineView()"
+                     x-init="initWorkspace('video')" x-cloak aria-label="Saved movies and TV shows">
+              <div class="pmWGridBar">
+                <h2 x-text="desktopTorrentSection==='movies' ? 'Movies' : desktopTorrentSection==='shows' ? 'TV shows' : 'Movies &amp; TV'"></h2>
+                <label class="pmWFind"><input type="search" x-model="managerQuery" aria-label="Filter saved videos" placeholder="Filter downloads"></label>
+              </div>
+              <div class="pmGrid">
+                <template x-for="row in workspaceVideoRows(desktopTorrentSection)" :key="row.key">
+                  <button type="button" class="pmCard poster" @click="openWorkspaceRow(row)">
+                    <span class="art pmOfflineCover" :style="desktopOfflineArtwork(row.item, row.kind)"></span>
+                    <strong x-text="row.title"></strong><small x-text="row.item.series_title || row.label"></small>
                   </button>
                 </template>
               </div>
-              <p x-show="!workspaceRows('video').length">Nothing saved on this device yet.</p>
+              <div class="pmWState" x-show="!workspaceVideoRows(desktopTorrentSection).length"><b x-text="managerQuery ? 'No matches' : 'Nothing downloaded yet'"></b></div>
             </section>
 
             <template x-if="desktopTorrentSection==='youtube' && $store.app.activeTab==='torrent_cinema'">
               <section class="pmWatch"><pm-youtube workspace></pm-youtube></section>
             </template>
-            <section class="pmWatch" x-data="pmWatch()" x-init="wInit(); $watch('desktopTorrentSection', v => wSync(v)); wSync(desktopTorrentSection)" x-show="['home','movies','shows'].includes(desktopTorrentSection) && section!=='detail'" x-cloak>
+            <section class="pmWatch" x-data="pmWatch()" x-init="wInit(); $watch('desktopTorrentSection', v => wSync(v)); $watch('$store.app.offlineMode', offline => { if (!offline) wSync(desktopTorrentSection) }); wSync(desktopTorrentSection)" x-show="!$store.app.offlineMode && (['home','movies','shows'].includes(desktopTorrentSection) && section!=='detail')" x-cloak>
 
               <!-- Title page -->
               <section class="pmWatchTitle" x-show="wTitle" x-cloak>
@@ -2194,7 +2229,7 @@
                 <button type="button" class="pmWBtn glass pmWMore" x-show="wGrid.length && wGrid.length < wGridTotal" @click="wLoadGrid(true)" :disabled="wGridLoading">Load more</button>
               </div>
             </section>
-            <section x-show="desktopTorrentSection==='discover' && section!=='detail'" x-cloak>
+            <section x-show="!$store.app.offlineMode && (desktopTorrentSection==='discover' && section!=='detail')" x-cloak>
               <section class="torrentDesktopV3Hero" :class="{'dropdown-open': torrentSeedSearchOwner==='desktop-hero' && torrentSeedOpen}">
                 <div><span class="torrentDesktopV3Eyebrow">Library-aware discovery</span><h1>Find the right title. PiMedia handles the rest.</h1><p>Search movies, television and anime without choosing torrent jargon first. Your library is checked before a source is offered, and episodic releases are explained in plain language.</p><div class="torrentDesktopV3HeroSearchWrap" @click.outside="closeTorrentSeedSearch('desktop-hero')"><form @submit.prevent="torrentDesktopSubmitSearch('desktop-hero')"><input x-model="torrentSeedQuery" placeholder="Try “The Seven Deadly Sins”" autocomplete="off" @focus="focusTorrentSeedSearch('desktop-hero')" @input="scheduleTorrentSeedSearch('desktop-hero')" @keydown.escape.prevent.stop="closeTorrentSeedSearch('desktop-hero'); $event.target.blur()"/><button class="manual" type="button" @click="openDirectTorrentSearch(torrentSeedQuery,'piratebay')">Manual Pirate Bay</button><button type="submit">Search everything</button></form><section class="torrentDesktopV3TopDropdown torrentDesktopV3HeroDropdown" x-show="torrentSeedSearchOwner==='desktop-hero' && torrentSeedOpen && (torrentSeedResults.length || torrentSeedLoading || torrentSeedQuery.trim())" x-cloak><p x-show="torrentSeedLoading"><span class="spinner sm"></span> Searching titles…</p><template x-for="seed in torrentSeedResults.slice(0,8)" :key="'torrent-hero-seed-'+(seed.id||seed.title)"><button type="button" @mousedown.prevent @click="torrentDesktopChooseSeedSuggestion(seed)"><span><img :src="torrentCinemaPoster(seed)||torrentCinemaPosterSvg(torrentCinemaTitle(seed))" alt=""/></span><b><strong x-text="torrentCinemaTitle(seed)"></strong><small x-text="torrentCinemaSubtitle(seed)"></small></b><i x-text="torrentMediaKind(seed)==='movie'?'Movie':(torrentMediaKind(seed)==='anime'?'Anime':'Series')"></i></button></template><button class="torrentDesktopV3TopManual" type="button" x-show="torrentSeedQuery.trim()" @mousedown.prevent @click="openDirectTorrentSearch(torrentSeedQuery,'piratebay')"><span>⌕</span><b><strong>Manual Pirate Bay search</strong><small x-text="'Use the exact words “'+torrentSeedQuery.trim()+'”'"></small></b><i>Bypass ›</i></button><p x-show="!torrentSeedLoading && !torrentSeedResults.length && torrentSeedQuery.trim()">No title match. Use Manual to search torrents directly.</p></section></div></div>
                 <div class="torrentDesktopV3HeroArt"><template x-for="(item,index) in [...torrentCinemaRecommendationItems('tv',1),...torrentCinemaRecommendationItems('anime',1),...torrentCinemaRecommendationItems('movie',1)]" :key="'torrent-v3-hero-'+index"><span :style="'background-image:url(&quot;'+(torrentCinemaPoster(item)||item.fallbackPosterUrl)+'&quot;)'" :aria-label="torrentCinemaTitle(item)"></span></template></div>
@@ -2207,7 +2242,7 @@
             </section>
 
             <!-- Browse: the dedicated page behind every "See all" on Find new -->
-            <section class="pmWatch pmBrowse" :class="{ hasHero: !!torrentBrowseHero() }" x-show="desktopTorrentSection==='browse' && section!=='detail'" x-cloak>
+            <section class="pmWatch pmBrowse" :class="{ hasHero: !!torrentBrowseHero() }" x-show="!$store.app.offlineMode && (desktopTorrentSection==='browse' && section!=='detail')" x-cloak>
               <div class="pmBrowseTopBack"><button class="pmBackButton" type="button" @click="torrentDesktopBack()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span x-text="torrentDesktopBackLabel()">Back</span></button></div>
               <template x-if="torrentBrowseHero()">
                 <section class="pmBill pmBrowseBill">
@@ -2252,7 +2287,7 @@
               <div class="pmBrowseMore" x-init="torrentBrowseWatch($el)"><span class="spinner sm" x-show="browseLoading && browseItems.length"></span><button type="button" class="pmWBtn glass sm" x-show="!browseLoading && torrentBrowseHasMore()" @click="torrentBrowseLoad(false)">Show more</button></div>
             </section>
 
-            <section x-show="desktopTorrentSection==='search' && section!=='detail'" x-cloak>
+            <section x-show="!$store.app.offlineMode && (desktopTorrentSection==='search' && section!=='detail')" x-cloak>
               <header class="torrentDesktopV3PageHead"><button class="pmBackButton" type="button" @click="torrentDesktopBack()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span x-text="torrentDesktopBackLabel()">Back</span></button><span class="torrentDesktopV3Eyebrow" x-text="directTorrentMode?'Direct provider search':'Search titles'"></span><h1 x-text="directTorrentMode?'Search Pirate Bay without automation.':'What do you want to watch?'"></h1><p x-text="directTorrentMode?'Your exact words go straight to the provider and every usable torrent is listed below.':'Search once, then choose the correct movie, series or anime before PiMedia shows any releases.'"></p></header>
               <form class="torrentDesktopV3PageSearch" x-show="!directTorrentMode" @submit.prevent="torrentDesktopSubmitSearch('desktop-page')"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input x-model="torrentSeedQuery" placeholder="Search title, year, actor or genre" @focus="focusTorrentSeedSearch('desktop-page')" @input="scheduleTorrentSeedSearch('desktop-page')" autocomplete="off"/><button class="manual" type="button" @click="openDirectTorrentSearch(torrentSeedQuery,'piratebay')">Manual</button><button type="submit" :disabled="torrentSeedLoading"><span x-show="!torrentSeedLoading">Search everything</span><span class="spinner sm" x-show="torrentSeedLoading"></span></button></form>
               <div x-show="!directTorrentMode"><div class="torrentDesktopV3Filters"><template x-for="choice in [{id:'all',label:'Best match'},{id:'tv',label:'Series'},{id:'movie',label:'Movies'},{id:'anime',label:'Anime'},{id:'missing',label:'Not in library'}]" :key="choice.id"><button type="button" :class="{active:desktopTorrentFilter===choice.id}" @click="desktopTorrentFilter=choice.id; desktopTorrentSearchSelected=null" x-text="choice.label"></button></template></div>
@@ -2263,7 +2298,7 @@
               <section class="torrentDirectResults desktop" x-show="directTorrentMode" x-cloak><header><span><small>Automation bypassed</small><h2>Direct Pirate Bay results</h2><p x-text="manualTorrentStatus"></p></span><button type="button" @click="closeDirectTorrentSearch()">Back to title search</button></header><form @submit.prevent="searchManualTorrentCandidates(false)"><input x-model="manualTorrentQuery" placeholder="Exact Pirate Bay query, year, group or quality"/><button type="submit" :disabled="manualTorrentLoading" x-text="manualTorrentLoading?'Searching…':'Search directly'"></button></form><div><template x-for="candidate in manualTorrentCandidateRows()" :key="'torrent-direct-desktop:'+candidate._candidateKey"><article><span><strong x-text="candidate.title"></strong><small x-text="[sourceLabel(candidate.source),candidate.size_bytes?fmtSize(candidate.size_bytes):'',(candidate.seeders||0)+' seeders',(candidate.leechers||0)+' leechers',candidate.is_trusted?'trusted':''].filter(Boolean).join(' · ')"></small></span><button type="button" @click="directTorrentDownload(candidate)">Download</button></article></template></div><button class="torrentManualMore" type="button" x-show="manualTorrentHasMore" @click="searchManualTorrentCandidates(true)">Load more torrents</button><div class="torrentDesktopV3Empty" x-show="!manualTorrentLoading&&!manualTorrentCandidateRows().length">No direct results. Change the words exactly as Pirate Bay should receive them.</div></section>
             </section>
 
-            <section class="torrentDesktopV3Detail" x-show="desktopTorrentSection==='detail' && section==='detail' && selectedTorrent" data-torrent-detail-panel x-cloak>
+            <section class="torrentDesktopV3Detail" x-show="!$store.app.offlineMode && (desktopTorrentSection==='detail' && section==='detail' && selectedTorrent)" data-torrent-detail-panel x-cloak>
               <button class="torrentDesktopV3Back" type="button" @click="closeTorrentDesktopDetail()">← Back to <span x-text="desktopTorrentDetailReturn"></span></button>
               <div class="torrentDesktopV3DetailHero"><span><img :src="torrentCinemaPoster(selectedTorrent)||torrentCinemaPosterSvg(torrentCinemaTitle(selectedTorrent))" alt=""/></span><div><span class="torrentDesktopV3Eyebrow" x-text="torrentMediaKind(selectedTorrent)==='movie'?'Movie':'Series · '+(torrentMediaKind(selectedTorrent)==='anime'?'Anime':'TV')"></span><h1 x-text="selectedTorrent?.mediaTitle||torrentCinemaTitle(selectedTorrent)"></h1><div class="torrentDesktopV3Chips"><i x-show="selectedTorrent?.year" x-text="selectedTorrent?.year"></i><i x-show="torrentDetailSeasonCount" x-text="torrentDetailSeasonCount+' seasons'"></i><i x-show="selectedTorrent?.rating" x-text="'TMDB '+selectedTorrent?.rating"></i><i>Jellyfin checked</i><i>English subtitles preferred</i></div><p x-text="selectedTorrent?.overview||selectedTorrent?.description||'Choose exactly what you want. PiMedia checks releases and formats the result for Jellyfin.'"></p></div></div>
               <div class="torrentDesktopV3DetailLayout">
@@ -2518,37 +2553,24 @@
           <button class="musicDesktopV2Brand" type="button" @click="PiMediaGlass.openSwitcher($el)"><span>♪</span><b><strong>PiMedia</strong><small>MUSIC</small></b></button>
           <small class="musicDesktopV2SideLabel">Your music</small>
           <nav class="musicDesktopV2Nav">
-            <button type="button" :class="{active:section==='discover'||section==='detail'}" @click="setSection('discover')"><span><svg viewBox="0 0 24 24"><path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7Z"/></svg></span><b><strong>Home</strong><small>Made for you</small></b></button>
+            <button x-show="!$store.app.offlineMode" type="button" :class="{active:section==='discover'||section==='detail'}" @click="setSection('discover')"><span><svg viewBox="0 0 24 24"><path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7Z"/></svg></span><b><strong>Home</strong><small>Made for you</small></b></button>
             <button type="button" :class="{active:section==='library'||section==='playlists'}" @click="setSection('library')"><span><svg viewBox="0 0 24 24"><path d="M4 5h4v14H4ZM10 5h4v14h-4ZM16 5l3-1 3 14-3 1Z"/></svg></span><b><strong>Library</strong><small>Songs, albums &amp; playlists</small></b></button>
-            <button type="button" class="gsAdv" :class="{active:section==='repair'}" @click="setSection('repair')"><span><svg viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0-5-5l2.3 2.3-2.9 2.9-2.3-2.3a4 4 0 0 0 5 5L20 18l-2 2-8.4-8.4"/></svg></span><b><strong>Repair</strong><small>Only exceptions</small></b><i x-show="repairCount()" x-text="repairCount()"></i></button>
+            <button x-show="!$store.app.offlineMode" type="button" class="gsAdv" :class="{active:section==='repair'}" @click="setSection('repair')"><span><svg viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0-5-5l2.3 2.3-2.9 2.9-2.3-2.3a4 4 0 0 0 5 5L20 18l-2 2-8.4-8.4"/></svg></span><b><strong>Repair</strong><small>Only exceptions</small></b><i x-show="repairCount()" x-text="repairCount()"></i></button>
           </nav>
           <footer class="musicDesktopV2SideFoot">
-            <section><span><i></i><strong>Navidrome connected</strong></span><small x-text="libraryItems.length+' songs ready to play'"></small></section>
+            <section><span><i></i><strong x-text="$store.app.offlineMode ? 'Downloaded music' : 'Navidrome connected'"></strong></span><small x-text="musicLibraryRows().length+' songs ready to play'"></small></section>
             <button type="button" @click="$store.app.openSettingsSection('account')"><span x-text="String($store.app.user?.display_name || $store.app.user?.username || 'U').slice(0,1).toUpperCase()"></span><b><strong x-text="$store.app.user?.display_name || $store.app.user?.username || 'Account'"></strong><small>Music profile</small></b><i>›</i></button>
           </footer>
         </aside>
 
         <div class="musicDesktopV2Workspace">
           <header class="musicDesktopV2Top">
-            <span><small>PiMedia / Music</small><strong x-text="({discover:'Home',detail:'Home',search:'Search',library:'Library',playlists:'Library',repair:'Repair'})[section]||'Music'"></strong></span>
-            <div class="musicDesktopV2Global" @click.outside="if(suggestionsOwner==='desktop-top'){suggestionsOpen=false;suggestionsOwner=''}"><form @submit.prevent="mobileSubmitSearch()"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input x-model="query" @focus="focusSearch('desktop-top')" @input="scheduleSuggestions('desktop-top')" placeholder="Search artist, album or song"/><button type="submit" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg></button></form><div x-show="suggestionsOpen && suggestionsOwner==='desktop-top' && query.trim().length>=2" x-cloak><template x-for="(item,index) in suggestions.slice(0,6)" :key="'desktop-suggestion-'+suggestionRowKey(item,index)"><button type="button" @click="openSeed(item); suggestionsOpen=false;suggestionsOwner=''"><span :style="coverStyle(item)"></span><b><strong x-text="itemTitle(item)"></strong><small x-text="itemSubtitle(item)"></small></b><i x-text="item.type||'music'"></i></button></template><p x-show="suggestionsLoading">Finding music…</p></div></div>
+            <span><small>PiMedia / Music</small><strong x-text="({discover:'Home',detail:'Home',search:'Search',library:'Library',playlists:'Library',repair:'Repair'})[section]||($store.app.offlineMode ? 'Library' : 'Music')"></strong></span>
+            <div class="musicDesktopV2Global" x-show="!$store.app.offlineMode" @click.outside="if(suggestionsOwner==='desktop-top'){suggestionsOpen=false;suggestionsOwner=''}"><form @submit.prevent="mobileSubmitSearch()"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input x-model="query" @focus="focusSearch('desktop-top')" @input="scheduleSuggestions('desktop-top')" placeholder="Search artist, album or song"/><button type="submit" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg></button></form><div x-show="suggestionsOpen && suggestionsOwner==='desktop-top' && query.trim().length>=2" x-cloak><template x-for="(item,index) in suggestions.slice(0,6)" :key="'desktop-suggestion-'+suggestionRowKey(item,index)"><button type="button" @click="openSeed(item); suggestionsOpen=false;suggestionsOwner=''"><span :style="coverStyle(item)"></span><b><strong x-text="itemTitle(item)"></strong><small x-text="itemSubtitle(item)"></small></b><i x-text="item.type||'music'"></i></button></template><p x-show="suggestionsLoading">Finding music…</p></div></div>
             <nav><button type="button" @click="PiMediaGlass.openSwitcher($el)" title="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="$store.app.showTab('queue')" title="Downloads"><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14"/></svg><i x-show="queueCount()" x-text="queueCount()"></i></button><button type="button" @click="$store.app.openSettingsSection('music')" title="Music settings"><svg viewBox="0 0 24 24"><path d="M9.5 3.8 10 2h4l.5 1.8 1.7.7 1.8-.9 2.8 2.8-.9 1.8.7 1.7 1.9.6v4l-1.9.5-.7 1.7.9 1.8-2.8 2.8-1.8-.9-1.7.7L14 22h-4l-.5-1.9-1.7-.7-1.8.9-2.8-2.8.9-1.8-.7-1.7-1.9-.5v-4l1.9-.6.7-1.7-.9-1.8L6 3.6l1.8.9Z"/><circle cx="12" cy="12" r="3"/></svg></button></nav>
           </header>
 
           <main class="musicDesktopV2Page" :class="{pmAlbumOpen: !!musicAlbum}">
-            <section class="pmOfflineShelf" x-show="$store.app.offlineMode" x-data="offlineView()"
-                     x-init="initWorkspace('music')" x-cloak aria-label="Saved Music">
-              <header class="pmShelfHead"><h2>Music</h2><p>Saved on this device</p></header>
-              <div class="musicDesktopV2Tracks">
-                <template x-for="row in workspaceRows('music')" :key="row.key">
-                  <button type="button" @click="openWorkspaceRow(row)">
-                    <span class="pmOfflineCover" :style="desktopOfflineArtwork(row.item, row.kind)"></span>
-                    <strong x-text="row.title"></strong><small x-text="row.meta"></small>
-                  </button>
-                </template>
-              </div>
-              <p x-show="!workspaceRows('music').length">Nothing saved on this device yet.</p>
-            </section>
 
             <section class="pmAlbum" x-show="musicAlbum" x-cloak>
               <button type="button" class="pmAlbumBack" @click="musicAlbum=null"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>Back</button>
@@ -2557,11 +2579,11 @@
               <div class="pmAlbumRows">
                 <div class="hd"><span>#</span><span>Title</span><span>Album</span><span>Time</span></div>
                 <template x-for="(item,index) in musicAlbumTracks()" :key="'album-track-'+itemKey(item)+'-'+index">
-                  <button type="button" :class="{on: libraryPreviewState(item)==='playing'}" @contextmenu.prevent="openSongMenu(item,$event,index)" @click="musicPlayList(musicAlbumTracks(), index)"><i x-text="libraryPreviewState(item)==='playing' ? '♪' : index+1"></i><b><strong x-text="itemTitle(item)"></strong><small x-text="itemArtist(item)"></small></b><em x-text="itemAlbum(item)"></em><small x-text="fmtDuration(item.duration||0)"></small></button>
+                  <button type="button" :class="{on: libraryPreviewState(item)==='playing'}" @contextmenu.prevent="if(!$store.app.offlineMode) openSongMenu(item,$event,index)" @click="musicPlayList(musicAlbumTracks(), index)"><i x-text="libraryPreviewState(item)==='playing' ? '♪' : index+1"></i><b><strong x-text="itemTitle(item)"></strong><small x-text="itemArtist(item)"></small></b><em x-text="itemAlbum(item)"></em><small x-text="fmtDuration(item.duration||0)"></small></button>
                 </template>
               </div>
             </section>
-            <section x-show="section==='discover'" x-cloak>
+            <section x-show="!$store.app.offlineMode && (section==='discover')" x-cloak>
               <div class="pmMusicHead"><h1 x-text="musicGreeting()"></h1></div>
               <div class="pmMusicQuick">
                 <button type="button" x-show="$store.previewPlayer.active" @click="desktopPlayerOpen=true"><span :style="$store.previewPlayer.artStyle()"></span><b><small>Continue listening</small><strong x-text="$store.previewPlayer.item?.title"></strong></b><i class="pp"><svg viewBox="0 0 24 24"><path x-show="!$store.previewPlayer.playing" d="m9 7 9 5-9 5Z"/><path x-show="$store.previewPlayer.playing" d="M9 7v10M15 7v10"/></svg></i></button>
@@ -2572,31 +2594,32 @@
               <header class="musicDesktopV2SectionHead" x-show="musicRecentAlbums(1).length"><span><small>In your library</small><h2>Recently added</h2></span><button type="button" @click="setSection('library');desktopSetLibraryMode('albums')">See all</button></header>
               <div class="musicDesktopV2AlbumGrid pmMusicStrip"><template x-for="row in musicRecentAlbums(14)" :key="'recent-album-'+row.key"><button type="button" @click="musicOpenCollection(row)"><span :style="coverStyle(row.item)"></span><strong x-text="row.label"></strong><small x-text="row.artist || row.sub"></small></button></template></div>
               <header class="musicDesktopV2SectionHead"><span><small>Listen again</small><h2>Songs you added</h2></span><button type="button" @click="setSection('library')">Open library</button></header>
-              <div class="musicDesktopV2Tracks"><template x-for="(item,index) in libraryItems.slice(0,6)" :key="'desktop-recent-'+itemKey(item)+'-'+index"><button type="button" :class="{active:libraryPreviewState(item)==='playing'}" @contextmenu.prevent="openSongMenu(item,$event,index)" @pointerdown="warmLibraryTrack(item);songMenuHoldStart($event,item,index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()) previewLibraryFile(item)"><i x-text="libraryPreviewState(item)==='playing'?'Ⅱ':index+1"></i><span :style="coverStyle(item)"></span><b><strong x-text="itemTitle(item)"></strong><small x-text="itemArtist(item)"></small></b><em x-text="itemAlbum(item)"></em><small x-text="fmtDuration(item.duration||0)"></small><i class="gsRowMenu" role="button" tabindex="0" aria-label="Song options" @pointerdown.stop @click.stop="openSongMenu(item,$event,index)" @keydown.enter.stop.prevent="openSongMenu(item,$event,index)">•••</i></button></template></div>
+              <div class="musicDesktopV2Tracks"><template x-for="(item,index) in libraryItems.slice(0,6)" :key="'desktop-recent-'+itemKey(item)+'-'+index"><button type="button" :class="{active:libraryPreviewState(item)==='playing'}" @contextmenu.prevent="if(!$store.app.offlineMode) openSongMenu(item,$event,index)" @pointerdown="warmLibraryTrack(item);if(!$store.app.offlineMode) songMenuHoldStart($event,item,index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()) previewLibraryFile(item)"><i x-text="libraryPreviewState(item)==='playing'?'Ⅱ':index+1"></i><span :style="coverStyle(item)"></span><b><strong x-text="itemTitle(item)"></strong><small x-text="itemArtist(item)"></small></b><em x-text="itemAlbum(item)"></em><small x-text="fmtDuration(item.duration||0)"></small><i x-show="!$store.app.offlineMode" class="gsRowMenu" role="button" tabindex="0" aria-label="Song options" @pointerdown.stop @click.stop="openSongMenu(item,$event,index)" @keydown.enter.stop.prevent="openSongMenu(item,$event,index)">•••</i></button></template></div>
             </section>
 
-            <section x-show="section==='search'" x-cloak>
+            <section x-show="!$store.app.offlineMode && (section==='search')" x-cloak>
               <header class="musicDesktopV2Title"><span><small>Search</small><h1 x-text="query.trim() ? 'Results for “' + query.trim() + '”' : 'Search music'"></h1><p>Songs you already have come first, then every music source.</p></span></header>
               <div class="musicDesktopV2SearchHero" @click.outside="if(suggestionsOwner==='desktop-search'){suggestionsOpen=false;suggestionsOwner=''}"><small>Search every music source</small><h2>Start typing. No submit required.</h2><div class="musicDesktopV2SearchField"><input x-model="query" @focus="focusSearch('desktop-search')" @input="scheduleSuggestions('desktop-search')" placeholder="Artist, album or song" autofocus><div class="musicDesktopV2Typeahead" x-show="suggestionsOpen && suggestionsOwner==='desktop-search' && query.trim().length >= 2" x-cloak><div class="musicDesktopV2TypeaheadState" x-show="suggestionsLoading && !suggestions.length"><span class="spinner sm"></span>Finding music…</div><template x-for="(seed,index) in suggestions.slice(0,10)" :key="'desktop-search-typeahead-'+suggestionRowKey(seed,index)"><button type="button" @click="openSeed(seed)"><span class="musicDesktopV2TypeaheadArt" :style="suggestionCoverStyle(seed)"></span><span><strong x-text="seed.label || itemTitle(seed)"></strong><small x-text="seedSubtitle(seed)"></small></span><em x-text="seed.type || 'music'"></em></button></template><div class="musicDesktopV2TypeaheadState" x-show="!suggestionsLoading && !suggestions.length">No close match yet. Keep typing an artist and song.</div></div></div></div>
               <header class="musicDesktopV2SectionHead"><span><small>Best matches</small><h2>Library first</h2></span><i>Navidrome connected</i></header>
               <div class="musicDesktopV2Tracks"><template x-for="(item,index) in localSuggestions(query).slice(0,14)" :key="'desktop-search-'+itemKey(item)+'-'+index"><button type="button" @click="previewLibraryTarget(item)?previewLibraryFile(item):openSeed(item)"><i x-text="index+1"></i><span :style="coverStyle(item)"></span><b><strong x-text="itemTitle(item)"></strong><small x-text="itemArtist(item)"></small></b><em x-text="itemAlbum(item)"></em><small x-text="item.type||'Track'"></small><i>▶</i></button></template><p x-show="query.trim().length>=2&&!localSuggestions(query).length&&suggestionsLoading">Searching connected providers…</p></div>
             </section>
 
-            <section x-show="section==='library'" x-cloak>
-              <header class="musicDesktopV2Title"><span><small>Your music</small><h1>Library</h1><p>Everything here plays straight away.</p></span><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" @click="PiMediaOffline.saveMusicBatch('Music library', async () => (await API.naviSongs(5000)).items || [])">Save all songs offline</button><button type="button" @click="loadLibrary(true)" :disabled="libraryLoading">Refresh library</button></div></header>
-              <div class="musicDesktopV2Stats gsAdv"><span><strong x-text="libraryItems.length"></strong><small>Songs</small></span><span><strong x-text="libraryAlbumCount()"></strong><small>Albums</small></span><span><strong x-text="desktopLibraryCollections('artists').length"></strong><small>Artists</small></span><span><strong x-text="playlistCount ?? playlistItems.length"></strong><small>Playlists</small></span></div>
-              <div class="musicDesktopV2Toolbar"><label><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input x-model="libraryFilter" @input="resetLibraryWindow()" :placeholder="'Search '+libraryItems.length+' songs'"></label><label><select x-model="librarySort" @change="resetLibraryWindow()"><option value="recent">Recently added</option><option value="alpha">Title</option><option value="artist">Artist</option><option value="album">Album</option></select></label></div>
+            <section x-show="section==='library' || ($store.app.offlineMode && section!=='playlists')" x-cloak>
+              <header class="musicDesktopV2Title"><span><small>Your music</small><h1>Library</h1><p><span x-text="$store.app.offlineMode ? 'Downloaded songs' : 'Everything here plays straight away.'"></span></p></span><div x-show="!$store.app.offlineMode" style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" @click="PiMediaOffline.saveMusicBatch('Music library', async () => (await API.naviSongs(5000)).items || [])">Save all songs offline</button><button type="button" @click="loadLibrary(true)" :disabled="libraryLoading">Refresh library</button></div></header>
+              <div class="musicDesktopV2Stats gsAdv"><span><strong x-text="musicLibraryRows().length"></strong><small>Songs</small></span><span><strong x-text="libraryAlbumCount()"></strong><small>Albums</small></span><span><strong x-text="desktopLibraryCollections('artists').length"></strong><small>Artists</small></span><span><strong x-text="playlistCount ?? playlistItems.length"></strong><small>Playlists</small></span></div>
+              <div class="musicDesktopV2Toolbar"><label><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input x-model="libraryFilter" @input="resetLibraryWindow()" :placeholder="'Search '+musicLibraryRows().length+' songs'"></label><label><select x-model="librarySort" @change="resetLibraryWindow()"><option value="recent">Recently added</option><option value="alpha">Title</option><option value="artist">Artist</option><option value="album">Album</option></select></label></div>
               <nav class="musicDesktopV2Segments"><template x-for="mode in ['songs','albums','artists']" :key="mode"><button type="button" :class="{active:desktopLibraryMode===mode}" @click="desktopSetLibraryMode(mode)" x-text="mode.charAt(0).toUpperCase()+mode.slice(1)"></button></template><button type="button" :class="{active:section==='playlists'}" @click="setSection('playlists')">Playlists</button></nav>
-              <div class="musicDesktopV2Tracks" x-show="desktopLibraryMode==='songs'"><template x-for="(item,index) in visibleLibraryItems()" :key="'desktop-library-'+itemKey(item)+'-'+index"><button type="button" :class="{active:libraryPreviewState(item)==='playing'}" @contextmenu.prevent="openSongMenu(item,$event,index)" @pointerdown="warmLibraryTrack(item);songMenuHoldStart($event,item,index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()){librarySelected=item;previewLibraryFile(item)}"><i x-text="libraryPreviewState(item)==='playing'?'Ⅱ':index+1"></i><span :style="coverStyle(item)"></span><b><strong x-text="itemTitle(item)"></strong><small x-text="itemArtist(item)"></small></b><em x-text="itemAlbum(item)"></em><small x-text="fmtDuration(item.duration||0)"></small><i class="gsRowMenu" role="button" tabindex="0" aria-label="Song options" @pointerdown.stop @click.stop="openSongMenu(item,$event,index)" @keydown.enter.stop.prevent="openSongMenu(item,$event,index)">•••</i></button></template></div>
+              <p class="lkEmpty" x-show="$store.app.offlineMode && !filteredLibraryItems().length" x-text="libraryFilter ? 'No matches' : 'No songs downloaded yet'"></p>
+              <div class="musicDesktopV2Tracks" x-show="desktopLibraryMode==='songs'"><template x-for="(item,index) in visibleLibraryItems()" :key="'desktop-library-'+itemKey(item)+'-'+index"><button type="button" :class="{active:libraryPreviewState(item)==='playing'}" @contextmenu.prevent="if(!$store.app.offlineMode) openSongMenu(item,$event,index)" @pointerdown="warmLibraryTrack(item);if(!$store.app.offlineMode) songMenuHoldStart($event,item,index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()){librarySelected=item;previewLibraryFile(item)}"><i x-text="libraryPreviewState(item)==='playing'?'Ⅱ':index+1"></i><span :style="coverStyle(item)"></span><b><strong x-text="itemTitle(item)"></strong><small x-text="itemArtist(item)"></small></b><em x-text="itemAlbum(item)"></em><small x-text="fmtDuration(item.duration||0)"></small><i x-show="!$store.app.offlineMode" class="gsRowMenu" role="button" tabindex="0" aria-label="Song options" @pointerdown.stop @click.stop="openSongMenu(item,$event,index)" @keydown.enter.stop.prevent="openSongMenu(item,$event,index)">•••</i></button></template></div>
               <div class="musicDesktopV2AlbumGrid" x-show="desktopLibraryMode!=='songs'"><template x-for="row in desktopLibraryCollections()" :key="row.key"><button type="button" @click="musicOpenCollection(row)"><span :style="coverStyle(row.item)"></span><strong x-text="row.label"></strong><small x-text="row.sub"></small></button></template></div>
               <button class="musicDesktopV2More" x-show="desktopLibraryMode==='songs'&&libraryRemainingCount()" type="button" @click="showMoreLibrary()" x-text="'Show '+Math.min(60,libraryRemainingCount())+' more songs'"></button>
             </section>
 
             <section x-show="section==='playlists'" x-cloak>
-              <header class="musicDesktopV2Title"><span><small>Your music</small><h1>Library</h1><p>Your playlists and the ones shared with you.</p></span><form @submit.prevent="createPlaylist()"><input x-model="newPlaylistName" placeholder="New playlist name"><button type="submit" :disabled="playlistSaving">New playlist</button></form></header>
+              <header class="musicDesktopV2Title"><span><small>Your music</small><h1>Library</h1><p x-text="$store.app.offlineMode ? 'Playlists with downloaded songs' : 'Your playlists and the ones shared with you.'"></p></span><form x-show="!$store.app.offlineMode" @submit.prevent="createPlaylist()"><input x-model="newPlaylistName" placeholder="New playlist name"><button type="submit" :disabled="playlistSaving">New playlist</button></form></header>
               <nav class="musicDesktopV2Segments"><template x-for="mode in ['songs','albums','artists']" :key="'pl-'+mode"><button type="button" @click="setSection('library');desktopSetLibraryMode(mode)" x-text="mode.charAt(0).toUpperCase()+mode.slice(1)"></button></template><button type="button" class="active">Playlists</button></nav>
-              <div class="musicDesktopV2Playlists"><aside><header><strong>Your playlists</strong><button type="button" @click="loadPlaylists(true)">↻</button></header><template x-for="item in playlistItems" :key="'desktop-playlist-'+item.id"><button type="button" :class="{active:playlistSelected?.id===item.id}" @click="selectPlaylist(item);desktopPlaylistEditing=false"><span :style="playlistCoverStyle(item)"></span><b><strong x-text="item.name"></strong><small x-text="(item.song_count||item.track_count||item.tracks?.length||0)+' songs · '+(item.public?'public':'private')"></small></b></button></template></aside><main x-show="playlistSelected"><header><span :style="playlistCoverStyle(playlistSelected||{})"></span><div><small>Playlist</small><h2 x-show="!desktopPlaylistEditing" x-text="playlistSelected?.name"></h2><input class="musicDesktopV2PlaylistName" x-show="desktopPlaylistEditing" x-model="playlistFormName" @keydown.enter.prevent="renamePlaylist().then(()=>desktopPlaylistEditing=false)" @keydown.escape.prevent="desktopPlaylistEditing=false;playlistFormName=playlistSelected.name"><p x-text="(playlistSelected?.tracks||[]).length+' songs · '+playlistOwnershipLabel()"></p><nav><button class="play" type="button" @click="playPlaylist()">▶</button><button type="button" :disabled="!playlistSelected?.tracks?.length" @click="PiMediaOffline.saveMusicBatch(playlistSelected.name, () => playlistSelected.tracks)">Save offline</button><button type="button" x-show="!desktopPlaylistEditing" @click="playlistFormName=playlistSelected.name;desktopPlaylistEditing=true">Rename</button><button type="button" x-show="desktopPlaylistEditing" @click="renamePlaylist().then(()=>desktopPlaylistEditing=false)">Save</button><button type="button" x-show="desktopPlaylistEditing" @click="desktopPlaylistEditing=false;playlistFormName=playlistSelected.name">Cancel</button><span class="pmVisSeg" role="radiogroup" aria-label="Playlist visibility" x-show="playlistCanEdit()" :class="{'is-public': !!playlistSelected?.public, 'is-busy': playlistSaving}"><i class="pmVisThumb" aria-hidden="true"></i><button type="button" role="radio" :class="{active: !playlistSelected?.public}" :aria-checked="!playlistSelected?.public" @click="setPlaylistVisibility(false)" :disabled="playlistSaving" title="Only you can find and edit it"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>Private</button><button type="button" role="radio" :class="{active: playlistSelected?.public}" :aria-checked="!!playlistSelected?.public" @click="setPlaylistVisibility(true)" :disabled="playlistSaving" title="Everyone in Navidrome can find it"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.3 3.6 5.1 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.1-3.6-8.5s1.2-6.2 3.6-8.5Z"/></svg>Public</button></span><button type="button" class="is-danger" x-show="playlistCanEdit()" @click="requestPlaylistDelete()" :disabled="playlistDeleting">Delete</button></nav></div></header>
-              <div class="gsTools">
+              <div class="musicDesktopV2Playlists" x-data="{get playlists(){ return displayedPlaylists() }, get currentPlaylist(){ return displayedPlaylist() }}"><aside><header><strong>Your playlists</strong><button x-show="!$store.app.offlineMode" type="button" @click="loadPlaylists(true)">↻</button></header><template x-for="item in playlists" :key="'desktop-playlist-'+item.id"><button type="button" :class="{active:playlistSelected?.id===item.id}" @click="selectPlaylist(item);desktopPlaylistEditing=false"><span :style="playlistCoverStyle(item)"></span><b><strong x-text="item.name"></strong><small x-text="(item.song_count||item.track_count||item.tracks?.length||0)+' songs · '+(item.public?'public':'private')"></small></b></button></template></aside><main x-show="currentPlaylist"><header><span :style="playlistCoverStyle(currentPlaylist||{})"></span><div><small>Playlist</small><h2 x-show="$store.app.offlineMode || !desktopPlaylistEditing" x-text="currentPlaylist?.name"></h2><input class="musicDesktopV2PlaylistName" x-show="!$store.app.offlineMode && desktopPlaylistEditing" x-model="playlistFormName" @keydown.enter.prevent="renamePlaylist().then(()=>desktopPlaylistEditing=false)" @keydown.escape.prevent="desktopPlaylistEditing=false;playlistFormName=playlistSelected.name"><p x-text="(currentPlaylist?.tracks||[]).length+' songs' + ($store.app.offlineMode ? '' : ' · '+playlistOwnershipLabel())"></p><nav><button class="play" type="button" @click="playPlaylist()">▶</button><button type="button" x-show="!$store.app.offlineMode" :disabled="!playlistSelected?.tracks?.length" @click="PiMediaOffline.saveMusicBatch(playlistSelected.name, () => playlistSelected.tracks)">Save offline</button><button type="button" x-show="!$store.app.offlineMode && !desktopPlaylistEditing" @click="playlistFormName=playlistSelected.name;desktopPlaylistEditing=true">Rename</button><button type="button" x-show="!$store.app.offlineMode && desktopPlaylistEditing" @click="renamePlaylist().then(()=>desktopPlaylistEditing=false)">Save</button><button type="button" x-show="!$store.app.offlineMode && desktopPlaylistEditing" @click="desktopPlaylistEditing=false;playlistFormName=playlistSelected.name">Cancel</button><span class="pmVisSeg" role="radiogroup" aria-label="Playlist visibility" x-show="playlistCanEdit()" :class="{'is-public': !!playlistSelected?.public, 'is-busy': playlistSaving}"><i class="pmVisThumb" aria-hidden="true"></i><button type="button" role="radio" :class="{active: !playlistSelected?.public}" :aria-checked="!playlistSelected?.public" @click="setPlaylistVisibility(false)" :disabled="playlistSaving" title="Only you can find and edit it"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>Private</button><button type="button" role="radio" :class="{active: playlistSelected?.public}" :aria-checked="!!playlistSelected?.public" @click="setPlaylistVisibility(true)" :disabled="playlistSaving" title="Everyone in Navidrome can find it"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.3 3.6 5.1 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.1-3.6-8.5s1.2-6.2 3.6-8.5Z"/></svg>Public</button></span><button type="button" class="is-danger" x-show="playlistCanEdit()" @click="requestPlaylistDelete()" :disabled="playlistDeleting">Delete</button></nav></div></header>
+              <div class="gsTools" x-show="!$store.app.offlineMode">
                 <div class="gsNote is-info" x-show="playlistSelected && !playlistCanEdit()" x-cloak><strong>Shared by <span x-text="playlistSelected?.owner || 'another Navidrome user'"></span></strong><small>You can play this public playlist. Only its owner can rename it or change tracks.</small></div>
                 <div class="gsNote is-danger" x-show="playlistDeleteConfirm" x-cloak role="alertdialog" aria-label="Delete playlist"><strong x-text="'Delete ' + (playlistSelected?.name || 'this playlist') + '?'"></strong><small>Only the playlist is removed from Navidrome. Your music files stay where they are.</small><span><button type="button" class="gsBtn" @click="cancelPlaylistDelete()" :disabled="playlistDeleting">Cancel</button><button type="button" class="gsBtn is-danger" @click="deletePlaylist()" :disabled="playlistDeleting" x-text="playlistDeleting ? 'Deleting…' : 'Delete playlist'"></button></span></div>
                 <div class="gsNote" x-show="playlistUndo && playlistUndo.playlistId === playlistSelected?.id" x-cloak role="status"><strong x-text="playlistUndo ? itemTitle(playlistUndo.track) + ' removed' : 'Track removed'"></strong><small>Undo puts the track back at the end of this playlist.</small><span><button type="button" class="gsBtn is-lens" @click="undoRemovePlaylistTrack()" :disabled="playlistSaving">Undo</button><button type="button" class="gsBtn" @click="dismissPlaylistUndo()" aria-label="Dismiss">Dismiss</button></span></div>
@@ -2608,12 +2631,13 @@
                   </div>
                 </div>
               </div>
-              <div class="musicDesktopV2Tracks"><template x-for="row in playlistTrackRows()" :key="row.key"><button type="button" @contextmenu.prevent="openSongMenu(row.track,$event,row.index)" @pointerdown="songMenuHoldStart($event,row.track,row.index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()) playPlaylistTrack(row.track,row.index)"><i x-text="row.index+1"></i><span :style="coverStyle(row.track)"></span><b><strong x-text="itemTitle(row.track)"></strong><small x-text="itemArtist(row.track)"></small></b><em x-text="itemAlbum(row.track)"></em><small x-text="fmtDuration(row.track.duration||0)"></small><i x-show="playlistCanEdit()" @click.stop="removePlaylistTrack(row.index)">×</i></button></template></div>
-              <section class="gsTools" x-show="playlistSelected && (playlistRecommendationLoading || playlistRecommendationStatus || playlistRecommendations.length)" x-cloak>
+              <div class="musicDesktopV2Tracks"><template x-for="row in playlistTrackRows(currentPlaylist)" :key="row.key"><button type="button" @contextmenu.prevent="if(!$store.app.offlineMode) openSongMenu(row.track,$event,row.index)" @pointerdown="if(!$store.app.offlineMode) songMenuHoldStart($event,row.track,row.index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()) playPlaylistTrack(row.track,row.index)"><i x-text="row.index+1"></i><span :style="coverStyle(row.track)"></span><b><strong x-text="itemTitle(row.track)"></strong><small x-text="itemArtist(row.track)"></small></b><em x-text="itemAlbum(row.track)"></em><small x-text="fmtDuration(row.track.duration||0)"></small><i x-show="playlistCanEdit()" @click.stop="removePlaylistTrack(row.index)">×</i></button></template></div>
+              <section class="gsTools" x-show="!$store.app.offlineMode && playlistSelected && (playlistRecommendationLoading || playlistRecommendationStatus || playlistRecommendations.length)" x-cloak>
                 <header class="gsToolsHead"><span><strong>Recommended songs</strong><small x-text="playlistRecommendationStatus"></small></span><button type="button" class="gsBtn" @click="loadPlaylistRecommendations(true)" :disabled="playlistRecommendationLoading || !(playlistSelected?.tracks || []).length" x-text="playlistRecommendationLoading ? 'Matching…' : 'Refresh'"></button></header>
                 <div class="gsPickerList is-static"><template x-for="item in playlistRecommendations" :key="'desktop-playlist-rec-' + itemKey(item)"><button type="button" @click="openPlaylistRecommendation(item)"><span :style="coverStyle(item)"></span><b><strong x-text="itemTitle(item)"></strong><small x-text="[itemArtist(item), item.reason].filter(Boolean).join(' · ')"></small></b><i x-text="isInNavidrome(item) ? 'In library' : 'Discover'"></i></button></template></div>
               </section></main></div>
-              <section class="gsTools gsImport">
+              <p class="lkEmpty" x-show="$store.app.offlineMode && !displayedPlaylists().length">No playlists with downloaded songs.</p>
+              <section class="gsTools gsImport" x-show="!$store.app.offlineMode">
                 <header class="gsToolsHead"><span><strong>Import a playlist</strong><small>Use a Spotify or converted YouTube Music CSV. Songs are matched against your library first, and nothing is downloaded or created until you start the import.</small></span></header>
                 <div class="gsImportRow">
                   <label class="gsFile" :class="{'has-file': !!csvFileName}"><input type="file" accept=".csv,text/csv" @change="onCsvFile($event)"><b>CSV</b><span><strong x-text="csvFileName || 'Choose a playlist CSV'"></strong><small x-text="csvFileName ? 'Ready to review' : 'Song and artist columns are supported'"></small></span></label>
@@ -2625,7 +2649,7 @@
               </section>
             </section>
 
-            <section x-show="section==='repair'" x-cloak><header class="musicDesktopV2Title"><span><small>Exception inbox</small><h1>Repair</h1><p>Only uncertain duplicates, metadata, and artwork appear here.</p></span><span class="gsTitleActions"><button type="button" @click="loadRepair(true)">Scan library</button><button type="button" class="is-lens" @click="repairAll()" :disabled="repairAllLoading || !repairItems.length" x-text="repairAllLoading ? 'Repairing…' : 'Repair all'"></button></span></header>
+            <section x-show="!$store.app.offlineMode && (section==='repair')" x-cloak><header class="musicDesktopV2Title"><span><small>Exception inbox</small><h1>Repair</h1><p>Only uncertain duplicates, metadata, and artwork appear here.</p></span><span class="gsTitleActions"><button type="button" @click="loadRepair(true)">Scan library</button><button type="button" class="is-lens" @click="repairAll()" :disabled="repairAllLoading || !repairItems.length" x-text="repairAllLoading ? 'Repairing…' : 'Repair all'"></button></span></header>
               <div class="gsRepair">
                 <div class="musicDesktopV2Tracks"><template x-for="(item,index) in repairItems" :key="'desktop-repair-'+repairKey(item,index)"><button type="button" :class="{active: repairSelected && repairKey(repairSelected) === repairKey(item,index)}" @click="selectRepair(item)"><i>!</i><span :style="coverStyle(item)"></span><b><strong x-text="itemTitle(item)"></strong><small x-text="repairMeta(item)"></small></b><em x-text="item.issue || item.kind || 'Needs review'"></em><small></small><i>Open</i></button></template><p x-show="!repairItems.length">Nothing needs repair.</p></div>
                 <aside class="gsTools gsRepairInspector">
@@ -2646,7 +2670,7 @@
           </main>
         </div>
 
-        <div class="musicDesktopV2Detail" x-show="section==='detail'&&selected" x-cloak @click.self="goBackSection()||setSection('discover')"><aside><header><button type="button" @click="goBackSection()||setSection('discover')">← Back</button><button type="button" @click="downloadRecommended()">＋ Library</button></header><span :style="coverStyle(selected||{})"></span><i x-text="isInNavidrome(selected)?'In Navidrome':'Recommended'"></i><h2 x-text="selectedTitle()"></h2><p x-text="itemSubtitle(selected)"></p><section><header><span><strong x-text="recommendedSource()?'Best source ready':'Finding the best source'"></strong><small x-text="sourceStatus||'Library is checked before connected providers.'"></small></span><i x-text="recommendedSource()?sourceLabel(recommendedSource()):'Auto'"></i></header><nav><button type="button" @click="mobileOpenSources(recommendedSource())">Choose source</button><button class="primary" type="button" :disabled="sourceLoading||!recommendedSource()" @click="canPreviewSource(recommendedSource())?toggleSourcePreview(recommendedSource()):downloadRecommended()" x-text="canPreviewSource(recommendedSource())?sourcePreviewLabel(recommendedSource()):'Import'"></button></nav></section><section><header><span><strong>Actions</strong><small>Preview, playlist, import and repair stay attached to this song.</small></span></header><nav><button type="button" @click="openCurrentPlaylistPicker()">Add to playlist</button><button type="button" @click="downloadRecommended()">Import to Navidrome</button></nav></section></aside></div>
+        <div class="musicDesktopV2Detail" x-show="!$store.app.offlineMode && (section==='detail'&&selected)" x-cloak @click.self="goBackSection()||setSection('discover')"><aside><header><button type="button" @click="goBackSection()||setSection('discover')">← Back</button><button type="button" @click="downloadRecommended()">＋ Library</button></header><span :style="coverStyle(selected||{})"></span><i x-text="isInNavidrome(selected)?'In Navidrome':'Recommended'"></i><h2 x-text="selectedTitle()"></h2><p x-text="itemSubtitle(selected)"></p><section><header><span><strong x-text="recommendedSource()?'Best source ready':'Finding the best source'"></strong><small x-text="sourceStatus||'Library is checked before connected providers.'"></small></span><i x-text="recommendedSource()?sourceLabel(recommendedSource()):'Auto'"></i></header><nav><button type="button" @click="mobileOpenSources(recommendedSource())">Choose source</button><button class="primary" type="button" :disabled="sourceLoading||!recommendedSource()" @click="canPreviewSource(recommendedSource())?toggleSourcePreview(recommendedSource()):downloadRecommended()" x-text="canPreviewSource(recommendedSource())?sourcePreviewLabel(recommendedSource()):'Import'"></button></nav></section><section><header><span><strong>Actions</strong><small>Preview, playlist, import and repair stay attached to this song.</small></span></header><nav><button type="button" @click="openCurrentPlaylistPicker()">Add to playlist</button><button type="button" @click="downloadRecommended()">Import to Navidrome</button></nav></section></aside></div>
         <div class="musicDesktopV2SourcePicker" x-show="mobileSourceOpen" x-cloak @click.self="mobileSourceOpen=false"><section><header><span><small>Choose source</small><h2 x-text="selectedTitle()"></h2><p>Your choice stays selected; PiMedia will not replace it.</p></span><button type="button" @click="mobileSourceOpen=false">×</button></header><form @submit.prevent="manualSourceSearch()"><input x-model="manualQuery" placeholder="Artist and track"><button type="submit">Search sources</button></form><template x-for="(result,index) in sourceResults" :key="'desktop-source-'+requestKey(result)+'-'+index"><article :class="{active:requestKey(result)===requestKey(selectedSource)}"><span :style="coverStyle(result)"></span><b><strong x-text="result.title||'Music source'"></strong><small x-text="resultMeta(result)"></small></b><button type="button" @click="toggleSourcePreview(result)" :disabled="!canPreviewSource(result)" x-text="sourcePreviewLabel(result)"></button><button class="primary" type="button" @click="mobileImportSource(result)">Import</button></article></template><p x-show="sourceLoading" x-text="sourceStatus"></p></section></div>
         <div class="musicDesktopV2RepairPicker" x-show="mobileRepairOpen&&repairSelected" x-cloak @click.self="mobileRepairOpen=false"><section><header><span><small>Needs review</small><h2 x-text="itemTitle(repairSelected)"></h2><p x-text="repairMeta(repairSelected)"></p></span><button type="button" @click="mobileRepairOpen=false">×</button></header><nav><button type="button" @click="ignoreRepairSelected();mobileRepairOpen=false">Keep current</button><button class="primary" type="button" @click="applyRepairSuggestion();mobileRepairOpen=false">Use suggestion</button></nav></section></div>
 
@@ -6417,8 +6441,8 @@
             <button class="mangaDesktopV2Brand" type="button" @click="PiMediaGlass.openSwitcher($el)"><span>M</span><strong>PiMedia<small>Manga</small></strong><i>⌄</i></button>
             <small class="mangaDesktopV2SideLabel">Manga</small>
             <nav class="mangaDesktopV2Nav" aria-label="Manga sections">
-              <button type="button" :class="{active:['dashboard','results','detail'].includes(section)}" @click="setSection('dashboard')"><span><svg viewBox="0 0 24 24"><path d="m4 15 8-11 8 11-8 5-8-5Z"/><path d="m8 13 4 2.5 4-2.5"/></svg></span><b><strong>Home</strong><small>Find your next series</small></b></button>
-              <button type="button" :class="{active:['library','updates','offline'].includes(section)}" @click="mangaDesktopSelectionContext='library'; setSection('library')"><span><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v18m4-14h5m-5 4h5"/></svg></span><b><strong>Library</strong><small>Following, new &amp; saved</small></b><i x-text="library.length"></i></button>
+              <button type="button" x-show="!$store.app.offlineMode" :class="{active:['dashboard','results','detail'].includes(section)}" @click="setSection('dashboard')"><span><svg viewBox="0 0 24 24"><path d="m4 15 8-11 8 11-8 5-8-5Z"/><path d="m8 13 4 2.5 4-2.5"/></svg></span><b><strong>Home</strong><small>Find your next series</small></b></button>
+              <button type="button" :class="{active:$store.app.offlineMode || ['library','updates','offline'].includes(section)}" @click="if($store.app.offlineMode) backToCinemaOfflineSeries(); else { mangaDesktopSelectionContext='library'; setSection('library') }"><span><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v18m4-14h5m-5 4h5"/></svg></span><b><strong>Library</strong><small>Following, new &amp; saved</small></b><i x-text="library.length"></i></button>
             </nav>
             <div class="mangaDesktopV2SideFoot"><section class="mangaDesktopV2Storage"><header><strong>Offline manga</strong><small x-text="offlineItems.length + ' chapters'"></small></header><span><i :style="'width:' + Math.min(100,offlineItems.length*4) + '%'"></i></span></section><button class="mangaDesktopV2Profile" type="button" @click="$store.app.openSettingsSection('account')"><span x-text="($store.app.user?.username || 'U').slice(0,1).toUpperCase()"></span><b><strong x-text="$store.app.user?.username || 'Account'"></strong><small>Private library</small></b><i>•••</i></button></div>
           </div>
@@ -6426,29 +6450,16 @@
 
         <main class="torrentCinemaMain torrentMain">
           <header class="mangaDesktopV2Top" x-show="section!=='reader'">
-            <div class="mangaDesktopV2Crumb"><small>PiMedia · Manga</small><strong x-text="mangaDesktopSectionLabel()"></strong></div>
-            <div class="mangaDesktopV2GlobalSearch" @click.outside="mangaDesktopTopSearchOpen=false"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg><input x-model="query" type="search" placeholder="Search title, creator, genre or format" @focus="mangaDesktopTopSearchOpen=true; searchSuggestionOpen=true; openSearchSuggestions()" @input="mangaDesktopTopSearchOpen=true; scheduleSearchSuggestions()" @keydown.enter.prevent="mangaDesktopTopSearchOpen=false; searchSubmit()"/><button type="button" @click="mangaDesktopTopSearchOpen=false; searchSubmit()" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg></button><section x-show="mangaDesktopTopSearchOpen && searchSuggestionOpen && (searchSuggestions.length || searchSuggestionLoading)" x-cloak><p x-show="searchSuggestionLoading">Searching enabled Manga sources…</p><template x-for="(item,index) in searchSuggestions.slice(0,7)" :key="'manga-desktop-top-search:'+index"><button type="button" @mousedown.prevent @click="mangaDesktopTopSearchOpen=false; searchSuggestionOpen=false; selectCinemaSuggestion(item)"><span class="mangaDesktopTopResultCover" :style="mangaCoverStyle(item)"></span><span><strong x-text="item.title || item.label || 'Manga'"></strong><small x-text="recommendationSeedMeta(item) || sourceLabel(item.source)"></small></span><i>↗</i></button></template></section></div>
+            <div class="mangaDesktopV2Crumb"><small>PiMedia · Manga</small><strong x-text="$store.app.offlineMode ? 'Library' : mangaDesktopSectionLabel()"></strong></div>
+            <div class="mangaDesktopV2GlobalSearch" x-show="!$store.app.offlineMode" @click.outside="mangaDesktopTopSearchOpen=false"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg><input x-model="query" type="search" placeholder="Search title, creator, genre or format" @focus="mangaDesktopTopSearchOpen=true; searchSuggestionOpen=true; openSearchSuggestions()" @input="mangaDesktopTopSearchOpen=true; scheduleSearchSuggestions()" @keydown.enter.prevent="mangaDesktopTopSearchOpen=false; searchSubmit()"/><button type="button" @click="mangaDesktopTopSearchOpen=false; searchSubmit()" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg></button><section x-show="mangaDesktopTopSearchOpen && searchSuggestionOpen && (searchSuggestions.length || searchSuggestionLoading)" x-cloak><p x-show="searchSuggestionLoading">Searching enabled Manga sources…</p><template x-for="(item,index) in searchSuggestions.slice(0,7)" :key="'manga-desktop-top-search:'+index"><button type="button" @mousedown.prevent @click="mangaDesktopTopSearchOpen=false; searchSuggestionOpen=false; selectCinemaSuggestion(item)"><span class="mangaDesktopTopResultCover" :style="mangaCoverStyle(item)"></span><span><strong x-text="item.title || item.label || 'Manga'"></strong><small x-text="recommendationSeedMeta(item) || sourceLabel(item.source)"></small></span><i>↗</i></button></template></section></div>
             <div class="mangaDesktopV2TopActions"><button type="button" @click="PiMediaGlass.openSwitcher($el)" title="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="mangaDesktopSelectionContext='offline'; setSection('offline')" title="Offline downloads"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 19h14"/></svg><i x-show="offlineItems.length" x-text="offlineItems.length"></i></button><button type="button" @click="$store.app.openSettingsSection('manga')" title="Settings"><svg viewBox="0 0 24 24"><path d="M9.5 3.8 10 2h4l.5 1.8 1.7.7 1.8-.9 2.8 2.8-.9 1.8.7 1.7 1.9.6v4l-1.9.5-.7 1.7.9 1.8-2.8 2.8-1.8-.9-1.7.7L14 22h-4l-.5-1.9-1.7-.7-1.8.9-2.8-2.8.9-1.8-.7-1.7-1.9-.5v-4l1.9-.6.7-1.7-.9-1.8L6 3.6l1.8.9Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
           </header>
-            <section class="pmOfflineShelf" x-show="$store.app.offlineMode" x-data="offlineView()"
-                     x-init="initWorkspace('manga')" x-cloak aria-label="Saved Manga">
-              <header class="pmShelfHead"><h2>Manga</h2><p>Saved on this device</p></header>
-              <div class="pmOfflineGrid">
-                <template x-for="row in workspaceRows('manga')" :key="row.key">
-                  <button type="button" @click="openWorkspaceRow(row)">
-                    <span class="pmOfflineCover" :style="desktopOfflineArtwork(row.item, row.kind)"></span>
-                    <strong x-text="row.title"></strong><small x-text="row.meta"></small>
-                  </button>
-                </template>
-              </div>
-              <p x-show="!workspaceRows('manga').length">Nothing saved on this device yet.</p>
-            </section>
-          <section class="torrentCinemaHero torrentHero mangaCinemaHero" x-show="section==='dashboard' || section==='results'" x-cloak @click="if (!$event.target.closest('.torrentCinemaSearchWrap')) searchSuggestionOpen=false" @click.outside="searchSuggestionOpen=false">
+          <section class="torrentCinemaHero torrentHero mangaCinemaHero" x-show="!$store.app.offlineMode && (section==='dashboard' || section==='results')" x-cloak @click="if (!$event.target.closest('.torrentCinemaSearchWrap')) searchSuggestionOpen=false" @click.outside="searchSuggestionOpen=false">
             <div class="mangaDesktopHeroCopy"><span class="chip blue">Discover</span><h1>What do you want to read next?</h1><p class="subtitle">Search every connected manga source, follow a series, and keep new chapters and offline reading in one private library.</p><div class="torrentCinemaSearchWrap"><form class="torrentCinemaSearch torrentSearch" @submit.prevent="searchSubmit()"><input x-model="query" data-main-search data-manga-cinema-search placeholder="Title, creator, genre or format" autocomplete="off" @focus="mangaDesktopTopSearchOpen=false; openSearchSuggestions()" @input="scheduleSearchSuggestions()" @keydown.enter.prevent="searchSubmit()"/><button type="submit" class="btn primary" :disabled="searchSuggestionLoading || !query.trim()"><span class="spinner sm" x-show="searchSuggestionLoading" aria-hidden="true"></span><span x-text="searchSuggestionLoading ? 'Searching…' : 'Search Manga'"></span></button></form><div class="torrentCinemaSuggestionDropdown torrentSuggestionDropdown mangaCinemaDropdown" x-show="searchSuggestionOpen && !mangaDesktopTopSearchOpen && (searchSuggestions.length || searchSuggestionLoading)" x-cloak><div class="mangaSmartDropdownHeader"><strong x-text="query.trim().length >= 2 ? 'Search results' : 'Recommended manga'"></strong><span x-text="searchSuggestionLoading ? 'Searching enabled sources…' : searchSuggestionStatus"></span></div><template x-for="(item,index) in searchSuggestions" :key="'manga-cinema-suggestion-'+index+'-'+(item.source_id || item.id || item.title)"><button type="button" class="torrentCinemaSuggestion torrentSuggestion" @mousedown.prevent @click="searchSuggestionOpen=false; selectCinemaSuggestion(item)"><span class="torrentCinemaSuggestionArt torrentSuggestionArt mangaCinemaThumb" :style="mangaCoverStyle(item)"></span><span class="torrentCinemaSuggestionText"><strong x-text="item.title || item.label || 'Manga result'"></strong><small x-text="recommendationSeedMeta(item) || 'Manga source result'"></small></span><span class="pill sm info" x-text="sourceLabel(item.source || '') || 'Manga'"></span></button></template><div class="torrentCinemaSkeletonRow" x-show="searchSuggestionLoading && !searchSuggestions.length"><span class="skel poster"></span><span><i class="skel skel-line lg"></i><i class="skel skel-line"></i></span></div></div></div></div>
             <div class="mangaDesktopHeroVisual" aria-hidden="true"><template x-for="(item,index) in [...recommendations,...library].slice(0,3)" :key="'manga-hero-cover-'+index+'-'+(item.source_id || item.id || item.title)"><span :class="'cover-'+index" :style="mangaCoverStyle(item)"><i x-show="!cover(item)" x-text="item.title"></i></span></template></div>
           </section>
 
-          <section class="torrentCinemaView torrentView active" x-show="section==='dashboard' || section==='results'" x-cloak>
+          <section class="torrentCinemaView torrentView active" x-show="!$store.app.offlineMode && (section==='dashboard' || section==='results')" x-cloak>
 
             <template x-if="mangaMobileContinueItem()"><button class="mangaDesktopContinueStrip" type="button" @click="mangaMobileOpenContinue(mangaMobileContinueItem())"><span class="mangaDesktopContinueCover" :style="mangaCoverStyle(mangaMobileContinueItem())"></span><span><strong x-text="'Continue reading · '+(mangaMobileContinueItem().series_title || mangaMobileContinueItem().title || 'Manga')"></strong><small x-text="mangaMobileContinueMeta(mangaMobileContinueItem())"></small><i><i :style="'width:'+Math.max(8,Math.min(100,Number(mangaMobileContinueItem().page_index || 0)*4))+'%'"></i></i></span><span class="chip green">Open reader</span></button></template>
             <div class="mangaDesktopContinueEmpty" x-show="!libraryLoading &amp;&amp; !mangaMobileContinueItem()"><span>Nothing to continue yet.</span><button type="button" @click="setSection('library')">Open library</button></div>
@@ -6527,7 +6538,7 @@
             </section>
           </section>
 
-          <section class="torrentCinemaDetailPage mangaDetailCinemaPage" x-show="section==='detail'" x-cloak>
+          <section class="torrentCinemaDetailPage mangaDetailCinemaPage" x-show="!$store.app.offlineMode && section==='detail'" x-cloak>
             <section class="panel mangaDetailHeroPanel">
               <div class="mangaDetailBackdrop" :style="mangaCoverStyle(selected || {})" aria-hidden="true"></div>
               <div class="torrentDetailHero mangaDetailHero">
@@ -6666,9 +6677,9 @@
             </div>
           </section>
 
-          <section class="torrentCinemaView torrentView active" x-show="section==='library'" x-cloak>
+          <section class="torrentCinemaView torrentView active" x-show="!$store.app.offlineMode && (section==='library')" x-cloak>
             <header class="mangaDesktopV2PageHead pmMangaHead"><div><small>Your manga</small><h1>Library</h1><p>Series you follow, newest chapters first.</p></div></header>
-            <nav class="pmLibFilter" aria-label="Library filter"><button type="button" class="on" @click="mangaDesktopSelectionContext='library'; setSection('library')">Following</button><button type="button" @click="mangaDesktopSelectionContext='updates'; setSection('updates')">New chapters <i class="pmLibCount" x-show="library.filter(item => hasUpdate(item)).length" x-text="library.filter(item => hasUpdate(item)).length"></i></button><button type="button" @click="mangaDesktopSelectionContext='offline'; setSection('offline')">Saved offline</button></nav>
+            <nav class="pmLibFilter" aria-label="Library filter" x-show="!$store.app.offlineMode"><button type="button" class="on" @click="mangaDesktopSelectionContext='library'; setSection('library')">Following</button><button type="button" @click="mangaDesktopSelectionContext='updates'; setSection('updates')">New chapters <i class="pmLibCount" x-show="library.filter(item => hasUpdate(item)).length" x-text="library.filter(item => hasUpdate(item)).length"></i></button><button type="button" @click="mangaDesktopSelectionContext='offline'; setSection('offline')">Saved offline</button></nav>
             <div class="contentGrid mangaLibraryCinemaGrid">
               <section class="panel">
                 <div class="panelHeader"><div><h3>Following</h3><p>Series you follow, newest chapters first.</p></div><button class="btn sm" type="button" @click="loadLibrary()" :disabled="libraryLoading">Refresh</button></div>
@@ -6719,9 +6730,9 @@
             </div>
           </section>
 
-          <section class="torrentCinemaView torrentView active mangaDesktopUpdatesView" x-show="section==='updates'" x-cloak>
+          <section class="torrentCinemaView torrentView active mangaDesktopUpdatesView" x-show="!$store.app.offlineMode && (section==='updates')" x-cloak>
             <header class="mangaDesktopV2PageHead"><div><small>Your manga</small><h1>Library</h1><p>Followed series with chapters you have not read yet.</p></div><button class="btn" type="button" @click="checkAll()" :disabled="libraryLoading" x-text="libraryLoading ? 'Checking…' : 'Check all'"></button></header>
-            <nav class="pmLibFilter" aria-label="Library filter"><button type="button" @click="mangaDesktopSelectionContext='library'; setSection('library')">Following</button><button type="button" class="on" @click="mangaDesktopSelectionContext='updates'; setSection('updates')">New chapters <i class="pmLibCount" x-show="library.filter(item => hasUpdate(item)).length" x-text="library.filter(item => hasUpdate(item)).length"></i></button><button type="button" @click="mangaDesktopSelectionContext='offline'; setSection('offline')">Saved offline</button></nav>
+            <nav class="pmLibFilter" aria-label="Library filter" x-show="!$store.app.offlineMode"><button type="button" @click="mangaDesktopSelectionContext='library'; setSection('library')">Following</button><button type="button" class="on" @click="mangaDesktopSelectionContext='updates'; setSection('updates')">New chapters <i class="pmLibCount" x-show="library.filter(item => hasUpdate(item)).length" x-text="library.filter(item => hasUpdate(item)).length"></i></button><button type="button" @click="mangaDesktopSelectionContext='offline'; setSection('offline')">Saved offline</button></nav>
             <div class="contentGrid mangaLibraryCinemaGrid mangaDesktopContextGrid">
               <section class="panel">
                 <div class="queueList mangaDesktopUpdateRows">
@@ -6749,13 +6760,13 @@
             </div>
           </section>
 
-          <section class="torrentCinemaView torrentView active mangaOfflineCinemaView" x-show="section==='offline'" x-cloak>
+          <section class="torrentCinemaView torrentView active mangaOfflineCinemaView" x-show="section==='offline' || ($store.app.offlineMode && section!=='reader')" x-cloak>
             <header class="mangaDesktopV2PageHead pmMangaHead"><div><small>Your manga</small><h1>Library</h1><p>Chapters saved on this device for reading offline.</p></div></header>
-            <nav class="pmLibFilter" aria-label="Library filter"><button type="button" @click="mangaDesktopSelectionContext='library'; setSection('library')">Following</button><button type="button" @click="mangaDesktopSelectionContext='updates'; setSection('updates')">New chapters <i class="pmLibCount" x-show="library.filter(item => hasUpdate(item)).length" x-text="library.filter(item => hasUpdate(item)).length"></i></button><button type="button" class="on" @click="mangaDesktopSelectionContext='offline'; setSection('offline')">Saved offline</button></nav>
-            <div class="contentGrid mangaOfflineCinemaGrid">
+            <nav class="pmLibFilter" aria-label="Library filter" x-show="!$store.app.offlineMode"><button type="button" @click="mangaDesktopSelectionContext='library'; setSection('library')">Following</button><button type="button" @click="mangaDesktopSelectionContext='updates'; setSection('updates')">New chapters <i class="pmLibCount" x-show="library.filter(item => hasUpdate(item)).length" x-text="library.filter(item => hasUpdate(item)).length"></i></button><button type="button" class="on" @click="mangaDesktopSelectionContext='offline'; setSection('offline')">Saved offline</button></nav>
+            <div class="contentGrid mangaOfflineCinemaGrid" :class="{'is-local': $store.app.offlineMode}">
               <section class="panel mangaOfflineLibraryPanel">
                 <div class="panelHeader">
-                  <div><h3 x-text="selectedOfflineGroup() ? (selected?.title || 'Saved manga') : 'Saved on this device'"></h3><p x-text="selectedOfflineGroup() ? offlineGroupMeta(selectedOfflineGroup()) : 'Chapters stored in this browser and available without the server.'"></p></div>
+                  <div><h3 x-text="selectedOfflineGroup() ? (selected?.title || 'Saved manga') : 'Downloaded manga'"></h3><p x-text="selectedOfflineGroup() ? offlineGroupMeta(selectedOfflineGroup()) : 'Chapters stored in this browser and available without the server.'" x-show="selectedOfflineGroup() || !$store.app.offlineMode"></p></div>
                   <div class="mangaCinemaActions">
                     <button class="btn sm" type="button" x-show="selectedOfflineGroup()" @click="backToCinemaOfflineSeries()">All titles</button>
                     <button class="btn sm" type="button" @click="loadOfflineItems()" :disabled="offlineLoading">
@@ -6796,7 +6807,8 @@
                   </template>
                 </div>
 
-                <div class="mangaOfflineEmptyGuide" x-show="!offlineLoading && !offlineItems.length">
+                <div class="emptyState compact" x-show="$store.app.offlineMode && !offlineLoading && !offlineItems.length"><div class="emptyStateTitle">No downloaded chapters yet</div></div>
+                <div class="mangaOfflineEmptyGuide" x-show="!$store.app.offlineMode && !offlineLoading && !offlineItems.length">
                   <span class="chip blue">Start here</span>
                   <h3>Take manga with you.</h3>
                   <p>You do not need to open every chapter first. Find a title, open its details, then choose how many chapters to download.</p>
@@ -6813,7 +6825,7 @@
                 </div>
               </section>
 
-              <section class="panel mangaOfflineStoragePanel">
+              <section class="panel mangaOfflineStoragePanel" x-show="!$store.app.offlineMode">
                 <div class="panelHeader"><div><h3>Offline storage</h3><p>Local state for this browser.</p></div><span class="chip blue">Device only</span></div>
                 <div class="mangaOfflineStorageHero">
                   <span class="chip green" x-text="offlineItems.length ? 'Ready without reception' : 'Ready to save'"></span>
@@ -9617,7 +9629,7 @@
 
   <div class="pmPError" x-show="p.error" x-cloak>
     <strong>Couldn't play this</strong><p x-text="p.error"></p>
-    <div><button type="button" class="pmPBtn pmPExit" data-no-press @click="p.close()" :disabled="p.closing" :aria-busy="p.closing"><span :class="{'pmPExitHidden': p.closing}">Close</span><span class="pmPExitSpin" x-show="p.closing" x-cloak aria-hidden="true"></span></button><button type="button" class="pmPBtn primary" x-show="p.canRetry()" @click="p.retry()">Try again</button><button type="button" class="pmPBtn" x-show="p.external?.openEmbedded &amp;&amp; !p.minimized" @click="p.tryEmbeddedYouTube()">Use YouTube player here</button></div>
+    <div><button type="button" class="pmPBtn pmPExit" data-no-press @click="p.close()" :disabled="p.closing" :aria-busy="p.closing"><span :class="{'pmPExitHidden': p.closing}">Close</span><span class="pmPExitSpin" x-show="p.closing" x-cloak aria-hidden="true"></span></button><button type="button" class="pmPBtn primary" x-show="p.canRetry()" @click="p.retry()">Try again</button></div>
   </div>
 
   <header class="pmPTop">
@@ -9744,16 +9756,16 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=327"></script>
-<script defer src="/js/api.js?v=546"></script>
-<script defer src="/js/offline.js?v=431"></script>
-<script defer src="/js/app.js?v=504"></script>
+<script defer src="/js/api.js?v=547"></script>
+<script defer src="/js/offline.js?v=432"></script>
+<script defer src="/js/app.js?v=505"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=458"></script>
-<script defer src="/js/views/watch.js?v=39"></script>
+<script defer src="/js/views/watch.js?v=40"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=435"></script>
-<script defer src="/js/views/music-cinema.js?v=465"></script>
+<script defer src="/js/views/music-cinema.js?v=466"></script>
 <script defer src="/js/views/setup.js?v=2"></script>
 <script defer src="/js/views/files.js?v=452"></script>
 <script defer src="/js/views/env-settings.js?v=2"></script>
@@ -9765,13 +9777,13 @@
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
 <script defer src="/js/glass-select.js?v=1"></script>
-<script defer src="/js/glass-shell.js?v=18"></script>
+<script defer src="/js/glass-shell.js?v=19"></script>
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
 <script defer src="/js/youtube-recommendations.js?v=12"></script>
 <script defer src="/js/youtube-profile.js?v=5"></script>
-<script defer src="/js/watch-youtube.js?v=72"></script>
-<script defer src="/js/phone/pm3.js?v=580"></script>
+<script defer src="/js/watch-youtube.js?v=73"></script>
+<script defer src="/js/phone/pm3.js?v=581"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>

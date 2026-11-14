@@ -438,7 +438,6 @@
           if (load !== this._loadSerial || this.closing) return;
           this.loading = false;
           this.error = e?.message || 'This title could not be played.';
-          if (![401, 403].includes(e?.status)) await this.tryEmbeddedYouTube();
         }
       },
 
@@ -497,15 +496,7 @@
       async runNoticeAction(action) {
         try { await action?.run?.(); } catch (e) { Alpine.store('app')?.toast?.(e?.message || 'That did not work.', 'bad'); }
       },
-      async tryEmbeddedYouTube() {
-        const external = this.external;
-        const slot = external?.inlineSlot;
-        if (!external?.openEmbedded || !slot?.isConnected || !slot.getClientRects().length || this.minimized || this.closing) return false;
-        const position = this.video()?.currentTime || this.current || 0;
-        await this.close({ keepExternalPage: true });
-        return external.openEmbedded(position);
-      },
-      canRetry() { return !this.local || !!this._localRetry; },
+      canRetry() { return (!this.local || !!this._localRetry) && !this.external?.unavailable; },
       retry() {
         if (this.external) {
           this.play(this.item?.id, { item: this.item, start: this.current, external: this.external, fresh: true, avoidSource: this._youtubeSourceId });
@@ -1121,7 +1112,6 @@
         if (this._youtubeRecovered || !this.external) {
           this.loading = this.waiting = false;
           this.error = 'YouTube’s stream stopped delivering video. Try again to resume from here.';
-          this.tryEmbeddedYouTube().catch(() => {});
           return;
         }
         const start = Math.max(0, this.video()?.currentTime || this.current || 0);
@@ -1241,10 +1231,10 @@
         release?.();
       },
 
-      async close({ keepExternalPage = false } = {}) {
+      async close() {
         if (this.closing || !this.open) return;
         this.closing = true;
-        const onClose = keepExternalPage ? null : this.external?.onClose;
+        const onClose = this.external?.onClose;
         this.controls = true;
         this.cancelUpNext();
         try {
@@ -1388,6 +1378,7 @@
         return this.desktopTorrentSection;
       },
       wSync(section) {
+        if (Alpine.store('app')?.offlineMode) return;
         if (this.wTitle) this.wTitle = null;
         if (section === 'home' && !this.wHome && !this.wHomeLoading) this.wLoadHome();
         if (section === 'movies' || section === 'shows') {
@@ -1396,7 +1387,7 @@
         }
       },
       async wLoadHome(force = false) {
-        if (this.wHomeLoading) return;
+        if (this.wHomeLoading || Alpine.store('app')?.offlineMode) return;
         this.wHomeLoading = true;
         this.wHomeError = '';
         try {
@@ -1407,6 +1398,7 @@
         } finally { this.wHomeLoading = false; }
       },
       async wLoadGrid(more = false) {
+        if (Alpine.store('app')?.offlineMode) return;
         this.wGridLoading = true;
         try {
           const data = await API.watchLibrary({ type: this.wGridType, sort: this.wGridSort, q: this.wGridQuery, start: more ? this.wGrid.length : 0, limit: 60 });
