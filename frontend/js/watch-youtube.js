@@ -2033,7 +2033,9 @@
             data = await API.ytPlay(item.id, height, fresh, avoid);
           } catch (error) {
             try {
-              if (fresh || ![502, 503, 504].includes(error.status) || watch.watchCurrent !== current || player.closing) throw error;
+              const reason = error.data?.detail?.code;
+              if (fresh || ['YOUTUBE_UPSTREAM_CHECK', 'YOUTUBE_MEDIA_DNS'].includes(reason)
+                  || ![502, 503, 504].includes(error.status) || watch.watchCurrent !== current || player.closing) throw error;
               await new Promise(resolve => setTimeout(resolve, 500));
               if (watch.watchCurrent !== current || player.closing) throw error;
               data = await API.ytPlay(item.id, height, true, avoid);

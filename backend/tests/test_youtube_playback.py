@@ -192,3 +192,27 @@ async def test_members_only_error_is_permanent_and_safe_to_hide(monkeypatch):
         "code": "YOUTUBE_RESTRICTED",
         "message": "This YouTube video is for channel members.",
     }
+
+
+@pytest.mark.asyncio
+async def test_media_dns_failure_reports_why_public_video_cannot_start(monkeypatch):
+    import socket
+    import httpx
+
+    async def resolve(*args):
+        return {"protocol": "https", "height": 1080, "url": "https://media.googlevideo.com/video"}
+
+    async def prepare(*args):
+        try:
+            raise socket.gaierror(socket.EAI_NONAME, "hostname unknown")
+        except socket.gaierror:
+            raise httpx.ConnectError("resolver failed") from None
+
+    monkeypatch.setattr(playback, "_sources", playback.OrderedDict())
+    monkeypatch.setattr(playback, "_source_tasks", {})
+    monkeypatch.setattr(playback, "_resolve", resolve)
+    monkeypatch.setattr(playback, "_prepare_source", prepare)
+    with pytest.raises(HTTPException) as error:
+        await playback.open_session("yt-dlp", "aqz-KE-bpKQ", "viewer")
+    assert error.value.status_code == 502
+    assert error.value.detail["code"] == "YOUTUBE_MEDIA_DNS"

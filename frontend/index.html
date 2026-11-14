@@ -68,7 +68,7 @@
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
   <link rel="stylesheet" href="/css/glass-sweep.css?v=6" />
   <link rel="stylesheet" href="/css/glass.css?v=19" />
-  <link rel="stylesheet" href="/css/glass-pages.css?v=25" />
+  <link rel="stylesheet" href="/css/glass-pages.css?v=26" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=29" />
   <link rel="stylesheet" href="/css/watch.css?v=21" />
@@ -81,7 +81,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '686';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '687';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -243,10 +243,10 @@
 <template x-if="$store.app.authed && $store.app.mobileSetupOpen">
   <section class="loginScreen pmPhoneSetup" aria-labelledby="pmPhoneSetupTitle">
     <form class="pmPhoneSetupForm" @submit.prevent="$store.app.savePhoneSetup()">
-      <header><h1 id="pmPhoneSetupTitle">What do you use?</h1><p>Choose what to show on your phone. You can change this in Appearance.</p></header>
+      <header><h1 id="pmPhoneSetupTitle">What do you use?</h1><p>Choose shortcuts for your mobile dock. You can change these in Appearance.</p></header>
       <div class="pmPhoneSetupList">
-        <template x-for="item in [['watch','Watch','Movies, TV shows and anime','torrent_cinema'],['music','Music','Your music and requests','music_cinema'],['books','Books','Ebooks and audiobooks','books'],['manga','Manga','Series and saved chapters','manga_cinema'],['notifications','Notifications','Download and library updates','activity']]" :key="item[0]">
-          <label><span class="pmPhoneSetupIcon" :class="{alerts:item[0]==='notifications'}"><svg viewBox="0 0 24 24" aria-hidden="true" x-html="$store.app.mobileAppIcon(item[3])"></svg></span>
+        <template x-for="item in [['watch','Watch','Movies, TV shows and anime','torrent_cinema'],['music','Music','Your music and requests','music_cinema'],['books','Books','Ebooks and audiobooks','books'],['manga','Manga','Series and saved chapters','manga_cinema']]" :key="item[0]">
+          <label><span class="pmPhoneSetupIcon"><svg viewBox="0 0 24 24" aria-hidden="true" x-html="$store.app.mobileAppIcon(item[3])"></svg></span>
             <span><strong x-text="item[1]"></strong><small x-text="item[2]"></small></span>
             <input type="checkbox" role="switch" x-model="$store.app.mobileSetupChoices[item[0]]">
           </label>
@@ -9758,7 +9758,7 @@
 <script defer src="/js/shader.js?v=327"></script>
 <script defer src="/js/api.js?v=547"></script>
 <script defer src="/js/offline.js?v=432"></script>
-<script defer src="/js/app.js?v=505"></script>
+<script defer src="/js/app.js?v=506"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=458"></script>
@@ -9782,8 +9782,8 @@
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
 <script defer src="/js/youtube-recommendations.js?v=12"></script>
 <script defer src="/js/youtube-profile.js?v=5"></script>
-<script defer src="/js/watch-youtube.js?v=73"></script>
-<script defer src="/js/phone/pm3.js?v=581"></script>
+<script defer src="/js/watch-youtube.js?v=74"></script>
+<script defer src="/js/phone/pm3.js?v=582"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>
