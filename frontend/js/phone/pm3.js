@@ -802,7 +802,7 @@
       aria-label="Open offline downloads: ${esc(job.title)}${progress > 1 ? ', ' + progress + '%' : ''}">
       ${art}<span class="downloadNoticeText"><strong>${esc(job.title)}</strong><small>${esc(job.subtitle || 'Preparing download')}${jobs.length > 1 ? ' · +' + (jobs.length - 1) : ''}</small>
       ${bar(progress, { cls: progress > 1 ? '' : 'downloadPending' })}</span>
-      ${progress > 1 ? `<span class="downloadNoticePercent">${progress}%</span>` : ''}${ic('chev')}</button>`;
+      <span class="downloadNoticePercent">${progress > 1 ? progress + '%' : ''}</span>${ic('chev')}</button>`;
   }
   function toastHTML(t) {
     return `<div class="toast${ios() ? ' glass' : ''}${t === shownToast ? ' still' : ''}${t.btn ? ' tact' : ''}">${ios() ? ic(t.ic || 'check') : ''}<span>${esc(t.m)}</span>${t.btn ? `<button class="tbtn"${act('toastgo')}>${esc(t.btn)}</button>` : ''}</div>`;
@@ -1435,7 +1435,7 @@
       if (!o) { oldP.appendChild(n); return; }
       if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) { o.replaceWith(n); return; }
       if (o.nodeType !== 1) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; return; }
-      if (o === scrub?.el) return;
+      if (o === scrub?.el || o === downloadNoticeSwipe?.el) return;
       if (o.nodeName === 'IMG') {
         const src = n.getAttribute('src');
         if (src !== o.getAttribute('src') && src !== o.dataset.fail) o.replaceWith(n);
@@ -4706,7 +4706,7 @@
     const notice = tgt?.closest?.('[data-download-notice]');
     if (t && notice && e.touches.length === 1) {
       swipe = null;
-      downloadNoticeSwipe = { x: t.clientX, y: t.clientY, id: notice.dataset.downloadNotice };
+      downloadNoticeSwipe = { x: t.clientX, y: t.clientY, id: notice.dataset.downloadNotice, el: notice };
       return;
     }
     mswipe = null;
@@ -4726,6 +4726,15 @@
   // Once the gesture clearly goes the right way, the page starts to follow
   // the finger; until then a scroll can still win.
   function onTouchMove(e) {
+    if (downloadNoticeSwipe) {
+      const touch = e.touches[0];
+      if (touch && canAnimate()) {
+        const dx = touch.clientX - downloadNoticeSwipe.x;
+        const dy = Math.min(0, touch.clientY - downloadNoticeSwipe.y);
+        downloadNoticeSwipe.el.style.translate = `${dx}px ${dy}px`;
+      }
+      return;
+    }
     if (mswipe) { miniMove(e); return; }
     if (!swipe) return;
     const t = e.touches[0];
@@ -4773,7 +4782,16 @@
       if (e.type === 'touchend' && touch &&
           (Math.abs(touch.clientX - start.x) > 45 || start.y - touch.clientY > 35)) {
         dismissedDownloadNotices.add(start.id);
-        render(true);
+        if (canAnimate() && start.el.isConnected) {
+          const dx = touch.clientX - start.x;
+          const dy = touch.clientY - start.y;
+          const exit = Math.abs(dx) > Math.abs(dy) ? `${Math.sign(dx) * 110}% 0px` : '0px -100%';
+          const motion = start.el.animate([{ opacity: 1 }, { translate: exit, opacity: 0 }],
+            { duration: 160, easing: 'ease-out', fill: 'forwards' });
+          motion.finished.then(() => render(true), () => render(true));
+        } else render(true);
+      } else {
+        start.el.style.removeProperty('translate');
       }
       return;
     }

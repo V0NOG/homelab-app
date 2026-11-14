@@ -1038,3 +1038,12 @@ label.sfield { cursor: text; }
 .downloadPending i { width: 30% !important; animation: downloadPending 1.3s ease-in-out infinite alternate; }
 @keyframes downloadPending { from { transform: translateX(0); } to { transform: translateX(230%); } }
 @media (prefers-reduced-motion: reduce) { .downloadPending i { animation: none; } }
+
+.ios .downloadNotice, .android .downloadNotice { animation: downloadNoticeIn 180ms ease-out; }
+.downloadNoticePercent { min-width: 3ch; text-align: end; font-variant-numeric: tabular-nums; }
+.downloadNoticeText .bar:not(.downloadPending) i { transition: width 180ms ease-out; }
+@keyframes downloadNoticeIn { from { opacity: 0; translate: 0 -6px; } to { opacity: 1; translate: 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ios .downloadNotice, .android .downloadNotice { animation: none; }
+  .downloadNoticeText .bar i { transition: none; }
+}
