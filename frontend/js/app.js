@@ -2654,7 +2654,7 @@ document.addEventListener('alpine:init', () => {
       // The pause that close() sends while switching songs does not count.
       // (By the time that event arrives the element is already playing the
       // next song, so paused is false.)
-      if (this._shouldAutoplay && pmXf.tail) return;
+      if (pmXf.tail && (this._xfAdvancing || this._shouldAutoplay || !this._audioEl?.paused)) return;
       if (pmXf.tail && this._audioEl?.paused) this._xfStopTail();
       else if (pmXf.buf?.el && this._audioEl?.paused) { this._xfDropBuf(); this._xfStopElement(); }
       this.playing = false;
@@ -3471,7 +3471,7 @@ document.addEventListener('alpine:init', () => {
       // Without volume control the main element can't dip, so the ending
       // comes in almost at once and the main element switches right away.
       const ramp = canDip ? 0.12 : 0.02;
-      const F = this.crossfadeFadeLength();
+      const F = this.item?.provider === 'offline' ? this.crossfadeSeconds : this.crossfadeFadeLength();
       let src = null, gain, tailLen;
       try {
         const t0 = ctx.currentTime + lead;
@@ -3519,7 +3519,15 @@ document.addEventListener('alpine:init', () => {
         const k = canDip ? Math.max(0, Math.min(1, (performance.now() - begin) / 120)) : 1;
         if (canDip) { try { a.volume = vol * (1 - k); } catch {} }
         if (k < 1) { tail.timer = setTimeout(step, 15); return; }
-        if (canDip && ctx.currentTime <= tail.ctxStart + 0.1) { try { a.volume = vol; } catch {} this._xfFail(key, 'Audio was locked: tap play or pause once.'); this._xfStopTail(); return; }
+        // Wait for the audio clock to reach the outgoing tail before switching
+        // sources. A wall-clock timer can fire early on mobile Web Audio.
+        if (ctx.currentTime < tail.ctxStart + lead + ramp) {
+          if (performance.now() - begin < 500) { tail.timer = setTimeout(step, 15); return; }
+          try { a.volume = vol; } catch {}
+          this._xfFail(key, 'The outgoing fade could not start in time.');
+          this._xfStopTail();
+          return;
+        }
         this._xfSwitchedAt = Date.now();
         this._xfAdvancing = true;
         try { this.next(); } finally { this._xfAdvancing = false; }
