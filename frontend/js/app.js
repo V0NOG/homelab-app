@@ -1405,11 +1405,13 @@ document.addEventListener('alpine:init', () => {
       try {
         const rows = JSON.parse(localStorage.getItem('hl_offline_downloads') || '[]') || [];
         this.items = rows.map(item => {
-          if (item?.controlKind === 'manga' && ['active', 'queued', 'paused', 'pausing', 'cancelling'].includes(item.status)) {
+          if (['active', 'queued', 'pausing', 'cancelling'].includes(item?.status) ||
+              (item?.controlKind === 'manga' && item.status === 'paused')) {
             return {
               ...item,
               status: 'interrupted',
-              subtitle: 'The page was reloaded before this download finished. Start it again to continue with unsaved chapters.',
+              subtitle: 'The app closed before this download finished.',
+              error: '',
               pausable: false,
               resumable: false,
               cancelable: false,
@@ -1436,7 +1438,7 @@ document.addEventListener('alpine:init', () => {
         progress: Number(item.progress ?? existing?.progress ?? 0),
         done: Number(item.done ?? existing?.done ?? 0),
         total: Number(item.total ?? existing?.total ?? 0),
-        error: item.error ?? existing?.error ?? '',
+        error: item.error ?? (item.status === 'active' || item.status === 'done' ? '' : existing?.error) ?? '',
         root: item.root || existing?.root || '',
         rel: item.rel || item.path || existing?.rel || '',
         cancelable: item.cancelable ?? existing?.cancelable ?? false,
@@ -1491,6 +1493,13 @@ document.addEventListener('alpine:init', () => {
       window.PiMediaMangaDownloadControls?.get?.(id)?.cancel?.();
       this.upsert({ ...item, status: 'cancelling', pausable: false, resumable: false });
       window.dispatchEvent(new CustomEvent('pimedia:offline-download-control', { detail: { id, action: 'cancel' } }));
+    },
+    dismissFailed(ids) {
+      const selected = new Set(ids);
+      this.items = this.items.filter(item =>
+        !selected.has(item.id) || !['failed', 'interrupted'].includes(item.status));
+      this.persist();
+      window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed'));
     },
     clearDone() {
       this.items = this.items.filter(item => !['done', 'failed', 'cancelled', 'interrupted'].includes(item.status));

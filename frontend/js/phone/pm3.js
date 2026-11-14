@@ -2111,14 +2111,18 @@
       const k = offline ? 'phone' : selectedPageTab('dl', p);
       let h = '';
       if (k === 'phone') {
-        const saves = (store('offlineDownloads')?.items || []).filter(item =>
-          ['active', 'queued', 'paused', 'failed'].includes(item.status) &&
-          (!item.id?.startsWith('youtube-offline:') || item.id.startsWith('youtube-offline:' + API.cacheIdentity() + ':')));
-        if (saves.length) h += group(saves.map(item => row({
-          tile: [item.status === 'failed' ? 'warn' : 'dl', '#ff8d28'], t: item.title, s: item.error || item.subtitle,
-          x: item.status === 'active' ? bar(item.progress || 1, { wavy: 1 }) : '',
-          ...(item.id?.startsWith('youtube-offline:') ? { chev: 1, sheet: 'youtubeDownload', p: { id: item.id } } : {}),
-        })), { h: 'Offline downloads' });
+        const saves = deviceDownloadJobs();
+        const failed = saves.filter(isFailedDownload);
+        if (saves.length) h += group([
+          ...saves.map(item => row({
+            tile: [isFailedDownload(item) ? 'warn' : 'dl', '#ff8d28'],
+            t: item.title, s: downloadStatus(item),
+            x: item.status === 'active' ? bar(item.progress || 1, { wavy: 1 }) : '',
+            ...(isFailedDownload(item) || item.id.startsWith('youtube-offline:')
+              ? { chev: 1, sheet: 'offlineDownload', p: { id: item.id } } : {}),
+          })),
+          failed.length ? row({ icon: 'trash', t: 'Clear failed downloads', act: 'clearFailedOfflineDownloads' }) : '',
+        ], { h: 'Offline downloads' });
         need('offline', loadOffline, 15000);
         const c = app()?.offlineMediaCounts || {};
         const videos = offRows().filter(row => row.k === 'video').length;
@@ -3125,15 +3129,39 @@
       });
     },
   };
-  SH.youtubeDownload = p => {
-    const job = (store('offlineDownloads')?.items || []).find(item => item.id === p.id);
-    if (!job) return { title: 'YouTube download', body: '' };
-    const active = job.status === 'active' || job.status === 'queued';
-    const actions = active ? [['pause', 'Pause']] : [['retry', job.status === 'paused' ? 'Resume download' : 'Restart download']];
-    if (job.status !== 'done') actions.push(['cancel', 'Cancel download']);
-    return { title: job.title, body: group(actions.map(([action, title]) =>
-      row({ icon: action === 'pause' ? 'pause' : action === 'cancel' ? 'x' : 'dl',
-        t: title, act: 'youtubeDownloadControl', p: { id: job.id, action, title: job.title } }))) };
+  function deviceDownloadJobs() {
+    const youtubePrefix = 'youtube-offline:' + API.cacheIdentity() + ':';
+    return (store('offlineDownloads')?.items || []).filter(item =>
+      item?.id && (isFailedDownload(item) || ['active', 'queued', 'paused'].includes(item.status)) &&
+      (!item.id.startsWith('youtube-offline:') || item.id.startsWith(youtubePrefix)));
+  }
+
+  function isFailedDownload(item) {
+    return item.status === 'failed' || item.status === 'interrupted';
+  }
+
+  function downloadStatus(item) {
+    if (item.status === 'interrupted') return 'Download interrupted';
+    if (item.status !== 'failed') return item.subtitle;
+    const error = String(item.error || '').trim();
+    return !error || /^(load failed|failed to fetch|networkerror when attempting to fetch resource\.?)$/i.test(error)
+      ? 'Download couldn’t finish' : error;
+  }
+
+  SH.offlineDownload = p => {
+    const job = deviceDownloadJobs().find(item => item.id === p.id);
+    if (!job) return { title: 'Offline download', body: '' };
+    const actions = [];
+    const failed = isFailedDownload(job);
+    if (job.id.startsWith('youtube-offline:')) {
+      if (job.status === 'active' || job.status === 'queued') actions.push(['pause', 'Pause', 'pause']);
+      else actions.push(['retry', job.status === 'paused' ? 'Resume download' : 'Restart download', 'dl']);
+      if (!failed) actions.push(['cancel', 'Cancel download', 'x']);
+    }
+    if (failed) actions.push(['dismiss', 'Remove from list', 'trash']);
+    return { title: job.title, body: group(actions.map(([action, title, icon]) =>
+      row({ icon, t: title, act: 'offlineDownloadControl', p: { id: job.id, action, title: job.title } })),
+      { f: failed ? downloadStatus(job) : '' }) };
   };
   SH.offdel = p => {
     const r = (LISTS.off || [])[+p.i] || {};
@@ -4084,9 +4112,13 @@
         Promise.resolve(vw.saveBookOffline(it)).then(r => { refresh('offline'); toast(r === null ? 'Already saved or saving' : 'Saved to this phone'); }).catch(e => toast(e.message || "Couldn't save it"));
         break;
       }
-      case 'youtubeDownloadControl':
+      case 'clearFailedOfflineDownloads':
+        store('offlineDownloads')?.dismissFailed(deviceDownloadJobs().filter(isFailedDownload).map(item => item.id));
+        break;
+      case 'offlineDownloadControl':
         closeSheet();
-        window.PiMediaYouTubeOffline?.act(p.id, p.action, p.title);
+        if (p.action === 'dismiss') store('offlineDownloads')?.dismissFailed([p.id]);
+        else window.PiMediaYouTubeOffline?.act(p.id, p.action, p.title);
         break;
       case 'offopen': offlineOpen(p); break;
       case 'songsaveall': {
