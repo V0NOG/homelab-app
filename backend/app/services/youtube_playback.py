@@ -242,7 +242,7 @@ async def open_session(binary: str, video_id: str, owner: str, height: int = 108
     if isinstance(formats, list) and len(formats) == 1 and isinstance(formats[0], dict) and formats[0].get("protocol") == "https":
         direct = media_url(formats[0].get("url") or "")
     elif (not isinstance(formats, list) or len(formats) not in (1, 2)
-          or any(not isinstance(fmt, dict) or not str(fmt.get("protocol", "")).startswith("m3u8") for fmt in ([] if direct else formats))):
+          or any(not isinstance(fmt, dict) or not str(fmt.get("protocol", "")).startswith("m3u8") for fmt in formats)):
         raise HTTPException(422, "This video is unavailable in the PiMedia player.")
     headers = {
         k: v for k, v in (info.get("http_headers") or {}).items()
@@ -250,7 +250,7 @@ async def open_session(binary: str, video_id: str, owner: str, height: int = 108
     }
     try:
         async with httpx.AsyncClient(timeout=5, trust_env=False, follow_redirects=False) as client:
-            responses = await asyncio.gather(*(_get(client, fmt.get("url") or "", headers) for fmt in formats))
+            responses = await asyncio.gather(*(_get(client, fmt.get("url") or "", headers) for fmt in ([] if direct else formats)))
         tracks = {
             track: rewrite_playlist(response.text, str(response.url), track)
             for track, response in zip(("video", "audio"), responses)
