@@ -442,7 +442,7 @@ def test_frontend_lists_tabs_goodreads_and_cover_fallbacks_exist():
     assert "Import Goodreads" in html and "goodreadsFile" in books_js
     assert "has-file" in html and "goodreadsFileInput" in html and "goodreadsFileName = ''" in books_js
     assert "userLists:" in api and "goodreadsImport:" in api and "userListMove:" in api and "userListRename:" in api
-    assert "PiMedia · Books" in html
+    assert "Atrium · Books" in html
     assert '@click="selectListBook(item)"' in html
     assert "renameSelectedList()" in html and "Remove from list" in html
     assert "createDefaultList" in torrents_js and "createDefaultList" in books_js

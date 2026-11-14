@@ -127,7 +127,7 @@ function envSettings() {
         this.envPendingRestart = true;
         this.envDrafts = {};
         this.envRevealed = {};
-        Alpine.store('app').toast(message + '. Restart PiMedia to apply.', 'ok');
+        Alpine.store('app').toast(message + '. Restart Atrium to apply.', 'ok');
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Could not save', 'bad');
       } finally {
@@ -136,7 +136,7 @@ function envSettings() {
     },
 
     async envRestart() {
-      if (!await Alpine.store('app').confirm({ title: 'Restart PiMedia?', message: 'Everyone using PiMedia is disconnected for a few seconds. Pages reconnect by themselves.', confirmLabel: 'Restart', icon: 'restart' })) return;
+      if (!await Alpine.store('app').confirm({ title: 'Restart Atrium?', message: 'Everyone using Atrium is disconnected for a few seconds. Pages reconnect by themselves.', confirmLabel: 'Restart', icon: 'restart' })) return;
       this.envRestarting = true;
       try {
         await API.adminEnvRestart();
@@ -157,7 +157,7 @@ function envSettings() {
       this.envRestarting = false;
       this.envPendingRestart = false;
       await this.envLoad(true);
-      Alpine.store('app').toast('PiMedia restarted with the new settings', 'ok');
+      Alpine.store('app').toast('Atrium restarted with the new settings', 'ok');
     },
 
     envSourceLabel(item) {

@@ -346,7 +346,7 @@ async def kobo_test_device(device_id: str, request: Request):
     return JSONResponse({
         "online": online,
         "message": "Receiver is online" if online
-        else "Receiver page is not open — open the PiMedia Kobo URL on your Kobo and keep it on screen.",
+        else "Receiver page is not open — open the Atrium Kobo URL on your Kobo and keep it on screen.",
         "last_seen": dev.get("last_seen"),
     })
 
@@ -356,7 +356,7 @@ def _FRIEND_HTML_ERROR(message: str) -> str:
     msg = escape(message or "This Kobo link is not available.")
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PiMedia Kobo</title><style>body{{font-family:Georgia,"Times New Roman",serif;margin:0;padding:24px;color:#1a1a1a}}.card{{border:2px solid #1a1a1a;border-radius:10px;padding:18px;max-width:640px}}</style></head>
+<title>Atrium Kobo</title><style>body{{font-family:Georgia,"Times New Roman",serif;margin:0;padding:24px;color:#1a1a1a}}.card{{border:2px solid #1a1a1a;border-radius:10px;padding:18px;max-width:640px}}</style></head>
 <body><div class="card"><h1>Kobo link unavailable</h1><p>{msg}</p><p>This link may have expired or been revoked by the sender.</p></div></body></html>"""
 
 
@@ -371,7 +371,7 @@ def _FRIEND_HTML(tr: dict[str, Any], download_url: str) -> str:
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PiMedia &rarr; Kobo</title>
+<title>Atrium &rarr; Kobo</title>
 <style>
 *{{box-sizing:border-box;-webkit-text-size-adjust:100%}}body{{font-family:Georgia,"Times New Roman",serif;margin:0;padding:18px;background:#fff;color:#1a1a1a;line-height:1.5}}
 h1{{font-size:24px;margin:0 0 6px}}.sub{{color:#555;font-size:15px;margin:0 0 18px}}.card{{border:2px solid #1a1a1a;border-radius:10px;padding:18px;margin:0 0 16px;max-width:720px}}
@@ -381,7 +381,7 @@ h1{{font-size:24px;margin:0 0 6px}}.sub{{color:#555;font-size:15px;margin:0 0 18
 </head>
 <body>
 <div class="card">
-  <h1>Book from PiMedia</h1>
+  <h1>Book from Atrium</h1>
   <p class="sub">Temporary Kobo delivery link. It expires in about {mins} minute{'s' if mins != 1 else ''}.</p>
   <div class="muted">Reference code</div>
   <div class="code">{code}</div>
@@ -398,7 +398,7 @@ _RECEIVER_HTML = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PiMedia &rarr; Kobo</title>
+<title>Atrium &rarr; Kobo</title>
 <style>
 * { box-sizing: border-box; -webkit-text-size-adjust: 100%; }
 body { font-family: Georgia, "Times New Roman", serif; margin: 0; padding: 18px;
@@ -423,20 +423,20 @@ li { margin: 4px 0; }
 </style>
 </head>
 <body>
-<h1>PiMedia &rarr; Kobo</h1>
+<h1>Atrium &rarr; Kobo</h1>
 <p class="sub">Keep this page open while you send books.</p>
 
 <div class="card" id="pairCard">
   <div class="muted">Your pairing code</div>
   <div class="code" id="code">------</div>
-  <div class="muted">In PiMedia, open <b>Settings &rarr; E-Readers &rarr; Kobo</b>, choose
+  <div class="muted">In Atrium, open <b>Settings &rarr; E-Readers &rarr; Kobo</b>, choose
   <b>Pair Kobo</b>, and enter this code. The code expires &mdash; tap below for a new one.</div>
   <button type="button" onclick="newCode()">New code</button>
 </div>
 
 <div class="card" id="pairedCard" style="display:none">
   <div class="status"><span class="dot on"></span><span id="devName">Paired</span></div>
-  <div class="muted">This Kobo is paired. Send a book from PiMedia and it will appear below.</div>
+  <div class="muted">This Kobo is paired. Send a book from Atrium and it will appear below.</div>
 </div>
 
 <div class="card" id="dlCard" style="display:none">
@@ -450,7 +450,7 @@ li { margin: 4px 0; }
   <ol class="muted">
     <li>Keep this page open and on Wi-Fi.</li>
     <li>Pair once using the code above.</li>
-    <li>In PiMedia, search a book and choose <b>Send to Kobo</b>.</li>
+    <li>In Atrium, search a book and choose <b>Send to Kobo</b>.</li>
     <li>Tap the download link that appears here.</li>
   </ol>
 </div>

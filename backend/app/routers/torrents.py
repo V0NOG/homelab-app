@@ -512,7 +512,7 @@ async def _personalized_torrent_sections(
         section = await _torrent_recommendation_section(
             section_id,
             title or fallback_title,
-            "Blended from your Jellyfin watches and likes, PiMedia lists and download history",
+            "Blended from your Jellyfin watches and likes, Atrium lists and download history",
             grouped[kind],
             media_type=kind,
             limit=limit,

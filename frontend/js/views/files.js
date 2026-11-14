@@ -738,7 +738,7 @@ function filesView() {
         sub: data.filename || item.name || 'File',
         summary: iosPwa
           ? 'iOS installed apps do not reliably save large movie files. Copy this link, open Safari, paste it, then use Safari Downloads or Files.'
-          : 'Tap Open Download. iPhone may save it through Safari Downloads or Files instead of showing a PiMedia notification.',
+          : 'Tap Open Download. iPhone may save it through Safari Downloads or Files instead of showing a Atrium notification.',
         facts,
       }, actions);
     },

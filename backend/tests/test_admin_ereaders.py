@@ -741,7 +741,7 @@ def test_kobo_public_hostname_is_route_limited(monkeypatch, tmp_path):
 
     receiver = client.get("/kobo", headers={"host": "kobo.example.com"})
     assert receiver.status_code == 200
-    assert "PiMedia" in receiver.text and "Kobo" in receiver.text
+    assert "Atrium" in receiver.text and "Kobo" in receiver.text
 
     local = client.get("/api/v1/kobo/status", headers={"Authorization": f"Bearer {_token()}"})
     assert local.status_code == 200
@@ -814,7 +814,7 @@ def test_frontend_admin_ereader_and_mobile_search_guards():
     assert "koboPublicAllowedPaths" in html
     assert "koboPreferredReceiverUrl" in html and "eReaderButtonLabel" in books_js
     assert "notifyEReadersChanged" in services_js and "pimedia:ereaders-changed" in services_js
-    assert "Add PiMedia to Amazon's Approved Email List" in html
+    assert "Add Atrium to Amazon's Approved Email List" in html
     assert "Copy diagnostics" in html
     assert "http://192.168" not in api and "pimedia.local" not in api and "localhost" not in api
 

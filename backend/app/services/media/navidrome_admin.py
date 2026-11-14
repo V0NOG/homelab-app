@@ -63,7 +63,7 @@ def capabilities() -> dict[str, Any]:
         "delete": enabled,
         "note": "" if enabled else (
             "Navidrome automation needs NAVIDROME_ADMIN_USERNAME and NAVIDROME_ADMIN_PASSWORD. "
-            "Until configured, PiMedia can only show linked Navidrome credentials."
+            "Until configured, Atrium can only show linked Navidrome credentials."
         ),
     }
 

@@ -215,7 +215,7 @@ document.addEventListener('alpine:init', () => {
       ...item,
       id: `smart-${item.target}`,
       label: `Search ${item.label} for “${q}”`,
-      hint: item.target === 'files' ? 'Find files and folders across PiMedia roots' : 'Open the dropdown results and choose an item',
+      hint: item.target === 'files' ? 'Find files and folders across Atrium roots' : 'Open the dropdown results and choose an item',
     }));
     return routes.map(item => ({
       ...item,

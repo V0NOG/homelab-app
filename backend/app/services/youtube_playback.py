@@ -110,7 +110,7 @@ def caption_tracks(info: dict) -> list[tuple[dict, str]]:
 
 def rewrite_playlist(text: str, source: str, track: str = "video") -> tuple[str, tuple[str, ...]]:
     if not text.startswith("#EXTM3U") or "#EXT-X-ENDLIST" not in text:
-        raise HTTPException(422, "This video is unavailable in the PiMedia player.")
+        raise HTTPException(422, "This video is unavailable in the Atrium player.")
     lines, segments = [], []
     for raw in text.splitlines():
         line = raw.strip()
@@ -126,7 +126,7 @@ def rewrite_playlist(text: str, source: str, track: str = "video") -> tuple[str,
             suffix = "aac" if track == "audio" else "ts"
             lines.append(f"{track}/segments/{len(segments) - 1}.{suffix}")
     if not segments or len(segments) > 10000:
-        raise HTTPException(422, "This video is unavailable in the PiMedia player.")
+        raise HTTPException(422, "This video is unavailable in the Atrium player.")
     return "\n".join(lines) + "\n", tuple(segments)
 
 
@@ -171,21 +171,21 @@ async def _resolve(binary: str, video_id: str, height: int) -> dict:
         if b"sign in to confirm" in diagnostic and b"bot" in diagnostic:
             logger.info("YouTube playback %s: upstream verification required", video_id)
             raise HTTPException(502, detail={"code": "YOUTUBE_UPSTREAM_CHECK",
-                                            "message": "YouTube asked PiMedia’s server to verify its connection."})
+                                            "message": "YouTube asked Atrium’s server to verify its connection."})
         if any(marker in diagnostic for marker in (b"timed out", b"temporary failure", b"connection reset")):
             logger.info("YouTube playback %s: resolver network failure", video_id)
-            raise HTTPException(504, "PiMedia timed out getting the video’s stream from YouTube.")
+            raise HTTPException(504, "Atrium timed out getting the video’s stream from YouTube.")
         logger.info("YouTube playback %s: extraction failed", video_id)
-        raise HTTPException(422, "PiMedia couldn’t get a stream for this YouTube video.")
+        raise HTTPException(422, "Atrium couldn’t get a stream for this YouTube video.")
     try:
         info = json.loads(output)
     except ValueError as exc:
         raise HTTPException(502, "YouTube returned an invalid video source.") from exc
     if not isinstance(info, dict) or info.get("has_drm") or info.get("is_live"):
-        raise HTTPException(422, "This video is unavailable in the PiMedia player.")
+        raise HTTPException(422, "This video is unavailable in the Atrium player.")
     if info.get("availability") in RESTRICTED_AVAILABILITY:
         message = ("This YouTube video is for channel members." if info["availability"] == "subscriber_only"
-                   else "This YouTube video requires access that PiMedia does not have.")
+                   else "This YouTube video requires access that Atrium does not have.")
         raise restricted_video(message)
     return info
 
@@ -352,8 +352,8 @@ async def _load_source(key: tuple[str, str, int], avoid: str = ""):
             if all(_is_dns_failure(exc) for exc in failures):
                 logger.info("YouTube playback %s: media hostname could not resolve", key[1])
                 raise HTTPException(502, detail={"code": "YOUTUBE_MEDIA_DNS",
-                                                "message": "PiMedia’s server could not resolve YouTube’s video addresses."}) from error
-            raise HTTPException(502, "PiMedia could not connect to YouTube’s video servers.") from error
+                                                "message": "Atrium’s server could not resolve YouTube’s video addresses."}) from error
+            raise HTTPException(502, "Atrium could not connect to YouTube’s video servers.") from error
         raise HTTPException(502, "YouTube offered streams, but none delivered playable media.") from error
     finally:
         _source_tasks.pop((key, avoid), None)
@@ -436,7 +436,7 @@ async def _prepare_source(info: dict, formats: list):
         direct = media_url(formats[0].get("url") or "")
     elif (not isinstance(formats, list) or len(formats) not in (1, 2)
           or any(not isinstance(fmt, dict) or not str(fmt.get("protocol", "")).startswith("m3u8") for fmt in formats)):
-        raise HTTPException(422, "This video is unavailable in the PiMedia player.")
+        raise HTTPException(422, "This video is unavailable in the Atrium player.")
     headers = {
         k: v for k, v in (info.get("http_headers") or {}).items()
         if k.lower() in {"user-agent", "accept", "accept-language", "referer", "origin", "sec-fetch-mode"} and isinstance(v, str)

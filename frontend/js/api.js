@@ -83,7 +83,7 @@ const API = (() => {
     if (!debugEnabled()) return;
     const safe = { ...data };
     delete safe.token; delete safe.password; delete safe.body;
-    console.info('[PiMedia API]', event, safe);
+    console.info('[Atrium API]', event, safe);
   }
 
   function normalizeError(status, statusText, data) {
@@ -128,11 +128,11 @@ const API = (() => {
       debugLog('error', { path, method, code: e?.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK_ERROR', ms: Math.round((performance.now?.() || Date.now()) - started) });
       if (e?.name === 'AbortError') {
         const message = path.includes('/auth/login')
-          ? 'Login timed out. Check that PiMedia and Jellyfin are reachable from this network.'
-          : 'Request timed out. PiMedia or the upstream provider took too long to respond.';
+          ? 'Login timed out. Check that Atrium and Jellyfin are reachable from this network.'
+          : 'Request timed out. Atrium or the upstream provider took too long to respond.';
         throw Object.assign(new Error(message), { code: 'TIMEOUT', cause: e });
       }
-      throw Object.assign(new Error('Network error. Check your connection to PiMedia.'), { code: 'NETWORK_ERROR', cause: e });
+      throw Object.assign(new Error('Network error. Check your connection to Atrium.'), { code: 'NETWORK_ERROR', cause: e });
     } finally {
       if (timeoutId) clearTimeout(timeoutId);
     }
@@ -151,7 +151,7 @@ const API = (() => {
     try {
       return await res.json();
     } catch (e) {
-      throw Object.assign(new Error('Invalid response from PiMedia.'), { code: 'INVALID_RESPONSE', cause: e });
+      throw Object.assign(new Error('Invalid response from Atrium.'), { code: 'INVALID_RESPONSE', cause: e });
     }
   }
 

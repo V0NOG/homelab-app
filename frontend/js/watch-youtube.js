@@ -265,7 +265,7 @@
           if (kind === 'watch' || kind === 'interest') return;
           const message = { follow: 'Could not save this subscription.', unfollow: 'Could not remove this subscription.',
             'clear-history': 'Could not clear YouTube history.', dismiss: 'Could not save recommendation feedback.' }[kind];
-          const hint = error?.status === 422 ? ' PiMedia rejected the update.' : ' Try again when PiMedia is reachable.';
+          const hint = error?.status === 422 ? ' Atrium rejected the update.' : ' Try again when Atrium is reachable.';
           window.Alpine?.store('app')?.toast?.(message + hint, 'warn');
         });
       this.setTheater(this.preferredTheater(this.profile.state.theater));
@@ -1501,14 +1501,14 @@
       const history = this.history();
       if (this.view === 'history') {
         if (history.length) {
-          this.list(content, 'Watched in PiMedia', history);
+          this.list(content, 'Watched in Atrium', history);
           const clearHistory = this.makeButton('Clear history', () => {
             this.suggestionRequest++;
             this.profile?.change({ kind: 'clear-history' });
           });
           clearHistory.classList.add('list-action');
           content.append(clearHistory);
-        } else this.empty(content, 'Nothing watched yet', 'Videos you open in PiMedia will appear here on this device.');
+        } else this.empty(content, 'Nothing watched yet', 'Videos you open in Atrium will appear here on this device.');
         return;
       }
       if (this.view === 'subscriptions') {
@@ -1829,7 +1829,7 @@
         }, { headers, signal, largeVideo: true, contentType: 'video/mp4',
           minBytes: 1, validateResponse: response => {
             if (response.headers.get('X-PiMedia-Video-Codecs') !== 'h264,aac' || Number(response.headers.get('X-PiMedia-Video-Height')) !== height) {
-              throw new Error('PiMedia did not return a compatible offline video.');
+              throw new Error('Atrium did not return a compatible offline video.');
             }
           }, blockedContentTypes: ['text/', 'application/json'] });
         downloads?.complete(job, { title: item.title, subtitle: 'Ready offline' });
@@ -1949,7 +1949,7 @@
       }
       if (!videoId.test(item.id)) return;
       const player = this.player();
-      if (!player) { this.status('PiMedia player is unavailable.'); return; }
+      if (!player) { this.status('Atrium player is unavailable.'); return; }
       this.playQueue = this.playQueue.filter(row => row.id !== item.id);
       const previous = this.history().find(row => row.id === item.id);
       const start = Math.floor(item.position ?? previous?.position ?? 0);

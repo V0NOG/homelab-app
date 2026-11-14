@@ -731,7 +731,7 @@ async def books_upload(
     settings = get_settings()
     if kind == "book":
         if suffix not in _BOOK_EXTS:
-            raise HTTPException(status_code=400, detail="That file type is not a book PiMedia can keep. Use EPUB, PDF, MOBI, AZW3 and similar.")
+            raise HTTPException(status_code=400, detail="That file type is not a book Atrium can keep. Use EPUB, PDF, MOBI, AZW3 and similar.")
         dest_dir = settings.final_books_dir
         dest = _allocate_dest(dest_dir, _safe_book_filename(Path(original).stem, suffix))
         limit = _MAX_BOOK_BYTES
@@ -1137,7 +1137,7 @@ async def books_send_to_kobo(req: Request):
 async def books_send_to_kobo_friend(req: Request):
     """Create a one-time public Kobo delivery link for a book file.
 
-    The sender must be authenticated, but the recipient does not need a PiMedia
+    The sender must be authenticated, but the recipient does not need a Atrium
     account. A configured HTTPS KOBO_PUBLIC_BASE_URL is required so the link is
     usable outside the LAN.
     """

@@ -499,7 +499,7 @@ function musicCinemaView() {
         this.offlineMusicItems = rows;
         this.offlineMusicStatus = rows.length
           ? `${rows.length} ${rows.length === 1 ? 'song' : 'songs'} ready without a connection.`
-          : 'No songs downloaded to PiMedia on this device yet.';
+          : 'No songs downloaded to Atrium on this device yet.';
       } catch (error) {
         if (run === this._offlineMusicLoad) this.offlineMusicStatus = error.message || 'Offline music storage is unavailable.';
       }
@@ -1006,7 +1006,7 @@ function musicCinemaView() {
       if (this.section === 'library') return 'Navidrome library';
       if (this.section === 'queue') return 'Import queue';
       if (this.section === 'repair') return 'Music repair';
-      return 'PiMedia music';
+      return 'Atrium music';
     },
 
     heroTitle() {
@@ -2623,7 +2623,7 @@ function musicCinemaView() {
       const item = this.librarySelected;
       const fileId = item.file_id || item.id || '';
       if (item.source === 'navidrome' && !item.file_id) {
-        Alpine.store('app').toast('This Navidrome song is visible, but PiMedia has not matched it to a local file yet. Try Refresh after the library scan finishes.', 'warn', 7000);
+        Alpine.store('app').toast('This Navidrome song is visible, but Atrium has not matched it to a local file yet. Try Refresh after the library scan finishes.', 'warn', 7000);
         return;
       }
       this.populateLibraryEditForm(item);
@@ -2636,7 +2636,7 @@ function musicCinemaView() {
       if (!item) return;
       const fileId = item.file_id || item.id || '';
       if (item.source === 'navidrome' && !item.file_id) {
-        this.libraryEditStatus = 'PiMedia has not matched this Navidrome song to a local file yet.';
+        this.libraryEditStatus = 'Atrium has not matched this Navidrome song to a local file yet.';
         Alpine.store('app').toast(this.libraryEditStatus, 'warn', 7000);
         return;
       }

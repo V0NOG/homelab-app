@@ -160,7 +160,7 @@ def _build_alerts_sync() -> list[dict[str, Any]]:
                     "target": "storage",
                 })
     except Exception:
-        alerts.append({"id": "storage-unavailable", "severity": "warn", "title": "Storage check unavailable", "message": "PiMedia could not read the media mount.", "target": "storage"})
+        alerts.append({"id": "storage-unavailable", "severity": "warn", "title": "Storage check unavailable", "message": "Atrium could not read the media mount.", "target": "storage"})
 
     # Torrents waiting for review and failed music imports are not alerts:
     # each one is already its own needs-review row, so an extra summary alert
@@ -330,7 +330,7 @@ def _explain_torrent_item(item: dict[str, Any]) -> dict[str, Any]:
     title = item.get("title") or item.get("name") or "Torrent"
     health_level = item.get("health_level") or ("bad" if status == "failed" else "warn")
     health_reason = item.get("health_reason") or item.get("ui_state_label") or status or "Working"
-    health_detail = item.get("health_detail") or item.get("status_message") or "PiMedia is waiting for the download/import state to change."
+    health_detail = item.get("health_detail") or item.get("status_message") or "Atrium is waiting for the download/import state to change."
     action = item.get("suggested_action") or item.get("primary_action") or "open"
     action_label = item.get("suggested_action_label") or "Open Queue"
     if status in {"ready", "ready_for_review", "staging_missing"} or action in {"review", "recheck"}:
@@ -368,7 +368,7 @@ def _explain_music_item(item: dict[str, Any]) -> dict[str, Any]:
         action = "View"
         filter_status = "active"
     else:
-        reason = item.get("message") or "PiMedia is still processing this music request."
+        reason = item.get("message") or "Atrium is still processing this music request."
         action = "Open Queue"
         filter_status = "active"
     return {

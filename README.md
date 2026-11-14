@@ -1,4 +1,6 @@
-# Homelab v2 — Fresh Install Guide
+# Atrium — Fresh Install Guide
+
+Atrium (formerly PiMedia) is your self-hosted home for movies, music, books and manga. See [branding](docs/brand/README.md) for logo assets and compatibility names.
 
 This guide walks through installing the homelab app on a fresh **pimedia** setup. The app runs on **pimedia**, and all media storage lives on **pinas** (the NAS). Every command is shown exactly as you need to type it.
 
@@ -11,7 +13,7 @@ mkdir -p ~/pimedia-installer && docker run --rm ghcr.io/v0nog/pimedia installer 
   | tar -xz -C ~/pimedia-installer && ~/pimedia-installer/install.sh
 ```
 
-It starts PiMedia with Jellyfin, Navidrome, Audiobookshelf and Transmission,
+It starts Atrium with Jellyfin, Navidrome, Audiobookshelf and Transmission,
 then prints an address and a setup code for the first-run wizard. See
 [ops/install/README.md](ops/install/README.md). The step-by-step Raspberry Pi
 guide below is the manual route.

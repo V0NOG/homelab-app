@@ -722,7 +722,7 @@ function queueView() {
       const ok = await app.setBrowserNotificationsPreference(enabled);
       if (ok) {
         app.toast('Queue notifications enabled', 'ok');
-        app.showBrowserNotification('PiMedia notifications enabled', 'Downloads will alert you when they finish or need review.', { tag: 'pimedia-notifications-enabled', url: '/?tab=queue' });
+        app.showBrowserNotification('Atrium notifications enabled', 'Downloads will alert you when they finish or need review.', { tag: 'pimedia-notifications-enabled', url: '/?tab=queue' });
       }
     },
 
@@ -1713,7 +1713,7 @@ function queueView() {
         : 'pending';
 
       return [
-        this._flowStep('Queued', item.created_at ? fmtDate(item.created_at) : 'Saved in PiMedia', queuedState),
+        this._flowStep('Queued', item.created_at ? fmtDate(item.created_at) : 'Saved in Atrium', queuedState),
         this._flowStep('Transmission', hasTransmission ? `Linked as #${item.transmission_id}` : 'Waiting for Transmission link', transmissionState),
         this._flowStep('Downloading', this.torrentTransferLabel(item) || (state || status || 'Waiting'), downloadState),
         this._flowStep('Review', hasPayload ? `${item.payload_files.length} file${item.payload_files.length === 1 ? '' : 's'} ready` : (missing ? 'Files not visible yet' : 'Waiting for completed payload'), reviewState),

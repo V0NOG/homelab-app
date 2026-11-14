@@ -12,7 +12,7 @@ def test_approved_torrents_desktop_mock_is_functionally_implemented():
     jellyfin = (ROOT / "backend/app/services/media/jellyfin.py").read_text()
 
     assert 'class="torrentDesktopV3"' in html
-    assert "Find the right title. PiMedia handles the rest." in html
+    assert "Find the right title. Atrium handles the rest." in html
     assert 'desktopTorrentSection===\'search\'' in html
     assert "torrentDesktopSubmitSearch('desktop-top')" in html
     assert 'class="torrentDesktopV3TopDropdown"' in html
@@ -48,8 +48,8 @@ def test_exact_episode_validation_uses_the_release_title_and_queue_has_current_s
     assert "'queue-modern-shell-active':" in html
     assert 'class="utilityDesktopV2Side queueDesktopV3Side"' in html
     assert 'class="utilityDesktopV2Top queueDesktopV3Top"' in html
-    assert "PIMEDIA / DOWNLOAD CENTER" in html
-    assert "app.css?v=455" in html and "torrents.js?v=458" in html
+    assert "ATRIUM / DOWNLOAD CENTER" in html
+    assert "app.css?v=455" in html and "torrents.js?v=689" in html
 
 
 def test_torrent_settings_opens_full_page_and_recommendations_blend_all_activity():
@@ -62,7 +62,7 @@ def test_torrent_settings_opens_full_page_and_recommendations_blend_all_activity
     assert "if (tab === 'settings') return Alpine.store('app')?.openSettingsSection?.('health')" in view
     assert "jellyfin.favorite_items" in router
     assert "Round-robin related titles from every user signal" in router
-    assert "Blended from your Jellyfin watches and likes, PiMedia lists and download history" in router
+    assert "Blended from your Jellyfin watches and likes, Atrium lists and download history" in router
     assert "async def favorite_items(user_id: str" in jellyfin
 
 

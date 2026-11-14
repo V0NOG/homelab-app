@@ -1,4 +1,4 @@
-# PiMedia PWA — Quick Verification
+# Atrium PWA — Quick Verification
 
 ## What ships
 - `frontend/manifest.webmanifest` — name, theme/background `#070A10`, standalone.
@@ -15,7 +15,7 @@
 Desktop Chrome / Safari devtools (on `http://pimedia.local:8009/`):
 
 1. **Network tab** — confirm `manifest.webmanifest` returns 200.
-2. **Application → Manifest** — name `PiMedia`, theme `#070A10`, all icons resolve, no warnings.
+2. **Application → Manifest** — name `Atrium`, theme `#070A10`, all icons resolve, no warnings.
 3. **Application → Service Workers** — `sw.js` registered, status `activated and is running`.
 4. **Application → Cache Storage** — `pimedia-shell-v4` is populated with the app shell.
 5. **DevTools console** — no Alpine warnings, no failed asset requests.

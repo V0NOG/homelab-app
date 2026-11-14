@@ -3,7 +3,7 @@
 Open only while setup is unfinished. The one-time setup code (see
 services.setup_wizard) buys a short setup session; every other endpoint needs
 that session. Finishing setup locks service URLs and paths (see
-routers.env_settings), deletes the code and restarts PiMedia.
+routers.env_settings), deletes the code and restarts Atrium.
 """
 import logging
 import threading
@@ -48,7 +48,7 @@ def _limit(req: Request) -> None:
 
 def require_setup(req: Request) -> dict:
     if setup_complete():
-        raise HTTPException(status_code=409, detail="PiMedia is already set up. Sign in instead.")
+        raise HTTPException(status_code=409, detail="Atrium is already set up. Sign in instead.")
     token = _extract_bearer(req)
     claims = verify_token(token, scope="setup") if token else None
     if not claims:
@@ -98,7 +98,7 @@ async def status():
 @router.post("/session")
 async def start_session(body: CodeBody, req: Request):
     if setup_complete():
-        raise HTTPException(status_code=409, detail="PiMedia is already set up. Sign in instead.")
+        raise HTTPException(status_code=409, detail="Atrium is already set up. Sign in instead.")
     _limit(req)
     if not get_settings().jwt_secret:
         raise HTTPException(status_code=503, detail="JWT_SECRET isn't set on the server. Re-run the installer.")

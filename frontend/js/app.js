@@ -330,7 +330,7 @@ document.addEventListener('alpine:init', () => {
           this.logout('expired');
           return;
         }
-        this._enterOfflineMode(e?.code === 'TIMEOUT' ? 'Server timed out' : 'PiMedia is unreachable');
+        this._enterOfflineMode(e?.code === 'TIMEOUT' ? 'Server timed out' : 'Atrium is unreachable');
       }
     },
 
@@ -380,7 +380,7 @@ document.addEventListener('alpine:init', () => {
       this.offlineBannerDismissed = false;
       if (wasOffline) {
         window.dispatchEvent(new CustomEvent('pimedia:offline-mode-change', { detail: { offline: false } }));
-        this.toast('PiMedia is back online', 'ok');
+        this.toast('Atrium is back online', 'ok');
       }
     },
 
@@ -405,7 +405,7 @@ document.addEventListener('alpine:init', () => {
     async _enterOfflineIfServerUnavailable() {
       const reachable = await this._checkServerReachable();
       if (!reachable && !this.token) {
-        this._enterOfflineMode('PiMedia is unreachable');
+        this._enterOfflineMode('Atrium is unreachable');
         this.showTab('offline');
       }
     },
@@ -422,7 +422,7 @@ document.addEventListener('alpine:init', () => {
       const reachable = await this._checkServerReachable();
       if (!reachable) {
         if ((Alpine.store('offlineDownloads')?.items || []).some(item => item.status === 'active')) return;
-        this._enterOfflineMode('PiMedia is unreachable');
+        this._enterOfflineMode('Atrium is unreachable');
         return;
       }
       if (this.token) {
@@ -2064,7 +2064,7 @@ document.addEventListener('alpine:init', () => {
 
     artStyle(item = this.item) {
       const url = item?.artworkUrl || item?.artworkThumbUrl || item?.coverUrl || item?.imageUrl || item?.thumbnail || item?.selectedSnapshot?.artworkUrl || item?.selectedSnapshot?.coverUrl || '';
-      const seed = String(item?.title || item?.id || 'PiMedia music');
+      const seed = String(item?.title || item?.id || 'Atrium music');
       let hash = 0;
       for (let index = 0; index < seed.length; index += 1) hash = ((hash << 5) - hash + seed.charCodeAt(index)) | 0;
       const hue = Math.abs(hash) % 360;

@@ -19,7 +19,7 @@ logger = logging.getLogger("services.user_management")
 # endpoint, so PiMedia manages Navidrome access via per-user linked credentials.
 _NAVIDROME_NOTE = (
     "Navidrome automation is available only when dedicated Navidrome admin credentials are configured. "
-    "Otherwise PiMedia can show linked Music credentials but cannot create or update Navidrome accounts."
+    "Otherwise Atrium can show linked Music credentials but cannot create or update Navidrome accounts."
 )
 
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9._@+\-]{3,64}$")
@@ -393,7 +393,7 @@ async def create_user(
 async def sync_workout_users() -> dict[str, Any]:
     """Provision Workout shells for every Jellyfin user without copying passwords.
 
-    Synced accounts authenticate against PiMedia/Jellyfin when they sign in to
+    Synced accounts authenticate against Atrium/Jellyfin when they sign in to
     Workout, so existing credentials remain central and never need to be read
     back from password hashes.
     """

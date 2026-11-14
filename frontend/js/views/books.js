@@ -602,7 +602,7 @@ function booksView() {
           return;
         }
         this.bookReaderInvalid = true;
-        this.bookReaderStatus = `${String(ext || 'This format').toUpperCase()} cannot be rendered safely inside the browser. PiMedia will look for an EPUB or PDF edition instead.`;
+        this.bookReaderStatus = `${String(ext || 'This format').toUpperCase()} cannot be rendered safely inside the browser. Atrium will look for an EPUB or PDF edition instead.`;
         Alpine.store('app').toast(this.bookReaderStatus, 'warn', 7000);
         return false;
       } catch (e) {
@@ -2752,7 +2752,7 @@ function booksView() {
       const status = String(item?.status || '').toLowerCase();
       if (this.bookDownloadIsComplete(item)) return 'Imported into Books. Open it, read it, or send it to an e-reader.';
       if (this.bookDownloadCanRetry(item)) return 'The request needs action. Retry it here without opening Torrent Review.';
-      if (['ready', 'ready_for_review', 'staging_missing'].includes(status)) return 'Downloaded. PiMedia is verifying the files now; it only asks you if confidence is too low.';
+      if (['ready', 'ready_for_review', 'staging_missing'].includes(status)) return 'Downloaded. Atrium is verifying the files now; it only asks you if confidence is too low.';
       if (item?.kindle_requested || item?.kindle_user_id) return 'Downloading to Books, then sending automatically to your Kindle.';
       if (item?.kobo_device_ids) return 'Downloading to Books, then delivering automatically to your Kobo receiver.';
       return 'Downloading in Books. A verified release imports automatically when it finishes.';
@@ -3219,9 +3219,9 @@ function booksView() {
 
     bookQueueNotice(item = this.bookQueueSelected()) {
       const group = this.bookQueueGroup(item);
-      if (group === 'review') return item?.review_reason || item?.status_message || 'PiMedia could not verify this release with high confidence, so it paused before moving anything. Check the title and selected files once.';
-      if (group === 'cancelled') return 'This request was cancelled. Remove it from the transfer history, or ask PiMedia to look for another release.';
-      if (group === 'failed' && this.bookQueueEngineUnavailable(item)) return 'The selected source is still valid. The download engine was unavailable, so PiMedia will retry it automatically when the service is ready.';
+      if (group === 'review') return item?.review_reason || item?.status_message || 'Atrium could not verify this release with high confidence, so it paused before moving anything. Check the title and selected files once.';
+      if (group === 'cancelled') return 'This request was cancelled. Remove it from the transfer history, or ask Atrium to look for another release.';
+      if (group === 'failed' && this.bookQueueEngineUnavailable(item)) return 'The selected source is still valid. The download engine was unavailable, so Atrium will retry it automatically when the service is ready.';
       if (group === 'failed') return item?.diagnostic || item?.error || item?.status_message || 'This release could not start or no peers supplied its metadata.';
       if (group === 'delivery') return this.bookQueueDeliverySummary(item);
       if (group === 'moved') return item?.audiobookshelf_scan_warning || this.bookQueueDeliverySummary(item) || 'The selected files were imported successfully.';
@@ -3381,7 +3381,7 @@ function booksView() {
       this.bookQueueError = '';
       this.setSection('search');
       if (this.query) await this.search();
-      Alpine.store('app').toast('Choose the edition you want; PiMedia will keep that choice.', 'info', 6000);
+      Alpine.store('app').toast('Choose the edition you want; Atrium will keep that choice.', 'info', 6000);
     },
 
     async cancelBookQueueItem(item = this.bookQueueSelected()) {
@@ -4038,7 +4038,7 @@ function booksView() {
 
     bookActivityActionLabel(event = {}) {
       return {
-        library_download: 'Added to the PiMedia library',
+        library_download: 'Added to the Atrium library',
         device_download: 'Downloaded to a local device',
         kindle: 'Sent to Kindle',
         kobo: 'Sent to Kobo',
@@ -4406,7 +4406,7 @@ function booksView() {
         if (!this.bookReaderCanOpen(local)) {
           const readable = await this.findReadableBookEdition(item);
           if (!readable?.rel) {
-            this.bookReaderStatus = 'PiMedia downloaded an e-reader-only format. Choose another EPUB or PDF source for the built-in reader.';
+            this.bookReaderStatus = 'Atrium downloaded an e-reader-only format. Choose another EPUB or PDF source for the built-in reader.';
             Alpine.store('app').toast(this.bookReaderStatus, 'warn', 7000);
             return;
           }
@@ -4501,7 +4501,7 @@ function booksView() {
 
     bookDeviceStatus(item = this.selectedBookOrFallback()) {
       const local = this.bookDetailLocalItem(item);
-      if (!local) return 'Download to the PiMedia library first';
+      if (!local) return 'Download to the Atrium library first';
       if (this.isBookOffline(local)) return 'Saved on this device and ready to read offline';
       if (this.offlineProgress[local.rel]) return this.offlineProgress[local.rel];
       return 'Library copy ready. Save it on this device for offline reading.';
@@ -4662,7 +4662,7 @@ function booksView() {
           streamUrl,
           mediaKind: 'audiobook',
           sourceLabel: 'Audiobook',
-          provider: 'PiMedia audiobook library',
+          provider: 'Atrium audiobook library',
           title: tracks.length === 1 ? bookTitle : (track.title || track.filename || `Part ${index + 1}`),
           sub: [bookTitle, tracks.length > 1 ? `Part ${index + 1} of ${tracks.length}` : author].filter(Boolean).join(' · '),
           artist: author,
@@ -5706,7 +5706,7 @@ function booksView() {
       };
       this.audioQuery = this.audioSelected.searchQuery || title;
       this.audioResults = [];
-      this.audioStatus = 'AudioBookBay can take around a minute to search. PiMedia will keep checking in the background and explain if no torrent is found.';
+      this.audioStatus = 'AudioBookBay can take around a minute to search. Atrium will keep checking in the background and explain if no torrent is found.';
       this.bookSuggestionsOpen = false;
       this.setSection('audio');
       this.hydrateBookCovers([item], 1);
@@ -5755,7 +5755,7 @@ function booksView() {
       try {
         const correlationId = this._newAudioCorrelationId();
         const job = await API.torrentSearchJobCreate(q, this.audioSource, 'audiobooks', 1, correlationId);
-        if (!job?.job_id) throw Object.assign(new Error('Invalid response from PiMedia.'), { code: 'INVALID_RESPONSE' });
+        if (!job?.job_id) throw Object.assign(new Error('Invalid response from Atrium.'), { code: 'INVALID_RESPONSE' });
         const deadline = Date.now() + 60000;
         let data = null;
         while (Date.now() < deadline) {
@@ -5814,7 +5814,7 @@ function booksView() {
       if (e?.status === 401 || e?.auth) return 'Your session has expired. Please sign in again.';
       if (e?.status === 404) return 'Search expired before it finished. Please try again.';
       if (e?.code === 'TIMEOUT') return 'Audiobook search timed out. Try again or switch source.';
-      if (e?.code === 'INVALID_RESPONSE') return 'Invalid response from PiMedia.';
+      if (e?.code === 'INVALID_RESPONSE') return 'Invalid response from Atrium.';
       if ([502, 503, 504].includes(e?.status) || e?.code === 'PROVIDER_UNAVAILABLE') return 'Audiobook search is currently unavailable.';
       return `Error: ${e?.message || 'Audiobook search failed'}`;
     },
@@ -6374,12 +6374,12 @@ function booksView() {
         _pendingProgress: 4,
       };
       this.bookAcquisitionState = 'resolving';
-      this.bookLibraryStatus = 'Finding the best file for your PiMedia Books library...';
+      this.bookLibraryStatus = 'Finding the best file for your Atrium Books library...';
       try {
         const local = await this.findLibraryBook(item);
         if (local?.rel) {
           this.bookLibraryItem = local;
-          this.bookLibraryStatus = 'Already in your PiMedia Books library.';
+          this.bookLibraryStatus = 'Already in your Atrium Books library.';
           this.bookAcquisitionState = 'ready';
           Alpine.store('app').toast('This book is already in your library', 'info');
           this.bookPendingAcquisition = null;
@@ -6403,7 +6403,7 @@ function booksView() {
           this.bookLibraryStatus = 'Adding the ebook torrent to the download queue...';
           const queued = await this.queueTorrent(resolved);
           this.bookLibraryStatus = queued?.already_in_library
-            ? 'Already in your PiMedia Books library.'
+            ? 'Already in your Atrium Books library.'
             : queued
             ? 'Queued in Books. Approve the ebook in Transfers when the download finishes.'
             : 'The ebook could not be queued. Try another edition.';
@@ -6411,7 +6411,7 @@ function booksView() {
           this.bookPendingAcquisition = null;
           return { status: queued?.already_in_library ? 'ready' : (queued ? 'queued' : 'failed'), queued };
         }
-        this.bookLibraryStatus = 'Downloading the ebook to your PiMedia Books library...';
+        this.bookLibraryStatus = 'Downloading the ebook to your Atrium Books library...';
         this.bookPendingAcquisition = { ...this.bookPendingAcquisition, ...resolved, _pendingProgress: 35 };
         const result = await this.downloadBook(resolved, { silentProviderError: true });
         if (result?.providerUnavailable) {
@@ -6432,7 +6432,7 @@ function booksView() {
           );
           this.bookLibraryItem = local || this.bookLibraryItem;
           if (local) this.selectedBook = { ...resolved, ...local, title: resolved.title || local.title || local.name };
-          this.bookLibraryStatus = 'Added to the PiMedia library. You can now save a copy on this device.';
+          this.bookLibraryStatus = 'Added to the Atrium library. You can now save a copy on this device.';
           this.bookAcquisitionState = 'ready';
           this.bookPendingAcquisition = null;
           await this._loadRecentlyAdded();
@@ -6959,7 +6959,7 @@ function booksView() {
           ...options,
           libraryTitle: undefined,
         });
-        Alpine.store('app').toast(`Book download started: ${libraryTitle}. PiMedia will verify and import it automatically.`, 'ok', 6500);
+        Alpine.store('app').toast(`Book download started: ${libraryTitle}. Atrium will verify and import it automatically.`, 'ok', 6500);
         await Alpine.store('queue').poll();
         this.syncBookDownloadState();
         return result;
@@ -7025,7 +7025,7 @@ function booksView() {
           kindle_send: true,
           ...opts,
         });
-        Alpine.store('app').toast('Queued in Books — PiMedia will verify, import, and send it to Kindle automatically', 'ok', 6000);
+        Alpine.store('app').toast('Queued in Books — Atrium will verify, import, and send it to Kindle automatically', 'ok', 6000);
         await Alpine.store('queue').poll();
         this.syncBookDownloadState();
         return true;
@@ -7073,7 +7073,7 @@ function booksView() {
           libraryTitle: undefined,
           kobo_device_ids: ids.filter(Boolean),
         });
-        Alpine.store('app').toast('Queued in Books — PiMedia will verify, import, and send it to Kobo automatically', 'ok', 6000);
+        Alpine.store('app').toast('Queued in Books — Atrium will verify, import, and send it to Kobo automatically', 'ok', 6000);
         await Alpine.store('queue').poll();
         this.syncBookDownloadState();
         return true;

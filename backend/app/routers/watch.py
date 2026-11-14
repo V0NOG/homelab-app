@@ -1,4 +1,4 @@
-"""Watch: browse the user's Jellyfin library and play it inside PiMedia.
+"""Watch: browse the user's Jellyfin library and play it inside Atrium.
 
 The page never talks to Jellyfin.  Library calls use the server's API key
 scoped to the signed-in user's Jellyfin id, and playback runs through short
@@ -48,7 +48,7 @@ ASS_BRACES = re.compile(r"\{[^{}\n]*\}")
 ITEM_FIELDS = "Overview,Genres,People,Taglines,OfficialRating,CommunityRating,ProductionYear,ChildCount,RecursiveItemCount,UserData,PrimaryImageAspectRatio,ImageTags,BackdropImageTags,ParentBackdropImageTags,SeriesPrimaryImageTag,MediaStreams"
 
 BROWSER_DEVICE_PROFILE = {
-    "Name": "PiMedia browser",
+    "Name": "Atrium browser",
     "MaxStreamingBitrate": 120_000_000,
     "DirectPlayProfiles": [
         {"Container": "mp4,m4v", "Type": "Video", "VideoCodec": "h264", "AudioCodec": "aac,mp3"},
@@ -305,11 +305,11 @@ async def watch_item(item_id: str, req: Request, season: str = ""):
 
 
 def _library_file(jellyfin_path: str, roots: dict[str, Path]) -> Optional[tuple[str, str, Path]]:
-    """Find Jellyfin's file inside PiMedia's own Movies/TV folders.
+    """Find Jellyfin's file inside Atrium's own Movies/TV folders.
 
-    Jellyfin and PiMedia mount the same library at different places (for
+    Jellyfin and Atrium mount the same library at different places (for
     example /media/Movies vs /mnt/media/Movies), so match the longest tail of
-    Jellyfin's path that exists under one of PiMedia's named roots.
+    Jellyfin's path that exists under one of Atrium's named roots.
     """
     parts = PurePosixPath(str(jellyfin_path or "").replace("\\", "/")).parts
     for name in ("movies", "tv", "media"):
@@ -326,7 +326,7 @@ def _library_file(jellyfin_path: str, roots: dict[str, Path]) -> Optional[tuple[
 
 @router.get("/items/{item_id}/offline-source")
 async def watch_offline_source(item_id: str, req: Request):
-    """Where a movie or episode lives in PiMedia's Files roots, so the page
+    """Where a movie or episode lives in Atrium's Files roots, so the page
     can save it offline through the same browser-video copy as Files does."""
     claims = require_auth(req)
     uid = _user(claims)
@@ -344,7 +344,7 @@ async def watch_offline_source(item_id: str, req: Request):
     roots = _named_roots(claims)
     found = next((hit for hit in (_library_file(p, roots) for p in paths if p) if hit), None)
     if found is None:
-        raise HTTPException(status_code=404, detail="PiMedia can't see this file in its Movies or TV folders")
+        raise HTTPException(status_code=404, detail="Atrium can't see this file in its Movies or TV folders")
     root, rel, target = found
     card = _card(row)
     return JSONResponse({

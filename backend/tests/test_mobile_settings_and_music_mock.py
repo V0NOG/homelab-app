@@ -40,7 +40,7 @@ def test_home_mobile_mock_is_implemented_as_a_real_mobile_only_shell():
     assert "body.home-mobile-shell-active .homeCinemaShell { display: none !important; }" in css
     assert "@media (max-width: 760px)" in css
     assert 'app.css?v=455' in html
-    assert 'activity.js?v=454' in html
+    assert 'activity.js?v=689' in html
     assert "data.items || data.recommendations || data.results" in js
     assert "API.naviCoverUrl(item.album.id)" in js
     assert "--home-cover-image:${layers}" in js
@@ -58,8 +58,8 @@ def test_home_offline_files_desktop_redesigns_and_workout_return_are_functional(
         "homeDesktopSetSection('for-you')",
         "homeDesktopSetSection('activity')",
         'class="utilityDesktopV2Side"',
-        'PIMEDIA / OFFLINE',
-        'PIMEDIA / FILES',
+        'ATRIUM / OFFLINE',
+        'ATRIUM / FILES',
         'class="offlineDesktopV3Content"',
         'class="filesDesktopV3Content"',
         'Recent offline files',
@@ -67,7 +67,7 @@ def test_home_offline_files_desktop_redesigns_and_workout_return_are_functional(
         "mobileVisitApp('offline')",
     ):
         assert marker in html
-    assert "Available without PiMedia" not in html
+    assert "Available without Atrium" not in html
     desktop_offline = html.split('class="offlineDesktopV3Content"', 1)[1].split("</main>", 1)[0]
     assert "utilityV3Panel" not in desktop_offline
     assert "openDesktopManagerRow(row)" in desktop_offline

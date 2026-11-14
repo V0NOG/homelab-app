@@ -1806,7 +1806,7 @@ function mangaCinemaView() {
         catch {
           this.readerFullscreen = true;
           shell.classList.add('is-browser-fullscreen');
-          Alpine.store('app')?.toast?.('Using app fullscreen. Install PiMedia to your Home Screen to hide mobile browser bars.', 'info', 6000);
+          Alpine.store('app')?.toast?.('Using app fullscreen. Install Atrium to your Home Screen to hide mobile browser bars.', 'info', 6000);
         }
       } else {
         try { await document.exitFullscreen?.(); } catch {}

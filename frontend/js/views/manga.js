@@ -1037,7 +1037,7 @@ function mangaView() {
       const chapters = this.chapters.length
         ? `${this.chapters.length} chapter${this.chapters.length === 1 ? '' : 's'} are available from ${source}.`
         : `Chapter information is loaded from ${source}.`;
-      return `${title} is tracked in PiMedia from ${source}. ${status}${chapters}${tags ? ` Genres and tags include ${tags}.` : ''}`;
+      return `${title} is tracked in Atrium from ${source}. ${status}${chapters}${tags ? ` Genres and tags include ${tags}.` : ''}`;
     },
 
     historyMeta(item) {

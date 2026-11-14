@@ -1211,7 +1211,7 @@ function torrentsView() {
       if (!episode) return;
       this.torrentDuplicateEpisodeOverride = true;
       this.torrentEpisodeOverridePending = null;
-      this.torrentDuplicateStatus = `${episode.code} will be downloaded again. PiMedia will still verify that the source contains exactly that episode.`;
+      this.torrentDuplicateStatus = `${episode.code} will be downloaded again. Atrium will still verify that the source contains exactly that episode.`;
       await this.torrentMobileSelectEpisode(episode.episode, { allowDuplicate: true });
     },
 
@@ -1263,13 +1263,13 @@ function torrentsView() {
     torrentMobileChoiceHint() {
       const seasons = this.torrentMobileBundleSeasons();
       if (this.mobileTorrentScope === 'bundle' && seasons.length > 1) {
-        return `This torrent contains Seasons ${seasons.join(', ')}. PiMedia will hold any movie or extra files for Review before moving them.`;
+        return `This torrent contains Seasons ${seasons.join(', ')}. Atrium will hold any movie or extra files for Review before moving them.`;
       }
       if (seasons.length > 1 && this.mobileTorrentScope === 'season') {
         return `The recommended torrent contains Seasons ${seasons.join(', ')}. The Download button will clearly add the whole bundle; use Change for a season-only torrent.`;
       }
       const selected = this.torrentReleaseChoices().find(row => row.key === this.torrentSelectedReleaseKey());
-      if (selected?.part) return `PiMedia will also search for “Part ${selected.part}” automatically and file it as Season ${selected.season}.`;
+      if (selected?.part) return `Atrium will also search for “Part ${selected.part}” automatically and file it as Season ${selected.season}.`;
       if (this.torrentMobileOwnedEpisodeCount()) return `${this.torrentMobileOwnedEpisodeCount()} episode${this.torrentMobileOwnedEpisodeCount() === 1 ? '' : 's'} already in Jellyfin. “Missing only” avoids downloading them again.`;
       return '';
     },
@@ -1277,7 +1277,7 @@ function torrentsView() {
     torrentMobileReleaseMappingText() {
       const selected = this.torrentReleaseChoices().find(row => row.key === this.torrentSelectedReleaseKey());
       if (!selected?.part) return '';
-      return `The release calls this Part ${selected.part}; PiMedia maps it to Season ${selected.season} for Jellyfin.`;
+      return `The release calls this Part ${selected.part}; Atrium maps it to Season ${selected.season} for Jellyfin.`;
     },
 
     torrentMobileMissingEpisodeNumbers() {
@@ -1502,7 +1502,7 @@ function torrentsView() {
         };
       }
       return {
-        chip: 'PiMedia torrents',
+        chip: 'Atrium torrents',
         title: 'Find something to watch, then queue the best version.',
         text: 'Search titles, browse recommendations, compare candidates, and avoid weak or duplicate downloads.',
       };
@@ -2254,7 +2254,7 @@ function torrentsView() {
       if (!expected) {
         this.torrentSeasonPlanStatus = this.torrentMobileMissingPlanActive()
           ? 'Every released episode in this season is already in Jellyfin.'
-          : 'Episode count is unavailable, so PiMedia cannot verify complete season coverage.';
+          : 'Episode count is unavailable, so Atrium cannot verify complete season coverage.';
         return false;
       }
       const title = (media.mediaTitle || media.searchTitle || this.torrentCinemaTitle(media)).replace(/\s+\(\d{4}\)\s*$/, '').trim();
@@ -2693,14 +2693,14 @@ function torrentsView() {
     },
 
     torrentCinemaQueueIssueText(item = this.torrentCinemaQueueDetailItem()) {
-      if (!item) return 'New downloads appear here while Transmission starts and PiMedia prepares the import.';
-      return item.health_detail || item.status_message || item.diagnostic || 'PiMedia is waiting for Transmission to report progress.';
+      if (!item) return 'New downloads appear here while Transmission starts and Atrium prepares the import.';
+      return item.health_detail || item.status_message || item.diagnostic || 'Atrium is waiting for Transmission to report progress.';
     },
 
     torrentCinemaQueueFixText(item = this.torrentCinemaQueueDetailItem()) {
       if (!item) return '';
       if (this.torrentCinemaQueueCanKickstart(item)) {
-        return 'PiMedia can ask Transmission to resume this torrent again. If it stays at 0%, the magnet or peers are likely weak, so try Retry or choose another source.';
+        return 'Atrium can ask Transmission to resume this torrent again. If it stays at 0%, the magnet or peers are likely weak, so try Retry or choose another source.';
       }
       return 'If progress stays flat for several minutes, open the full Queue for retry and diagnostics.';
     },
@@ -2761,7 +2761,7 @@ function torrentsView() {
       const type = item?.type || item?.Type || item?.media_type || item?.category || item?.collectionType || '';
       const year = item?.year || item?.ProductionYear || item?.productionYear || String(item?.release_date || item?.first_air_date || '').slice(0, 4);
       const rating = item?.rating ? `TMDB ${item.rating}` : '';
-      return [item?.matchReason || '', type ? (String(type).toLowerCase() === 'tv' ? 'TV' : String(type).replace(/_/g, ' ')) : '', year, rating].filter(Boolean).join(' · ') || 'PiMedia';
+      return [item?.matchReason || '', type ? (String(type).toLowerCase() === 'tv' ? 'TV' : String(type).replace(/_/g, ' ')) : '', year, rating].filter(Boolean).join(' · ') || 'Atrium';
     },
 
     torrentCinemaRecentItems(limit = 12) {
@@ -2907,7 +2907,7 @@ function torrentsView() {
     },
 
     torrentCinemaPosterSvg(title, a = '#294f7a', b = '#d58442') {
-      const text = String(title || 'PiMedia').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const text = String(title || 'Atrium').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="360" viewBox="0 0 240 360"><defs><linearGradient id="g" x1="0" x2="1" y1="0" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="240" height="360" rx="18" fill="url(#g)"/><circle cx="190" cy="64" r="66" fill="rgba(255,255,255,.16)"/><text x="18" y="306" fill="white" font-family="Arial, sans-serif" font-size="24" font-weight="800">${text}</text></svg>`;
       return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
     },
@@ -3802,7 +3802,7 @@ function torrentsView() {
     async loadOfflineBrowse(path = this.offlineBrowsePath) {
       if (Alpine.store('app')?.offlineMode) {
         this.offlineBrowseItems = [];
-        this.offlineBrowseStatus = 'Connect to PiMedia to choose more movies or episodes to save offline.';
+        this.offlineBrowseStatus = 'Connect to Atrium to choose more movies or episodes to save offline.';
         return;
       }
       this.offlineBrowseLoading = true;
@@ -3909,7 +3909,7 @@ function torrentsView() {
           minExpectedRatio: 0.75,
           minBytes: 128 * 1024,
           blockedContentTypes: ['text/html', 'application/json', 'text/plain'],
-          invalidMessage: 'PiMedia received metadata or an error page instead of the video file.',
+          invalidMessage: 'Atrium received metadata or an error page instead of the video file.',
         });
         await this.loadOfflineItems();
         Alpine.store('app')._refreshOfflineCounts?.();

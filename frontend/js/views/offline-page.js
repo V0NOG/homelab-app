@@ -548,7 +548,7 @@ function offlineView() {
     async loadBookBrowse(path = this.bookBrowsePath) {
       if (Alpine.store('app')?.offlineMode) {
         this.bookBrowseItems = [];
-        this.bookBrowseStatus = 'Connect to PiMedia to add more books.';
+        this.bookBrowseStatus = 'Connect to Atrium to add more books.';
         return;
       }
       this.bookBrowseLoading = true;
@@ -858,7 +858,7 @@ function offlineView() {
     async loadBrowse(path = this.browsePath) {
       if (Alpine.store('app')?.offlineMode) {
         this.browseItems = [];
-        this.browseStatus = 'Connect to PiMedia to add more movies or episodes.';
+        this.browseStatus = 'Connect to Atrium to add more movies or episodes.';
         return;
       }
       this.browseLoading = true;
@@ -975,7 +975,7 @@ function offlineView() {
           largeVideo: true,
           minBytes: 512 * 1024,
           blockedContentTypes: ['text/html', 'application/json', 'text/plain'],
-          invalidMessage: 'PiMedia could not create a browser-compatible video copy.',
+          invalidMessage: 'Atrium could not create a browser-compatible video copy.',
         });
         await this.loadSaved();
         Alpine.store('offlineDownloads')?.complete(jobId, { title: label, subtitle: 'Playable offline copy saved' });
@@ -1030,12 +1030,12 @@ function offlineView() {
         message = 'This saved YouTube copy could not play. Open the video menu while online and choose Replace offline copy if available.';
       }
       if (!message && video?.browser_transcoded) {
-        message = 'This saved copy would not play. It may not have finished saving. Remove it and save it again while PiMedia is reachable.';
+        message = 'This saved copy would not play. It may not have finished saving. Remove it and save it again while Atrium is reachable.';
       }
       return {
         message: message || (offline
-          ? 'This copy is in a format this device cannot play in PiMedia. Open it in VLC or Files, or make a playable copy next time PiMedia is reachable.'
-          : 'This copy is in a format this device cannot play in PiMedia. PiMedia can make a playable copy, or you can open it in another app.'),
+          ? 'This copy is in a format this device cannot play in Atrium. Open it in VLC or Files, or make a playable copy next time Atrium is reachable.'
+          : 'This copy is in a format this device cannot play in Atrium. Atrium can make a playable copy, or you can open it in another app.'),
         progress: null,
         progressLabel: '',
         actions,
@@ -1057,7 +1057,7 @@ function offlineView() {
           onFailed: code => (code === 4 || code === 3 ? this._unplayableNotice(video) : null),
         });
       } catch (e) {
-        await this._openVideoNotice(video, { message: e.message || 'This saved copy could not be opened. Save it again while PiMedia is reachable.', progress: null, actions: [] });
+        await this._openVideoNotice(video, { message: e.message || 'This saved copy could not be opened. Save it again while Atrium is reachable.', progress: null, actions: [] });
       }
       return true;
     },
@@ -1080,12 +1080,12 @@ function offlineView() {
     async convertVideoForBrowser(item, opts = {}) {
       const video = this.normaliseVideo(item);
       if (!video?.rel || !video?.root || !window.PiMediaOffline?.saveFile) {
-        Alpine.store('app')?.toast?.('This saved video is missing its library path, so PiMedia cannot make a playable copy. Save it again from Add video.', 'bad', 9000);
+        Alpine.store('app')?.toast?.('This saved video is missing its library path, so Atrium cannot make a playable copy. Save it again from Add video.', 'bad', 9000);
         return;
       }
       const key = this.videoConvertKey(video);
       if (this.videoConverting[key]) {
-        if (opts.openAfter) await this._openVideoNotice(video, { message: 'PiMedia is already making a playable copy of this.', progress: 2, progressLabel: 'Working...', actions: [] });
+        if (opts.openAfter) await this._openVideoNotice(video, { message: 'Atrium is already making a playable copy of this.', progress: 2, progressLabel: 'Working...', actions: [] });
         return;
       }
       const title = video.title || video.filename || 'Offline video';
@@ -1093,7 +1093,7 @@ function offlineView() {
       this.videoConverting = { ...this.videoConverting, [key]: true };
       if (opts.openAfter) {
         await this._openVideoNotice(video, {
-          message: 'PiMedia is converting this file so it plays here. It keeps going if you close this.',
+          message: 'Atrium is converting this file so it plays here. It keeps going if you close this.',
           progress: 1,
           progressLabel: 'Starting...',
           actions: [],
@@ -1148,7 +1148,7 @@ function offlineView() {
           largeVideo: true,
           minBytes: 512 * 1024,
           blockedContentTypes: ['text/html', 'application/json', 'text/plain'],
-          invalidMessage: 'PiMedia could not create a browser-compatible video copy.',
+          invalidMessage: 'Atrium could not create a browser-compatible video copy.',
         });
         await this.loadSaved();
         Alpine.store('offlineDownloads')?.complete(jobId, { title, subtitle: 'Playable copy saved offline' });
@@ -1160,7 +1160,7 @@ function offlineView() {
         Alpine.store('offlineDownloads')?.fail(jobId, e.message || 'Could not convert video', { title });
         const player = Alpine.store('player');
         if (opts.openAfter && player?.open && player._noticeKey === key) {
-          player.updateNotice({ message: e.message || 'PiMedia could not make a playable copy.', progress: null, progressLabel: '', actions: this._unplayableNotice(video).actions.filter(a => a.label !== 'Make a playable copy') });
+          player.updateNotice({ message: e.message || 'Atrium could not make a playable copy.', progress: null, progressLabel: '', actions: this._unplayableNotice(video).actions.filter(a => a.label !== 'Make a playable copy') });
         } else {
           Alpine.store('app')?.toast?.(e.message || 'Could not convert video', 'bad', 8000);
         }
@@ -1191,7 +1191,7 @@ function offlineView() {
               progressLabel: label,
               message: status.complete
                 ? 'Converted. Saving the playable copy to this device.'
-                : 'PiMedia is converting this file so it plays here. It keeps going if you close this.',
+                : 'Atrium is converting this file so it plays here. It keeps going if you close this.',
             });
           }
           Alpine.store('offlineDownloads')?.upsert({
@@ -1850,7 +1850,7 @@ function offlineView() {
           this._activeVideoBackoffUntil = Date.now() + 30000;
           const app = Alpine.store('app');
           if (app && !app.offlineMode) {
-            app._enterOfflineMode?.(e.code === 'TIMEOUT' ? 'PiMedia timed out' : 'PiMedia is unreachable');
+            app._enterOfflineMode?.(e.code === 'TIMEOUT' ? 'Atrium timed out' : 'Atrium is unreachable');
           }
         }
       }

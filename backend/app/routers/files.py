@@ -216,7 +216,7 @@ def _ensure_browser_video_space(cache_dir: Path, target: Path) -> None:
         raise HTTPException(
             status_code=507,
             detail=(
-                "PiMedia does not have enough cache space to create an in-app MP4 copy. "
+                "Atrium does not have enough cache space to create an in-app MP4 copy. "
                 f"Free {free // mib} MB, need about {required // mib} MB."
             ),
         )
@@ -795,7 +795,7 @@ async def _download_file_page(token: str):
 <body>
   <main>
     <h1>Download ready</h1>
-    <p>Tap the button below. On iPhone, the file may appear in Safari Downloads or Files instead of as a PiMedia notification.</p>
+    <p>Tap the button below. On iPhone, the file may appear in Safari Downloads or Files instead of as a Atrium notification.</p>
     <section class="file">
       <strong>{filename}</strong>
       <div class="meta">{html.escape(size)} · link expires in 10 minutes</div>

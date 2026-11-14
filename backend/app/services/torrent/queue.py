@@ -309,7 +309,7 @@ def _transfer_detail(item: dict[str, Any], progress: float) -> str:
 def _doctor_action_description(action: str) -> str:
     return {
         "review": "Open the review step so you can choose what gets moved into the library.",
-        "recheck": "Ask PiMedia to inspect Transmission and the staging folder again.",
+        "recheck": "Ask Atrium to inspect Transmission and the staging folder again.",
         "resume": "Start the existing Transmission torrent again without creating a duplicate.",
         "retry": "Re-add the torrent to Transmission and reset the failed queue record.",
         "cancel": "Stop the active download and remove its staging data.",
@@ -376,7 +376,7 @@ def _timeline_for_item(item: dict[str, Any]) -> list[dict[str, Any]]:
                 "tone": str(event.get("tone") or "info"),
             })
     inferred = [
-        _timeline_event("queued", "Queued", item.get("created_at"), "Download was added to PiMedia.", "info"),
+        _timeline_event("queued", "Queued", item.get("created_at"), "Download was added to Atrium.", "info"),
         _timeline_event("started", "Started", item.get("started_at"), "Transmission accepted the torrent.", "info"),
         _timeline_event("completed", "Downloaded", item.get("completed_at"), "Payload files are ready for review.", "ok"),
         _timeline_event("reviewed", "Reviewed", item.get("reviewed_at"), "Move destination was approved.", "info"),
@@ -465,16 +465,16 @@ def _doctor_recommendation(item: dict[str, Any], tx_found: bool, staging_ok: boo
             reason = "The item is already moved to the library."
     elif status in _READY_STATUSES:
         action = "review"
-        reason = "PiMedia found payload files and needs you to approve where they should move."
+        reason = "Atrium found payload files and needs you to approve where they should move."
     elif status in {"staging_missing", "finalising"}:
         action = "recheck"
-        reason = "Transmission says the download is complete, but PiMedia needs to verify the staging files."
+        reason = "Transmission says the download is complete, but Atrium needs to verify the staging files."
     elif is_user_paused(item):
         action = "resume"
-        reason = "You paused this download. PiMedia leaves it alone until you resume it."
+        reason = "You paused this download. Atrium leaves it alone until you resume it."
     elif status in {"stopped", "stalled", "paused"}:
         action = "wait"
-        reason = "PiMedia automatically restarts requested downloads and periodically asks trackers for peers."
+        reason = "Atrium automatically restarts requested downloads and periodically asks trackers for peers."
     elif status in {"failed", "cancelled"}:
         action = "retry"
         reason = "This queue item is not active; retry will create a fresh Transmission job."
@@ -483,15 +483,15 @@ def _doctor_recommendation(item: dict[str, Any], tx_found: bool, staging_ok: boo
         reason = "The item is currently being handled. No corrective action is needed yet."
     elif not tx_found and status in _POLL_STATUSES:
         action = "recheck"
-        reason = "PiMedia has a queue record but cannot see the matching Transmission torrent."
+        reason = "Atrium has a queue record but cannot see the matching Transmission torrent."
     elif final_ok:
         action = "open"
         reason = "The final library path is visible."
     elif not staging_ok and status not in _MOVED_STATUSES:
         action = "recheck"
-        reason = "The staging path is not visible from PiMedia."
+        reason = "The staging path is not visible from Atrium."
     else:
-        reason = item.get("health_detail") or "PiMedia has enough information to show the current queue state."
+        reason = item.get("health_detail") or "Atrium has enough information to show the current queue state."
     return {
         "action": action or "open",
         "label": _suggested_action_label(action),
@@ -537,9 +537,9 @@ def _health_diagnostic(item: dict[str, Any]) -> dict[str, Any]:
         elif final_path:
             level = "warn"
             reason = "Moved record needs checking"
-            detail = "PiMedia marked this moved, but the final path is not currently visible."
+            detail = "Atrium marked this moved, but the final path is not currently visible."
         else:
-            detail = detail or "PiMedia marked this download as moved."
+            detail = detail or "Atrium marked this download as moved."
         if transmission_id is not None and not item.get("transmission_cleaned_at"):
             action = "cleanup_transmission"
             detail = f"{detail} Transmission still has the old torrent record; clean it up when you no longer need to seed."
@@ -548,14 +548,14 @@ def _health_diagnostic(item: dict[str, Any]) -> dict[str, Any]:
         action = "review"
         reason = "Waiting for review"
         if payload_files:
-            detail = f"PiMedia found {len(payload_files)} payload file{'s' if len(payload_files) != 1 else ''}. Approve the move destination to finish it."
+            detail = f"Atrium found {len(payload_files)} payload file{'s' if len(payload_files) != 1 else ''}. Approve the move destination to finish it."
         else:
             detail = detail or "The download looks complete, but payload files need review before moving."
         if status in {"staging_missing", "finalising"} or (progress >= 100 and not payload_files):
             level = "bad" if status == "staging_missing" else "warn"
             action = "recheck"
             reason = "Completed but files are missing"
-            detail = detail or "Transmission reached 100%, but PiMedia cannot see the staging files yet."
+            detail = detail or "Transmission reached 100%, but Atrium cannot see the staging files yet."
     elif status == "staging_missing":
         level = "bad"
         action = "recheck"
@@ -570,7 +570,7 @@ def _health_diagnostic(item: dict[str, Any]) -> dict[str, Any]:
         level = "warn"
         action = "cancel" if progress < 100 else "recheck"
         reason = "Restarting automatically" if progress < 100 else "Completed; checking files"
-        detail = detail or "PiMedia will keep the torrent started and periodically reannounce it while waiting for peers."
+        detail = detail or "Atrium will keep the torrent started and periodically reannounce it while waiting for peers."
     elif status == "failed":
         level = "bad"
         action = "cancel" if item.get("source_unavailable") else "retry"
@@ -580,7 +580,7 @@ def _health_diagnostic(item: dict[str, Any]) -> dict[str, Any]:
         level = "info"
         action = "wait"
         reason = "Checking completed download"
-        detail = detail or "Transmission says the download finished. PiMedia is waiting for payload files to appear."
+        detail = detail or "Transmission says the download finished. Atrium is waiting for payload files to appear."
     elif display["ui_state"] == "active":
         level = "info"
         action = "cancel"
@@ -591,7 +591,7 @@ def _health_diagnostic(item: dict[str, Any]) -> dict[str, Any]:
         level = "warn"
         action = "recheck"
         reason = "Transmission link missing"
-        detail = "PiMedia has a queue record but no Transmission ID. Recheck to reconnect by info hash or clean it up."
+        detail = "Atrium has a queue record but no Transmission ID. Recheck to reconnect by info hash or clean it up."
 
     facts = [
         {"label": "Status", "value": status or item.get("lifecycle_status") or "queued"},
@@ -1162,7 +1162,7 @@ async def auto_recover(options: Optional[dict[str, Any]] = None) -> dict[str, An
                     await transmission.verify(tid)
                     detail = f"Transmission #{tid} verify requested."
                 else:
-                    detail = "No Transmission record found; PiMedia will reconcile local staging files."
+                    detail = "No Transmission record found; Atrium will reconcile local staging files."
                 await _record_recovery(qid, "auto_recheck", "Recheck started", detail, "info")
                 needs_reconcile = True
                 add_result(qid, "recheck", "attempted", detail)
@@ -1499,7 +1499,7 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
             "moved_at": None,
             "failed_at": None,
         }
-        _append_timeline_event(entry, "queued", "Queued", "Download was added to PiMedia.", "info")
+        _append_timeline_event(entry, "queued", "Queued", "Download was added to Atrium.", "info")
         _queue[qid] = entry
         _order.insert(0, qid)
         if info_hash:
@@ -1616,7 +1616,7 @@ async def _switch_to_fallback(qid: str, entry: dict[str, Any], old_tid: int) -> 
                 "status": "queued",
                 "lifecycle_status": "queued",
                 "status_message": f"Trying alternate source {index} of {len(candidates)}",
-                "diagnostic": "The previous magnet could not obtain metadata, so PiMedia selected another exact match automatically.",
+                "diagnostic": "The previous magnet could not obtain metadata, so Atrium selected another exact match automatically.",
                 "error": None,
                 "source_unavailable": False,
                 "updated_at": _now(),
@@ -2062,7 +2062,7 @@ async def retry_existing(qid: str, *, automatic: bool = False) -> Optional[dict[
             "automation_attempts": attempts,
             "automation_state": "retrying" if automatic else "",
             "automation_message": (
-                f"PiMedia is retrying automatically · attempt {attempts} of {_AUTOMATION_RETRY_LIMIT}"
+                f"Atrium is retrying automatically · attempt {attempts} of {_AUTOMATION_RETRY_LIMIT}"
                 if automatic else ""
             ),
             "automation_next_retry_at": _now() + _AUTOMATION_RETRY_COOLDOWN if automatic else 0,
@@ -2072,7 +2072,7 @@ async def retry_existing(qid: str, *, automatic: bool = False) -> Optional[dict[
             entry,
             "auto_retry" if automatic else "retry",
             f"Automatic retry {attempts}/{_AUTOMATION_RETRY_LIMIT}" if automatic else "Retried",
-            "PiMedia queued a fresh Transmission attempt." if automatic else "A fresh Transmission attempt was queued.",
+            "Atrium queued a fresh Transmission attempt." if automatic else "A fresh Transmission attempt was queued.",
             "warn" if automatic else "info",
         )
         if info_hash:
@@ -2120,7 +2120,7 @@ async def _remove_after_automation_failures(qid: str, reason: str = "") -> Optio
             entry,
             "auto_removed",
             "Automatic cleanup",
-            f"PiMedia removed this failed request after {_AUTOMATION_RETRY_LIMIT} unsuccessful attempts.",
+            f"Atrium removed this failed request after {_AUTOMATION_RETRY_LIMIT} unsuccessful attempts.",
             "bad",
         )
         _remember_history_sync(entry, archived=True)
@@ -2263,7 +2263,7 @@ async def retry_engine_failures() -> int:
                 entry = _queue.get(qid)
                 if entry:
                     entry["status_message"] = "Download engine restored · retrying automatically"
-                    entry["diagnostic"] = "Transmission is available again, so PiMedia resumed this request without changing its selected source."
+                    entry["diagnostic"] = "Transmission is available again, so Atrium resumed this request without changing its selected source."
                     entry["engine_recovered_at"] = now
                     _append_timeline_event(entry, "engine_recovered", "Download engine restored", "The original request was retried automatically.", "ok")
                     _save_sync()
@@ -2310,7 +2310,7 @@ async def note_needs_review(qid: str, reason: str) -> None:
         entry = _queue.get(qid)
         if not entry or entry.get("status") not in {"ready", "ready_for_review"}:
             return
-        detail = str(reason or "").strip() or "PiMedia could not match it confidently."
+        detail = str(reason or "").strip() or "Atrium could not match it confidently."
         entry["status_message"] = f"Needs review: {detail}"
         entry["updated_at"] = _now()
         _append_timeline_event(entry, "needs_review", "Needs review", detail, "warn")
@@ -2321,7 +2321,7 @@ async def mark_moving(qid: str) -> None:
     async with _lock:
         entry = _queue.get(qid)
         if entry:
-            _append_timeline_event(entry, "moving", "Moving", "PiMedia is moving files into the library.", "info")
+            _append_timeline_event(entry, "moving", "Moving", "Atrium is moving files into the library.", "info")
             _save_sync()
     await _update(qid, "moving")
 
@@ -2881,7 +2881,7 @@ async def poll_once() -> None:
                         progress=0.0,
                         extra={
                             "status_message": "Starting in Transmission",
-                            "diagnostic": "PiMedia is handing the magnet to Transmission.",
+                            "diagnostic": "Atrium is handing the magnet to Transmission.",
                             "error": None,
                         },
                     )
@@ -2980,7 +2980,7 @@ async def poll_once() -> None:
                         extra={
                             "source_unavailable": True,
                             "status_message": "Torrent source unavailable",
-                            "diagnostic": "PiMedia automatically started, reannounced, and tried every supplied alternate. Choose a different result instead of resuming this hash.",
+                            "diagnostic": "Atrium automatically started, reannounced, and tried every supplied alternate. Choose a different result instead of resuming this hash.",
                         },
                     )
                     continue
@@ -3003,7 +3003,7 @@ async def poll_once() -> None:
                 extra["payload_files"] = []
                 extra["metadata_wait_started_at"] = metadata_started
                 extra["status_message"] = "Finding torrent metadata and seeded peers"
-                extra["diagnostic"] = "PiMedia is keeping this torrent started and periodically reannouncing it. If metadata remains unavailable, the source has no reachable seeders and another torrent is required."
+                extra["diagnostic"] = "Atrium is keeping this torrent started and periodically reannouncing it. If metadata remains unavailable, the source has no reachable seeders and another torrent is required."
                 extra["error"] = None
             elif pct is not None and pct >= 100.0:
                 found = _find_payload_root(entry, info)
@@ -3041,7 +3041,7 @@ async def poll_once() -> None:
                     extra["eta"] = None
                     if missing_count >= _READY_MISSING_GRACE_POLLS:
                         new_status = "staging_missing"
-                        msg = "Transmission reports 100%, but PiMedia cannot see the media files. Recheck if the drive is mounted, or remove and retry if this just started."
+                        msg = "Transmission reports 100%, but Atrium cannot see the media files. Recheck if the drive is mounted, or remove and retry if this just started."
                         extra["status_message"] = "Transmission reports complete, but files are missing."
                         extra["diagnostic"] = msg
                         extra["error"] = msg
@@ -3103,7 +3103,7 @@ async def poll_once() -> None:
                             extra={
                                 "source_unavailable": True,
                                 "status_message": "Torrent source unavailable",
-                                "diagnostic": "PiMedia reannounced and exhausted every supplied alternate. Choose a different release; Resume will not repair this swarm.",
+                                "diagnostic": "Atrium reannounced and exhausted every supplied alternate. Choose a different release; Resume will not repair this swarm.",
                             },
                         )
                         continue
@@ -3194,7 +3194,7 @@ async def _auto_book_dispatch(qid: str) -> None:
             logger.info("auto-book: staging is not a safe ebook payload — leaving qid=%s for attention", qid)
             await _update(qid, "ready", progress=100.0, extra={
                 "status_message": "Book download needs attention",
-                "diagnostic": "The torrent contains unsupported files, so PiMedia did not import it automatically.",
+                "diagnostic": "The torrent contains unsupported files, so Atrium did not import it automatically.",
             })
             return
 

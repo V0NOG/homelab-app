@@ -142,14 +142,14 @@
 
     side = document.createElement('aside');
     side.className = 'gsSide gsGlass';
-    side.setAttribute('aria-label', 'PiMedia');
+    side.setAttribute('aria-label', 'Atrium');
     const items = APPS.map(a => {
       if (a.group) return `<div class="gsGroup">${esc(a.group)}</div>`;
       return `<button type="button" class="gsApp" data-tab="${a.tab}" title="${esc(a.label)}">${svg(a.icon)}<span class="gsLabel">${esc(a.label)}</span><span class="gsBadge" hidden></span></button>`
         + (a.subs ? `<div class="gsSubs" data-subs="${a.tab}"><div></div></div>` : '');
     }).join('');
     side.innerHTML = `
-      <div class="gsSideHeader"><button type="button" class="gsBrand" data-go="activity" title="Home"><img src="/img/logo.svg" alt="" /><div><strong>PiMedia</strong><small>Home server</small></div></button>
+      <div class="gsSideHeader"><button type="button" class="gsBrand" data-go="activity" title="Home"><img src="/img/atrium-logo.png?v=689" alt="" /><div><strong>Atrium</strong><small>Your media, at home</small></div></button>
       <button type="button" class="gsSideToggle" aria-controls="gs-side-nav"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M9.5 5v14"/></svg></button></div>
       <button type="button" class="gsSearch" data-palette title="Search everything (⌘K)">${svg('search')}<span>Search everything</span><kbd>⌘K</kbd></button>
       <div class="gsScroll"><nav class="gsNav" id="gs-side-nav"><span class="gsLens is-gone"></span>${items}</nav></div>
@@ -461,7 +461,7 @@
       <section class="gsSwitch" role="dialog" aria-modal="true" aria-labelledby="gsSwitchTitle">
         <span class="gsSwitchGrab" aria-hidden="true"></span>
         <header class="gsQHead gsSwitchHead">
-          <span class="gsSwitchLogo"><img src="/img/logo.svg" alt="" /></span>
+          <span class="gsSwitchLogo"><img src="/img/atrium-logo.png?v=689" alt="" /></span>
           <span><strong id="gsSwitchTitle">Go somewhere else</strong><small>Switch apps without losing your place.</small></span>
           <button type="button" class="gsQClose" data-close aria-label="Close">${svg('close')}</button>
         </header>

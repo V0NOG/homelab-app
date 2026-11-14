@@ -46,7 +46,7 @@ _JELLYFIN_IMAGE_PLACEHOLDER = (
     '<stop stop-color="#1f2937"/><stop offset="1" stop-color="#0f172a"/></linearGradient></defs>'
     '<rect width="520" height="780" rx="34" fill="url(#g)"/>'
     '<circle cx="400" cy="130" r="120" fill="rgba(255,255,255,.10)"/>'
-    '<text x="44" y="704" fill="rgba(255,255,255,.82)" font-family="Arial,sans-serif" font-size="42" font-weight="800">PiMedia</text>'
+    '<text x="44" y="704" fill="rgba(255,255,255,.82)" font-family="Arial,sans-serif" font-size="42" font-weight="800">Atrium</text>'
     '</svg>'
 )
 
@@ -260,7 +260,7 @@ async def services_setup_info(_: None = Depends(require_auth)):
             "summary": "Use the Tailscale IP or MagicDNS name for the device running the service, then keep the same port number.",
             "examples": [
                 "Jellyfin on PiNAS: http://pinas:8096 or http://100.x.y.z:8096",
-                "Navidrome on PiMedia: http://pimedia:4533 or http://100.x.y.z:4533",
+                "Navidrome on Atrium: http://pimedia:4533 or http://100.x.y.z:4533",
             ],
         },
     })

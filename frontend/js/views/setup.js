@@ -44,7 +44,7 @@ function setupWizard() {
       try {
         r = await fetch(`/api/v1/setup${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
       } catch (_) {
-        throw new Error('PiMedia didn’t answer. Check it’s still running.');
+        throw new Error('Atrium didn’t answer. Check it’s still running.');
       }
       const data = await r.json().catch(() => ({}));
       if (r.status === 401 && path !== '/session') {
@@ -147,7 +147,7 @@ function setupWizard() {
 
     submitMedia() {
       if (this.needsPasswordAgain() && this.password.length < 8) {
-        this.setupErr = 'Enter your admin password so PiMedia can sign in to these services';
+        this.setupErr = 'Enter your admin password so Atrium can sign in to these services';
         return;
       }
       return this.run(async () => {

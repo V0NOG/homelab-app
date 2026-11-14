@@ -163,7 +163,7 @@ function servicesView() {
       { version: '464', title: 'Streaming-style Music, Books and Manga', detail: 'Music has a greeting, quick picks and album pages; Books show cover art and a hero; Home shows what to watch next.' },
       { version: '463', title: 'Watch and the in-app player', detail: 'A Netflix-style Watch library and a player with subtitles, audio tracks, skip intro and next episode.' },
       { version: '462', title: 'Glass notifications', detail: 'Toasts, a notification centre on the bell and one shared confirm dialog.' },
-      { version: '461', title: 'Simple and Advanced', detail: 'PiMedia starts simple; diagnostics, repair and environment tools appear with the Advanced tools switch.' },
+      { version: '461', title: 'Simple and Advanced', detail: 'Atrium starts simple; diagnostics, repair and environment tools appear with the Advanced tools switch.' },
     ],
 
     async lazyInit() {
@@ -1996,7 +1996,7 @@ function servicesView() {
     },
     openSettingsActionDialog(kind, row = {}) {
       const configs = {
-        'rename-kobo': { title: 'Rename Kobo', message: 'Choose the name shown throughout PiMedia.', label: 'Device name', value: row.label || 'Kobo' },
+        'rename-kobo': { title: 'Rename Kobo', message: 'Choose the name shown throughout Atrium.', label: 'Device name', value: row.label || 'Kobo' },
         'remove-kobo': { title: 'Remove Kobo?', message: `${row.label || 'This Kobo'} can be paired again later. Pending book files are not deleted.`, label: '', value: '' },
         'change-password': { title: `Change ${row.username}'s password`, message: 'Use at least 10 characters with mixed case and a number.', label: 'New password', value: '' },
         'delete-user': { title: `Delete ${row.username}?`, message: 'Their linked service accounts will be removed. Media files are never deleted.', label: `Type ${row.username} to confirm`, value: '', expected: row.username },

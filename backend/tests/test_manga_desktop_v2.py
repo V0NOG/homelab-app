@@ -10,7 +10,7 @@ def test_manga_desktop_workspace_matches_shared_books_shell():
     assert "mangaDesktopV2 mangaDesktopReaderShell" in html
     assert 'class="mangaDesktopV2Brand"' in html
     assert 'class="mangaDesktopV2Top"' in html
-    assert "PiMedia · Manga" in html
+    assert "Atrium · Manga" in html
     assert "mangaDesktopV2GlobalSearch" in html
     assert "mangaDesktopV2Overlay" in html
     assert "mangaDesktopLibraryCards" in html

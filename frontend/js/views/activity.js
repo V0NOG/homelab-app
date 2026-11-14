@@ -220,7 +220,7 @@ function activityView() {
     },
 
     homeSummaryText() {
-      if (this.attentionItems().length) return 'Review the items below, then PiMedia can keep moving.';
+      if (this.attentionItems().length) return 'Review the items below, then Atrium can keep moving.';
       const active = this.activeQueueItems.length || this.dashboard?.summary?.active_downloads || 0;
       if (active) return 'Downloads and imports are tracked below with direct queue access.';
       return 'No alerts or stuck work are waiting right now.';
@@ -374,7 +374,7 @@ function activityView() {
 
     homeMobileSubtitle() {
       return {
-        home: `${this.homeTimeGreeting()} · ${Alpine.store('app')?.user?.username || 'PiMedia'}`,
+        home: `${this.homeTimeGreeting()} · ${Alpine.store('app')?.user?.username || 'Atrium'}`,
         watch: 'Movies, shows and anime',
         read: 'Books, manga and audiobooks',
         listen: 'Music and audiobooks',
@@ -427,7 +427,7 @@ function activityView() {
         read: 'Find your next chapter.',
         listen: 'Keep the sound going.',
         queue: 'See the answer, not the machinery.',
-      }[this.homeMode] || 'Your PiMedia';
+      }[this.homeMode] || 'Your Atrium';
     },
 
     homeMobileHeroText() {
@@ -435,7 +435,7 @@ function activityView() {
       if (item) return item.overview || item.meta || `Open this ${this.recommendationTargetLabel(item.target).toLowerCase()} recommendation.`;
       if (this.homeMode === 'queue') return 'Review-ready and stalled items come first. Healthy downloads stay compact.';
       if (this.homeRecommendationsLoading) return 'Personal recommendations are loading quietly.';
-      return 'Search across PiMedia or open a workspace to get started.';
+      return 'Search across Atrium or open a workspace to get started.';
     },
 
     homeMobileOpenHero() {
@@ -504,7 +504,7 @@ function activityView() {
         audiobooks: 'Search an audiobook or narrator...',
         music: 'Search an artist, album, or track...',
         files: 'Search local media files...',
-      }[this.homeSearchTarget] || 'Search PiMedia...';
+      }[this.homeSearchTarget] || 'Search Atrium...';
     },
 
     homeSearchHint() {
@@ -1291,7 +1291,7 @@ function activityView() {
 
     homeHeroKicker() {
       const item = this.featuredHomeRecommendation();
-      return item ? this.recommendationTargetLabel(item.target) : 'Tonight on PiMedia';
+      return item ? this.recommendationTargetLabel(item.target) : 'Tonight on Atrium';
     },
 
     homeHeroStyle() {
@@ -1419,7 +1419,7 @@ function activityView() {
         },
         queue: {
           eyebrow: 'Needs action',
-          title: active ? `${active} live item${active === 1 ? '' : 's'} moving through PiMedia.` : 'Move, delete, repair, or wait from a calm queue workspace.',
+          title: active ? `${active} live item${active === 1 ? '' : 's'} moving through Atrium.` : 'Move, delete, repair, or wait from a calm queue workspace.',
           text: 'Show what needs review first, then active downloads, stalled jobs, and service health. The full Queue tab remains for advanced detail.',
           primary: reviewCount ? 'Review Ready Items' : 'Refresh Queue',
           secondary: 'Refresh Queue',
@@ -1668,7 +1668,7 @@ function activityView() {
         || item?.imageUrl || item?.posterUrl || item?.poster_url || item?.coverUrl
         || item?.cover_url || item?.thumbnail || '',
       );
-      const title = String(item?.title || this.recommendationTargetLabel(item?.target) || 'PiMedia').trim();
+      const title = String(item?.title || this.recommendationTargetLabel(item?.target) || 'Atrium').trim();
       const initials = title.split(/\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase() || 'P';
       const safeTitle = title.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[character]));
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 720"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${colors[0]}"/><stop offset="1" stop-color="${colors[1]}"/></linearGradient><radialGradient id="r" cx=".5" cy=".38" r=".6"><stop stop-color="white" stop-opacity=".22"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient></defs><rect width="480" height="720" fill="url(#g)"/><rect width="480" height="720" fill="url(#r)"/><text x="240" y="330" text-anchor="middle" fill="white" font-family="-apple-system,BlinkMacSystemFont,system-ui,sans-serif" font-size="132" font-weight="800">${initials}</text><text x="240" y="430" text-anchor="middle" fill="white" fill-opacity=".86" font-family="-apple-system,BlinkMacSystemFont,system-ui,sans-serif" font-size="30" font-weight="700">${safeTitle.slice(0, 22)}</text></svg>`;

@@ -1,4 +1,6 @@
-# AGENTS.md: PiMedia (homelab-app)
+# AGENTS.md: Atrium (homelab-app)
+
+The public app name is **Atrium** (formerly PiMedia). Branding, icon export and preserved compatibility identifiers are documented in `docs/brand/README.md`. Docker hosts/services, API headers, storage keys and the Homeport native wrapper retain their existing names.
 
 Guide for any coding agent (Codex, ChatGPT, Claude, Copilot, ...) picking up this repo.
 Read this first, then `CLAUDE.md` (older, Pi-focused, but its env var, auth, security and

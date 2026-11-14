@@ -59,7 +59,7 @@ def _ytdlp() -> str:
 
 async def _validate_public_url(url: str) -> str:
     """Like _validate_url, but also refuses LAN, loopback and other private
-    hosts so yt-dlp can't be pointed at the services beside PiMedia."""
+    hosts so yt-dlp can't be pointed at the services beside Atrium."""
     url = _validate_url(url)
     if url and not await net_safety.url_is_public_async(url):
         raise HTTPException(status_code=400, detail="URL must point to a public website")
@@ -119,11 +119,11 @@ def youtube_account_connect(req: Request):
     user = account.user_key(require_auth(req))
     config = account.settings()
     if not config:
-        raise HTTPException(503, "Ask your PiMedia admin to configure Google OAuth.")
+        raise HTTPException(503, "Ask your Atrium admin to configure Google OAuth.")
     callback = urllib.parse.urlsplit(config.youtube_oauth_redirect_uri)
     origin = f"{callback.scheme}://{callback.netloc}"
     if req.headers.get("origin") != origin:
-        raise HTTPException(400, f"Open PiMedia at {origin} to connect your account.")
+        raise HTTPException(400, f"Open Atrium at {origin} to connect your account.")
     url, browser = account.start(user, config)
     result = JSONResponse({"url": url}, headers={"Cache-Control": "no-store"})
     result.set_cookie(account.COOKIE, browser, path=account.CALLBACK, max_age=600,
@@ -147,7 +147,7 @@ async def youtube_account_callback(req: Request, state: str = "", code: str = ""
     response = HTMLResponse(
         f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
         f'<title>{message}</title><body style="font:18px system-ui;padding:2rem"><h1>{message}</h1>'
-        f'<p>Return to the PiMedia tab, or <a href="{destination}/?tab=torrent_cinema&amp;watch=youtube">open PiMedia</a>.</p></body></html>',
+        f'<p>Return to the Atrium tab, or <a href="{destination}/?tab=torrent_cinema&amp;watch=youtube">open Atrium</a>.</p></body></html>',
         headers={"Cache-Control": "no-store"},
     )
     if pending:
@@ -166,7 +166,7 @@ async def youtube_account_feed(req: Request, refresh: bool = False, channels_onl
     user = account.user_key(require_auth(req))
     config = account.settings()
     if not config:
-        raise HTTPException(503, "Ask your PiMedia admin to configure Google OAuth.")
+        raise HTTPException(503, "Ask your Atrium admin to configure Google OAuth.")
     try:
         data = await account.feed(user, config, refresh=refresh, channels_only=channels_only)
     except (httpx.HTTPError, ValueError, KeyError) as exc:

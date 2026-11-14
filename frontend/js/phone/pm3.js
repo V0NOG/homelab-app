@@ -97,7 +97,7 @@
   }
   function hue(seed) {
     let h = 0;
-    for (const c of String(seed || 'PiMedia')) h = ((h << 5) - h + c.charCodeAt(0)) | 0;
+    for (const c of String(seed || 'Atrium')) h = ((h << 5) - h + c.charCodeAt(0)) | 0;
     return Math.abs(h) % 360;
   }
   const fallbackArt = seed => `background:linear-gradient(145deg,hsl(${hue(seed)} 55% 46%),hsl(${(hue(seed) + 60) % 360} 50% 20%))`;
@@ -246,7 +246,7 @@
     return `<div class="loading">${loader}${h}</div>`;
   }
   function errState(what) {
-    return empty({ ic: 'wifix', t: `Can't load ${what || 'this page'}`, s: 'Check that this phone can reach PiMedia, then try again.', b: btn('Try again', { k: softK(), ic: 'retry', act: 'retry' }) });
+    return empty({ ic: 'wifix', t: `Can't load ${what || 'this page'}`, s: 'Check that this phone can reach Atrium, then try again.', b: btn('Try again', { k: softK(), ic: 'retry', act: 'retry' }) });
   }
   // Loading / error wrapper: run body() only once the named sources are in.
   function gate(keys, kind, what, body) {
@@ -364,7 +364,7 @@
   function classic(tab, after, label) {
     const a = app();
     if (!a) return;
-    S.classic = { tab, label: label || 'PiMedia' };
+    S.classic = { tab, label: label || 'Atrium' };
     // An open sheet hands its history entry over instead of popping one and
     // pushing another (history.back() is async and would eat the new entry).
     if (S.sheet) S.sheet = null; else pushHist();
@@ -752,7 +752,7 @@
     return a;
   }
   function iosNav(r, p, d, root) {
-    const left = root ? '' : `<button class="gbtn glass"${act('back')} aria-label="Back">${ic('back')}</button>`;
+    const left = root ? '<img class="atriumPhoneBrand" src="/img/atrium-logo.png?v=689" alt="Atrium" width="32" height="32" />' : `<button class="gbtn glass"${act('back')} aria-label="Back">${ic('back')}</button>`;
     const acts = d.acts ? d.acts(p) : root ? rootActs(r, p) : [];
     const grp = acts.length ? `<div class="ggrp glass">${acts.map(a => `<button class="gi${a.txt ? ' txt' : ''}"${tap(a)}${r === 'read' && a.ic === 'plus' ? ' data-read-add' : ''} aria-label="${esc(a.l || a.txt || a.ic)}">${a.ic ? ic(a.ic) : ''}${a.txt ? `<span>${esc(a.txt)}</span>` : ''}${a.badge ? `<span class="nb">${esc(a.badge)}</span>` : ''}</button>`).join('')}</div>` : '';
     const av = root ? `<button class="gbtn avb"${go('account')} aria-label="Account">${avatar()}</button>` : '';
@@ -762,11 +762,11 @@
   function andHeader(r, p, d, root) {
     const title = typeof d.title === 'function' ? d.title(p) : (d.title || '');
     if (root && r === 'search') {
-      return `<header class="asb"><div class="sbar">${ic('search', 'sbi0')}<input class="sinput" data-search type="search" enterkeyhint="search" autocomplete="off" placeholder="Search PiMedia" value="${esc(S.q)}">${S.q ? `<button class="ib"${act('q:')} aria-label="Clear">${ic('x')}</button>` : ''}<button class="aav"${go('account')} aria-label="Account">${avatar()}</button></div></header>`;
+      return `<header class="asb"><div class="sbar">${ic('search', 'sbi0')}<input class="sinput" data-search type="search" enterkeyhint="search" autocomplete="off" placeholder="Search Atrium" value="${esc(S.q)}">${S.q ? `<button class="ib"${act('q:')} aria-label="Clear">${ic('x')}</button>` : ''}<button class="aav"${go('account')} aria-label="Account">${avatar()}</button></div></header>`;
     }
     if (root) {
       const extra = rootActs(r, p).filter(a => a.ic !== 'dl').map(a => `<button class="ib"${tap(a)}${r === 'read' && a.ic === 'plus' ? ' data-read-add' : ''} aria-label="${esc(a.l)}">${ic(a.ic)}</button>`).join('');
-      return `<header class="asb"><div class="sbar"${B + act('tab:search')}>${ic('search', 'sbi0')}<span class="sbp">Search PiMedia</span>${extra}<button class="aav"${go('account')} aria-label="Account">${avatar()}</button></div></header>`;
+      return `<header class="asb"><div class="sbar"${B + act('tab:search')}><img class="atriumPhoneBrand" src="/img/atrium-logo.png?v=689" alt="" width="32" height="32" /><span class="sbp">Search Atrium</span>${extra}<button class="aav"${go('account')} aria-label="Account">${avatar()}</button></div></header>`;
     }
     const acts = (d.acts ? d.acts(p) : []).map(a => (a.txt && !a.ic
       ? `<button class="btn b-text sm"${tap(a)}><span>${esc(a.txt)}</span></button>`
@@ -1517,7 +1517,7 @@
         let h = '';
         const a = app();
         if (a?.installHintOpen) {
-          h += `<div class="pad">${banner({ k: 'info', ic: 'phone', t: 'Add PiMedia to your Home Screen', s: 'Tap Share, then Add to Home Screen. It opens full screen like an app.', b: btn('OK', { sm: 1, k: softK(), act: 'dismisshint' }) })}</div>`;
+          h += `<div class="pad">${banner({ k: 'info', ic: 'phone', t: 'Add Atrium to your Home Screen', s: 'Tap Share, then Add to Home Screen. It opens full screen like an app.', b: btn('OK', { sm: 1, k: softK(), act: 'dismisshint' }) })}</div>`;
         }
         if (S.homeV === 'billboard' && cont[0]) h += `<div class="pad">${billboard(cont[0], 'Resume')}</div>`;
         h += needsYou();
@@ -1534,7 +1534,7 @@
         const manga = items(val('manga')).map((m, i) => [m, i]).filter(([m]) => Number(m.unread_count) > 0);
         if (manga.length) h += H('New chapters', { go: 'read', p: { seg: 'manga' } }) + rail(manga.slice(0, 10).map(([m, i]) => mangaCard(m, i)).join(''), 'books');
         if (!h.replace(/<[^>]+>/g, '').trim()) {
-          return empty({ ic: 'tv', t: 'Nothing here yet', s: 'When something is added to PiMedia, it shows up here. Start with a movie or show you want.', b: btn('Find something to watch', { go: 'find' }) });
+          return empty({ ic: 'tv', t: 'Nothing here yet', s: 'When something is added to Atrium, it shows up here. Start with a movie or show you want.', b: btn('Find something to watch', { go: 'find' }) });
         }
         return h;
       });
@@ -1570,7 +1570,7 @@
         const w = val('watchHome') || {};
         if (w.configured === false) return chips([youtube], { cls: 'pad' }) + empty({ ic: 'tv', t: 'Jellyfin is not set up', s: 'Ask the admin to connect Jellyfin in Settings.' });
         const rows = w.rows || [];
-        if (!rows.length) return chips([youtube], { cls: 'pad' }) + empty({ ic: 'tv', t: 'No movies or shows yet', s: 'Find something and PiMedia will download it to your server and add it here.', b: btn('Find new', { go: 'find' }) });
+        if (!rows.length) return chips([youtube], { cls: 'pad' }) + empty({ ic: 'tv', t: 'No movies or shows yet', s: 'Find something and Atrium will download it to your server and add it here.', b: btn('Find new', { go: 'find' }) });
         let h = '';
         if (S.homeV === 'billboard' && w.billboard) {
           const top = ((rows.find(x => x.key === 'top') || {}).items || []).filter(x => x.backdrop && x.id !== w.billboard.id);
@@ -1901,7 +1901,7 @@
           : chips(lib.map(([, t, k]) => ({ l: t, go: 'musiclib', p: { kind: k } })), { cls: 'pad' });
         const albums = items(val('naviAlbums'));
         if (albums.length) h += H('Recently added', { go: 'musiclib', p: { kind: 'albums' } }) + `<div class="grid2">${albums.slice(0, 8).map(albumCard).join('')}</div>`;
-        else h += empty({ ic: 'note', t: 'No music yet', s: 'Ask for a song and PiMedia finds it, downloads it and adds it here.', b: btn('Request music', { act: 'musicreq' }) });
+        else h += empty({ ic: 'note', t: 'No music yet', s: 'Ask for a song and Atrium finds it, downloads it and adds it here.', b: btn('Request music', { act: 'musicreq' }) });
         const req = musicRequests();
         h += req.length ? H('Your requests', { go: 'musicreqs' }) + group(req) : '';
         return h;
@@ -2230,7 +2230,7 @@
       } else {
         h += group([row({ tile: ['sliders', '#8e8e93'], t: 'All settings', chev: 1, act: 'classic:settings' })]);
       }
-      h += group([row({ t: 'Sign out', danger: 1, cls: 'center', sheet: 'signout' })], { f: `PiMedia v${window.PIMEDIA_ASSET_VERSION || ''}` });
+      h += group([row({ t: 'Sign out', danger: 1, cls: 'center', sheet: 'signout' })], { f: `Atrium v${window.PIMEDIA_ASSET_VERSION || ''}` });
       return h;
     },
   };
@@ -2437,7 +2437,7 @@
       else {
         const list = rankReleases(items(rel.v));
         h += H(series ? (ep ? `Releases for S${season} E${ep}` : `Releases for season ${season}`) : 'Releases');
-        h += list.length ? group(releaseRows(list, { mt: p.t, my: p.y || '', mk: kind, cat: kindCat(kind), se: series ? season : '', ep: ep || '' }), { f: 'PiMedia downloads on the server and adds it to Watch when it is done.' })
+        h += list.length ? group(releaseRows(list, { mt: p.t, my: p.y || '', mk: kind, cat: kindCat(kind), se: series ? season : '', ep: ep || '' }), { f: 'Atrium downloads on the server and adds it to Watch when it is done.' })
           : empty({ ic: 'search', t: 'No releases found', s: 'Nobody is sharing this right now. Try again later, or search by name.', b: btn('Search by name', { k: softK(), go: 'find', p: { q: p.t } }) });
       }
       return h;
@@ -2527,7 +2527,7 @@
       const q = (S.ui.mqRun || '').trim();
       let h = field('mq', 'Song, artist or album', 'musicq');
       if (!q) {
-        return h + group([row({ icon: 'info', t: 'How it works', s: 'Search for a song. Tap Request and PiMedia downloads it, tags it and adds it to Music, usually within a few minutes.' })]) +
+        return h + group([row({ icon: 'info', t: 'How it works', s: 'Search for a song. Tap Request and Atrium downloads it, tags it and adds it to Music, usually within a few minutes.' })]) +
           (musicRequests().length ? H('Your requests', { go: 'musicreqs' }) + group(musicRequests().slice(0, 4)) : '');
       }
       need('mprov', () => API.musicProviders(), 600000);
@@ -2662,7 +2662,7 @@
         const st = String(t.ui_state || t.status || '');
         const pr = pct(t.progress);
         let h = '';
-        if (st === 'review') h += banner({ k: 'info', ic: 'link', t: 'Finished. Confirm where it goes', s: 'Check the title and which files to keep, then PiMedia files it into your library.', b: btn('Review', { sm: 1, go: 'review', p: { id: t.id, t: t.title || t.name || '' } }) });
+        if (st === 'review') h += banner({ k: 'info', ic: 'link', t: 'Finished. Confirm where it goes', s: 'Check the title and which files to keep, then Atrium files it into your library.', b: btn('Review', { sm: 1, go: 'review', p: { id: t.id, t: t.title || t.name || '' } }) });
         if (st === 'failed') h += banner({ k: 'warn', ic: 'warn', t: 'This download failed', s: t.error || t.message || 'Retrying usually fixes it. If not, find another release.' });
         if (st === 'paused') h += banner({ k: 'info', ic: 'pause', t: 'Paused', s: 'This download stays paused until you resume it.', b: btn('Resume', { sm: 1, act: 'tq', p: { id: t.id, op: 'resume' } }) });
         if (st === 'active' || st === 'paused') h += `<div class="pad">${bar(pr, { wavy: st === 'active' ? 1 : 0 })}<div class="dlst"><b>${pr}%</b><span>${esc([t.size ? `${fmtBytes(t.size * pr / 100)} of ${fmtBytes(t.size)}` : '', t.eta > 0 ? `about ${fmtDur(t.eta)} left` : ''].filter(Boolean).join(' · '))}</span></div></div>`;
@@ -2719,7 +2719,7 @@
           ...emails.map(e => row({ icon: 'tablet', t: e, right: `<button class="ib sm"${act('kdel', { e })} aria-label="Remove">${ic('trash')}</button>` })),
           `<div class="row"><input class="sinput rowin" data-k="kmail" data-enter="kadd" type="email" autocomplete="off" placeholder="name@kindle.com" value="${esc(ui('kmail', ''))}">${btn('Add', { sm: 1, k: softK(), act: 'kadd' })}</div>`,
         ], { h: 'Kindle', f: k.configured === false ? 'Sending to Kindle is not set up on this server yet. Ask the admin to add the email settings.' : 'Amazon only accepts books from senders you approve. Add the address below once at amazon.com → Manage Your Content and Devices → Preferences → Personal Document Settings.' });
-        if (k.sender_email) h += group([row({ icon: 'link', t: 'Copy PiMedia’s sender address', s: k.sender_email, act: 'copy', p: { v: k.sender_email } })]);
+        if (k.sender_email) h += group([row({ icon: 'link', t: 'Copy Atrium’s sender address', s: k.sender_email, act: 'copy', p: { v: k.sender_email } })]);
         const kobos = items(val('kobo') || {}).concat(((val('kobo') || {}).devices) || []).filter(d => d && d.id);
         h += group([
           ...kobos.map(d => row({ icon: 'tablet', t: d.label || 'Kobo', s: [d.kepubify ? 'KEPUB' : 'EPUB', d.last_seen_at ? 'seen ' + ago(d.last_seen_at).toLowerCase() : ''].filter(Boolean).join(' · '),
@@ -2951,7 +2951,7 @@
     const pref = mSrcPref(p);
     return { title: 'Read from', body: gate([k], 'list', 'sources', () => {
       const rows = ((val(k) || {}).sources || []);
-      const best = row({ icon: 'sparkle', t: 'Best available', s: 'PiMedia picks a site for each chapter', right: pref ? '' : pill('Using', 'ok'), act: 'msrcpick', p: { ...p, ps: '', psid: '' } });
+      const best = row({ icon: 'sparkle', t: 'Best available', s: 'Atrium picks a site for each chapter', right: pref ? '' : pill('Using', 'ok'), act: 'msrcpick', p: { ...p, ps: '', psid: '' } });
       return group([best, ...rows.map(r => row({ t: r.label || srcName(r.source), s: [r.chapter_count ? `${r.chapter_count} chapters` : '', r.latest_chapter ? `up to ${r.latest_chapter}` : ''].filter(Boolean).join(' · '),
         right: pref && pref.source === r.source && pref.source_id === r.source_id ? pill('Using', 'ok') : '', act: 'msrcpick', p: { ...p, ps: r.source, psid: r.source_id, pl: r.label || '' } }))],
         { f: rows.length < 2 ? 'No other site has this series right now.' : 'Your pick is remembered for this series.' });
@@ -2993,7 +2993,7 @@
     body() {
       const q = ui('aqRun', '');
       let h = field('aq', 'Title or author', 'asearch', null, 900);
-      if (!q) return h + empty({ ic: 'lyrics', t: 'Search AudioBookBay', s: 'Find an audiobook and PiMedia downloads it into your Audiobooks library.' });
+      if (!q) return h + empty({ ic: 'lyrics', t: 'Search AudioBookBay', s: 'Find an audiobook and Atrium downloads it into your Audiobooks library.' });
       const k = 'afs:' + q;
       need(k, async () => {
         const job = await API.torrentSearchJobCreate(q, 'audiobookbay', 'audiobooks', 1);
@@ -3389,7 +3389,7 @@
         const v = val('disc') || {};
         const secs = (v.sections || []).filter(x => (x.items || []).length);
         if (v.enabled === false) return empty({ ic: 'sparkle', t: 'Discover is disabled', s: 'Music recommendations are disabled on this server.' });
-        if (!secs.length) return empty({ ic: 'sparkle', t: 'No picks yet', s: (v.provider && v.provider.message) || 'Play some music and PiMedia learns what you like.' });
+        if (!secs.length) return empty({ ic: 'sparkle', t: 'No picks yet', s: (v.provider && v.provider.message) || 'Play some music and Atrium learns what you like.' });
         return secs.map(sec => group(sec.items.slice(0, 12).map(it => {
           const name = value => typeof value === 'string' ? value.trim() : String(value?.name || '').trim();
           const artist = name(it.artist) || name(it.artistName);
@@ -3466,7 +3466,7 @@
         return group([
           `<div class="row"><input class="sinput rowin" data-k="nvu" autocomplete="username" autocapitalize="none" placeholder="Navidrome username" value="${esc(ui('nvu', ''))}"></div>`,
           `<div class="row"><input class="sinput rowin" data-k="nvp" data-enter="navlink" type="password" autocomplete="current-password" placeholder="Password"></div>`,
-        ], { h: 'Connect your Navidrome account', f: 'PiMedia keeps a token, not your password, and uses it to play your music.' }) + `<div class="pad">${btn('Connect', { full: 1, act: 'navlink' })}</div>`;
+        ], { h: 'Connect your Navidrome account', f: 'Atrium keeps a token, not your password, and uses it to play your music.' }) + `<div class="pad">${btn('Connect', { full: 1, act: 'navlink' })}</div>`;
       });
     },
   };
@@ -3475,7 +3475,7 @@
     body() {
       const url = location.origin;
       return group([row({ icon: 'link', t: 'Address to use', s: url, act: 'copy', p: { v: url } })], { f: 'Open this address on the phone. pimedia.local only works on your home Wi-Fi.' }) +
-        group([row({ t: '1. Open this page in Safari' }), row({ t: '2. Tap Share, then Add to Home Screen' }), row({ t: '3. Open PiMedia from your Home Screen' })], { h: 'iPhone and iPad' }) +
+        group([row({ t: '1. Open this page in Safari' }), row({ t: '2. Tap Share, then Add to Home Screen' }), row({ t: '3. Open Atrium from your Home Screen' })], { h: 'iPhone and iPad' }) +
         group([row({ icon: 'get', t: 'Download Homeport for Android', act: 'apk' }), row({ t: 'Open the file, allow installs from Chrome once, then scan the code on the desktop Settings → Apps page.' })], { h: 'Android' });
     },
   };
@@ -3561,7 +3561,7 @@
         `<input class="xfr" type="range" min="1" max="${max}" step="1" value="${v}" data-xf="${k}"${on ? '' : ' disabled'} aria-label="${esc(label)} in seconds"></label>`;
       const ios = ok && !pp.crossfadeVolume;
       const foot = [!ok ? 'This browser can’t fade songs, so they play straight after each other.'
-        : ios ? 'On iPhone and iPad the old song fades out under the new one while PiMedia is on screen. iOS doesn’t let web apps fade the new song in, so it starts at full volume. With the screen locked, songs play straight after each other.' : 'Saved on this device.',
+        : ios ? 'On iPhone and iPad the old song fades out under the new one while Atrium is on screen. iOS doesn’t let web apps fade the new song in, so it starts at full volume. With the screen locked, songs play straight after each other.' : 'Saved on this device.',
         on && pp.crossfadeStatus ? pp.crossfadeStatus : ''].filter(Boolean).join(' ');
       return group([
         row({ t: 'Crossfade', s: 'Start the next song early and blend it into the one that’s ending', toggle: on, act: ok ? 'xftog' : '', cls: ok ? 'xfsw' : 'xfsw xfoff' }),
@@ -3626,7 +3626,7 @@
         const n = d.sources.length;
         return group(d.sources.map((s, i) => row({ t: s.label || s.name || s.key, s: [s.enabled ? `Checked ${i + 1}${['st', 'nd', 'rd'][i] || 'th'}` : 'Off', s.status || s.health || ''].filter(Boolean).join(' · '),
           right: `<button class="ib sm"${act('msrcmv', { i, d: -1 })} aria-label="Move up"${i ? '' : ' disabled'}>${ic('back', 'rup')}</button><button class="ib sm"${act('msrcmv', { i, d: 1 })} aria-label="Move down"${i < n - 1 ? '' : ' disabled'}>${ic('chevd')}</button>`,
-          toggle: !!s.enabled, act: 'msrcon', p: { i } })), { h: 'Where chapters come from', f: 'PiMedia tries sources from the top down and fills gaps from the next one.' }) +
+          toggle: !!s.enabled, act: 'msrcon', p: { i } })), { h: 'Where chapters come from', f: 'Atrium tries sources from the top down and fills gaps from the next one.' }) +
           `<div class="pad">${btn('Save', { full: 1, act: 'msrcsave', dis: !S.ui.msrcDirty })}</div>`;
       });
     },
@@ -3700,7 +3700,7 @@
         const groups = ['All', ...new Set(list.map(i => i.group))];
         const g = ui('envg', 'All');
         const q = String(ui('envq', '')).trim().toLowerCase();
-        let h = v.pending_restart || S.ui.envRestart ? banner({ k: 'warn', ic: 'retry', t: 'Restart needed', s: 'Saved changes apply after PiMedia restarts.', b: btn('Restart', { sm: 1, sheet: 'envrestart' }) }) : '';
+        let h = v.pending_restart || S.ui.envRestart ? banner({ k: 'warn', ic: 'retry', t: 'Restart needed', s: 'Saved changes apply after Atrium restarts.', b: btn('Restart', { sm: 1, sheet: 'envrestart' }) }) : '';
         h += field('envq', 'Search keys', 'noop', null, 300);
         h += chips(groups.map(x => ({ l: x, on: x === g, act: 'ui:envg:' + x })), { cls: 'pad' });
         const shown = list.filter(i => (g === 'All' || i.group === g) && (!q || i.key.toLowerCase().includes(q)));
@@ -3721,12 +3721,12 @@
       title: it.key,
       body: `${it.help || it.description ? `<p class="altx">${esc(it.help || it.description)}</p>` : ''}` +
         group([inRow('envv_' + p.k, it.secret ? (it.set ? 'Type a new value to replace it' : 'Value') : 'Value', { type: it.secret ? 'password' : 'text' }),
-          it.secret && it.set ? row({ icon: 'eye', t: rev != null ? rev : 'Show current value', act: 'envreveal', p }) : ''], { f: 'Applies after PiMedia restarts.' }) +
+          it.secret && it.set ? row({ icon: 'eye', t: rev != null ? rev : 'Show current value', act: 'envreveal', p }) : ''], { f: 'Applies after Atrium restarts.' }) +
         `<div class="pad stack">${btn('Save', { full: 1, act: 'envsave', p })}${it.overridden ? btn('Reset to default', { full: 1, k: softK(), act: 'envreset', p }) : ''}</div>`,
     };
   };
   SH.envrestart = () => ({
-    title: 'Restart PiMedia?', size: 'alert',
+    title: 'Restart Atrium?', size: 'alert',
     body: `<p class="altx">Everyone is disconnected for a few seconds. Pages reconnect by themselves.</p><div class="pad stack">${btn('Restart', { full: 1, cls: 'danger', act: 'envrestart' })}${btn('Cancel', { full: 1, k: softK(), act: 'close' })}</div>`,
   });
 
@@ -3764,7 +3764,7 @@
       const pv = S.ui.csvPreview;
       let h = group([
         `<label class="row tap"><span class="ricon">${ic('upload')}</span><div class="rt"><div class="r1">${esc(csvFile ? csvFile.name : 'Choose a CSV file')}</div><div class="r2">Spotify (export it with Exportify), Apple Music or any CSV with title and artist</div></div><input type="file" accept=".csv,text/csv" data-csv hidden></label>`,
-      ], { f: 'PiMedia checks which songs you already have before downloading anything.' });
+      ], { f: 'Atrium checks which songs you already have before downloading anything.' });
       if (S.ui.csvBusy) h += `<div class="pad">${skel('list')}</div>`;
       if (pv) {
         const tracks = pv.tracks || [];
@@ -3868,7 +3868,7 @@
     },
     bkpreview() {
       let payload;
-      try { payload = JSON.parse(S.ui.bkText || '{}'); } catch { toast('That isn’t a PiMedia backup'); return; }
+      try { payload = JSON.parse(S.ui.bkText || '{}'); } catch { toast('That isn’t a Atrium backup'); return; }
       API.settingsRestorePreview(payload).then(r => { S.ui.bkPreview = r || {}; render(true); }).catch(e => { S.ui.bkPreview = null; render(true); toast(e.message || "Couldn't read that backup"); });
     },
     bkapply() {
@@ -3882,7 +3882,7 @@
     envreset(p) { envWrite({ [p.k]: null }, p.k); },
     envrestart() {
       closeSheet();
-      toast('Restarting PiMedia…');
+      toast('Restarting Atrium…');
       API.adminEnvRestart().then(async () => {
         const t0 = Date.now();
         await new Promise(r => setTimeout(r, 2500));
@@ -3890,7 +3890,7 @@
           try { const r = await fetch('/health', { cache: 'no-store' }); if (r.ok) break; } catch { /* still restarting */ }
           await new Promise(r => setTimeout(r, 1500));
         }
-        S.ui.envRestart = 0; refresh('env'); render(true); toast('PiMedia restarted');
+        S.ui.envRestart = 0; refresh('env'); render(true); toast('Atrium restarted');
       }).catch(e => toast(e.message || 'Restart failed'));
     },
     hrestore(p) { API.torrentRestore(p.id).then(() => { refresh('torrents'); render(true); toast('Restored'); }).catch(e => toast(e.message || "Couldn't restore it")); },
@@ -3929,7 +3929,7 @@
       const v = val('env') || {};
       D.env = { status: 'ok', v: Object.assign({}, v, { items: (r && r.items) || v.items, pending_restart: true }), t: Date.now() };
       S.ui.envRestart = 1; delete S.ui['envv_' + key]; delete S.ui['envrev_' + key];
-      render(true); toast('Saved. Restart PiMedia to apply');
+      render(true); toast('Saved. Restart Atrium to apply');
     }).catch(e => toast(e.message || "Couldn't save"));
   }
 
@@ -4892,8 +4892,8 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     back$ = document.createElement('button');
     back$.id = 'pm3back';
     back$.type = 'button';
-    back$.setAttribute('aria-label', 'Back to PiMedia');
-    back$.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>PiMedia</span>';
+    back$.setAttribute('aria-label', 'Back to Atrium');
+    back$.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Atrium</span>';
     back$.addEventListener('click', exitClassic);
     document.body.appendChild(back$);
     window.addEventListener('popstate', onPop);

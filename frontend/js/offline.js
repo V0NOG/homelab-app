@@ -744,7 +744,7 @@ const PiMediaOffline = (() => {
         }
         if (response.status === 401 || response.status === 403) throw new Error('Sign in again, then retry the offline download.');
         if (response.status === 404) throw new Error('The prepared video has expired. Retry the offline download.');
-        if (response.status !== 206) throw new Error('The server did not return a resumable video download. Update PiMedia and retry.');
+        if (response.status !== 206) throw new Error('The server did not return a resumable video download. Update Atrium and retry.');
         const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get('content-range') || '');
         const total = Number(range?.[3]);
         const currentValidator = response.headers.get('etag') || response.headers.get('last-modified') || '';
@@ -767,7 +767,7 @@ const PiMediaOffline = (() => {
         checkDownloadSignal(options.signal);
         const retryable = error.retryable || error.name === 'TypeError' || controller.signal.aborted;
         if (!retryable) throw error;
-        if (attempt === 3) throw new Error('The connection kept interrupting the video download. Keep PiMedia open and retry when connected.');
+        if (attempt === 3) throw new Error('The connection kept interrupting the video download. Keep Atrium open and retry when connected.');
       } finally {
         clearTimeout(timer);
         options.signal?.removeEventListener('abort', abort);
@@ -1150,7 +1150,7 @@ const PiMediaOffline = (() => {
     const rel = String(item?.rel || item?.path || '').replace(/\\/g, '/').replace(/^\/+/, '');
     if (!root || !rel) throw new Error('This video is missing its library path');
     const api = typeof API !== 'undefined' ? API : null;
-    if (!api?.filesBrowserVideoLink) throw new Error('PiMedia is not connected');
+    if (!api?.filesBrowserVideoLink) throw new Error('Atrium is not connected');
     await requestPersistentStorage();
     const label = item?.title || item?.filename || rel.split('/').pop() || 'Video';
     let saving = false;
@@ -1193,7 +1193,7 @@ const PiMediaOffline = (() => {
         largeVideo: true,
         minBytes: 512 * 1024,
         blockedContentTypes: ['text/html', 'application/json', 'text/plain'],
-        invalidMessage: 'PiMedia could not create a browser-compatible video copy.',
+        invalidMessage: 'Atrium could not create a browser-compatible video copy.',
       });
     } finally {
       stopped = true;

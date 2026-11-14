@@ -46,7 +46,7 @@ def user_key(claims: dict) -> str:
         return "jellyfin:" + str(claims["jellyfin_id"])
     if claims.get("sub"):
         return "user:" + str(claims["sub"]).casefold()
-    raise HTTPException(401, "Sign in to PiMedia first.")
+    raise HTTPException(401, "Sign in to Atrium first.")
 
 
 @contextmanager

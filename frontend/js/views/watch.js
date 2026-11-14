@@ -304,7 +304,7 @@
         const resume = !video.paused && !video.ended;
         Alpine.mutateDom(() => {
           if (!this._playerAnchor) {
-            this._playerAnchor = document.createComment('PiMedia player');
+            this._playerAnchor = document.createComment('Atrium player');
             root.before(this._playerAnchor);
           }
           if (slot && root.parentElement !== slot) slot.append(root);
@@ -1057,7 +1057,7 @@
             (it.thumb || it.backdrop) && { src: it.thumb || it.backdrop, ratio: 0.5625 },
           ].filter(Boolean);
           const meta = {
-            title: it.title || 'PiMedia',
+            title: it.title || 'Atrium',
             artist: it.type === 'youtube' ? (it.channel || 'YouTube') : ep ? [it.series_title, it.code].filter(Boolean).join(' · ') : [it.year, it.rating].filter(Boolean).join(' · '),
             album: it.type === 'youtube' ? 'YouTube' : ep ? (it.series_title || '') : 'Movie',
             artwork: window.pmMediaArtwork ? window.pmMediaArtwork(sources) : [],
