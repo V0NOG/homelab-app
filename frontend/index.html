@@ -333,7 +333,7 @@
           </template>
           <div class="lkGrp" x-show="mobileManagerRows().length">Saved <em x-text="mobileManagerRows().length"></em></div>
           <div class="lkRows"><template x-for="row in mobileManagerRows()" :key="'lk-off:'+row.key">
-            <div class="lkRow" role="button" tabindex="0" style="grid-template-columns:40px minmax(0,1fr) 90px auto 30px" @click="openManagerRow(row)" @keydown.enter="openManagerRow(row)">
+            <div class="lkRow" role="button" tabindex="0" style="grid-template-columns:40px minmax(0,1fr) 90px auto 30px" @click="openDesktopManagerRow(row)" @keydown.enter="openDesktopManagerRow(row)">
               <span class="lkTh lkOffArt" :style="desktopOfflineArtwork(row.group?.series || row.item, row.kind)"></span>
               <div class="lkTt"><b x-text="row.title"></b><small x-text="[row.label, row.meta].filter(Boolean).join(' · ')"></small></div>
               <span class="lkC lkN" x-text="row.size ? fmtSize(row.size) : ''"></span>
