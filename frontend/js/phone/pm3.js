@@ -2813,6 +2813,8 @@
     if (vw.section === 'reader') vw.backToChapterList();
     if (vw.readerOpen) vw.closeReader();
   }, vw => !!vw.readerOpen || vw.section === 'reader');
+  const offlineBookReader = item => readerMode('books', view => view.openOfflineBook(item),
+    view => view.section === 'reader' && !!view.bookReaderItem, view => view.closeBookReader(), view => !!view.bookReaderItem);
   const bookReader = it => readerMode('books', vw => (vw.openSelectedReader ? vw.openSelectedReader(it) : vw.openBookDetail(it, { resolve: true })),
     vw => !!vw.bookReaderItem, vw => vw.closeBookReader());
 
@@ -3257,7 +3259,7 @@
       else if (r.k === 'audio') await vw.playOfflineAudiobook(r.item);
       else if (r.k === 'video' || r.k === 'youtube') { if (!(await vw.playVideoInPlayer(r.item))) toast("This video can't play in the browser"); }
       else if (r.k === 'book') {
-        readerMode('books', v => v.openOfflineBook(r.item), v => v.section === 'reader' && !!v.bookReaderItem, v => v.closeBookReader(), v => !!v.bookReaderItem);
+        offlineBookReader(r.item);
         await offReaderSettled();
       }
     } catch (e) { toast(e.message || "Couldn't open it"); }
@@ -4959,5 +4961,5 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
   if (window.Alpine && window.Alpine.store && window.Alpine.store('app')) start();
   else document.addEventListener('alpine:initialized', start);
 
-  window.PiMediaPhone = { sync, classic, toast, exitClassic, open: navTo, tab: switchTab, back, render, get state() { return S; } };
+  window.PiMediaPhone = { sync, classic, offlineBookReader, toast, exitClassic, open: navTo, tab: switchTab, back, render, get state() { return S; } };
 })();

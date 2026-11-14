@@ -290,6 +290,7 @@ function offlineView() {
 
     async _openManagerRow(row) {
       if (row.kind === 'book') {
+        if (window.PiMediaPhone?.state.on) return window.PiMediaPhone.offlineBookReader(row.item);
         const reader = document.querySelector('.booksCinemaPage');
         if (!reader) return;
         Alpine.store('app').showTab('books');
