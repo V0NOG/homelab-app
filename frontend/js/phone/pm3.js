@@ -1546,13 +1546,15 @@
     return `<div class="phoneNoticeList">${list.map(note => {
       const icon = note.type === 'bad' || note.type === 'warn' ? 'warn' : note.type === 'ok' ? 'check' : 'bell';
       const route = note.route ? act('phone-notification-open', { id: note.id }) : '';
-      const content = `${notificationArt(icon, note.thumb)}<span class="phoneNoticeCopy"><strong>${esc(note.title || 'Update')}</strong>
-        ${note.detail ? `<small>${esc(note.detail)}</small>` : ''}<time>${esc(ago(note.time))}</time></span>`;
+      const time = ago(note.time);
+      const content = `${notificationArt(icon, note.thumb)}<span class="phoneNoticeCopy">
+        <span class="phoneNoticeHeading"><strong>${esc(note.title || 'Update')}</strong>${time ? `<time>${esc(time)}</time>` : ''}</span>
+        ${note.detail ? `<small>${esc(note.detail)}</small>` : ''}</span>`;
       return route ? `<button type="button" class="phoneNoticeCard"${route}>${content}${ic('chev')}</button>` : `<article class="phoneNoticeCard">${content}</article>`;
     }).join('')}</div>`;
   }
   R.bell = {
-    tab: 'any', large: 'Notifications', title: 'Notifications',
+    tab: 'any', large: 'Notifications', title: 'Notifications', cls: 'grouped',
     acts: () => [{ txt: 'Activity', go: 'activity' }],
     body() {
       if (!app()?.offlineMode) need('notes');
@@ -1952,7 +1954,7 @@
         const songs = items(val('naviSongs')).slice().sort((a, b) => String(a.title).localeCompare(String(b.title)));
         LISTS.all = songs;
         if (!songs.length) return empty({ ic: 'note', t: 'No songs yet', s: 'Music you add shows up here.' });
-        return `<div class="pad songs-actions">${btn('Shuffle all', { k: softK(), ic: 'shuffle', act: 'shuffle', p: { k: 'all' } })}${btn('Save all songs offline', { k: softK(), ic: 'dl', act: 'songsaveall', p: { k: 'all', title: 'Music library' } })}</div>` +
+        return `<div class="pad songs-actions">${btn('Shuffle all', { k: softK(), ic: 'shuffle', act: 'shuffle', p: { k: 'all' } })}${btn('Save all', { k: softK(), ic: 'dl', aria: 'Save all songs offline', act: 'songsaveall', p: { k: 'all', title: 'Music library' } })}</div>` +
           group(songs.slice(0, ui('songsMore', 0) ? songs.length : 200).map((s, i) => songRow(s, i, 'all')), { cls: 'flushl' }) +
           (songs.length > 200 && !ui('songsMore', 0) ? `<div class="pad">${btn(`Show all ${songs.length} songs`, { k: softK(), full: 1, act: 'ui:songsMore:1' })}</div>` : '');
       });
@@ -2639,7 +2641,12 @@
     return JSON.stringify([app()?.user?.username, book.rel || book.path, email]);
   }
   R.book = {
-    tab: 'read', kind: 'detail', title: p => { const it = items(val('books'))[+p.i]; return (it && it.title) || 'Book'; },
+    tab: 'read', kind: 'detail', cls: 'fullCoverDetail',
+    hero(p) {
+      const item = items(val('books'))[+p.i];
+      return !app()?.offlineMode && !!item && !!bookCover(item);
+    },
+    title: p => { const it = items(val('books'))[+p.i]; return (it && it.title) || 'Book'; },
     body(p) {
       return gate(['books'], 'detail', 'this book', () => {
         const it = items(val('books'))[+p.i];
