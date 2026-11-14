@@ -378,6 +378,7 @@
         }
         this._clearLocal();
         this._youtubeRecovered = !!opts.recovering;
+        this._youtubeSourceId = '';
         const load = ++this._loadSerial;
         this.external = opts.external || null;
         Object.assign(this, {
@@ -403,7 +404,7 @@
           if (opts.external && window.MediaSource && !(appleMobile && this.video()?.canPlayType('application/vnd.apple.mpegurl'))) {
             loadHls().catch(() => {});
           }
-          const data = opts.external ? await opts.external.resolve(Number(opts.start || 0), !!(opts.recovering || opts.fresh)) : await API.watchPlay(itemId, body);
+          const data = opts.external ? await opts.external.resolve(Number(opts.start || 0), !!(opts.recovering || opts.fresh), opts.avoidSource || '') : await API.watchPlay(itemId, body);
           if (!this.open || this.closing || load !== this._loadSerial) {
             if (opts.external) data.release?.();
             return;
@@ -412,6 +413,7 @@
           this.token = opts.external ? '' : data.token;
           if (opts.external) {
             this._externalRelease = data.release;
+            this._youtubeSourceId = data.source_id || '';
             this.external.subscribed = !!data.subscribed;
             this.external.qualities = data.qualities || [];
             this.external.height = data.height;
@@ -497,7 +499,7 @@
       canRetry() { return !this.local || !!this._localRetry; },
       retry() {
         if (this.external) {
-          this.play(this.item?.id, { item: this.item, start: this.current, external: this.external, fresh: true });
+          this.play(this.item?.id, { item: this.item, start: this.current, external: this.external, fresh: true, avoidSource: this._youtubeSourceId });
           return;
         }
         if (this.local) {
@@ -1109,12 +1111,12 @@
         this.clearYoutubeStall();
         if (this._youtubeRecovered || !this.external) {
           this.loading = this.waiting = false;
-          this.error = 'The YouTube stream stopped. Try again to resume.';
+          this.error = 'YouTube’s stream stopped delivering video. Try again to resume from here.';
           return;
         }
         const start = Math.max(0, this.video()?.currentTime || this.current || 0);
         this._youtubeRecovering = true;
-        const promise = this.play(this.item.id, { item: this.item, start, external: this.external, recovering: true, keepMini: this.minimized });
+        const promise = this.play(this.item.id, { item: this.item, start, external: this.external, recovering: true, avoidSource: this._youtubeSourceId, keepMini: this.minimized, keepSub: this.subIndex, subDelay: this.subDelay });
         this._youtubeRecoveryPromise = promise;
         promise.finally(() => {
           if (this._youtubeRecoveryPromise === promise) this._youtubeRecovering = false;

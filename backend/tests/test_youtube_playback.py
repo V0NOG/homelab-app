@@ -135,3 +135,39 @@ async def test_playback_tries_hd_before_sd_and_bypasses_cache_on_retry(monkeypat
         assert result["height"] == 1080
     assert len(resolved) == 2
     assert probes == [[hd_hls], [hd_video, audio]] * 2
+
+
+@pytest.mark.asyncio
+async def test_youtube_recovery_tries_another_1080p_source(monkeypatch):
+    import httpx
+
+    first = {"format_id": "first", "height": 1080, "protocol": "m3u8_native", "vcodec": "avc1.640028",
+             "acodec": "mp4a.40.2", "url": "https://manifest.googlevideo.com/first.m3u8"}
+    second = {**first, "format_id": "second", "url": "https://manifest.googlevideo.com/second.m3u8"}
+    unavailable = False
+
+    async def resolve(*args):
+        return {**first, "formats": [second, first]}
+
+    async def get(client, url, headers, *, stream=False, **options):
+        if not stream:
+            return httpx.Response(200, text=f"#EXTM3U\n#EXTINF:5,\n/{url.split('/')[-1]}.ts\n#EXT-X-ENDLIST\n",
+                                  request=httpx.Request("GET", url))
+        if unavailable and "/first." in url:
+            raise HTTPException(502, "Source rejected the request")
+        return httpx.Response(200, content=b"segment")
+
+    monkeypatch.setattr(playback, "_sources", playback.OrderedDict())
+    monkeypatch.setattr(playback, "_source_tasks", {})
+    monkeypatch.setattr(playback, "_sessions", {})
+    monkeypatch.setattr(playback, "_resolve", resolve)
+    monkeypatch.setattr(playback, "_get", get)
+    initial = await playback.open_session("yt-dlp", "aqz-KE-bpKQ", "viewer")
+    recovered = await playback.open_session("yt-dlp", "aqz-KE-bpKQ", "viewer", fresh=True, avoid=initial["source_id"])
+    assert recovered["source_id"] != initial["source_id"]
+    assert recovered["height"] == initial["height"] == 1080
+
+    unavailable = True
+    result = await playback.open_session("yt-dlp", "aqz-KE-bpKQ", "viewer", fresh=True)
+    assert result["source_id"] == recovered["source_id"]
+    assert result["height"] == 1080

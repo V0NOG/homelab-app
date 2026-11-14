@@ -1780,6 +1780,12 @@ function offlineView() {
     lkSavingRows() {
       return this.downloadRows().filter(job => ['active', 'queued', 'paused', 'pausing', 'cancelling'].includes(job.status));
     },
+    isFailedTransfer(job) {
+      return ['failed', 'interrupted'].includes(job.status);
+    },
+    lkFailedRows() {
+      return this.downloadRows().filter(job => this.isFailedTransfer(job));
+    },
     lkTransferRows() {
       return this.downloadRows().filter(job => !['done', 'cancelled'].includes(job.status));
     },
