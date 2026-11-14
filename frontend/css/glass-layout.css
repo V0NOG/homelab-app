@@ -566,7 +566,7 @@ html.gs-glass .fmSelectionToolbarInner .btn { border-radius: 999px !important; h
   }
   .offlineModeBanner .offlineModeActions button { border-radius: 999px; }
   body.has-mini-player .app-shell .offlineModeBanner { bottom: 94px; }
-  .app-shell.offline-mode .app-main > .wrap:not(.queueV2):not(.offlinePage):not(.filesPage) {
+  .app-shell.offline-mode .app-main > .wrap:not(:is(.queueV2, .offlinePage, .filesPage, .torrentCinemaMobilePage)) {
     padding-top: var(--sp-6);
   }
   html.gs-glass .app-shell.offline-mode .app-main > .wrap.torrentCinemaMobilePage { padding-top: 0; }

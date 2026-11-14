@@ -21,7 +21,7 @@ CALLBACK = "/api/v1/youtube/account/callback"
 SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
 COOKIE = "pimedia_yt_oauth"
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
-_feed_cache: dict[str, tuple[float, dict]] = {}
+_feed_cache: dict[tuple[str, bool], tuple[float, dict]] = {}
 _FEED_TTL = 900
 _FEED_REFRESH_INTERVAL = 60
 _feed_locks = [asyncio.Lock() for _ in range(16)]
@@ -122,14 +122,16 @@ async def connect(user: str, verifier: str, code: str, config):
         raise HTTPException(400, "Allow read-only YouTube access to connect your account.")
     with database() as db:
         db.execute("INSERT OR REPLACE INTO connections VALUES (?,?)", (user, refresh))
-    _feed_cache.pop(user, None)
+    for channels_only in (False, True):
+        _feed_cache.pop((user, channels_only), None)
 
 
 async def disconnect(user: str):
     with database() as db:
         row = db.execute("DELETE FROM connections WHERE user=? RETURNING refresh", (user,)).fetchone()
         db.execute("DELETE FROM pending WHERE user=?", (user,))
-    _feed_cache.pop(user, None)
+    for channels_only in (False, True):
+        _feed_cache.pop((user, channels_only), None)
     if row:
         try:
             async with httpx.AsyncClient(timeout=6, trust_env=False) as client:
@@ -154,9 +156,10 @@ def channel_rows(data: dict) -> list[dict]:
     ]
 
 
-async def feed(user: str, config, *, refresh: bool = False) -> dict:
+async def feed(user: str, config, *, refresh: bool = False, channels_only: bool = False) -> dict:
+    cache_key = (user, channels_only)
     async with _feed_locks[hash(user) % len(_feed_locks)]:
-        cached = _feed_cache.get(user)
+        cached = _feed_cache.get(cache_key)
         if cached and time.monotonic() < cached[0] - (_FEED_TTL - _FEED_REFRESH_INTERVAL if refresh else 0):
             return cached[1]
         refresh = refresh_token(user)
@@ -177,7 +180,7 @@ async def feed(user: str, config, *, refresh: bool = False) -> dict:
             # bounded concurrency and cache the results per PiMedia account.
             limit = 40
             videos = []
-            if channels:
+            if channels and not channels_only:
                 details = await youtube_get(client, "channels", access, part="contentDetails",
                                             id=",".join(row["id"] for row in channels[:limit]))
                 slots = asyncio.Semaphore(8)
@@ -210,5 +213,5 @@ async def feed(user: str, config, *, refresh: bool = False) -> dict:
             raise HTTPException(409, "The YouTube connection changed. Refresh to continue.")
         if len(_feed_cache) >= 128:
             _feed_cache.pop(next(iter(_feed_cache)), None)
-        _feed_cache[user] = (time.monotonic() + _FEED_TTL, result)
+        _feed_cache[cache_key] = (time.monotonic() + _FEED_TTL, result)
         return result

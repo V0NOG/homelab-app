@@ -162,13 +162,13 @@ async def youtube_account_disconnect(req: Request):
 
 
 @router.get("/account/feed")
-async def youtube_account_feed(req: Request, refresh: bool = False):
+async def youtube_account_feed(req: Request, refresh: bool = False, channels_only: bool = False):
     user = account.user_key(require_auth(req))
     config = account.settings()
     if not config:
         raise HTTPException(503, "Ask your PiMedia admin to configure Google OAuth.")
     try:
-        data = await account.feed(user, config, refresh=refresh)
+        data = await account.feed(user, config, refresh=refresh, channels_only=channels_only)
     except (httpx.HTTPError, ValueError, KeyError) as exc:
         raise HTTPException(502, "YouTube could not load your subscriptions.") from exc
     return JSONResponse(data, headers={"Cache-Control": "no-store"})

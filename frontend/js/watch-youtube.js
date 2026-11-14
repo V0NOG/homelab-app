@@ -823,7 +823,8 @@
     async loadSubscriptionUploads(refresh = false) {
       // The Google uploads playlist has no membership marker. Read the
       // channel's public uploads, where yt-dlp can report availability.
-      const ids = this.recommendationFollows().map(row => row.id);
+      const linked = (this.feed?.channels || []).slice(0, this.feed?.feed_channel_limit || 40);
+      const ids = [...new Set([...this.follows(), ...linked].map(row => row.id).filter(id => channelId.test(id)))];
       const now = Date.now();
       const active = () => this.isConnected && !this.query && this.view === 'subscriptions' && !this.channelView;
       const pending = ids.filter(id => {

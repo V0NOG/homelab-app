@@ -81,8 +81,8 @@ async def test_feed_reads_linked_subscriptions_and_sorts_public_uploads(oauth, m
     assert await account.feed(user, oauth, refresh=True) == result
     expected = ["subscriptions", "subscriptions", "channels", "playlistItems"]
     assert calls == expected
-    expires, cached = account._feed_cache[user]
-    account._feed_cache[user] = (expires - account._FEED_REFRESH_INTERVAL - 1, cached)
+    expires, cached = account._feed_cache[(user, False)]
+    account._feed_cache[(user, False)] = (expires - account._FEED_REFRESH_INTERVAL - 1, cached)
     assert await account.feed(user, oauth, refresh=True) == result
     assert calls == expected * 2
 
