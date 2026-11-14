@@ -19,8 +19,8 @@ TOKEN = re.compile(r"[A-Za-z0-9_-]{32}")
 FORMAT = (
     "bestvideo[vcodec^=avc1][height<={height}][protocol^=m3u8]+bestaudio[protocol^=m3u8]"
     "/best[vcodec^=avc1][acodec^=mp4a][height<={height}][protocol^=m3u8]"
-    "/best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={height}][protocol=https]"
 )
+DIRECT_FORMAT = "best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={height}][protocol=https]"
 M3U = "application/vnd.apple.mpegurl"
 _CACHE_CONTROL = {"Cache-Control": "private, no-store"}
 _SLOTS = asyncio.Semaphore(2)
@@ -120,7 +120,7 @@ def rewrite_playlist(text: str, source: str, track: str = "video") -> tuple[str,
     return "\n".join(lines) + "\n", tuple(segments)
 
 
-async def _resolve(binary: str, video_id: str, height: int) -> dict:
+async def _resolve(binary: str, video_id: str, height: int, *, direct: bool = False) -> dict:
     if _SLOTS.locked():
         raise HTTPException(503, "YouTube is busy. Try again in a moment.")
     async with _SLOTS:
@@ -128,7 +128,7 @@ async def _resolve(binary: str, video_id: str, height: int) -> dict:
             proc = await asyncio.create_subprocess_exec(
                 binary, "--ignore-config", "--js-runtimes", "node", "--dump-single-json",
                 "--no-playlist", "--socket-timeout", "8", "--retries", "0",
-                "--format", FORMAT.format(height=height), "--", f"https://www.youtube.com/watch?v={video_id}",
+                "--format", (DIRECT_FORMAT if direct else FORMAT).format(height=height), "--", f"https://www.youtube.com/watch?v={video_id}",
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, start_new_session=True,
             )
         except OSError as exc:
@@ -209,7 +209,12 @@ def storyboard(info: dict, video_id: str) -> dict | None:
 
 async def _load_source(key: tuple[str, str, int]) -> dict:
     try:
-        info = await _resolve(*key)
+        try:
+            info = await _resolve(*key)
+        except HTTPException as exc:
+            if exc.status_code not in (422, 504):
+                raise
+            info = await _resolve(*key, direct=True)
         _sources[key] = (time.monotonic() + _SOURCE_TTL, info)
         _sources.move_to_end(key)
         while len(_sources) > 32:
