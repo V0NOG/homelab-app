@@ -2931,7 +2931,7 @@
   };
   SH.msave = p => ({
     title: 'Save for offline reading',
-    body: group([5, 10, 25].map(n => row({ icon: 'get', t: `Next ${n} chapters`, s: 'From where you are reading', act: 'msave', p: { ...p, n } })), { f: 'Saved chapters read with no connection, from Saved on this phone.' }),
+    body: group([...[5, 10, 25].map(n => row({ icon: 'get', t: `Next ${n} chapters`, s: 'From where you are reading', act: 'msave', p: { ...p, n } })), row({ icon: 'get', t: 'All chapters', act: 'msave', p: { ...p, n: 'all' } })], { f: 'Saved chapters read with no connection, from Saved on this phone.' }),
   });
 
   /* ---------- Audiobook search ---------- */
@@ -4147,7 +4147,7 @@
         if (!vw || !window.PiMediaOffline || !chs.length) { toast("Can't save offline here"); break; }
         const from = chapterFor(chs, mLib(p));
         const start = Math.max(0, chs.indexOf(from));
-        const pick = chs.slice(start, start + (+p.n || 5));
+        const pick = p.n === 'all' ? chs : chs.slice(start, start + (+p.n || 5));
         if (pick.length) saveMangaOffline(mSeries(p), pick);
         break;
       }
@@ -4212,7 +4212,11 @@
         closeSheet();
         if (rec) {
           offBusy(p.i);
-          readerMode('manga_cinema', v => v.openOfflineRecord(rec), v => v.section === 'reader' && !!v.readerOpen, v => v.closeReader(), v => !!v.readerOpen);
+          readerMode('manga_cinema', async v => {
+            if (!rec.pages?.length) throw new Error('This chapter has no saved pages. Save it again while online.');
+            await v.openOfflineRecord(rec);
+            return v.section === 'reader' && v.readerPages.length > 0;
+          }, v => v.section === 'reader' && !!v.readerOpen, v => v.closeReader(), v => !!v.readerOpen);
           offReaderSettled().then(() => offBusy(null));
         }
         break;
