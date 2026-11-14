@@ -1,6 +1,6 @@
 function offlineView() {
   return {
-    tab: localStorage.getItem('hl_offline_tab') || 'manage',
+    tab: window.matchMedia('(min-width: 761px)').matches ? 'manage' : localStorage.getItem('hl_offline_tab') || 'manage',
     managerKind: 'all',
     mobileRecentOnly: false,
     mobileAppSwitcherOpen: false,
@@ -87,7 +87,7 @@ function offlineView() {
 
     openWorkspaceRow(row) {
       const page = document.querySelector('.offlinePage');
-      if (page) return Alpine.$data(page).openManagerRow(row);
+      if (page) return Alpine.$data(page).openDesktopManagerRow(row);
     },
 
     async lazyInit() {
@@ -99,7 +99,13 @@ function offlineView() {
         this.activeVideoTimer = setInterval(() => this.refreshActiveVideoConversions(), 5000);
         window.addEventListener('pimedia:offline-downloads-changed', () => this.loadSaved());
         window.addEventListener('pimedia:offline-mode-change', () => this.loadAll());
-        window.addEventListener('pimedia:offline-tab', (event) => this.setTab(event.detail?.tab || 'movies'));
+        window.addEventListener('pimedia:offline-tab', event => {
+          const tab = event.detail?.tab || 'movies';
+          if (tab === 'manga' && window.matchMedia('(min-width: 761px)').matches) {
+            this.setMobileManagerFilter('manga');
+            this.setTab('manage');
+          } else this.setTab(tab);
+        });
         document.addEventListener('fullscreenchange', () => {
           if (!document.fullscreenElement) this.bookReaderFullscreen = false;
         });
@@ -282,6 +288,19 @@ function offlineView() {
       }
     },
 
+    async openDesktopManagerRow(row) {
+      if (!row?.item) return;
+      if (row.kind === 'manga') {
+        const records = row.group?.records || [row.item];
+        const latest = records.reduce((best, record) =>
+          (this.mangaProgress[record.id]?.updated_at || 0) > (this.mangaProgress[best?.id]?.updated_at || 0) ? record : best,
+        records[0]);
+        return this.openManga(latest);
+      }
+      if (row.kind === 'video' || row.kind === 'youtube') return this.openVideo(row.item);
+      return this.openManagerRow(row);
+    },
+
     async openManagerRow(row) {
       if (!row?.item) return;
       if (row.kind === 'manga' && row.group) return this.openMobileMangaGroup(row.group);
@@ -302,11 +321,7 @@ function offlineView() {
         await this.playOfflineAudiobook(row.item);
       } else if (row.kind === 'manga') {
         if (row.group) return this.openMobileMangaGroup(row.group);
-        const reader = document.querySelector('.mangaCinemaPage');
-        if (!reader) return;
-        Alpine.store('app').showTab('manga_cinema');
-        await Alpine.nextTick();
-        await Alpine.$data(reader).openOfflineRecord(row.item);
+        await this.openManga(row.item);
       } else if (await this.playVideoInPlayer(row.item)) {
         // Played in the Watch player.
       } else {
@@ -1550,6 +1565,16 @@ function offlineView() {
 
     async _openMangaNow(record) {
       if (!record) return;
+      if (window.matchMedia('(min-width: 761px)').matches) {
+        const reader = document.querySelector('.mangaCinemaPage');
+        if (!reader) return;
+        Alpine.store('app').showTab('manga_cinema');
+        await Alpine.nextTick();
+        const view = Alpine.$data(reader);
+        await view.loadOfflineItems();
+        await view.openOfflineRecord(record);
+        return;
+      }
       this.setMangaView('reader');
       // Read every page out of storage at once; one by one made long
       // chapters take seconds to open.
