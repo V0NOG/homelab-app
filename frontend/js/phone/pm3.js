@@ -1307,7 +1307,8 @@
     const hero = typeof d.hero === 'function' ? d.hero(p) : d.hero;
     const root = !!d.root;
     let main;
-    const localKind = app()?.offlineMode && !d.imm && !['youtube', 'offline', 'dl', 'bell'].includes(r) ? ({
+    const downloadedMusic = r === 'musiclib' && p.kind === 'downloaded';
+    const localKind = app()?.offlineMode && !downloadedMusic && !d.imm && !['youtube', 'offline', 'dl', 'bell'].includes(r) ? ({
       watch: 'video', music: 'music', read: 'read', search: 'all',
     })[S.tab] : '';
     try {
@@ -1416,9 +1417,18 @@
     const sc = scroller();
     if (sc) {
       sc.scrollTop = y;
+      const watchHero = live.matches('.native-ios.hero[data-r="watch"]');
+      let lastFade;
       const syncScroll = () => {
-        live.classList.toggle('scrolled', sc.scrollTop > 24);
-        live.classList.toggle('under-nav', sc.scrollTop > 0);
+        const top = sc.scrollTop;
+        live.classList.toggle('scrolled', top > 24);
+        live.classList.toggle('under-nav', top > 0);
+        if (watchHero) {
+          const progress = Math.max(0, Math.min(top / 64, 1));
+          const fade = progress * progress * (3 - 2 * progress);
+          if (fade !== lastFade) live.style.setProperty('--watch-edge-fade', fade);
+          lastFade = fade;
+        }
       };
       syncScroll();
       sc.onscroll = syncScroll;
@@ -1581,8 +1591,8 @@
   };
   R.watch = {
     tab: 'watch', root: true, title: 'Watch',
-    large: () => (S.homeV === 'billboard' && ios() && (val('watchHome') || {}).billboard ? '' : 'Watch'),
-    hero: () => S.homeV === 'billboard' && ios() && !!(val('watchHome') || {}).billboard,
+    large: () => R.watch.hero() ? '' : 'Watch',
+    hero: () => !app()?.offlineMode && S.homeV === 'billboard' && ios() && !!val('watchHome')?.billboard,
     body() {
       const youtube = { l: 'YouTube', go: 'youtube' };
       if (!val('watchHome')) return chips([youtube], { cls: 'pad' }) + gate(['watchHome'], 'feed', 'Watch', () => '');
@@ -1914,17 +1924,17 @@
     body() {
       need('musicQueue', null, 15000);
       const actions = group([row({ tile: ['plus', '#ff2d55'], t: 'Request music', s: 'Find a song or album and add it to your library', chev: 1, act: 'musicreq' }), row({ tile: ['sparkle', '#6155f5'], t: 'Discover', s: 'Recommendations made from what you play', chev: 1, go: 'discover' })]);
-      return gate(['naviAlbums'], 'feed', 'Music', () => {
-        const lib = [['queue', 'Playlists', 'playlists'], ['grid', 'Albums', 'albums'], ['note', 'Songs', 'songs'], ['get', 'Downloaded', 'downloaded']];
-        let h = ios()
-          ? group(lib.map(([i, t, k]) => row({ icon: i, t, chev: 1, go: 'musiclib', p: { kind: k } })), { cls: 'tintic' })
-          : chips(lib.map(([, t, k]) => ({ l: t, go: 'musiclib', p: { kind: k } })), { cls: 'pad' });
+      const lib = [['queue', 'Playlists', 'playlists'], ['grid', 'Albums', 'albums'], ['note', 'Songs', 'songs'], ['get', 'Downloaded', 'downloaded']];
+      const shortcuts = ios()
+        ? group(lib.map(([i, t, k]) => row({ icon: i, t, chev: 1, go: 'musiclib', p: { kind: k } })), { cls: 'tintic' })
+        : chips(lib.map(([, t, k]) => ({ l: t, go: 'musiclib', p: { kind: k } })), { cls: 'pad' });
+      return shortcuts + gate(['naviAlbums'], 'feed', 'Music', () => {
         const albums = items(val('naviAlbums'));
-        if (albums.length) h += H('Recently added', { go: 'musiclib', p: { kind: 'albums' } }) + `<div class="grid2">${albums.slice(0, 8).map(albumCard).join('')}</div>`;
-        else h += empty({ ic: 'note', t: 'No music yet', s: 'Ask for a song and Atrium finds it, downloads it and adds it here.', b: btn('Request music', { act: 'musicreq' }) });
+        const recent = albums.length
+          ? H('Recently added', { go: 'musiclib', p: { kind: 'albums' } }) + `<div class="grid2">${albums.slice(0, 8).map(albumCard).join('')}</div>`
+          : empty({ ic: 'note', t: 'No music yet', s: 'Ask for a song and Atrium finds it, downloads it and adds it here.', b: btn('Request music', { act: 'musicreq' }) });
         const req = musicRequests();
-        h += req.length ? H('Your requests', { go: 'musicreqs' }) + group(req) : '';
-        return h;
+        return recent + (req.length ? H('Your requests', { go: 'musicreqs' }) + group(req) : '');
       }) + actions;
     },
   };
@@ -1934,10 +1944,7 @@
     title: p => ({ playlists: 'Playlists', albums: 'Albums', songs: 'Songs', downloaded: 'Downloaded' })[p.kind || 'albums'],
     body(p) {
       const k = p.kind || 'albums';
-      if (k === 'downloaded') {
-        const n = (app()?.offlineMediaCounts || {}).music || 0;
-        return group([row({ tile: ['phone', '#34c759'], t: `Saved on this ${phoneName()}`, s: n ? `${n} song${n === 1 ? '' : 's'}` : 'Nothing saved yet', chev: 1, go: 'offline', p: { k: 'music' } })], { f: 'Songs you save play without a connection.' });
-      }
+      if (k === 'downloaded') return savedWorkspaceRows('music', { removable: true });
       if (k === 'playlists') {
         return gate(['naviPlaylists'], 'list', 'playlists', () => {
           const list = items(val('naviPlaylists'));
@@ -3161,7 +3168,15 @@
     });
   }
   const OFF_K = { youtube: ['film', '#ff453a', 'YouTube'], video: ['film', '#0088ff', 'Videos'], music: ['note', '#ff2d55', 'Songs'], audio: ['lyrics', '#ff8d28', 'Audiobooks'], book: ['book', '#34c759', 'Books'], manga: ['manga', '#6155f5', 'Manga'] };
-  function savedWorkspaceRows(kind) {
+  function savedMediaList(matching) {
+    const busy = ui('offbusy', '');
+    return group(matching.map(([r, i]) => row({
+      ...(r.art ? { img: r.art, imgc: (r.k === 'music' || r.k === 'audio' || r.k === 'youtube') ? 'sq' : 'po', alt: r.t } : { tile: OFF_K[r.k].slice(0, 2) }),
+      t: r.t, s: busy === String(i) ? 'Opening…' : r.s, act: 'offopen', p: { i }, cls: busy === String(i) ? 'offbusy' : '',
+      right: busy === String(i) ? SPIN : `<button class="ib sm"${sh('offdel', { i })} aria-label="Remove">${ic('trash')}</button>`,
+    })), { cls: 'flushl' });
+  }
+  function savedWorkspaceRows(kind, { removable = false } = {}) {
     need('offline', loadOffline, 15000);
     return gate(['offline'], 'list', 'downloads on this device', () => {
       const rows = offRows();
@@ -3170,7 +3185,10 @@
         if (kind === 'movie' || kind === 'series') return item.k === 'video' && (item.item?.root === 'tv') === (kind === 'series');
         return kind === 'all' || item.k === kind;
       });
-      if (!matching.length) return empty({ ic: 'dl', t: 'Nothing saved here yet' });
+      if (!matching.length) return removable
+        ? empty({ ic: 'note', t: 'No downloaded songs', s: 'Use Save offline on a song to listen without a connection.' })
+        : empty({ ic: 'dl', t: 'Nothing saved here yet' });
+      if (removable) return savedMediaList(matching);
       if (kind !== 'music' && kind !== 'all') {
         return H('Saved on this device') + `<div class="grid3">${matching.map(([item, i]) =>
           `<div class="pc"${B + act('offopen', { i })}><div class="pw">${img(item.art || item.item?.poster_url, 'po', item.t)}</div><div class="pt">${esc(item.t)}</div><div class="ps">${esc(item.s || '')}</div></div>`).join('')}</div>`;
@@ -3197,12 +3215,7 @@
         if (!p.k && kinds.length > 1) h += chips([{ l: 'All', on: f === 'all', act: 'ui:offk:all' }, ...kinds.map(k => ({ l: OFF_K[k][2], on: f === k, act: 'ui:offk:' + k }))], { cls: 'pad' });
         if (f === 'youtube' && !rows.some(row => row.k === f)) return h + empty({ ic: 'film', t: 'No offline YouTube videos', s: 'Use Save offline from a YouTube video menu.' });
         if (!rows.some(row => f === 'all' || row.k === f)) return h + empty({ ic: 'phone', t: 'Nothing saved yet', s: 'Use Save offline to keep media on this device.' });
-        const busy = ui('offbusy', '');
-        h += group(rows.map((r, i) => [r, i]).filter(([r]) => f === 'all' || r.k === f).map(([r, i]) => row({
-          ...(r.art ? { img: r.art, imgc: (r.k === 'music' || r.k === 'audio' || r.k === 'youtube') ? 'sq' : 'po', alt: r.t } : { tile: [OFF_K[r.k][0], OFF_K[r.k][1]] }),
-          t: r.t, s: busy === String(i) ? 'Opening…' : r.s, act: 'offopen', p: { i }, cls: busy === String(i) ? 'offbusy' : '',
-          right: busy === String(i) ? SPIN : `<button class="ib sm"${sh('offdel', { i })} aria-label="Remove">${ic('trash')}</button>` })), { cls: 'flushl' });
-        return h;
+        return h + savedMediaList(rows.map((r, i) => [r, i]).filter(([r]) => f === 'all' || r.k === f));
       });
     },
   };
@@ -5048,7 +5061,11 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
       }
       if (!event.detail.kind) return;
       refresh('offline');
-      if (['dl', 'offline'].includes(cur().r)) { need('offline', loadOffline, 15000); render(true); }
+      const { r, p } = cur();
+      if (r === 'dl' || r === 'offline' || (r === 'musiclib' && p.kind === 'downloaded' && event.detail.kind === 'music')) {
+        need('offline', loadOffline, 15000);
+        render(true);
+      }
     });
     window.addEventListener('pimedia:auth-ready', () => { Object.keys(D).forEach(k => delete D[k]); S.stacks = {}; S.trail = []; S.tab = 'home'; sync(); });
   }

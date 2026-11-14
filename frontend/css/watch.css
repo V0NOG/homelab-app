@@ -194,7 +194,7 @@ html.pm-player-open, html.pm-player-open body { overflow: hidden; }
 /* Scrub preview: a Jellyfin trickplay thumbnail above the time. */
 .pmPScrub { touch-action: none; }
 .pmPScrub.scrubbing { height: 7px; margin-top: 11px; margin-bottom: 7px; }
-.pmPBubble.has-thumbnail { --preview-edge: 110px; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 4px 4px 5px; border-radius: 12px; }
+.pmPBubble.has-thumbnail { --preview-edge: 115px; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 4px 4px 5px; border-radius: 12px; }
 .pmPThumb { display: block; border-radius: 8px; background-color: #0b0f16; background-repeat: no-repeat; }
 @media (max-width: 600px) { .pmPBubble.has-thumbnail .pmPThumb { transform-origin: bottom center; } }
 .pmPCtl { display: flex; align-items: center; gap: 6px; }
@@ -399,11 +399,12 @@ html .torrentDesktopV3Rail.pmDiscoverRail {
 .pmPlayer.pmPMinimized {
   --mini-width: min(28vw, 300px);
   --mini-side: 24px;
+  --mini-height: calc(var(--mini-width) / var(--watch-aspect, 1.7777778));
   margin: 0;
   padding: 0;
   inset: auto 24px 24px auto;
   width: var(--mini-width);
-  height: calc(var(--mini-width) / var(--watch-aspect, 1.7777778));
+  height: var(--mini-height);
   overflow: hidden;
   box-sizing: border-box;
   border: 1px solid #ffffff35;
@@ -416,19 +417,21 @@ html .torrentDesktopV3Rail.pmDiscoverRail {
   .pmPlayer.pmPMinimized { --mini-width: min(29vw, 60dvh * var(--watch-aspect, 1.7777778)); }
 }
 html.pm3-on .pmPlayer.pmPMinimized {
-  --mini-width: min(46vw, 208px);
+  --mini-top: calc(env(safe-area-inset-top, 0px) + var(--mini-side));
+  --mini-bottom: calc(max(env(safe-area-inset-bottom, 0px), 10px) + 84px);
+  --mini-width: min(46vw, 208px, max(64px, (100dvh - var(--mini-top) - var(--mini-bottom)) * var(--watch-aspect, 1.7777778)));
   --mini-side: 16px;
-  right: 16px;
-  bottom: calc(max(env(safe-area-inset-bottom, 0px), 10px) + 84px);
+  top: clamp(var(--mini-top), var(--mini-y, 100dvh), calc(100dvh - var(--mini-bottom) - var(--mini-height)));
+  bottom: auto;
 }
 html.pm3-on .pmPlayer.pmPMinimized[data-ios] {
-  bottom: calc(max(env(safe-area-inset-bottom, 0px) - 12px, 10px) + 66px);
+  --mini-bottom: calc(max(env(safe-area-inset-bottom, 0px) - 12px, 10px) + 66px);
 }
 :root .pmPlayer.pmPMinimized[data-mini-corner$="-left"] {
   left: max(var(--mini-side), env(safe-area-inset-left, 0px));
   right: auto;
 }
-:root .pmPlayer.pmPMinimized[data-mini-corner^="top-"][data-mini-corner] {
+:root:not(.pm3-on) .pmPlayer.pmPMinimized[data-mini-corner^="top-"][data-mini-corner] {
   top: calc(env(safe-area-inset-top, 0px) + var(--mini-side));
   bottom: auto;
 }

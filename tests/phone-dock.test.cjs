@@ -65,3 +65,34 @@ test('the phone layout starts despite the saved classic layout choice and old UR
   app.mobileSetupOpen = true;
   assert.equal(window.test.wanted(), false);
 });
+
+test('Music Downloaded lists local songs directly, including when the server is offline', () => {
+  const source = fs.readFileSync('frontend/js/phone/pm3.js', 'utf8');
+  const end = source.lastIndexOf('})();');
+  const context = vm.createContext({
+    window: {},
+    document: { documentElement: { dataset: {} }, addEventListener() {} },
+    localStorage: { getItem: () => null },
+    navigator: { userAgent: 'iPhone' },
+    API: { cacheIdentity: () => 'test' },
+  });
+  vm.runInContext(source.slice(0, end) + 'window.test = { appHTML, data: D };' + source.slice(end), context);
+  const { appHTML, data } = context.window.test;
+  const app = { offlineMode: false };
+  context.window.Alpine = { store: name => name === 'app' ? app : null };
+  data.naviAlbums = { status: 'error' };
+  data.offline = { status: 'ok', t: Date.now(), v: { rows: [
+    { k: 'video', t: 'Saved Film', item: {} },
+    { k: 'music', t: 'Saved Track', s: 'Artist', art: 'blob:cover', item: { id: 'music:123' } },
+  ] } };
+  assert.match(appHTML('music', {}), /data-go="musiclib" data-p="kind:downloaded"/);
+  for (const offlineMode of [false, true]) {
+    app.offlineMode = offlineMode;
+    const html = appHTML('musiclib', { kind: 'downloaded' });
+    assert.match(html, /Saved Track/);
+    assert.match(html, /blob:cover/);
+    assert.match(html, /data-act="offopen" data-p="i:1"/);
+    assert.match(html, /data-sheet="offdel" data-p="i:1"/);
+    assert.doesNotMatch(html, /Saved Film|Saved on this iPhone/);
+  }
+});

@@ -203,8 +203,10 @@
         root.style.translate = '';
         if (event.type === 'pointerup') {
           const side = from.left + from.width / 2 < document.documentElement.clientWidth / 2 ? 'left' : 'right';
-          const edge = from.top + from.height / 2 < window.innerHeight / 2 ? 'top' : 'bottom';
+          const phone = document.documentElement.classList.contains('pm3-on');
+          const edge = !phone && from.top + from.height / 2 < window.innerHeight / 2 ? 'top' : 'bottom';
           this.miniCorner = `${edge}-${side}`;
+          if (phone) root.style.setProperty('--mini-y', `${from.top}px`);
           this._miniDragClick = true;
           setTimeout(() => { this._miniDragClick = false; }, 0);
         }
@@ -788,40 +790,102 @@
       },
       hoverFromEvent(e) {
         const r = e.currentTarget.getBoundingClientRect();
-        const x = Math.min(Math.max(e.clientX - r.left, 0), r.width);
-        const sec = r.width ? x / r.width * this.duration : 0;
-        this.hover = { left: x / r.width * 100, time: fmt(sec), sec, thumb: this.thumbAt(sec) };
+        if (!r.width) return;
+        const fraction = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+        const sec = fraction * this.duration;
+        if (this.hover?.sec === sec && !this.hover.skip) return;
+        const thumb = this.thumbAt(sec);
+        this.hover = { left: fraction * 100, time: fmt(sec), sec, thumb };
+        if (this.scrubbing && !thumb && this.kind === 'file') this.scheduleScrubFrame(sec);
       },
       // Scrubbing by drag (mouse, touch or pen): the preview follows the
       // finger and the video only seeks on release.
       scrubStart(e) {
-        if (!this.duration) return;
+        if (!Number.isFinite(this.duration) || this.duration <= 0 || !e.isPrimary || e.button !== 0 || this.scrubbing) return;
+        this._scrubPointer = e.pointerId;
         this.scrubbing = true;
+        this.hover = null;
         try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
         this.hoverFromEvent(e);
         this.poke();
       },
       scrubMove(e) {
+        if (this.scrubbing && e.pointerId !== this._scrubPointer) return;
         if (this.scrubbing || e.pointerType === 'mouse') this.hoverFromEvent(e);
         if (this.scrubbing) this.poke();
       },
       scrubEnd(e) {
-        if (!this.scrubbing) return;
+        if (!this.scrubbing || e.pointerId !== this._scrubPointer) return;
+        if (e.type !== 'pointerup') { this.clearScrub(); this.poke(); return; }
         this.scrubbing = false;
         this.hoverFromEvent(e);
-        if (this.hover) this.seekTo(this.hover.sec);
-        if (e.pointerType !== 'mouse') this.hover = null;
+        const preview = this.hover;
+        this.clearScrub();
+        if (preview) this.seekTo(preview.sec);
+        if (e.pointerType === 'mouse' && !preview?.thumb?.frame) this.hover = preview;
+        this.poke();
       },
       scrubLeave() { if (!this.scrubbing) this.hover = null; },
+      clearScrub() {
+        this.scrubbing = false;
+        this._scrubPointer = null;
+        this.hover = null;
+        clearTimeout(this._scrubFrameTimer);
+        const video = this._scrubVideo;
+        this._scrubVideo = null;
+        if (!video) return;
+        video.onloadedmetadata = video.onloadeddata = video.onseeked = null;
+        video.removeAttribute('src');
+        video.load();
+      },
+      scheduleScrubFrame(sec) {
+        clearTimeout(this._scrubFrameTimer);
+        const src = this.video()?.currentSrc;
+        if (!src) return;
+        // Decode a frame separately so scrubbing never seeks the playing video.
+        this._scrubFrameTimer = setTimeout(() => {
+          if (!this.scrubbing || this.hover?.sec !== sec) return;
+          const video = this._scrubVideo || document.createElement('video');
+          const seek = () => {
+            if (this._scrubVideo !== video || this.hover?.sec !== sec || !Number.isFinite(video.duration)) return;
+            const time = Math.min(sec, Math.max(0, video.duration - 0.05));
+            const show = () => {
+              if (this._scrubVideo !== video || this.hover?.sec !== sec || video.seeking || !video.videoWidth || video.readyState < 2) return;
+              const canvas = document.createElement('canvas');
+              canvas.width = 220;
+              canvas.height = Math.max(1, Math.round(220 * video.videoHeight / video.videoWidth));
+              try {
+                canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+                this.hover.thumb = { url: canvas.toDataURL('image/jpeg', 0.75), w: canvas.width, h: canvas.height, x: 0, y: 0, sw: canvas.width, sh: canvas.height, frame: true };
+              } catch { /* The time remains visible if the frame cannot be read. */ }
+            };
+            video.onseeked = video.onloadeddata = show;
+            if (video.currentTime !== time) video.currentTime = time;
+            else if (!video.seeking) show();
+          };
+          if (this._scrubVideo) {
+            video.onloadedmetadata = seek;
+            if (video.readyState >= 1) seek();
+          } else {
+            this._scrubVideo = video;
+            video.muted = video.playsInline = true;
+            video.preload = 'auto';
+            video.onloadedmetadata = seek;
+            video.src = src;
+          }
+        }, 120);
+      },
       // Jellyfin trickplay: sheets of cols x rows thumbnails, one per interval.
       thumbAt(sec) {
         const t = this.trickplay;
-        if (!t || !t.count) return null;
+        if (!t || !t.count || !t.interval || !t.cols || !t.rows) return null;
         const n = Math.min(t.count - 1, Math.max(0, Math.floor(sec / t.interval)));
         const perSheet = t.cols * t.rows;
         const sheet = Math.floor(n / perSheet), cell = n % perSheet;
+        const url = t.sheets?.[sheet] || t.url?.replace('{index}', sheet);
+        if (!url) return null;
         return {
-          url: t.sheets?.[sheet] || t.url.replace('{index}', sheet), w: t.width, h: t.height,
+          url, w: t.width, h: t.height,
           x: (cell % t.cols) * t.width, y: Math.floor(cell / t.cols) * t.height,
           sw: t.cols * t.width, sh: t.rows * t.height,
         };
@@ -1007,7 +1071,7 @@
         this.controls = true;
         clearTimeout(this._hideTimer);
         this._hideTimer = setTimeout(() => {
-          if (!this.paused && !this.menu && !this.loading) this.controls = false;
+          if (!this.paused && !this.menu && !this.loading && !this.scrubbing) this.controls = false;
         }, 3200);
       },
 
@@ -1212,6 +1276,7 @@
 
       async _stop(event, keepInline = false) {
         this._keyboardSeek = null;
+        this.clearScrub();
         clearInterval(this._progressTimer);
         clearInterval(this._upNextTimer); this._upNextTimer = null;
         this._loadSerial++;

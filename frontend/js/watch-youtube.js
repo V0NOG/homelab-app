@@ -218,7 +218,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=21', '/css/watch-youtube.css?v=42'].map(href => {
+      const links = ['/css/watch.css?v=23', '/css/watch-youtube.css?v=42'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;

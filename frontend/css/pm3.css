@@ -128,10 +128,27 @@
   background: color-mix(in srgb, var(--page) 68%, transparent);
 }
 .ios.native-ios:not(.imm):not(.startpage) > .scroll { clip-path: none; }
-.ios.native-ios.under-nav > .scroll {
+.ios.native-ios.under-nav:not(.hero[data-r="watch"]) > .scroll {
   --top-scroll-fade: linear-gradient(to bottom, transparent, #000 calc(var(--sat) + 48px));
   -webkit-mask-image: var(--top-scroll-fade);
   mask-image: var(--top-scroll-fade);
+}
+/* Keep the full-bleed Watch artwork scrolling beneath a fixed, fading edge. */
+.ios.native-ios.hero[data-r="watch"] > .nav::before {
+  display: block;
+  inset: 0 0 auto;
+  height: calc(var(--sat) + 52px);
+  background: linear-gradient(to bottom, var(--page), transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+  opacity: var(--watch-edge-fade, 0);
+  transition: none;
+}
+.ios.native-ios.hero[data-r="watch"] > .nav .nt {
+  opacity: var(--watch-edge-fade, 0);
+  transition: none;
 }
 @media (prefers-reduced-motion: reduce) { .ios .nav::before { transition: none; } }
 
