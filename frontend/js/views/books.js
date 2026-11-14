@@ -521,6 +521,7 @@ function booksView() {
         id: jobId,
         kind: 'book',
         title: item.name || item.filename || 'Book',
+        artwork: this.bookRealCoverUrl?.(item) || '',
         subtitle: 'Saving book offline',
         status: 'active',
       });
@@ -4847,7 +4848,7 @@ function booksView() {
       const downloads = Alpine.store('offlineDownloads');
       const setBusy = text => { this.audiobookOfflineBusy = { ...this.audiobookOfflineBusy, [key]: text }; };
       setBusy('Downloading…');
-      downloads?.upsert({ id: jobId, kind: 'audiobook', title, subtitle: 'Saving to this device', status: 'active', done: 0, total: 100, progress: 0 });
+      downloads?.upsert({ id: jobId, kind: 'audiobook', title, artwork: this.bookRealCoverUrl?.(item) || '', subtitle: 'Saving to this device', status: 'active', done: 0, total: 100, progress: 0 });
       try {
         await window.PiMediaOffline.saveAudiobook({
           id: key,

@@ -1432,6 +1432,7 @@ document.addEventListener('alpine:init', () => {
       const next = {
         id,
         kind: item.kind || existing?.kind || 'offline',
+        artwork: item.artwork ?? existing?.artwork ?? '',
         title: item.title || existing?.title || 'Offline download',
         subtitle: item.subtitle ?? existing?.subtitle ?? '',
         status: item.status || existing?.status || 'queued',

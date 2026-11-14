@@ -1025,3 +1025,14 @@ label.sfield { cursor: text; }
 .app.android[data-r="youtube"]:has(pm-youtube[data-watching]) > .atb > .att {
   display: none;
 }
+
+.ios .downloadNotice, .android .downloadNotice { width: min(388px, calc(100% - 32px)); gap: 10px; padding: 10px 12px; text-align: start; cursor: pointer; }
+.android .downloadNotice { width: auto; }
+.downloadNoticeArt { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border-radius: 8px; object-fit: cover; background: #8883; }
+.downloadNoticeText { min-width: 0; flex: 1; display: grid; gap: 3px; }
+.downloadNoticeText strong, .downloadNoticeText small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.downloadNoticeText small, .downloadNoticePercent { font-size: 12px; opacity: .8; }
+.downloadNoticeText .bar { margin-top: 2px; }
+.downloadPending i { width: 30% !important; animation: downloadPending 1.3s ease-in-out infinite alternate; }
+@keyframes downloadPending { from { transform: translateX(0); } to { transform: translateX(230%); } }
+@media (prefers-reduced-motion: reduce) { .downloadPending i { animation: none; } }
