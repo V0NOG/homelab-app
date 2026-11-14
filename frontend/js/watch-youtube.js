@@ -1686,6 +1686,7 @@
     setMinimized(minimized) {
       this.minimized = minimized;
       this.toggleAttribute('data-watching', !minimized);
+      this.toggleAttribute('data-minimized', minimized);
       this.ui.browse.hidden = !minimized;
       this.ui['watch-page'].hidden = minimized;
       const scroller = this.watchScroller || this.scroller();
@@ -1717,6 +1718,7 @@
       this.watchCurrent = null;
       this.minimized = false;
       this.removeAttribute('data-watching');
+      this.removeAttribute('data-minimized');
       this.ui['watch-page'].hidden = true;
       this.ui.browse.hidden = false;
       if (this.isConnected) {

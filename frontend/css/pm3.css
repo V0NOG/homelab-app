@@ -1026,8 +1026,8 @@ label.sfield { cursor: text; }
 }
 .ios .pageTabs .seg button.on { background: transparent; box-shadow: none; }
 
-/* The inline PiMedia player provides its own Back control. */
-.app:has(pm-youtube[data-watching]) :is(.nav, .atb) [data-act="back"] { visibility: hidden; }
+/* YouTube handles the return to browsing while its video is open. */
+.app[data-r="youtube"]:has(pm-youtube:is([data-watching], [data-minimized])) > :is(.nav, .atb) [data-act="back"] { visibility: hidden; }
 
 
 .app[data-r="youtube"] > .scroll > .content:has(pm-youtube[data-watching]) {
