@@ -118,6 +118,21 @@
   transition: opacity .18s ease;
 }
 .ios.under-nav .nav::before { opacity: 1; }
+
+/* In the iPhone app, fade the scrolling content itself at the screen edge. */
+.ios.native-ios > .nav::before,
+.ios.pwa.native-ios > .pwaStatus { display: none; }
+.ios.native-ios > .nav .glass {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: color-mix(in srgb, var(--page) 68%, transparent);
+}
+.ios.native-ios:not(.imm):not(.startpage) > .scroll { clip-path: none; }
+.ios.native-ios.under-nav > .scroll {
+  --top-scroll-fade: linear-gradient(to bottom, transparent, #000 calc(var(--sat) + 48px));
+  -webkit-mask-image: var(--top-scroll-fade);
+  mask-image: var(--top-scroll-fade);
+}
 @media (prefers-reduced-motion: reduce) { .ios .nav::before { transition: none; } }
 
 /* iOS tab bar */

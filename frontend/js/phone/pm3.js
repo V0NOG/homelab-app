@@ -847,7 +847,8 @@
   // Only transform and opacity animate (Web Animations API, nothing left
   // behind afterwards), and prefers-reduced-motion turns it all off.
   const RMQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
-  const standalone = () => Boolean(window.webkit?.messageHandlers?.atriumServerSettings) || navigator.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  const inAtriumIOS = Boolean(window.webkit?.messageHandlers?.atriumServerSettings);
+  const standalone = () => inAtriumIOS || navigator.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
   const EASE_IOS = 'cubic-bezier(.32, .72, 0, 1)';
   const EASE_MD = 'cubic-bezier(.2, 0, 0, 1)';
   const CHROME = '.tabbar, .anav, .mini, .amini, .fab, .shw, .toast, .txdim';
@@ -1342,7 +1343,7 @@
     const m = d.noMini ? '' : miniHTML();
     const fab = !ios() && root && (r === 'home' || r === 'watch')
       ? `<button class="fab${m ? ' up' : ''}"${go('dl')}>${ic('dl')}<span>Downloads</span>${downloadsBadge() ? `<span class="nb">${downloadsBadge()}</span>` : ''}</button>` : '';
-    const cls = ['app', S.plat, theme(), 'g-' + S.glass, imm ? 'imm' : '', d.dark ? 'darkpage' : '', hero ? 'hero' : '', hideTabs ? 'notabs' : '', m ? 'hasmini' : '', ios() && standalone() ? 'pwa' : '', 'bare', d.cls || ''].filter(Boolean).join(' ');
+    const cls = ['app', S.plat, theme(), 'g-' + S.glass, imm ? 'imm' : '', d.dark ? 'darkpage' : '', hero ? 'hero' : '', hideTabs ? 'notabs' : '', m ? 'hasmini' : '', ios() && standalone() ? 'pwa' : '', ios() && inAtriumIOS ? 'native-ios' : '', 'bare', d.cls || ''].filter(Boolean).join(' ');
     return `<div class="${cls}" data-r="${r}">` +
       `<div class="scroll"><div class="content">${lt}${main}</div></div>` +
       (imm ? '' : ios() ? iosNav(r, p, d, root) : andHeader(r, p, d, root)) +
