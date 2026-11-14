@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '665';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '666';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -173,7 +173,7 @@
     <span>Update available</span>
     <button class="btn sm primary" @click="$store.app.reloadForUpdate()">Reload</button>
   </div>
-  <div class="offlineModeBanner" x-show="$store.app.offlineMode && !$store.app.offlineBannerDismissed" x-cloak>
+  <div class="offlineModeBanner" x-show="$store.app.offlineMode && !$store.app.offlineBannerDismissed && !window.PiMediaPhone?.state.on && !window.PiMediaPhone?.state.classic" x-cloak>
     <div>
       <strong>Offline Mode</strong>
       <span x-text="$store.app.offlineReason || 'PiMedia is unreachable'"></span>
@@ -9698,8 +9698,8 @@
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=327"></script>
 <script defer src="/js/api.js?v=544"></script>
-<script defer src="/js/offline.js?v=423"></script>
-<script defer src="/js/app.js?v=494"></script>
+<script defer src="/js/offline.js?v=424"></script>
+<script defer src="/js/app.js?v=495"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=458"></script>
@@ -9723,8 +9723,8 @@
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
 <script defer src="/js/youtube-recommendations.js?v=11"></script>
 <script defer src="/js/youtube-profile.js?v=4"></script>
-<script defer src="/js/watch-youtube.js?v=63"></script>
-<script defer src="/js/phone/pm3.js?v=569"></script>
+<script defer src="/js/watch-youtube.js?v=64"></script>
+<script defer src="/js/phone/pm3.js?v=570"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>

@@ -679,7 +679,7 @@ const PiMediaOffline = (() => {
     const root = String(item?.root || item?.rootName || item?.sourceRoot || 'files');
     const stableUrl = offlineFileBlobKey(root, rel);
     onProgress?.({ saved: 0, total: Number(item?.size || 1), bytes: 0 });
-    const res = await fetch(url, { cache: 'reload', credentials: 'same-origin', headers: options.headers });
+    const res = await fetch(url, { cache: 'reload', credentials: 'same-origin', headers: options.headers, signal: options.signal });
     if (!res.ok) {
       let detail = '';
       try {
@@ -700,7 +700,19 @@ const PiMediaOffline = (() => {
     const contentType = options.contentType || preferredFileType(item, res.headers.get('content-type') || '');
     let blob = null;
     let blobRecord = null;
-    if (options.streamToCache) {
+    if (options.nativeCache && cacheApi()) {
+      const size = Number(res.headers.get('content-length') || 0);
+      if (!size || res.status !== 200) throw new Error('The server returned an incomplete download.');
+      try {
+        await cachePutResponse(stableUrl, res);
+        blobRecord = { size, content_type: contentType, cache_only: true };
+        onProgress?.({ saved: size, total: size, bytes: size });
+      } catch (error) {
+        if (options.signal?.aborted) throw error;
+        if (error.name === 'QuotaExceededError') throw new Error('This device is out of space for offline downloads.');
+        throw new Error('The video transfer stopped. Restart the download to try again.');
+      }
+    } else if (options.streamToCache) {
       blobRecord = await cacheWithProgress(stableUrl, res, onProgress, contentType, Number(item?.size || 0));
     }
     if (!blobRecord) {
@@ -1006,7 +1018,9 @@ const PiMediaOffline = (() => {
     for (const [index, track] of parts.entries()) {
       const rel = String(track.rel).replace(/\\/g, '/').replace(/^\/+/, '');
       const stableUrl = offlineFileBlobKey('audiobooks', rel);
-      const res = await fetch(track.url, { cache: 'reload', credentials: 'same-origin' });
+      const token = localStorage.getItem('hl_token');
+      const res = await fetch(track.url, { cache: 'reload', credentials: 'same-origin',
+        headers: token ? { Authorization: 'Bearer ' + token } : undefined });
       if (!res.ok) throw new Error(`Could not download part ${index + 1} (${res.status})`);
       const type = res.headers.get('content-type') || preferredFileType(track, 'audio/mpeg');
       if (!String(type).toLowerCase().startsWith('audio/') && !String(type).toLowerCase().startsWith('video/mp4')) {
@@ -1017,7 +1031,15 @@ const PiMediaOffline = (() => {
         const total = Math.max(grandTotal, done, 1);
         onProgress?.({ saved: done, total, part: index + 1, parts: parts.length, progress: Math.round((done / total) * 100) });
       };
-      let stored = await cacheWithProgress(stableUrl, res, report, type, Number(track.size || 0));
+      const length = Number(res.headers.get('content-length'));
+      let stored;
+      if (/iPad|iPhone|iPod/.test(navigator.userAgent) && cacheApi() && res.status === 200 && length > 0) {
+        await cachePutResponse(stableUrl, res);
+        stored = { size: length };
+        report({ saved: length });
+      } else {
+        stored = await cacheWithProgress(stableUrl, res, report, type, Number(track.size || 0));
+      }
       if (!stored) {
         const blob = await blobWithProgress(res, report, Number(track.size || 0));
         stored = await putMediaBlobRecord(stableUrl, blob, type);
