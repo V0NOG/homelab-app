@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v692';
+const CACHE_NAME = 'pimedia-shell-v693';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v6';
 const ARTWORK_MAX_ENTRIES = 900;
@@ -26,6 +26,7 @@ const STATIC_ASSETS = [
   '/css/music-motion.css',
   '/css/manga-discover.css',
   '/img/glass/wp-coastal-daylight.jpg',
+  '/img/glass/wp-fjord-sunrise.jpg',
   '/favicon.svg',
   '/favicon.ico',
   '/icons/favicon-32.png',
