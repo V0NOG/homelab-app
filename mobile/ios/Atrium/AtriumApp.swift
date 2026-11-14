@@ -42,6 +42,14 @@ private struct AtriumHome: View {
         }
     }
 
+    private var serverExample: String {
+        #if targetEnvironment(simulator)
+        "http://localhost:8009"
+        #else
+        "http://MacBook-Pro.local:8009"
+        #endif
+    }
+
     private var connect: some View {
         ScrollView {
             VStack(spacing: 18) {
@@ -53,7 +61,7 @@ private struct AtriumHome: View {
                 Text("Connect to Atrium").font(.largeTitle.bold())
                 Text("Enter your Atrium server address to open your library.")
                     .foregroundStyle(.secondary)
-                TextField("Server address", text: $address, prompt: Text("http://MacBook-Pro.local:8009"))
+                TextField("Server address", text: $address, prompt: Text(serverExample))
                     .keyboardType(.URL)
                     .textContentType(.URL)
                     .textInputAutocapitalization(.never)

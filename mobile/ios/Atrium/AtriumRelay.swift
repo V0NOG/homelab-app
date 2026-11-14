@@ -7,7 +7,11 @@ enum RelayError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidServer:
-            "Enter an HTTPS server address or an HTTP address ending in .local."
+            #if targetEnvironment(simulator)
+            "Enter an HTTPS address, a .local address, or http://localhost:8009 for Atrium on this Mac."
+            #else
+            "Enter an HTTPS address or your server’s .local address. On an iPhone, localhost points to the phone."
+            #endif
         case .noLocalPorts:
             "Atrium has no room for another saved server address."
         }
@@ -38,11 +42,27 @@ final class AtriumRelay {
         let input = trimmed.contains("://") ? trimmed : "https://" + trimmed
         guard var parts = URLComponents(string: input),
               let host = parts.host?.lowercased(), !host.isEmpty,
-              host != "localhost", host != "127.0.0.1", host != "::1",
               parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil,
               ["", "/"].contains(parts.path),
-              parts.scheme == "https" || (parts.scheme == "http" && host.hasSuffix(".local"))
+              parts.port.map({ (1...65535).contains($0) }) ?? true
         else { throw RelayError.invalidServer }
+
+        switch host {
+        case "localhost", "127.0.0.1":
+            #if targetEnvironment(simulator)
+            // The simulator shares the Mac's loopback. Keep relay ports
+            // reserved so an upstream cannot point back at another relay.
+            guard parts.scheme == "http", let port = parts.port, !(43820...43899).contains(port)
+            else { throw RelayError.invalidServer }
+            #else
+            throw RelayError.invalidServer
+            #endif
+        case "::1", "[::1]":
+            throw RelayError.invalidServer
+        default:
+            guard parts.scheme == "https" || (parts.scheme == "http" && host.hasSuffix(".local"))
+            else { throw RelayError.invalidServer }
+        }
         parts.path = ""
         parts.host = host
         guard let url = parts.url else { throw RelayError.invalidServer }

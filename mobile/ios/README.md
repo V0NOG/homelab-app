@@ -15,9 +15,10 @@ this app while connected.
 
 1. Open `Atrium.xcodeproj`, select the **Atrium** scheme and choose an iPhone
    simulator.
-2. Press **⌘R**. Enter your HTTPS Atrium address or an explicit local address
-   such as `http://MacBook-Pro.local:8009`. For the local address, the iPhone
-   and Mac need to be on the same network. Allow local network access if prompted.
+2. Press **⌘R**. If Atrium is running on the Mac, enter `http://localhost:8009`
+   in the simulator. On a physical iPhone, enter your HTTPS Atrium address
+   or the server’s `.local` address. For a `.local` address, put the iPhone and
+   Mac on the same network and allow local network access if prompted.
 3. Sign in using your Jellyfin credentials. To change the server, use the
    button on sign-in or open **Settings → Change server** in Atrium.
 
