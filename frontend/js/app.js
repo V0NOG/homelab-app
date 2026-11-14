@@ -249,16 +249,22 @@ document.addEventListener('alpine:init', () => {
       window.addEventListener('touchend', (event) => this._handleEdgeSwipeEnd(event), { passive: true });
       if (this.token) {
         this._scheduleAuthExpiry();
-        this._loadMe();
+        this._loadMe().finally(() => {
+          Alpine.nextTick(() => {
+            delete document.documentElement.dataset.restoringSession;
+          });
+        });
         Alpine.nextTick(() => Alpine.store('nowPlaying')._poll());
         this._loadActivityAlerts(true);
         this._loadBrowserNotificationPreference();
         if (!this.offlineMode) this._startEventStream();
         else this._enterOfflineMode('No network connection');
       } else if (this.offlineMode) {
+        delete document.documentElement.dataset.restoringSession;
         this._enterOfflineMode('No network connection');
         this.showTab('offline');
       } else {
+        delete document.documentElement.dataset.restoringSession;
         this._enterOfflineIfServerUnavailable();
       }
       this._startQueuePoll();
