@@ -149,7 +149,7 @@
         + (a.subs ? `<div class="gsSubs" data-subs="${a.tab}"><div></div></div>` : '');
     }).join('');
     side.innerHTML = `
-      <div class="gsSideHeader"><button type="button" class="gsBrand" data-go="activity" title="Home"><img src="/img/atrium-logo.png?v=690" alt="" /><div><strong>Atrium</strong><small>Your media, at home</small></div></button>
+      <div class="gsSideHeader"><button type="button" class="gsBrand" data-go="activity" title="Home" aria-label="Atrium home"><img src="/img/atrium-logo.png?v=690" alt="" /><strong>Atrium</strong></button>
       <button type="button" class="gsSideToggle" aria-controls="gs-side-nav"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M9.5 5v14"/></svg></button></div>
       <button type="button" class="gsSearch" data-palette title="Search everything (⌘K)">${svg('search')}<span>Search everything</span><kbd>⌘K</kbd></button>
       <div class="gsScroll"><nav class="gsNav" id="gs-side-nav"><span class="gsLens is-gone"></span>${items}</nav></div>
