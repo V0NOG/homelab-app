@@ -2124,15 +2124,17 @@
           failed.length ? row({ icon: 'trash', t: 'Clear failed downloads', act: 'clearFailedOfflineDownloads' }) : '',
         ], { h: 'Offline downloads' });
         need('offline', loadOffline, 15000);
-        const c = app()?.offlineMediaCounts || {};
-        const videos = offRows().filter(row => row.k === 'video').length;
-        const youtube = offRows().filter(row => row.k === 'youtube').length;
+        const counts = val('offline') && offRows().reduce((totals, row) => {
+          totals[row.k] = (totals[row.k] || 0) + (row.k === 'manga' ? row.recs.length : 1);
+          return totals;
+        }, {});
         const categories = [
-          ['video', 'Movies & TV', videos], ['youtube', 'YouTube', youtube], ['music', 'Music', c.music], ['book', 'Books', c.books],
-          ['audio', 'Audiobooks', c.audiobooks], ['manga', 'Manga', c.manga],
+          ['video', 'Movies & TV'], ['youtube', 'YouTube'], ['music', 'Music'],
+          ['book', 'Books'], ['audio', 'Audiobooks'], ['manga', 'Manga'],
         ];
-        return h + group(categories.map(([kind, title, count]) => row({
-          tile: OFF_K[kind].slice(0, 2), t: title, v: count ? String(count) : '', chev: 1, go: 'offline', p: { k: kind },
+        return h + group(categories.map(([kind, title]) => row({
+          tile: OFF_K[kind].slice(0, 2), t: title, v: counts ? String(counts[kind] || 0) : '',
+          chev: 1, go: 'offline', p: { k: kind },
         })), { f: 'To save something, open its menu and look for Save offline or Download.' });
       }
       return h + gate(['torrents'], 'list', 'downloads', () => {
