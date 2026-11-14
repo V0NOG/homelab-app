@@ -824,27 +824,27 @@
       }
       if (active()) this.renderRecentUploads();
       const cache = this.subscriptionUploads;
-      const updates = [];
       const worker = async () => {
         while (pending.length && this.isConnected) {
           const id = pending.shift();
           const previous = this.subscriptionUploads.get(id);
           try {
             const items = await this.channelUploadItems(id, refresh);
-            updates.push([id, { items, expires: Date.now() + 10 * 60_000 }]);
+            cache.set(id, { items, expires: Date.now() + 10 * 60_000 });
           } catch {
-            updates.push([id, { items: previous?.items || [], expires: Date.now() + 60_000 }]);
+            cache.set(id, { items: previous?.items || [], expires: Date.now() + 60_000 });
           }
+          if (cache !== this.subscriptionUploads) return;
+          if (active()) this.renderRecentUploads();
         }
       };
       await Promise.all(Array.from({ length: Math.min(3, pending.length) }, worker));
       if (cache !== this.subscriptionUploads) return;
-      for (const [id, data] of updates) cache.set(id, data);
       for (const id of pending) {
         const previous = this.subscriptionUploads.get(id);
         if (previous) previous.loading = false;
       }
-      if (updates.length) this.saveUploadSnapshot();
+      this.saveUploadSnapshot();
       if (active()) this.renderRecentUploads();
     }
 
@@ -953,8 +953,14 @@
       const genre = watched.map(item => recommendations.topicQuery(item.title)).find(Boolean);
       const recentInterest = profile?.state.interests?.[0];
       const seeds = [...watched.slice(0, 1), ...(recentInterest ? [recentInterest] : []), ...(genre ? [{ title: genre }] : []), ...watched.slice(1)].slice(0, 3);
-      const uploadsRequest = this.recommendationCandidates([], channels, refresh);
-      const watchMatches = this.recommendationCandidates(seeds, []);
+      const early = [...linked, ...this.recentSubscriptionUploads()];
+      const publishEarly = items => {
+        early.push(...items);
+        if (!this.suggestions.length && early.length) publish(early, linked);
+      };
+      publishEarly([]);
+      const uploadsRequest = this.recommendationCandidates([], channels, refresh, publishEarly);
+      const watchMatches = this.recommendationCandidates(seeds, [], false, publishEarly);
       const uploads = await uploadsRequest;
       if (!active()) return;
       this.saveUploadSnapshot();
