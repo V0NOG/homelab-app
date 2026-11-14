@@ -672,19 +672,19 @@ const PiMediaOffline = (() => {
     return cover;
   }
 
-  async function saveLargeVideo(url, headers, first, total, onProgress) {
+  async function saveLargeVideo(url, headers, first, total, onProgress, signal) {
     const directory = await navigator.storage.getDirectory();
     const name = 'offline-video-' + crypto.randomUUID();
     const file = await directory.getFileHandle(name, { create: true });
     let writer;
     try {
       writer = await file.createWritable();
-      await writer.write(await first.arrayBuffer());
+      await writer.write(first);
       const chunkSize = 8 * 1024 * 1024;
       for (let start = chunkSize; start < total; start += chunkSize) {
         onProgress?.({ saved: start, total, bytes: start });
         const end = Math.min(start + chunkSize, total) - 1;
-        const response = await fetch(url, { cache: 'no-store', credentials: 'same-origin',
+        const response = await fetch(url, { cache: 'no-store', credentials: 'same-origin', signal,
           headers: { ...headers, Range: `bytes=${start}-${end}` } });
         if (response.status !== 206 || response.headers.get('content-range') !== `bytes ${start}-${end}/${total}`) {
           await response.body?.cancel();
@@ -711,7 +711,7 @@ const PiMediaOffline = (() => {
     const root = String(item?.root || item?.rootName || item?.sourceRoot || 'files');
     const stableUrl = offlineFileBlobKey(root, rel);
     onProgress?.({ saved: 0, total: Number(item?.size || 1), bytes: 0 });
-    const useChunks = options.largeVideo && navigator.storage?.getDirectory;
+    const useChunks = options.largeVideo && navigator.storage?.getDirectory && window.FileSystemFileHandle?.prototype.createWritable;
     const headers = useChunks ? { ...options.headers, Range: 'bytes=0-8388607' } : options.headers;
     const res = await fetch(url, { cache: 'reload', credentials: 'same-origin', headers, signal: options.signal });
     if (!res.ok) {
@@ -748,7 +748,7 @@ const PiMediaOffline = (() => {
       if (estimate?.quota && total > estimate.quota - (estimate.usage || 0)) {
         throw new Error('This device is out of space for the offline video.');
       }
-      const opfsName = await saveLargeVideo(url, options.headers, new Blob([first]), total, onProgress);
+      const opfsName = await saveLargeVideo(url, options.headers, first, total, onProgress, options.signal);
       blobRecord = { size: total, content_type: contentType, opfsName };
     } else if (options.nativeCache && cacheApi()) {
       const size = Number(res.headers.get('content-length') || 0);

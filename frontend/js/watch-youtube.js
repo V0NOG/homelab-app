@@ -1758,7 +1758,7 @@
           const percent = progress.total > 1 ? Math.min(100, Math.round(progress.saved * 100 / progress.total)) : 0;
           downloads?.upsert({ id: job, kind: 'video', title: item.title, status: 'active',
             subtitle: progress.saved ? 'Saving to this device' : 'Preparing an offline copy', progress: percent || 1 });
-        }, { headers, signal, contentType: 'video/mp4', nativeCache: /iPad|iPhone|iPod/.test(navigator.userAgent),
+        }, { headers, signal, largeVideo: true, contentType: 'video/mp4', nativeCache: /iPad|iPhone|iPod/.test(navigator.userAgent),
           streamToCache: true, minBytes: 1, validateResponse: response => {
             if (response.headers.get('X-PiMedia-Video-Codecs') !== 'h264,aac' || Number(response.headers.get('X-PiMedia-Video-Height')) !== height) {
               throw new Error('PiMedia did not return a compatible offline video.');

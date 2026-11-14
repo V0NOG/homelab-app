@@ -159,8 +159,8 @@ def take(owner, token):
     task = job(owner, token)
     if not task.done():
         raise HTTPException(409, "This offline download is still preparing.")
-    _jobs.pop((owner, token))
-    return task.result()
+    prepared = task.result()
+    return FileResponse(prepared.path, media_type=prepared.media_type, headers=dict(prepared.headers))
 
 
 async def cancel(owner, token):
