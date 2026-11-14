@@ -413,6 +413,27 @@ async def youtube_comments(req: Request, video_id: str):
     return await _cached_public_data(f"comments:{video_id}", lambda: _video_comments(video_id))
 
 
+@router.post("/offline/{video_id}/prepare")
+async def youtube_prepare_offline(req: Request, video_id: str, height: int = 1080):
+    return youtube_offline.start(_ytdlp(), video_id, account.user_key(require_auth(req)), height)
+
+
+@router.get("/offline/jobs/{token}")
+async def youtube_offline_status(req: Request, token: str):
+    return JSONResponse(youtube_offline.status(account.user_key(require_auth(req)), token),
+                        headers={"Cache-Control": "no-store"})
+
+
+@router.get("/offline/jobs/{token}/file")
+async def youtube_offline_file(req: Request, token: str):
+    return youtube_offline.take(account.user_key(require_auth(req)), token)
+
+
+@router.delete("/offline/jobs/{token}", status_code=204)
+async def youtube_offline_cancel(req: Request, token: str):
+    await youtube_offline.cancel(account.user_key(require_auth(req)), token)
+
+
 @router.get("/offline/{video_id}")
 async def youtube_save_offline(req: Request, video_id: str, height: int = 1080):
     account.user_key(require_auth(req))
@@ -430,6 +451,14 @@ async def youtube_play(req: Request, video_id: str, height: int = 1080):
 async def youtube_playback_stop(req: Request, token: str):
     playback.close(token, account.user_key(require_auth(req)))
     return {"stopped": True}
+
+
+@router.get("/playback/{token}/file")
+async def youtube_playback_file(req: Request, token: str):
+    try:
+        return await playback.segment(token, "file", 0, req.headers.get("range", ""))
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, "Could not reach the YouTube video source.") from exc
 
 
 @router.get("/playback/{token}/index.m3u8")

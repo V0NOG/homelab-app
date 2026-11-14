@@ -1,4 +1,5 @@
 (() => {
+  const offlineSaves = new Map();
   const qualityOptions = [720, 1080, 1440, 2160];
   window.PiMediaYouTubeDownloadQuality = {
     options: qualityOptions,
@@ -152,7 +153,7 @@
       this.searchResults = [];
       this.searchChannels = [];
       this.channelDetails = new Map();
-      this.offlineBusy = new Set();
+      this.offlineBusy = offlineSaves;
       try {
         const stored = JSON.parse(localStorage.getItem('pimedia.youtube.channel-art.v1') || '[]');
         for (const [id, entry] of stored) {
@@ -1123,9 +1124,9 @@
       popup.append(queue, save);
       const close = this.openOptions(popup, trigger);
       const record = await window.PiMediaOffline?.getFile?.(this.offlineRoot(), item.id + '.mp4').catch(() => null);
-      if (this.offlineBusy.has(item.id) || record) {
-        saveLabel.textContent = this.offlineBusy.has(item.id) ? 'Saving…' : record.youtube_compatible ? 'Saved offline' : 'Replace offline copy';
-        if (this.offlineBusy.has(item.id) || record?.youtube_compatible) save.setAttribute('aria-disabled', 'true');
+      if (this.offlineBusy.has('youtube-offline:' + API.cacheIdentity() + ':' + item.id) || record) {
+        saveLabel.textContent = this.offlineBusy.has('youtube-offline:' + API.cacheIdentity() + ':' + item.id) ? 'Saving…' : record.youtube_compatible ? 'Saved offline' : 'Replace offline copy';
+        if (this.offlineBusy.has('youtube-offline:' + API.cacheIdentity() + ':' + item.id) || record?.youtube_compatible) save.setAttribute('aria-disabled', 'true');
       }
     }
 
@@ -1691,7 +1692,7 @@
     async saveOffline(item) {
       const offline = window.PiMediaOffline;
       const owner = API.cacheIdentity();
-      if (!offline?.saveFile || !owner || this.offlineBusy.has(item.id)) return;
+      if (!offline?.saveFile || !owner || this.offlineBusy.has('youtube-offline:' + API.cacheIdentity() + ':' + item.id)) return;
       const rel = item.id + '.mp4';
       const height = window.PiMediaYouTubeDownloadQuality.get();
       const root = this.offlineRoot();
@@ -1703,7 +1704,18 @@
           window.PiMediaPhone.toast(message, { ic: tone === 'bad' ? 'warn' : tone === 'ok' ? 'check' : 'dl', long: tone === 'bad' });
         } else app?.toast?.(message, tone);
       };
-      this.offlineBusy.add(item.id);
+      const controller = new AbortController();
+      const { signal } = controller;
+      const transfer = { controller };
+      this.offlineBusy.set(job, transfer);
+      let jobUrl;
+      const headers = { Authorization: 'Bearer ' + localStorage.getItem('hl_token') };
+      const request = async (url, method = 'GET') => {
+        const response = await fetch(url, { method, headers, signal, cache: 'no-store' });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Could not prepare this download.');
+        return data;
+      };
       notify('Preparing YouTube download…');
       downloads?.upsert({ id: job, kind: 'video', title: item.title, subtitle: 'Preparing an offline copy', status: 'active', total: 100, progress: 1 });
       try {
@@ -1723,16 +1735,22 @@
           } catch { return null; }
         }));
         if (API.cacheIdentity() !== owner) throw new Error('Sign in again to save this video.');
-        const token = localStorage.getItem('hl_token');
+        const { token } = await request(`/api/v1/youtube/offline/${item.id}/prepare?height=${height}`, 'POST');
+        jobUrl = '/api/v1/youtube/offline/jobs/' + token;
+        while (!(await request(jobUrl)).ready) {
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          if (signal.aborted) throw signal.reason;
+        }
+        downloads?.upsert({ id: job, subtitle: 'Saving to this device' });
         await offline.saveFile({
           root, rel, filename: rel, title: item.title, ext: 'mp4', browser_playable: true,
           youtube_id: item.id, youtube_owner: owner, youtube_compatible: true, youtube_subtitles: captions.filter(Boolean),
           poster_url: `https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`,
-        }, `/api/v1/youtube/offline/${item.id}?height=${height}`, progress => {
+        }, jobUrl + '/file', progress => {
           const percent = progress.total > 1 ? Math.min(100, Math.round(progress.saved * 100 / progress.total)) : 0;
           downloads?.upsert({ id: job, kind: 'video', title: item.title, status: 'active',
             subtitle: progress.saved ? 'Saving to this device' : 'Preparing an offline copy', progress: percent || 1 });
-        }, { headers: { Authorization: 'Bearer ' + token }, contentType: 'video/mp4',
+        }, { headers, signal, contentType: 'video/mp4', nativeCache: /iPad|iPhone|iPod/.test(navigator.userAgent),
           streamToCache: true, minBytes: 1, validateResponse: response => {
             if (response.headers.get('X-PiMedia-Video-Codecs') !== 'h264,aac') {
               throw new Error('PiMedia did not return a compatible offline video.');
@@ -1741,11 +1759,20 @@
         downloads?.complete(job, { title: item.title, subtitle: 'Ready offline' });
         notify('YouTube video saved offline.', 'ok');
       } catch (error) {
+        if (transfer.stopped) {
+          const paused = transfer.stopped === 'pause';
+          downloads?.upsert({ id: job, status: paused ? 'paused' : 'cancelled', error: '', progress: 0,
+            subtitle: paused ? 'Paused. Resume to restart the download.' : 'Cancelled' });
+          notify(paused ? 'Download paused' : 'Download cancelled');
+          return;
+        }
         const message = error?.message || 'Could not save the YouTube video.';
         downloads?.fail(job, message);
         notify(message, 'bad');
       } finally {
-        this.offlineBusy.delete(item.id);
+        this.offlineBusy.delete(job);
+        if (jobUrl) fetch(jobUrl, { method: 'DELETE', headers, keepalive: true }).catch(() => {});
+        window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed'));
       }
     }
 
@@ -2145,5 +2172,24 @@
     },
   });
 
+  window.PiMediaYouTubeOffline = {
+    act(job, action, title) {
+      const prefix = 'youtube-offline:' + API.cacheIdentity() + ':';
+      if (!job.startsWith(prefix)) return;
+      const id = job.slice(prefix.length);
+      if (!videoId.test(id)) return;
+      const active = offlineSaves.get(job);
+      if (active && ['pause', 'cancel'].includes(action)) {
+        active.stopped = action;
+        active.controller.abort();
+      } else if (!active && action === 'cancel') {
+        Alpine.store('offlineDownloads')?.upsert({ id: job, status: 'cancelled', error: '', subtitle: 'Cancelled' });
+      } else if (!active && action === 'retry') {
+        PiMediaYouTube.prototype.saveOffline.call({
+          offlineBusy: offlineSaves, offlineRoot: () => 'youtube-' + API.cacheIdentity(), player: () => null,
+        }, { id, title });
+      }
+    },
+  };
   customElements.define('pm-youtube', PiMediaYouTube);
 })();

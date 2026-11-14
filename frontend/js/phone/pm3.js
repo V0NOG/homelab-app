@@ -718,8 +718,7 @@
 
   /* ---------- chrome ---------- */
   function downloadsBadge() {
-    const d = val('dash');
-    const n = d && d.summary ? (Number(d.summary.needs_review) || 0) + (Number(d.summary.alerts) || 0) : 0;
+    const n = (store('offlineDownloads')?.items || []).filter(item => ['active', 'queued'].includes(item.status)).length;
     return n ? String(n) : '';
   }
   function readAddAction(p) {
@@ -1105,6 +1104,7 @@
   }
 
   const PAGE_TABS = {
+    dl: { param: 'segment', options: [['server', 'Server'], ['phone', 'This ' + phoneName()]] },
     watchlib: { param: 'kind', options: [['movie', 'Movies'], ['series', 'TV shows']] },
     read: { param: 'seg', options: [['books', 'Books'], ['manga', 'Manga'], ['audio', 'Audiobooks']] },
   };
@@ -1114,9 +1114,9 @@
   }
   function pageTabs(r, p) {
     const { options } = PAGE_TABS[r];
-    const active = selectedPageTab(r, p);
+    const active = r === 'dl' && app()?.offlineMode ? 'phone' : selectedPageTab(r, p);
     const index = options.findIndex(([key]) => key === active);
-    return `<div class="pageTabs" role="group" aria-label="${r === 'read' ? 'Read collections' : 'Watch library'}"><div class="${ios() ? 'seg' : 'cbg'}" style="--tab-count:${options.length};--tab-index:${index}">${ios() ? '<i class="pageTabMarker" aria-hidden="true"></i>' : ''}${options.map(([key, label]) =>
+    return `<div class="pageTabs" role="group" aria-label="${r === 'read' ? 'Read collections' : r === 'dl' ? 'Download location' : 'Watch library'}"><div class="${ios() ? 'seg' : 'cbg'}" style="--tab-count:${options.length};--tab-index:${index}">${ios() ? '<i class="pageTabMarker" aria-hidden="true"></i>' : ''}${options.map(([key, label]) =>
       `<button type="button" class="${key === active ? 'on' : ''}" aria-pressed="${key === active}"${act('pagetab:' + key)}>${label}</button>`).join('')}</div></div>`;
   }
 
@@ -1126,7 +1126,7 @@
     const ph = shadow && shadow.getElementById('phone');
     const c = cur();
     const config = PAGE_TABS[c.r];
-    if (!ph || !config || S.sheet) return false;
+    if (!ph || !config || S.sheet || (c.r === 'dl' && app()?.offlineMode)) return false;
     const index = config.options.findIndex(([key]) => key === selectedPageTab(c.r, c.p));
     const nextIndex = target ? config.options.findIndex(([key]) => key === target) : index + s;
     const k = config.options[nextIndex]?.[0];
@@ -1249,7 +1249,7 @@
   function pageTabGo(k) {
     const c = cur();
     const config = PAGE_TABS[c.r];
-    if (drag || !config) return;
+    if (drag || !config || (c.r === 'dl' && app()?.offlineMode)) return;
     const next = config.options.findIndex(([key]) => key === k);
     const current = config.options.findIndex(([key]) => key === selectedPageTab(c.r, c.p));
     if (next < 0 || next === current) return;
@@ -1299,7 +1299,6 @@
     if (PAGE_TABS[r]) main = pageTabs(r, p) + `<div class="pageStage"><div class="pageTrack">${main}</div></div>`;
     const large = typeof d.large === 'function' ? d.large(p) : d.large;
     const lt = ios() && large ? LT(large) : '';
-    const off = app()?.offlineMode ? banner({ k: 'warn', ic: 'wifix', t: "You're offline", s: 'Showing downloads on this device.' }) : '';
     const imm = !!d.imm;
     const hideTabs = imm || d.noTabs || (!ios() && S.tab === 'search');
     const m = d.noMini ? '' : miniHTML();
@@ -1307,7 +1306,7 @@
       ? `<button class="fab${m ? ' up' : ''}"${go('dl')}>${ic('dl')}<span>Downloads</span>${downloadsBadge() ? `<span class="nb">${downloadsBadge()}</span>` : ''}</button>` : '';
     const cls = ['app', S.plat, theme(), 'g-' + S.glass, imm ? 'imm' : '', d.dark ? 'darkpage' : '', hero ? 'hero' : '', hideTabs ? 'notabs' : '', m ? 'hasmini' : '', ios() && standalone() ? 'pwa' : '', 'bare', d.cls || ''].filter(Boolean).join(' ');
     return `<div class="${cls}" data-r="${r}">` +
-      `<div class="scroll"><div class="content">${lt}${off}${main}</div></div>` +
+      `<div class="scroll"><div class="content">${lt}${main}</div></div>` +
       (imm ? '' : ios() ? iosNav(r, p, d, root) : andHeader(r, p, d, root)) +
       m + fab + (hideTabs ? '' : tabbar()) +
       (S.sheet ? sheetHTML(S.sheet.n, S.sheet.p) : '') +
@@ -2106,18 +2105,20 @@
   }
   R.dl = {
     tab: 'any', large: 'Downloads', title: 'Downloads',
-    body() {
+    body(p) {
       need('musicQueue', null, 10000);
       const offline = app()?.offlineMode;
-      const k = offline ? 'phone' : ui('dl', 'server');
-      let h = offline ? H('This ' + phoneName()) : `<div class="pad">${seg('dl', [['server', 'Server'], ['phone', 'This ' + phoneName()]], k)}</div>`;
+      const k = offline ? 'phone' : selectedPageTab('dl', p);
+      let h = '';
       if (k === 'phone') {
-        const saves = (store('offlineDownloads')?.items || []).filter(item => item.id?.startsWith('youtube-offline:' + API.cacheIdentity() + ':') &&
-          ['active', 'failed'].includes(item.status)).slice(0, 5);
+        const saves = (store('offlineDownloads')?.items || []).filter(item =>
+          ['active', 'queued', 'paused', 'failed'].includes(item.status) &&
+          (!item.id?.startsWith('youtube-offline:') || item.id.startsWith('youtube-offline:' + API.cacheIdentity() + ':')));
         if (saves.length) h += group(saves.map(item => row({
-          tile: ['dl', '#0088ff'], t: item.title, s: item.error || item.subtitle,
+          tile: [item.status === 'failed' ? 'warn' : 'dl', '#ff8d28'], t: item.title, s: item.error || item.subtitle,
           x: item.status === 'active' ? bar(item.progress || 1, { wavy: 1 }) : '',
-        })), { h: 'YouTube downloads' });
+          ...(item.id?.startsWith('youtube-offline:') ? { chev: 1, sheet: 'youtubeDownload', p: { id: item.id } } : {}),
+        })), { h: 'Offline downloads' });
         need('offline', loadOffline, 15000);
         const c = app()?.offlineMediaCounts || {};
         const videos = offRows().filter(row => row.k === 'video').length;
@@ -3020,6 +3021,7 @@
     render(true);
   }
   /* ---------- Save for offline from anywhere ---------- */
+  const offlineJobStates = new Map();
   const offBusyIds = {};
   const offRows = () => ((val('offline') || {}).rows || []);
   const offSongSaved = s => !!(s && s.id) && offRows().some(r => r.k === 'music' && [r.item.track_id, r.item.id].map(String).some(v => v === String(s.id) || v === 'music:' + s.id));
@@ -3122,6 +3124,16 @@
         return h;
       });
     },
+  };
+  SH.youtubeDownload = p => {
+    const job = (store('offlineDownloads')?.items || []).find(item => item.id === p.id);
+    if (!job) return { title: 'YouTube download', body: '' };
+    const active = job.status === 'active' || job.status === 'queued';
+    const actions = active ? [['pause', 'Pause']] : [['retry', job.status === 'paused' ? 'Resume download' : 'Restart download']];
+    if (job.status !== 'done') actions.push(['cancel', 'Cancel download']);
+    return { title: job.title, body: group(actions.map(([action, title]) =>
+      row({ icon: action === 'pause' ? 'pause' : action === 'cancel' ? 'x' : 'dl',
+        t: title, act: 'youtubeDownloadControl', p: { id: job.id, action, title: job.title } }))) };
   };
   SH.offdel = p => {
     const r = (LISTS.off || [])[+p.i] || {};
@@ -4060,7 +4072,7 @@
         const vw = view('.booksCinemaPage');
         if (!it || !vw || !vw.toggleAudiobookOffline) { toast("Can't save offline here"); break; }
         toast(vw.isAudiobookOffline?.(it) ? 'Removing from this phone…' : 'Saving to this phone…');
-        Promise.resolve(vw.toggleAudiobookOffline(it)).then(() => { refresh('offline'); render(true); });
+        Promise.resolve(vw.toggleAudiobookOffline(it)).then(() => { refresh('offline'); render(true); }).catch(e => toast(e.message, { ic: 'warn', long: 1 }));
         break;
       }
       case 'bookoffline': {
@@ -4072,6 +4084,10 @@
         Promise.resolve(vw.saveBookOffline(it)).then(r => { refresh('offline'); toast(r === null ? 'Already saved or saving' : 'Saved to this phone'); }).catch(e => toast(e.message || "Couldn't save it"));
         break;
       }
+      case 'youtubeDownloadControl':
+        closeSheet();
+        window.PiMediaYouTubeOffline?.act(p.id, p.action, p.title);
+        break;
       case 'offopen': offlineOpen(p); break;
       case 'songsaveall': {
         const tracks = LISTS[p.k] || [];
@@ -4592,7 +4608,7 @@
     swipe = t && e.touches.length === 1 && (np || (t.clientX < 24 && !!backTarget() && !S.sheet))
       ? { x: t.clientX, y: t.clientY, at: Date.now(), down: !!np && t.clientX >= 24, qs } : null;
     // A sideways swipe on a collection, outside of horizontal shelves.
-    if (!swipe && t && e.touches.length === 1 && PAGE_TABS[cur().r] && !S.sheet && tgt?.closest?.('.pageStage, .pageTabs') && !tgt?.closest?.('.rail, .car, .chips, input')) {
+    if (!swipe && t && e.touches.length === 1 && PAGE_TABS[cur().r] && !S.sheet && tgt?.closest?.('.scroll') && !tgt?.closest?.('.rail, .car, .chips, input')) {
       swipe = { x: t.clientX, y: t.clientY, at: Date.now(), page: true };
     }
   }
@@ -4782,10 +4798,19 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     window.addEventListener('pimedia:offline-downloads-changed', event => {
       if (!S.on) return;
       if (!event.detail) {
-        if (cur().r === 'dl' && (app()?.offlineMode || ui('dl', 'server') === 'phone')) render(true);
+        const jobs = store('offlineDownloads')?.items || [];
+        for (const job of jobs) {
+          const previous = offlineJobStates.get(job.id);
+          offlineJobStates.set(job.id, job.status);
+          if (job.id?.startsWith('youtube-offline:') || previous === job.status) continue;
+          if (job.status === 'active') toast('Saving ' + job.title + '…', { ic: 'dl' });
+          if (previous && job.status === 'done') toast('Saved ' + job.title);
+          if (previous && job.status === 'failed') toast(job.error || "Couldn't save " + job.title, { ic: 'warn', long: 1 });
+        }
+        queueMicrotask(() => { if (S.on && !drag) render(true); });
         return;
       }
-      if (event.detail.kind !== 'file') return;
+      if (!event.detail.kind) return;
       refresh('offline');
       if (['dl', 'offline'].includes(cur().r)) { need('offline', loadOffline, 15000); render(true); }
     });

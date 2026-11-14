@@ -19,12 +19,13 @@ TOKEN = re.compile(r"[A-Za-z0-9_-]{32}")
 FORMAT = (
     "bestvideo[vcodec^=avc1][height<={height}][protocol^=m3u8]+bestaudio[protocol^=m3u8]"
     "/best[vcodec^=avc1][acodec^=mp4a][height<={height}][protocol^=m3u8]"
+    "/best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={height}][protocol=https]"
 )
 M3U = "application/vnd.apple.mpegurl"
 _CACHE_CONTROL = {"Cache-Control": "private, no-store"}
 _SLOTS = asyncio.Semaphore(2)
 _TTL = 60 * 60 * 3
-_RESOLVE_TIMEOUT = 9
+_RESOLVE_TIMEOUT = 15
 _SOURCE_TTL = 90
 _sources: OrderedDict[tuple[str, str, int], tuple[float, dict]] = OrderedDict()
 _source_tasks: dict[tuple[str, str, int], asyncio.Task] = {}
@@ -38,6 +39,7 @@ class Session:
     tracks: dict[str, tuple[str, tuple[str, ...]]]
     headers: dict[str, str]
     captions: tuple[str, ...] = ()
+    direct: str = ""
 
 
 _sessions: dict[str, Session] = {}
@@ -150,7 +152,7 @@ async def _resolve(binary: str, video_id: str, height: int) -> dict:
     except ValueError as exc:
         raise HTTPException(502, "YouTube returned an invalid video source.") from exc
     if (not isinstance(info, dict) or info.get("has_drm") or info.get("is_live")
-            or not str(info.get("protocol", "")).startswith("m3u8")):
+            or str(info.get("protocol", "")) not in {"m3u8", "m3u8_native", "https"}):
         raise HTTPException(422, "This video is unavailable in the PiMedia player.")
     return info
 
@@ -236,8 +238,11 @@ async def open_session(binary: str, video_id: str, owner: str, height: int = 108
     key = (binary, video_id, height)
     info = await _stream_source(key)
     formats = info.get("requested_formats") or [info]
-    if (not isinstance(formats, list) or len(formats) not in (1, 2)
-            or any(not isinstance(fmt, dict) or not str(fmt.get("protocol", "")).startswith("m3u8") for fmt in formats)):
+    direct = ""
+    if isinstance(formats, list) and len(formats) == 1 and isinstance(formats[0], dict) and formats[0].get("protocol") == "https":
+        direct = media_url(formats[0].get("url") or "")
+    elif (not isinstance(formats, list) or len(formats) not in (1, 2)
+          or any(not isinstance(fmt, dict) or not str(fmt.get("protocol", "")).startswith("m3u8") for fmt in ([] if direct else formats))):
         raise HTTPException(422, "This video is unavailable in the PiMedia player.")
     headers = {
         k: v for k, v in (info.get("http_headers") or {}).items()
@@ -274,9 +279,10 @@ async def open_session(binary: str, video_id: str, owner: str, height: int = 108
     token = secrets.token_urlsafe(24)
     captions = caption_tracks(info)
     _sessions[token] = Session(owner, now + _TTL, "\n".join(master), tracks, headers,
-                               tuple(url for _, url in captions))
+                               tuple(url for _, url in captions), direct)
     return {
-        "token": token, "kind": "hls", "url": f"/api/v1/youtube/playback/{token}/index.m3u8",
+        "token": token, "kind": "file" if direct else "hls",
+        "url": f"/api/v1/youtube/playback/{token}/" + ("file" if direct else "index.m3u8"),
         "background_audio_url": f"/api/v1/youtube/playback/{token}/audio.m3u8" if "audio" in tracks else None,
         "height": formats[0].get("height"),
         "qualities": sorted({
@@ -334,15 +340,19 @@ async def caption(token: str, index: int) -> Response:
 
 async def segment(token: str, track: str, index: int, byte_range: str) -> StreamingResponse:
     active = session(token)
-    _, segments = track_data(active, track)
-    if not 0 <= index < len(segments):
-        raise HTTPException(404, "Unknown YouTube video segment.")
+    if track == "file" and active.direct:
+        url = active.direct
+    else:
+        _, segments = track_data(active, track)
+        if not 0 <= index < len(segments):
+            raise HTTPException(404, "Unknown YouTube video segment.")
+        url = segments[index]
     headers = dict(active.headers)
     if re.fullmatch(r"bytes=\d*-\d*", byte_range):
         headers["Range"] = byte_range
     client = httpx.AsyncClient(timeout=20, trust_env=False, follow_redirects=False)
     try:
-        upstream = await _get(client, segments[index], headers, stream=True)
+        upstream = await _get(client, url, headers, stream=True)
     except BaseException:
         await client.aclose()
         raise
@@ -357,5 +367,5 @@ async def segment(token: str, track: str, index: int, byte_range: str) -> Stream
 
     headers = {name: upstream.headers[name] for name in ("Content-Length", "Content-Range", "Accept-Ranges")
                if name in upstream.headers}
-    return StreamingResponse(body(), status_code=upstream.status_code, media_type="audio/aac" if track == "audio" else "video/mp2t",
+    return StreamingResponse(body(), status_code=upstream.status_code, media_type={"audio": "audio/aac", "file": "video/mp4"}.get(track, "video/mp2t"),
                              headers={**headers, **_CACHE_CONTROL})

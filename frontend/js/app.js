@@ -383,6 +383,7 @@ document.addEventListener('alpine:init', () => {
       }
       const reachable = await this._checkServerReachable();
       if (!reachable) {
+        if ((Alpine.store('offlineDownloads')?.items || []).some(item => item.status === 'active')) return;
         this._enterOfflineMode('PiMedia is unreachable');
         return;
       }
@@ -1831,7 +1832,22 @@ document.addEventListener('alpine:init', () => {
           return true;
         });
       };
-      const request = Promise.resolve().then(() => API.naviSimilar?.(seed.id, 20, exclude, seed))
+      const offline = Alpine.store('app')?.offlineMode || navigator.onLine === false;
+      const localPicks = async () => {
+        const storage = window.PiMediaOffline;
+        const rows = await storage?.listMusic() || [];
+        const ranked = [...rows].sort((a, b) => Number(b.artist === seed.artist) - Number(a.artist === seed.artist));
+        const picks = [];
+        for (const song of distinct(ranked.map(row => ({ ...row, id: 'offline-music:' + row.id }))).slice(0, 4)) {
+          try {
+            const media = await storage.musicObjectUrl({ ...song, id: song.id.slice('offline-music:'.length) });
+            picks.push({ ...song, key: song.id, url: media.url, streamUrl: media.url, artworkUrl: media.coverObjectUrl,
+              provider: 'offline', autoplay: true, reason: 'Saved on this device' });
+          } catch { /* an incomplete local save can be skipped */ }
+        }
+        return picks;
+      };
+      const request = (offline ? localPicks() : Promise.resolve().then(() => API.naviSimilar?.(seed.id, 20, exclude, seed))
         .catch(() => null).then(async res => {
           if (this.openKey !== forKey || !this.autoplay) return [];
           const related = distinct(res?.items);
@@ -1840,9 +1856,10 @@ document.addEventListener('alpine:init', () => {
           // with a small library. Continue with another local song.
           const library = await API.naviSongs?.(160);
           return distinct(library?.items).slice(0, 8);
-        }).then(rows => {
+        })).then(rows => {
         if (this.openKey !== forKey || !this.autoplay) return false;
         const picks = distinct(rows).map(s => {
+          if (offline) return s;
           const cover = s.coverArt ? API.naviCoverUrl(s.coverArt) : (s.coverUrl || '');
           const streamUrl = API.naviTrackStreamUrl(s.id);
           return {
@@ -2050,7 +2067,7 @@ document.addEventListener('alpine:init', () => {
     prebufferNext() {
       if (!this.hasNext || this._radioAtEnd() || localStorage.getItem('hl_preview_prefetch') === 'off') return;
       const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-      if (connection?.saveData || /(^|-)2g$/.test(String(connection?.effectiveType || ''))) return;
+      if (!Alpine.store('app')?.offlineMode && (connection?.saveData || /(^|-)2g$/.test(String(connection?.effectiveType || '')))) return;
       const next = this.shuffle && this._prebufferedNext && this.queue.some(row => row.key === this._prebufferedNext.key)
         ? this._prebufferedNext : this.nextCandidate();
       if (!next) return;

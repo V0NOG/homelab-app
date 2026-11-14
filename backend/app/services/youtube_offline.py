@@ -2,6 +2,7 @@
 import asyncio
 import os
 import signal
+import secrets
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -95,3 +96,64 @@ async def prepare(binary: str, video_id: str, request: Request, height: int = 10
             await proc.wait()
         folder.cleanup()
         raise
+
+
+_jobs = {}
+
+
+async def _expire(key, task):
+    job = _jobs.pop(key, None)
+    if job is None:
+        return
+    if not task.done():
+        task.cancel()
+    result = await asyncio.gather(task, return_exceptions=True)
+    if isinstance(result[0], FileResponse):
+        await result[0].background()
+
+
+class _BackgroundDevice:
+    async def is_disconnected(self):
+        return False
+
+
+def start(binary, video_id, owner, height):
+    if height not in OFFLINE_HEIGHTS or not VIDEO_ID.fullmatch(video_id):
+        raise HTTPException(400, "Invalid YouTube video or download quality.")
+    if len(_jobs) >= 12 or sum(key[0] == owner for key in _jobs) >= 3:
+        raise HTTPException(503, "Too many offline videos are being prepared.")
+    token = secrets.token_urlsafe(24)
+    key = (owner, token)
+    task = asyncio.create_task(prepare(binary, video_id, _BackgroundDevice(), height))
+    asyncio.get_running_loop().call_later(600, lambda: asyncio.create_task(_expire(key, task)))
+    _jobs[key] = task
+    return {"token": token}
+
+
+def job(owner, token):
+    task = _jobs.get((owner, token))
+    if task is None:
+        raise HTTPException(404, "This offline download has expired. Restart it.")
+    return task
+
+
+def status(owner, token):
+    task = job(owner, token)
+    if not task.done():
+        return {"ready": False}
+    task.result()
+    return {"ready": True}
+
+
+def take(owner, token):
+    task = job(owner, token)
+    if not task.done():
+        raise HTTPException(409, "This offline download is still preparing.")
+    _jobs.pop((owner, token))
+    return task.result()
+
+
+async def cancel(owner, token):
+    task = _jobs.get((owner, token))
+    if task is not None:
+        await _expire((owner, token), task)

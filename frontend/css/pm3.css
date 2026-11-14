@@ -95,7 +95,7 @@
 .avt { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(165deg, #6fb4ff, #0a6bea); color: #fff; display: grid; place-items: center; font-size: 15px; font-weight: 600; letter-spacing: 0; flex: none; }
 .avb .avt { width: 36px; height: 36px; }
 .avt.lg { width: 60px; height: 60px; font-size: 26px; }
-.nb { position: absolute; top: 3px; right: 1px; min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; line-height: 17px; font-weight: 700; text-align: center; letter-spacing: 0; }
+.nb { position: absolute; top: 3px; right: 1px; min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px; background: #b84e00; color: #fff; font-size: 11px; line-height: 17px; font-weight: 700; text-align: center; letter-spacing: 0; }
 .nb.dot { min-width: 0; width: 9px; height: 9px; padding: 0; top: 9px; right: 9px; }
 
 /* iOS navigation bar and scroll-edge effect */
@@ -994,7 +994,7 @@ label.sfield { cursor: text; }
 .pagePane.incoming, .pagePane[data-shelf][inert] { position: absolute; width: 100%; pointer-events: none; }
 .pagePane[data-shelf] { display: flow-root; }
 .pagePane[data-shelf][inert]:not(.incoming) { inset: 0 auto auto 0; visibility: hidden; }
-.app[data-r="read"] > .scroll { overflow-anchor: none; }
+.app[data-r="read"] > .scroll, .app[data-r="dl"] > .scroll { overflow-anchor: none; touch-action: pan-y pinch-zoom; }
 
 .ios .pageTabs .seg { position: relative; isolation: isolate; }
 .ios .pageTabMarker {
