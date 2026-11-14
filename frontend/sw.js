@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v686';
+const CACHE_NAME = 'pimedia-shell-v687';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v6';
 const ARTWORK_MAX_ENTRIES = 900;
@@ -7,6 +7,9 @@ let artworkStoresSinceTrim = 0;
 const STATIC_ASSETS = [
   '/index.html',
   '/css/app.css',
+  '/css/search-clear.css',
+  '/js/glass-select.js',
+  '/js/search-clear.js',
   '/css/glass-sweep.css',
   '/css/glass.css',
   '/css/glass-pages.css',
@@ -77,7 +80,14 @@ self.addEventListener('install', event => {
     // Keep an existing page on its current shell until the user accepts the
     // update banner. Forced activation used to reload long-running readers.
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(STATIC_ASSETS))
+      .then(async cache => {
+        await cache.addAll(STATIC_ASSETS);
+        const shell = await cache.match('/index.html');
+        const html = await shell.text();
+        const assets = [...html.matchAll(/(?:src|href)="(\/(?:js|css|vendor)\/[^"]+\?v=[^"]+)"/g)]
+          .map(match => match[1]);
+        await cache.addAll([...new Set(assets)]);
+      })
   );
 });
 
@@ -261,7 +271,7 @@ self.addEventListener('fetch', event => {
           const copy = response.clone();
           caches.open(CACHE_NAME).then(cache => cache.put('/index.html', copy));
         }
-        return response;
+        return !response.ok && response.status >= 500 && cachedShell ? cachedShell : response;
       } catch {
         return cachedShell || Response.error();
       }

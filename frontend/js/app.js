@@ -1433,6 +1433,7 @@ document.addEventListener('alpine:init', () => {
         id,
         kind: item.kind || existing?.kind || 'offline',
         artwork: item.artwork ?? existing?.artwork ?? '',
+        retry: item.retry ?? existing?.retry ?? null,
         title: item.title || existing?.title || 'Offline download',
         subtitle: item.subtitle ?? existing?.subtitle ?? '',
         status: item.status || existing?.status || 'queued',
