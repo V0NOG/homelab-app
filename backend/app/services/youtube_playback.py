@@ -1,5 +1,6 @@
 """Resolve public YouTube VOD to a short-lived, same-origin HLS session."""
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -34,7 +35,7 @@ _TTL = 60 * 60 * 3
 _RESOLVE_TIMEOUT = 15
 _SOURCE_TTL = 90
 _sources: OrderedDict[tuple[str, str, int], tuple[float, tuple]] = OrderedDict()
-_source_tasks: dict[tuple[str, str, int], asyncio.Task] = {}
+_source_tasks: dict[tuple[tuple[str, str, int], str], asyncio.Task] = {}
 
 
 @dataclass
@@ -228,15 +229,19 @@ def source_candidates(info: dict, ceiling: int):
         videos = [fmt for fmt in compatible if str(fmt.get("vcodec", "")).startswith("avc1")
                   and isinstance(fmt.get("height"), int) and 144 <= fmt["height"] <= ceiling]
         videos.sort(key=lambda fmt: fmt["height"], reverse=True)
-        audio = next((fmt for fmt in compatible if fmt.get("vcodec") == "none"
-                      and str(fmt.get("acodec", "")).startswith("mp4a")), None)
+        audio_formats = [fmt for fmt in compatible if fmt.get("vcodec") == "none"
+                         and str(fmt.get("acodec", "")).startswith("mp4a")]
+        audio = next((fmt for fmt in audio_formats if fmt.get("audio_channels") == 2),
+                     audio_formats[0] if audio_formats else None)
         for video in videos:
             codec = str(video.get("acodec", ""))
             if codec.startswith("mp4a"):
                 candidates.append([video])
             elif codec == "none" and audio:
                 candidates.append([video, audio])
-    candidates.sort(key=lambda row: row[0].get("height") or 0, reverse=True)
+    candidates.sort(key=lambda row: (
+        row[0].get("height") or 0, len(row) < 2 or row[1].get("audio_channels") == 2,
+    ), reverse=True)
     seen = set()
     for formats in candidates:
         identity = tuple(fmt.get("url") for fmt in formats)
@@ -245,15 +250,25 @@ def source_candidates(info: dict, ceiling: int):
             yield formats
 
 
-async def _load_source(key: tuple[str, str, int]):
+def _source_id(formats: list) -> str:
+    parts = [(fmt.get("format_id"), fmt.get("protocol"), fmt.get("height"),
+              fmt.get("vcodec"), fmt.get("acodec")) for fmt in formats]
+    return hashlib.sha256(repr(parts).encode()).hexdigest()[:24]
+
+
+async def _load_source(key: tuple[str, str, int], avoid: str = ""):
     try:
         info = await _resolve(*key)
         error = None
+        failures = []
         # Validate a bounded number of candidates within the client's startup budget.
         # A manifest that fails to load or parse must not block another HD source.
         candidates = list(source_candidates(info, key[2]))
         if not candidates:
             raise HTTPException(422, "No compatible YouTube streams were available.")
+        alternatives = [row for row in candidates if _source_id(row) != avoid]
+        if alternatives:
+            candidates = alternatives
         # Reserve the last attempt for a progressive source when one exists.
         chosen = candidates[:2]
         other_transport = next((row for row in candidates if len(row) == 2
@@ -274,34 +289,39 @@ async def _load_source(key: tuple[str, str, int]):
                             prepared = await _prepare_source(info, formats)
                     except (HTTPException, httpx.HTTPError, TimeoutError) as exc:
                         error = exc
+                        failures.append(exc)
                         logger.info("YouTube playback %s: source validation failed at %sp (%s)",
                                     key[1], formats[0].get("height"), type(exc).__name__)
                         continue
                     result = (info, formats, prepared)
                     actual = formats[0].get("height") or 0
                     ttl = _SOURCE_TTL if actual >= key[2] else 10
-                    _sources[key] = (time.monotonic() + ttl, result)
-                    _sources.move_to_end(key)
-                    while len(_sources) > 32:
-                        _sources.popitem(last=False)
+                    if not avoid:
+                        _sources[key] = (time.monotonic() + ttl, result)
+                        _sources.move_to_end(key)
+                        while len(_sources) > 32:
+                            _sources.popitem(last=False)
                     return result
         except TimeoutError as exc:
             raise HTTPException(504, "YouTube took too long to start.") from exc
-        raise HTTPException(502, "None of the available YouTube streams could be opened.") from error
+        if failures and all(isinstance(exc, httpx.ConnectError) for exc in failures):
+            raise HTTPException(502, "PiMedia could not connect to YouTube’s video servers.") from error
+        raise HTTPException(502, "YouTube offered streams, but none delivered playable media.") from error
     finally:
-        _source_tasks.pop(key, None)
+        _source_tasks.pop((key, avoid), None)
 
 
-async def _stream_source(key: tuple[str, str, int], fresh: bool = False):
-    if fresh:
+async def _stream_source(key: tuple[str, str, int], fresh: bool = False, avoid: str = ""):
+    if fresh or avoid:
         _sources.pop(key, None)
     cached = _sources.get(key)
     if cached and cached[0] > time.monotonic():
         _sources.move_to_end(key)
         return cached[1]
-    task = _source_tasks.get(key)
+    task_key = (key, avoid)
+    task = _source_tasks.get(task_key)
     if task is None:
-        task = _source_tasks[key] = asyncio.create_task(_load_source(key))
+        task = _source_tasks[task_key] = asyncio.create_task(_load_source(key, avoid))
     return await asyncio.shield(task)
 
 
@@ -388,24 +408,41 @@ async def _prepare_source(info: dict, formats: list):
                 track: rewrite_playlist(response.text, str(response.url), track)
                 for track, response in zip(("video", "audio"), responses)
             }
+        async def check_first_bytes(url, byte_range=""):
+            request_headers = {**headers, "Range": byte_range} if byte_range else headers
+            response = await _get(client, url, request_headers, stream=True)
+            try:
+                if byte_range and response.status_code != 206:
+                    raise HTTPException(502, "YouTube did not return the requested media range.")
+                if not await anext(response.aiter_bytes(), b""):
+                    raise HTTPException(502, "YouTube returned an empty media response.")
+            finally:
+                await response.aclose()
+
         if direct:
-            response = await _get(client, direct, {**headers, "Range": "bytes=0-0"}, stream=True)
-            await response.aclose()
+            await check_first_bytes(direct, "bytes=0-0")
+        else:
+            # A valid playlist or segment index does not guarantee its media
+            # can be fetched. Probe the first playable fragment of each track.
+            await asyncio.gather(*(check_first_bytes(
+                segments[0], ranges[track][1] if split else "",
+            ) for track, (_, segments) in tracks.items()))
     return direct, split, headers, tracks, ranges
 
 
-async def open_session(binary: str, video_id: str, owner: str, height: int = 1080, *, fresh: bool = False) -> dict:
+async def open_session(binary: str, video_id: str, owner: str, height: int = 1080, *, fresh: bool = False, avoid: str = "") -> dict:
     if not 144 <= height <= 2160:
         raise HTTPException(400, "Invalid playback quality.")
     if not VIDEO_ID.fullmatch(video_id):
         raise HTTPException(400, "Invalid YouTube video ID.")
-    info, formats, prepared = await _stream_source((binary, video_id, height), fresh)
+    info, formats, prepared = await _stream_source((binary, video_id, height), fresh, avoid)
     direct, split, headers, tracks, ranges = prepared
     master = ["#EXTM3U", "#EXT-X-VERSION:7" if split else "#EXT-X-VERSION:3"]
     attributes = ["BANDWIDTH=6500000"]
     vcodec = str(formats[0].get("vcodec") or "")
-    if re.fullmatch(r"avc1\.[a-fA-F0-9]{6}", vcodec):
-        attributes.append(f'CODECS="{vcodec},mp4a.40.2"')
+    acodec = str(formats[-1].get("acodec") or "")
+    if re.fullmatch(r"avc1\.[a-fA-F0-9]{6}", vcodec) and re.fullmatch(r"mp4a\.40\.\d+", acodec):
+        attributes.append(f'CODECS="{vcodec},{acodec}"')
     if "audio" in tracks:
         master.append('#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Original",DEFAULT=YES,AUTOSELECT=YES,URI="audio.m3u8"')
         attributes.append('AUDIO="audio"')
@@ -425,6 +462,7 @@ async def open_session(binary: str, video_id: str, owner: str, height: int = 108
         "url": f"/api/v1/youtube/playback/{token}/" + ("file" if direct else "index.m3u8"),
         "background_audio_url": f"/api/v1/youtube/playback/{token}/audio.m3u8" if "audio" in tracks else None,
         "height": formats[0].get("height"),
+        "source_id": _source_id(formats),
         "qualities": [formats[0]["height"]] if direct and formats[0].get("height") else sorted({
             fmt["height"] for fmt in info.get("formats") or []
             if isinstance(fmt.get("height"), int) and 144 <= fmt["height"] <= 2160

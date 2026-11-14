@@ -1952,6 +1952,7 @@
       let watch = this;
       let theaterBeforeMinimize = this.theater;
       const external = {
+        youtubeUrl: `https://www.youtube.com/watch?v=${encodeURIComponent(item.id)}`,
         inlineSlot: slot,
         restoreInline: async () => {
           const phone = document.documentElement.classList.contains('pm3-on');
@@ -2004,15 +2005,16 @@
           watch.saveHistory(current, event === 'ended' ? 0 : position, event === 'ended');
           if (this.isConnected && !this.query && ['ended', 'stop'].includes(event)) this.renderBrowse();
         },
-        resolve: async (position, fresh = false) => {
+        resolve: async (position, fresh = false, avoid = '') => {
+          const height = external.quality ?? Number(localStorage.getItem('pimedia.youtube.playback-height') || 1080);
           let data;
           try {
-            data = await API.ytPlay(item.id, external.quality ?? Number(localStorage.getItem('pimedia.youtube.playback-height') || 1080), fresh);
+            data = await API.ytPlay(item.id, height, fresh, avoid);
           } catch (error) {
-            if (error.status !== 503 || this.watchCurrent !== current || player.closing) throw error;
-            await new Promise(resolve => setTimeout(resolve, 350));
+            if (![502, 503, 504].includes(error.status) || this.watchCurrent !== current || player.closing) throw error;
+            await new Promise(resolve => setTimeout(resolve, 500));
             if (this.watchCurrent !== current || player.closing) throw error;
-            data = await API.ytPlay(item.id, external.quality ?? Number(localStorage.getItem('pimedia.youtube.playback-height') || 1080), fresh);
+            data = await API.ytPlay(item.id, height, true, avoid);
           }
           Object.assign(current, {
             title: data.title || current.title, channel: data.channel || current.channel,

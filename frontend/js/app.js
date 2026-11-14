@@ -1522,9 +1522,11 @@ document.addEventListener('alpine:init', () => {
       this.persist();
       window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed'));
     },
-    clearDone() {
-      this.items = this.items.filter(item => !['done', 'failed', 'cancelled', 'interrupted'].includes(item.status));
+    clearDone(includeFailures = true) {
+      const statuses = includeFailures ? ['done', 'failed', 'cancelled', 'interrupted'] : ['done', 'cancelled'];
+      this.items = this.items.filter(item => !statuses.includes(item.status));
       this.persist();
+      window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed'));
     },
   });
   Alpine.store('offlineDownloads').hydrate();
