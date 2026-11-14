@@ -873,6 +873,8 @@ const PiMediaOffline = (() => {
     try {
       const tracks = await loadTracks();
       const unique = [...new Map(tracks.filter(track => track.id).map(track => [track.id, track])).values()];
+      const cover = unique.find(track => track.coverArt || track.coverUrl);
+      if (cover) downloads.upsert({ id, artwork: cover.coverArt ? API.naviCoverUrl(cover.coverArt) : cover.coverUrl });
       const saved = new Set((await listMusic()).map(track => String(track.track_id)));
       let failed = 0;
       for (const [index, track] of unique.entries()) {

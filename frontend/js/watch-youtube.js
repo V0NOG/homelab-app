@@ -1717,7 +1717,7 @@
         return data;
       };
       notify('Preparing YouTube download…');
-      downloads?.upsert({ id: job, kind: 'video', title: item.title, subtitle: 'Preparing an offline copy', status: 'active', total: 100, progress: 1 });
+      downloads?.upsert({ id: job, kind: 'video', title: item.title, artwork: 'https://i.ytimg.com/vi/' + item.id + '/mqdefault.jpg', subtitle: 'Preparing an offline copy', status: 'active', total: 100, progress: 1 });
       try {
         if ((await offline.getFile(root, rel))?.youtube_compatible) {
           downloads?.complete(job, { title: item.title, subtitle: 'Already saved offline' });

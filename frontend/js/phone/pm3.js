@@ -788,6 +788,20 @@
       : `<div class="shh"><div class="sht">${esc(s.title || '')}</div>${s.right || ''}</div>`;
     return `<div class="shw${S.sheet === shownSheet ? ' still' : ''}"><div class="scrim"${act('close')}></div><div class="sheet ${s.size || 'med'}${s.cls ? ' ' + s.cls : ''}"><div class="grab"></div>${head}<div class="shb">${s.body}</div></div></div>`;
   }
+  function downloadNoticeHTML() {
+    const jobs = deviceDownloadJobs().filter(job => job.status === 'active' || job.status === 'queued');
+    if (!jobs.length) return '';
+    const job = jobs[0];
+    const progress = Math.round(pct(job.progress || 0));
+    const kind = job.kind === 'audiobook' ? 'audio' : job.kind;
+    const icon = OFF_K[kind]?.[0] || 'dl';
+    const art = job.artwork ? img(job.artwork, 'downloadNoticeArt', '') : `<span class="downloadNoticeArt">${ic(icon)}</span>`;
+    return `<button type="button" class="toast downloadNotice ${ios() ? 'glass' : ''}"${go('dl', { segment: 'phone' })}
+      aria-label="Open offline downloads: ${esc(job.title)}${progress > 1 ? ', ' + progress + '%' : ''}">
+      ${art}<span class="downloadNoticeText"><strong>${esc(job.title)}</strong><small>${esc(job.subtitle || 'Preparing download')}${jobs.length > 1 ? ' · +' + (jobs.length - 1) : ''}</small>
+      ${bar(progress, { cls: progress > 1 ? '' : 'downloadPending' })}</span>
+      ${progress > 1 ? `<span class="downloadNoticePercent">${progress}%</span>` : ''}${ic('chev')}</button>`;
+  }
   function toastHTML(t) {
     return `<div class="toast${ios() ? ' glass' : ''}${t === shownToast ? ' still' : ''}${t.btn ? ' tact' : ''}">${ios() ? ic(t.ic || 'check') : ''}<span>${esc(t.m)}</span>${t.btn ? `<button class="tbtn"${act('toastgo')}>${esc(t.btn)}</button>` : ''}</div>`;
   }
@@ -1310,7 +1324,7 @@
       (imm ? '' : ios() ? iosNav(r, p, d, root) : andHeader(r, p, d, root)) +
       m + fab + (hideTabs ? '' : tabbar()) +
       (S.sheet ? sheetHTML(S.sheet.n, S.sheet.p) : '') +
-      (S.toast ? toastHTML(S.toast) : '') + '</div>';
+      (S.toast ? toastHTML(S.toast) : r === 'dl' ? '' : downloadNoticeHTML()) + '</div>';
   }
   let renderQueued = false;
   function render(keep) {
@@ -2115,7 +2129,7 @@
         const failed = saves.filter(isFailedDownload);
         if (saves.length) h += group([
           ...saves.map(item => row({
-            tile: [isFailedDownload(item) ? 'warn' : 'dl', '#ff8d28'],
+            ...(item.artwork ? { img: item.artwork, imgc: 'sq' } : { tile: [isFailedDownload(item) ? 'warn' : 'dl', '#ff8d28'] }),
             t: item.title, s: downloadStatus(item),
             x: item.status === 'active' ? bar(item.progress || 1, { wavy: 1 }) : '',
             ...(isFailedDownload(item) || item.id.startsWith('youtube-offline:')
@@ -3034,14 +3048,13 @@
   const offVideoSaved = id => !!id && offRows().some(r => r.k === 'video' && String(r.item.jellyfin_id || '') === String(id));
   // Runs one save with progress in Downloads, a toast at each end, and a
   // refresh of "Saved on this phone".
-  async function offlineSave(key, kind, title, run) {
+  async function offlineSave(key, kind, title, artwork, run) {
     if (offBusyIds[key]) { toast('Already downloading'); return; }
     const dl = store('offlineDownloads');
     const id = 'pm3-offline:' + key;
     offBusyIds[key] = 1;
-    toast(`Downloading ${title}…`, { ic: 'get' });
     render(true);
-    const upd = (pc, sub) => dl?.upsert({ id, kind, title, subtitle: sub || `Saving to this ${phoneName()}`, status: 'active', done: pc, total: 100, progress: pc });
+    const upd = (pc, sub) => dl?.upsert({ id, kind, title, artwork, subtitle: sub || `Saving to this ${phoneName()}`, status: 'active', done: pc, total: 100, progress: pc });
     upd(1);
     try {
       await run(upd);
@@ -3068,7 +3081,7 @@
     const O = window.PiMediaOffline;
     if (!O || !O.saveMusic || !s || !s.id) { toast("Can't save offline here"); return; }
     const t = trackTarget(s);
-    offlineSave('music:' + s.id, 'music', t.title, upd => O.saveMusic({ ...s, id: s.id, track_id: s.id, title: t.title, artist: t.artist, album: t.album, coverUrl: t.coverUrl },
+    offlineSave('music:' + s.id, 'music', t.title, t.coverUrl, upd => O.saveMusic({ ...s, id: s.id, track_id: s.id, title: t.title, artist: t.artist, album: t.album, coverUrl: t.coverUrl },
       t.streamUrl, pr => upd(Math.max(1, Math.min(99, Math.round(((pr && pr.saved) || 0) / Math.max(1, (pr && pr.total) || 1) * 100))))));
   }
   // Movies and episodes: the server makes a phone-playable MP4 copy first.
@@ -3076,7 +3089,7 @@
     const O = window.PiMediaOffline;
     if (!O || !O.saveLibraryVideo || !it || !it.id) { toast("Can't save offline here"); return; }
     const title = it.type === 'episode' ? [it.series_title, it.code || (it.episode != null ? 'E' + it.episode : ''), it.title].filter(Boolean).join(' · ') : (it.title || 'Video');
-    offlineSave('video:' + it.id, 'video', title, async upd => {
+    offlineSave('video:' + it.id, 'video', title, it.poster || it.thumb || it.backdrop, async upd => {
       upd(1, 'Finding the file');
       const src = await API.watchOfflineSource(it.id);
       await O.saveLibraryVideo({
@@ -4081,13 +4094,14 @@
         const start = Math.max(0, chs.indexOf(from));
         const pick = chs.slice(start, start + (+p.n || 5));
         vw.mangaSelected = mSeries(p);
-        toast(`Saving ${pick.length} chapters…`);
-        (async () => {
-          let n = 0;
-          for (const c of pick) { try { await vw.saveMangaChapter(c, { quiet: true }); n += 1; } catch { /* keep going */ } }
-          refresh('offline');
-          toast(n ? `Saved ${n} chapter${n === 1 ? '' : 's'} for offline` : "Couldn't save those chapters");
-        })();
+        offlineSave('manga:' + p.src + ':' + p.sid, 'manga', p.t || 'Manga', p.img, async update => {
+          let done = 0;
+          for (const chapter of pick) {
+            await vw.saveMangaChapter(chapter, { quiet: true });
+            done++;
+            update(Math.floor(done * 100 / pick.length), `Saved ${done} of ${pick.length} chapters`);
+          }
+        });
         break;
       }
       case 'asearch': S.ui.aqRun = String(S.ui.aq || '').trim(); render(true); break;
@@ -4837,7 +4851,6 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
           const previous = offlineJobStates.get(job.id);
           offlineJobStates.set(job.id, job.status);
           if (job.id?.startsWith('youtube-offline:') || previous === job.status) continue;
-          if (job.status === 'active') toast('Saving ' + job.title + '…', { ic: 'dl' });
           if (previous && job.status === 'done') toast('Saved ' + job.title);
           if (previous && job.status === 'failed') toast(job.error || "Couldn't save " + job.title, { ic: 'warn', long: 1 });
         }
