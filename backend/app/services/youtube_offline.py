@@ -3,6 +3,7 @@ import asyncio
 import os
 import signal
 import secrets
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -16,14 +17,14 @@ _slots = asyncio.Semaphore(2)
 _max_bytes = 512 * 1024 * 1024
 OFFLINE_HEIGHTS = {720, 1080, 1440, 2160}
 _FORMAT = (
-    "bestvideo[ext=mp4][vcodec^=avc1][height<={height}]+bestaudio[ext=m4a][acodec^=mp4a]"
+    "bestvideo[ext=mp4][vcodec^=avc1][height={height}]+bestaudio[ext=m4a][acodec^=mp4a]"
 )
 _HLS_FORMAT = (
-    "bestvideo[vcodec^=avc1][height<={height}][protocol^=m3u8]+bestaudio[acodec^=mp4a][protocol^=m3u8]"
-    "/best[vcodec^=avc1][acodec^=mp4a][height<={height}][protocol^=m3u8]"
+    "bestvideo[vcodec^=avc1][height={height}][protocol^=m3u8]+bestaudio[acodec^=mp4a][protocol^=m3u8]"
+    "/best[vcodec^=avc1][acodec^=mp4a][height={height}][protocol^=m3u8]"
 )
 
-_SINGLE_FILE_FORMAT = "best[ext=mp4][vcodec^=avc1][acodec^=mp4a][protocol=https][height<={height}]"
+_SINGLE_FILE_FORMAT = "best[ext=mp4][vcodec^=avc1][acodec^=mp4a][protocol=https][height={height}]"
 
 
 def working_size(folder: Path) -> int:
@@ -82,11 +83,20 @@ async def prepare(binary: str, video_id: str, request: Request, height: int = 10
             except TimeoutError as exc:
                 raise HTTPException(504, "YouTube took too long to prepare this video.") from exc
         if proc.returncode or not path.is_file() or not path.stat().st_size:
-            raise HTTPException(422, "PiMedia could not prepare an offline copy of this YouTube video.")
+            raise HTTPException(422, f"YouTube could not deliver a compatible {height}p download. Try another quality in Settings.")
         if path.stat().st_size > _max_bytes:
             raise HTTPException(413, "This video is too large to save offline.")
+        probe = await asyncio.create_subprocess_exec(
+            "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=height",
+            "-of", "json", str(path), stdout=asyncio.subprocess.PIPE,
+        )
+        output, _ = await probe.communicate()
+        streams = json.loads(output).get("streams", [])
+        actual = int(streams[0].get("height") or 0) if streams else 0
+        if probe.returncode or actual != height:
+            raise HTTPException(422, f"The prepared video could not be verified at {height}p.")
         return FileResponse(path, media_type="video/mp4", filename=f"{video_id}.mp4",
-                            headers={"Cache-Control": "private, no-store", "X-PiMedia-Video-Codecs": "h264,aac"}, background=BackgroundTask(folder.cleanup))
+                            headers={"Cache-Control": "private, no-store", "X-PiMedia-Video-Codecs": "h264,aac", "X-PiMedia-Video-Height": str(actual)}, background=BackgroundTask(folder.cleanup))
     except BaseException:
         if proc and proc.returncode is None:
             try:

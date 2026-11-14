@@ -756,7 +756,7 @@ const PiMediaOffline = (() => {
       original_filename: item?.original_filename || '',
       jellyfin_id: item?.jellyfin_id || '',
       ...(item?.youtube_id ? { youtube_id: item.youtube_id, youtube_owner: item.youtube_owner,
-        youtube_subtitles: item.youtube_subtitles || [], youtube_compatible: !!item.youtube_compatible } : {}),
+        youtube_subtitles: item.youtube_subtitles || [], youtube_compatible: !!item.youtube_compatible, youtube_height: item.youtube_height } : {}),
       series_title: item?.series_title || '',
       poster_url: item?.poster_url || '',
       url: stableUrl,
