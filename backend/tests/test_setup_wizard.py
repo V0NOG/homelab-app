@@ -192,7 +192,8 @@ def test_sign_in_screen_hosts_the_wizard():
     js = (root / "js" / "views" / "setup.js").read_text()
     assert 'x-data="setupWizard()"' in html and "/js/views/setup.js?v=" in html
     assert html.index("/js/views/setup.js") < html.index("/vendor/alpine-")
-    assert 'x-show="checked && !needsSetup"' in html
+    assert 'x-show="checked && !needsSetup && !recovery"' in html
+    assert 'x-show="checked && !needsSetup && recovery"' in html
     # The setup session lives only in memory, never in storage.
     assert "localStorage.setItem('hl_token'" not in js and "sessionStorage" not in js
     assert "'/js/views/setup.js'" in (root / "sw.js").read_text()

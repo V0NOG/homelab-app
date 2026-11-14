@@ -11,6 +11,37 @@
   <meta name="apple-mobile-web-app-title" content="PiMedia" />
   <meta name="theme-color" content="#070A10" />
   <title>PiMedia</title>
+  <script>
+    try {
+      const root = document.documentElement;
+      const theme = localStorage.getItem('hl_theme') === 'light' ? 'light' : 'dark';
+      root.dataset.theme = theme;
+      document.querySelector('meta[name="theme-color"]').content = theme === 'light' ? '#f2f2f7' : '#070A10';
+      if (localStorage.getItem('hl_token')) root.dataset.restoringSession = '';
+    } catch {}
+  </script>
+  <style>
+    html { background: #000; color-scheme: dark; }
+    html[data-theme="light"] { background: #f2f2f7; color-scheme: light; }
+    .pmSessionLaunch {
+      position: fixed; inset: 0; z-index: 2147483647; display: grid; place-content: center;
+      justify-items: center; gap: 14px; text-align: center; background: #000; color: #f5f5f7;
+      font: 600 14px/1.4 system-ui, sans-serif; opacity: 0; visibility: hidden;
+      pointer-events: none; transition: opacity .22s ease, visibility 0s linear .22s;
+    }
+    html[data-theme="light"] .pmSessionLaunch { background: #f2f2f7; color: #1c1c1e; }
+    html[data-restoring-session] .pmSessionLaunch { opacity: 1; visibility: visible; pointer-events: auto; transition: none; }
+    .pmSessionLaunch img { border-radius: 16px; }
+    .pmSessionLaunch p { margin: 0; }
+    .pmSessionSpinner { width: 20px; height: 20px; border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%; }
+    html[data-restoring-session] .pmSessionSpinner { animation: pmSessionSpin .8s linear infinite; }
+    @keyframes pmSessionSpin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      .pmSessionLaunch { transition: none; }
+      html[data-restoring-session] .pmSessionSpinner { animation: none; }
+    }
+  </style>
+  <noscript><style>.pmSessionLaunch { display: none !important; }</style></noscript>
   <link rel="preconnect" href="https://image.tmdb.org" crossorigin />
   <link rel="preconnect" href="https://covers.openlibrary.org" crossorigin />
   <link rel="preconnect" href="https://www.googleapis.com" crossorigin />
@@ -25,7 +56,7 @@
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
   <link rel="stylesheet" href="/css/glass-sweep.css?v=6" />
   <link rel="stylesheet" href="/css/glass.css?v=18" />
-  <link rel="stylesheet" href="/css/glass-pages.css?v=20" />
+  <link rel="stylesheet" href="/css/glass-pages.css?v=21" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=25" />
   <link rel="stylesheet" href="/css/watch.css?v=19" />
@@ -38,19 +69,25 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '674';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '675';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
       :class="{ 'has-mini-player': $store.nowPlaying?.active || $store.previewPlayer?.active, 'home-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'activity', 'books-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'books', 'manga-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'manga_cinema', 'music-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'music_cinema', 'torrent-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'torrent_cinema', 'queue-modern-shell-active': $store.app.authed && $store.app.activeTab === 'queue', 'settings-page-active': $store.app.authed && $store.app.activeTab === 'settings', 'utility-mobile-shell-active': $store.app.authed && ['offline','files','settings'].includes($store.app.activeTab) }">
 
+<div class="pmSessionLaunch" role="status">
+  <img src="/img/logo.svg" alt="" width="56" height="56" />
+  <p>Signing in to PiMedia…</p>
+  <span class="pmSessionSpinner" aria-hidden="true"></span>
+</div>
+
 <!-- ════════════════════════════════════════════════════════
      LOGIN SCREEN
 ════════════════════════════════════════════════════════ -->
 <template x-if="!$store.app.authed">
 <div class="loginScreen"
-     x-data="{u:(()=>{try{return localStorage.getItem('hl_last_username')||''}catch(_){return ''}})(),p:'',err:'',loading:false,
+     x-data="{u:(()=>{try{return localStorage.getItem('hl_last_username')||''}catch(_){return ''}})(),p:'',err:'',loading:false,recovery:false,showPassword:false,
        async submit(){
          if(this.loading||!this.u||!this.p)return;
          this.err='';this.loading=true;
@@ -132,12 +169,12 @@
 
     <p class="gsSetupError" role="alert" x-show="setupErr" x-text="setupErr"></p>
   </section>
-  <form class="loginBox" x-show="checked && !needsSetup" x-cloak @submit.prevent="submit()" autocomplete="on">
+  <form class="loginBox" x-show="checked && !needsSetup && !recovery" x-cloak @submit.prevent="submit()" autocomplete="on">
     <div class="brand" style="margin-bottom:24px;">
       <img src="/img/logo.svg" alt="PiMedia" class="logo-img" style="width:44px;height:44px;border-radius:14px;" />
       <div>
         <h1>PiMedia</h1>
-        <div class="sub">Sign in to continue</div>
+        <div class="sub">Sign in to your media library</div>
       </div>
     </div>
     <div class="mini" x-show="$store.app.authNotice"
@@ -150,8 +187,9 @@
     </div>
     <div class="field">
       <label class="mini" for="loginPassword">Password</label>
-      <input id="loginPassword" name="password" x-model="p" type="password" placeholder="Password"
+      <input id="loginPassword" name="password" x-model="p" :type="showPassword ? 'text' : 'password'" placeholder="Password"
              autocomplete="current-password" />
+      <button type="button" class="pmAuthLink pmAuthShow" @click="showPassword=!showPassword" :aria-pressed="showPassword" x-text="showPassword ? 'Hide' : 'Show'"></button>
     </div>
     <div class="mini" style="color:var(--red);min-height:18px;margin-bottom:4px;" x-text="err"></div>
     <button type="submit" class="btn primary" style="width:100%;padding:14px;font-size:16px;justify-content:center;"
@@ -159,8 +197,15 @@
       <span class="spinner sm" x-show="loading" aria-hidden="true"></span>
       <span x-text="loading ? 'Signing in…' : 'Sign In'"></span>
     </button>
+    <button type="button" class="pmAuthLink" @click="recovery=true; p=''; showPassword=false; err=''; $nextTick(() => $refs.recoveryTitle.focus())">Forgot password?</button>
     <button type="button" class="gsLoginSwitch" x-show="/Homeport\//.test(navigator.userAgent)" x-cloak @click="window.location.href='https://localhost/?switch=1'">Use a different server</button>
   </form>
+  <section class="loginBox pmAuthRecovery" x-show="checked && !needsSetup && recovery" x-cloak aria-labelledby="pmAuthRecoveryTitle">
+    <img src="/img/logo.svg" alt="" width="44" height="44">
+    <h1 id="pmAuthRecoveryTitle" x-ref="recoveryTitle" tabindex="-1">Forgot your password?</h1>
+    <p>PiMedia uses your Jellyfin account. Open your Jellyfin sign-in page on your home network and choose <strong>Forgot Password</strong>. If you need help, ask the person who manages your server.</p>
+    <button type="button" class="btn primary" @click="recovery=false; $nextTick(() => document.getElementById('loginUsername')?.focus())">Back to sign in</button>
+  </section>
   </div>
 </div>
 </template>
@@ -9702,8 +9747,8 @@
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=327"></script>
 <script defer src="/js/api.js?v=544"></script>
-<script defer src="/js/offline.js?v=428"></script>
-<script defer src="/js/app.js?v=499"></script>
+<script defer src="/js/offline.js?v=429"></script>
+<script defer src="/js/app.js?v=501"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=458"></script>
@@ -9728,7 +9773,7 @@
 <script defer src="/js/youtube-recommendations.js?v=11"></script>
 <script defer src="/js/youtube-profile.js?v=4"></script>
 <script defer src="/js/watch-youtube.js?v=67"></script>
-<script defer src="/js/phone/pm3.js?v=576"></script>
+<script defer src="/js/phone/pm3.js?v=577"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>
