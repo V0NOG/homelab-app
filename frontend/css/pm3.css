@@ -625,6 +625,12 @@
 
 /* books + manga */
 .bkh { position: relative; overflow: hidden; padding: 16px 16px 22px; text-align: center; display: flex; flex-direction: column; align-items: center; }
+/* Let the cover backdrop reach the top of the audiobook screen. */
+.audiobookDetail.hero .bkh { padding-top: calc(var(--sat) + 68px); }
+.android.audiobookDetail.hero .bkh { padding-top: calc(var(--sat) + 88px); }
+.ios.audiobookDetail.hero > .scroll { clip-path: none; }
+.ios.pwa.audiobookDetail.hero > .pwaStatus { transition: background-color .2s; }
+.ios.pwa.audiobookDetail.hero:not(.scrolled) > .pwaStatus { background: transparent; }
 .bkh .alg { position: absolute; inset: -60px; background-size: cover; background-position: center; filter: blur(50px) saturate(1.5); opacity: .5; }
 .bkh::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 60px; background: linear-gradient(transparent, var(--page)); }
 .bki { position: relative; width: 168px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 6px; box-shadow: 0 16px 34px rgba(0, 0, 0, .3); }

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
-test('versioned brand icons load from the installed shell without a network or artwork cache', async () => {
+test('versioned brand assets load from the installed shell without a network or artwork cache', async () => {
   const handlers = {};
   const opened = [];
   const requests = [];
@@ -23,11 +23,11 @@ test('versioned brand icons load from the installed shell without a network or a
     fetch: async () => { throw new Error('Offline: network must not be needed'); },
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../frontend/sw.js'), 'utf8'), context);
-  for (const asset of ['/img/atrium-logo.png', '/icons/apple-touch-icon.png', '/icons/pwa-512.png', '/favicon.svg', '/img/logo.svg']) {
+  for (const asset of ['/img/atrium-logo.png', '/icons/apple-touch-icon.png', '/icons/pwa-512.png', '/favicon.svg', '/img/logo.svg', '/manifest.webmanifest']) {
     let response;
-    handlers.fetch({ request: { method: 'GET', destination: 'image', url: `https://atrium.test${asset}?v=689` }, respondWith: p => { response = p; } });
+    handlers.fetch({ request: { method: 'GET', destination: 'image', url: `https://atrium.test${asset}?v=690` }, respondWith: p => { response = p; } });
     assert.equal(await response, cached);
   }
-  assert.equal(requests.length, 5);
+  assert.equal(requests.length, 6);
   assert.ok(opened.every(name => /^pimedia-shell-v\d+$/.test(name)));
 });

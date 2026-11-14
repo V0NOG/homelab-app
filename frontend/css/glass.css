@@ -174,8 +174,8 @@ html.gs-glass .pmMobileHero {
   }
 }
 
-.gsBrand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 12px; border-radius: 14px; text-align: left; }
-.gsBrand img { width: 30px; height: 30px; border-radius: 9px; box-shadow: inset 0 1px 1px #fff, 0 4px 12px rgba(0,0,0,.2); flex: none; }
+.gsBrand { display: flex; align-items: center; border-radius: 14px; text-align: left; }
+.gsBrand img { width: 42px; height: 42px; border-radius: 12px; flex: none; }
 .gsBrand strong { font-size: 17px; font-weight: 650; letter-spacing: -.03em; flex: 1; }
 .gsBrand small { display: block; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--gs-ink-mute); }
 
@@ -234,11 +234,10 @@ html.gs-glass .pmMobileHero {
   .gsApp kbd { display: none; }
   .gsSubs > div { padding-left: 26px; }
 }
-.gsSideHeader { display: flex; align-items: center; gap: 2px; padding-bottom: 8px; min-height: 44px; }
+.gsSideHeader { display: flex; align-items: center; margin-inline: -10px; padding: 0 2px 8px; min-height: 54px; }
 .gsSide .gsBrand { flex: 1; min-width: 0; padding: 2px 0; overflow: hidden; }
-.gsSide .gsBrand img { width: 26px; height: 26px; }
-.gsBrand div { white-space: nowrap; }
-.gsSide .gsSideToggle { flex: none; width: 24px; height: 34px; display: grid; place-items: center; border-radius: 10px; color: var(--gs-ink-mute); }
+.gsBrand div { white-space: nowrap; padding-inline-start: 10px; }
+.gsSide .gsSideToggle { flex: none; width: 22px; height: 34px; display: grid; place-items: center; border-radius: 10px; color: var(--gs-ink-mute); }
 .gsSide .gsSideToggle:hover { color: var(--gs-ink); background: var(--gs-hover); }
 .gsSideToggle svg { transition: transform 340ms var(--gs-ease); }
 .gsSide :is(.gsBrand div, .gsSearch span, .gsSearch kbd, .gsApp .gsLabel, .gsMe div, .gsDockText) {

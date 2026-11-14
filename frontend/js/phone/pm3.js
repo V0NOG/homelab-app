@@ -752,7 +752,7 @@
     return a;
   }
   function iosNav(r, p, d, root) {
-    const left = root ? '<img class="atriumPhoneBrand" src="/img/atrium-logo.png?v=689" alt="Atrium" width="32" height="32" />' : `<button class="gbtn glass"${act('back')} aria-label="Back">${ic('back')}</button>`;
+    const left = root ? '' : `<button class="gbtn glass"${act('back')} aria-label="Back">${ic('back')}</button>`;
     const acts = d.acts ? d.acts(p) : root ? rootActs(r, p) : [];
     const grp = acts.length ? `<div class="ggrp glass">${acts.map(a => `<button class="gi${a.txt ? ' txt' : ''}"${tap(a)}${r === 'read' && a.ic === 'plus' ? ' data-read-add' : ''} aria-label="${esc(a.l || a.txt || a.ic)}">${a.ic ? ic(a.ic) : ''}${a.txt ? `<span>${esc(a.txt)}</span>` : ''}${a.badge ? `<span class="nb">${esc(a.badge)}</span>` : ''}</button>`).join('')}</div>` : '';
     const av = root ? `<button class="gbtn avb"${go('account')} aria-label="Account">${avatar()}</button>` : '';
@@ -766,7 +766,7 @@
     }
     if (root) {
       const extra = rootActs(r, p).filter(a => a.ic !== 'dl').map(a => `<button class="ib"${tap(a)}${r === 'read' && a.ic === 'plus' ? ' data-read-add' : ''} aria-label="${esc(a.l)}">${ic(a.ic)}</button>`).join('');
-      return `<header class="asb"><div class="sbar"${B + act('tab:search')}><img class="atriumPhoneBrand" src="/img/atrium-logo.png?v=689" alt="" width="32" height="32" /><span class="sbp">Search Atrium</span>${extra}<button class="aav"${go('account')} aria-label="Account">${avatar()}</button></div></header>`;
+      return `<header class="asb"><div class="sbar"${B + act('tab:search')}>${ic('search', 'sbi0')}<span class="sbp">Search Atrium</span>${extra}<button class="aav"${go('account')} aria-label="Account">${avatar()}</button></div></header>`;
     }
     const acts = (d.acts ? d.acts(p) : []).map(a => (a.txt && !a.ic
       ? `<button class="btn b-text sm"${tap(a)}><span>${esc(a.txt)}</span></button>`
@@ -2094,7 +2094,12 @@
     },
   };
   R.abook = {
-    tab: 'read', kind: 'detail', title: p => { const it = items(val('audio'))[+p.i]; return it ? audioTitle(it) : 'Audiobook'; },
+    tab: 'read', kind: 'detail', cls: 'audiobookDetail',
+    hero(p) {
+      const item = items(val('audio'))[+p.i];
+      return !app()?.offlineMode && !!item && !!bookCover(item);
+    },
+    title: p => { const it = items(val('audio'))[+p.i]; return it ? audioTitle(it) : 'Audiobook'; },
     body(p) {
       return gate(['audio'], 'detail', 'this audiobook', () => {
         const it = items(val('audio'))[+p.i];

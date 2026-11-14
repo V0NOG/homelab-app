@@ -415,8 +415,6 @@
 
 /* v424 artwork corrections and fully redesigned desktop utility content. */
 @media (min-width:761px) {
-  .homeDesktopV2Brand img,.utilityDesktopV2Brand img { filter:none !important; border-radius:9px; }
-  .homeDesktopV2Brand > span,.utilityDesktopV2Brand > span { padding:0; overflow:hidden; background:none; }
   .homeDesktopV2Recommendations button > span { background-image:var(--home-cover-image,none),linear-gradient(145deg,var(--home-cover-a,#263957),var(--home-cover-b,#5a4367)) !important; background-position:center !important; background-size:cover !important; background-repeat:no-repeat !important; }
 
   .offlinePage:not(.pmDetailActive) > .pageHdr,
@@ -7649,7 +7647,7 @@ body.has-mini-player .toastHost { bottom: 106px; }
 }
 
 .loginBox .brand { display: flex; align-items: center; gap: 13px; margin-bottom: 26px; }
-.loginBox .brand .logo-img { width: 44px; height: 44px; border-radius: var(--r-xl); }
+.loginBox .brand .logo-img { width: 60px; height: 60px; border-radius: 16px; }
 .loginBox .brand h1 { font-size: 22px; margin: 0; font-weight: 800; letter-spacing: -0.4px; }
 .loginBox .brand .sub { font-size: 13px; color: var(--text-3); margin-top: 2px; }
 

@@ -171,7 +171,7 @@ def test_new_mobile_detail_retry_feedback_home_tabs_and_brand_assets_are_wired()
     assert "torrentMediaSeasonDetails" in (ROOT / "frontend/js/api.js").read_text()
     assert "torrentAutomationNotices" in html
     assert "torrentCinemaFailedItems" in js
-    assert "/icons/pwa-512.png?v=689" in manifest
+    assert "/icons/pwa-512.png?v=690" in manifest
     assert (ROOT / "docs/brand/atrium-icon-master.png").stat().st_size > 100_000
 
 

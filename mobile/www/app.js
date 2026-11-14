@@ -57,12 +57,12 @@
       const r = await fetch(url + '/health', { signal: ctrl.signal, cache: 'no-store' });
       if (!r.ok) return { ok: false, why: `The server answered with an error (${r.status}).` };
       const data = await r.json().catch(() => ({}));
-      if (data.app && data.app !== 'pimedia') return { ok: false, why: 'That address isn’t a PiMedia server.' };
+      if (data.app && data.app !== 'pimedia') return { ok: false, why: 'That address isn’t an Atrium server.' };
       return { ok: true };
     } catch (e) {
       return { ok: false, why: e && e.name === 'AbortError'
-        ? 'No answer. Check the address, and that this device is on the same network as PiMedia.'
-        : 'Couldn’t reach that address. Check it, and that PiMedia is running.' };
+        ? 'No answer. Check the address, and that this device is on the same network as Atrium.'
+        : 'Couldn’t reach that address. Check it, and that Atrium is running.' };
     } finally {
       clearTimeout(timer);
     }
@@ -86,7 +86,7 @@
     let result = { ok: false, why: '' };
     let url = tries[0];
     for (url of tries) {
-      $('openingText').textContent = `Opening PiMedia at ${url.replace(/^https?:\/\//, '')}…`;
+      $('openingText').textContent = `Opening Atrium at ${url.replace(/^https?:\/\//, '')}…`;
       result = await probe(url);
       if (opening !== token) return; // cancelled
       if (result.ok) break;
@@ -148,9 +148,9 @@
     if (!scanner) { setError('Scanning needs the camera, which isn’t available here. Type the address instead.'); return; }
     try {
       // hint 0 = QR code
-      const res = await scanner.scanBarcode({ hint: 0, scanInstructions: 'Point at the QR code in PiMedia → Settings → Connect the app', scanButton: false });
+      const res = await scanner.scanBarcode({ hint: 0, scanInstructions: 'Point at the QR code in Atrium → Settings → Connect the app', scanButton: false });
       const urls = candidates(res && res.ScanResult);
-      if (!urls.length) { setError('That QR code isn’t a PiMedia address.'); return; }
+      if (!urls.length) { setError('That QR code isn’t an Atrium address.'); return; }
       open(urls);
     } catch (e) {
       if (!/cancel/i.test(String(e && e.message))) setError('Couldn’t use the camera. Allow camera access in Settings, or type the address.');

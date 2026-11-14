@@ -49,7 +49,7 @@ def test_exact_episode_validation_uses_the_release_title_and_queue_has_current_s
     assert 'class="utilityDesktopV2Side queueDesktopV3Side"' in html
     assert 'class="utilityDesktopV2Top queueDesktopV3Top"' in html
     assert "ATRIUM / DOWNLOAD CENTER" in html
-    assert "app.css?v=455" in html and "torrents.js?v=689" in html
+    assert "app.css?v=456" in html and "torrents.js?v=689" in html
 
 
 def test_torrent_settings_opens_full_page_and_recommendations_blend_all_activity():

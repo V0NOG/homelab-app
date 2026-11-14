@@ -23,3 +23,22 @@ test('dock choices remove shortcuts while preserving every Read shelf and the No
   assert.equal(phone.selectedPageTab('read', { seg: 'audio' }), 'audio');
   assert.ok(phone.rootActs('home').some(action => action.go === 'bell'));
 });
+
+test('audiobook detail uses the full-height backdrop when its cover is present', () => {
+  const source = fs.readFileSync('frontend/js/phone/pm3.js', 'utf8');
+  const end = source.lastIndexOf('})();');
+  const context = vm.createContext({
+    window: {},
+    document: { documentElement: { dataset: {} }, addEventListener() {} },
+    localStorage: { getItem: () => null },
+    navigator: { userAgent: 'iPhone' },
+  });
+  vm.runInContext(source.slice(0, end) + 'window.test = { page: R.abook, data: D };' + source.slice(end), context);
+  const { page, data } = context.window.test;
+  assert.equal(page.hero({ i: 0 }), false);
+  data.audio = { status: 'ok', v: [{ title: 'Dune', coverUrl: '/cover.png' }, { title: 'Foundation' }] };
+  assert.equal(page.hero({ i: 0 }), true);
+  assert.equal(page.hero({ i: 1 }), false);
+  context.window.Alpine = { store: () => ({ offlineMode: true }) };
+  assert.equal(page.hero({ i: 0 }), false);
+});

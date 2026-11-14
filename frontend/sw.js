@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v706';
+const CACHE_NAME = 'pimedia-shell-v707';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v6';
 const ARTWORK_MAX_ENTRIES = 900;
@@ -163,7 +163,8 @@ self.addEventListener('fetch', event => {
   // Brand assets belong to this shell release, not the long-lived media-art cache.
   // Ignore version queries so precached icons also work on the first offline launch.
   const brandAsset = url.pathname === '/img/atrium-logo.png' || url.pathname === '/img/logo.svg'
-    || url.pathname.startsWith('/icons/') || url.pathname === '/favicon.svg' || url.pathname === '/favicon.ico';
+    || url.pathname.startsWith('/icons/') || url.pathname === '/favicon.svg' || url.pathname === '/favicon.ico'
+    || url.pathname === '/manifest.webmanifest';
   if (url.origin === self.location.origin && brandAsset) {
     event.respondWith(caches.open(CACHE_NAME).then(async cache =>
       (await cache.match(request, { ignoreSearch: true })) || fetch(request)));
