@@ -553,7 +553,7 @@ html.gs-glass .fmSelectionToolbarInner .btn { border-radius: 999px !important; h
 }
 
 .pm-offline-workspaces :is(.musicDesktopV2Page, .booksDesktopV2Main) > :not(.pmOfflineShelf),
-.pm-offline-workspaces .mangaDesktopV2 .torrentCinemaMain > :not(.pmOfflineShelf, .mangaDesktopV2Top),
+.pm-offline-workspaces .mangaCinemaPage:not(.mangaMobileReaderActive) .mangaDesktopV2 .torrentCinemaMain > :not(.pmOfflineShelf, .mangaDesktopV2Top),
 .pm-offline-workspaces .torrentDesktopV3Body > :not(.pmOfflineShelf, .pmWatch:has(pm-youtube)) { display: none !important; }
 .pm-offline-workspaces .mangaDesktopV2 .pmOfflineShelf {
   padding: 22px 24px;
@@ -576,3 +576,5 @@ html.gs-glass .fmSelectionToolbarInner .btn { border-radius: 999px !important; h
 .pmOfflineVideoGrid .pmOfflineCover { aspect-ratio: 16 / 9; }
 .pmOfflineShelf .musicDesktopV2Tracks > button { grid-template-columns: 40px minmax(0, 1fr) auto; }
 .pmOfflineShelf .musicDesktopV2Tracks .pmOfflineCover { width: 36px; aspect-ratio: 1; }
+
+.pm-offline-workspaces .mangaMobileReaderActive .pmOfflineShelf { display: none !important; }
