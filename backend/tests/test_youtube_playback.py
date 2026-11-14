@@ -216,3 +216,57 @@ async def test_media_dns_failure_reports_why_public_video_cannot_start(monkeypat
         await playback.open_session("yt-dlp", "aqz-KE-bpKQ", "viewer")
     assert error.value.status_code == 502
     assert error.value.detail["code"] == "YOUTUBE_MEDIA_DNS"
+
+
+@pytest.mark.asyncio
+async def test_playback_waits_for_both_hd_tracks_before_requesting_media(monkeypatch):
+    from types import SimpleNamespace
+
+    now = 100.5
+    hd_video = {"format_id": "video", "protocol": "https", "height": 1080, "vcodec": "avc1.640028",
+                "acodec": "none", "url": "https://media.googlevideo.com/video", "available_at": 104}
+    audio = {"format_id": "audio", "protocol": "https", "vcodec": "none", "acodec": "mp4a.40.2",
+             "url": "https://media.googlevideo.com/audio", "available_at": 106}
+    sd = {**hd_video, "format_id": "progressive", "height": 360, "acodec": "mp4a.40.2",
+          "url": "https://media.googlevideo.com/progressive", "available_at": None}
+    waits = []
+    probes = []
+
+    async def resolve(*args):
+        return {"requested_formats": [hd_video, audio], "formats": [hd_video, audio, sd]}
+
+    async def sleep(seconds):
+        nonlocal now
+        waits.append(seconds)
+        now += seconds
+
+    async def prepare(info, formats):
+        probes.append(formats)
+        if formats == [hd_video, audio] and now < audio["available_at"]:
+            raise HTTPException(502, "YouTube's media server returned HTTP 403.")
+        return "", True, {}, {}, {}
+
+    monkeypatch.setattr(playback, "time", SimpleNamespace(time=lambda: now, monotonic=time.monotonic))
+    monkeypatch.setattr(playback.asyncio, "sleep", sleep)
+    monkeypatch.setattr(playback, "_sources", playback.OrderedDict())
+    monkeypatch.setattr(playback, "_source_tasks", {})
+    monkeypatch.setattr(playback, "_sessions", {})
+    monkeypatch.setattr(playback, "_resolve", resolve)
+    monkeypatch.setattr(playback, "_prepare_source", prepare)
+    result = await playback.open_session("yt-dlp", "e6MENpOuRC0", "viewer")
+    assert waits == [5.5]
+    assert probes == [[hd_video, audio]]
+    assert result["height"] == 1080
+
+
+@pytest.mark.asyncio
+async def test_media_error_reports_upstream_status_without_signed_url():
+    import httpx
+
+    url = "https://media.googlevideo.com/video?sig=private"
+    transport = httpx.MockTransport(lambda request: httpx.Response(403))
+    async with httpx.AsyncClient(transport=transport) as client:
+        with pytest.raises(HTTPException) as error:
+            await playback._get(client, url, {}, stream=True)
+    assert error.value.status_code == 502
+    assert error.value.detail == "YouTube's media server returned HTTP 403."
