@@ -720,12 +720,16 @@ const PiMediaOffline = (() => {
             || (validator && currentValidator !== validator)) {
           throw new Error('The video changed during download. Retry to save a complete copy.');
         }
+        const type = response.headers.get('content-type') || 'video/mp4';
+        if (options.blockedContentTypes?.some(blocked => type.toLowerCase().startsWith(blocked))) {
+          throw new Error(options.invalidMessage || 'The download link returned a page instead of a video.');
+        }
         options.validateResponse?.(response);
         const buffer = await response.arrayBuffer();
         if (buffer.byteLength !== Math.min(end, total - 1) - start + 1) {
           throw Object.assign(new Error('A video chunk was incomplete.'), { retryable: true });
         }
-        return { buffer, total, validator: currentValidator, type: response.headers.get('content-type') || 'video/mp4' };
+        return { buffer, total, validator: currentValidator, type };
       } catch (error) {
         checkDownloadSignal(options.signal);
         const retryable = error.retryable || error.name === 'TypeError' || controller.signal.aborted;
@@ -831,19 +835,7 @@ const PiMediaOffline = (() => {
         throw new Error(options.invalidMessage || 'The download link returned a page instead of the media file');
       }
       contentType = options.contentType || preferredFileType(item, res.headers.get('content-type') || '');
-      if (options.nativeCache && cacheApi()) {
-        const size = Number(res.headers.get('content-length') || 0);
-        if (!size || res.status !== 200) throw new Error('The server returned an incomplete download.');
-        try {
-          await cachePutResponse(stableUrl, res);
-          blobRecord = { size, content_type: contentType, cache_only: true };
-          onProgress?.({ saved: size, total: size, bytes: size });
-        } catch (error) {
-          if (options.signal?.aborted) throw error;
-          if (error.name === 'QuotaExceededError') throw new Error('This device is out of space for offline downloads.');
-          throw new Error('The video transfer stopped. Restart the download to try again.');
-        }
-      } else if (options.streamToCache) {
+      if (options.streamToCache) {
         blobRecord = await cacheWithProgress(stableUrl, res, onProgress, contentType, Number(item?.size || 0));
       }
       if (!blobRecord) {
@@ -900,12 +892,8 @@ const PiMediaOffline = (() => {
       };
       const cleanRecord = plainJson(record, record);
       const previous = await getFile(root, rel);
-      try {
-        await storeOp(FILE_STORE, 'readwrite', store => store.put(cleanRecord));
-      } catch (error) {
-        if (cleanRecord.opfsName) await removeLargeVideo(cleanRecord.opfsName);
-        throw error;
-      }
+      checkDownloadSignal(options.signal);
+      await storeOp(FILE_STORE, 'readwrite', store => store.put(cleanRecord));
       if (previous) await discardVideo(previous);
       if (options.largeVideo) {
         await cacheDelete(stableUrl).catch(() => false);
@@ -1157,8 +1145,6 @@ const PiMediaOffline = (() => {
       }, {
         contentType: outputType,
         largeVideo: true,
-        nativeCache: /iPad|iPhone|iPod/.test(navigator.userAgent),
-        streamToCache: true,
         minBytes: 512 * 1024,
         blockedContentTypes: ['text/html', 'application/json', 'text/plain'],
         invalidMessage: 'PiMedia could not create a browser-compatible video copy.',

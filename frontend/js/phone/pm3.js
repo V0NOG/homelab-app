@@ -2215,7 +2215,7 @@
   R.appearance = {
     tab: 'any', large: 'Appearance', title: 'Appearance',
     body() {
-      let h = group([`<div class="row">${seg('theme', [['light', 'Light'], ['dark', 'Dark']], theme()).replace(/data-act="ui:theme:(\w+)"/g, 'data-act="theme:$1"')}</div>`], { h: 'Theme' });
+      let h = group([`<div class="row">${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'System']], app()?.themePreference || 'dark').replace(/data-act="ui:theme:(\w+)"/g, 'data-act="theme:$1"')}</div>`], { h: 'Theme' });
       h += group([
         row({ t: 'Liquid Glass', s: 'iPhone style', right: ios() ? ic('check', 'tick') : '', act: 'plat:ios' }),
         row({ t: 'Material You', s: 'Android style', right: !ios() ? ic('check', 'tick') : '', act: 'plat:android' }),
@@ -4918,7 +4918,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
       window.Alpine.effect(() => {
         const s = window.Alpine.store('app');
         // Touch the fields that should switch or redraw the layout.
-        void [s.authed, s.token, s.offlineMode, s.theme, s.isAdmin, s.user, s.installHintOpen];
+        void [s.authed, s.token, s.offlineMode, s.theme, s.themePreference, s.isAdmin, s.user, s.installHintOpen];
         Promise.resolve().then(() => { if (s.token) { try { API.watchArtCookie(); } catch { /* old api */ } } sync(); });
       });
       window.Alpine.effect(() => {

@@ -882,6 +882,16 @@ html.gs-glass .mangaDetailCinemaPage .torrentManualSearch input::placeholder { c
   html.gs-glass[data-theme="light"] .loginScreen { background: #f2f2f7; }
   html[data-theme="light"] .loginScreen:has(.loginBox:not([style*="display: none"]))::before { display: none; }
   html.gs-glass[data-theme="light"] .loginScreen .loginBox { background: transparent; border: 0; padding-inline: 0; }
+  html.gs-glass[data-theme="light"] .loginScreen:has(form.loginBox:not([style*="display: none"])) {
+    align-items: start;
+    padding-top: max(64px, calc(env(safe-area-inset-top) + 42px));
+  }
+  html.gs-glass[data-theme="light"] .loginBox .brand .logo-img { width: 70px !important; height: 70px !important; }
+  @media (orientation: landscape) {
+    html.gs-glass[data-theme="light"] .loginScreen:has(form.loginBox:not([style*="display: none"])) {
+      padding-top: max(16px, env(safe-area-inset-top));
+    }
+  }
   html[data-theme="light"] .loginBox .pmAuthDarkCopy { display: none; }
   html[data-theme="light"] .loginBox .pmAuthLightCopy { display: inline; }
   html[data-theme="light"] .loginBox .pmAuthServer { display: flex; align-items: center; gap: 12px; }

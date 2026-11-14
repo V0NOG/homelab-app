@@ -68,8 +68,6 @@
   function applyMode() {
     root.classList.add('gs-glass');
     root.classList.toggle('gs-soft', mode === 'soft');
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', '#1b2a35');
   }
   applyMode();
 

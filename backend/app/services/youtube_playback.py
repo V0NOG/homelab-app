@@ -1,6 +1,7 @@
 """Resolve public YouTube VOD to a short-lived, same-origin HLS session."""
 import asyncio
 import json
+import logging
 import os
 import re
 import secrets
@@ -16,10 +17,12 @@ import httpx
 from fastapi import HTTPException
 from fastapi.responses import Response, StreamingResponse
 
+logger = logging.getLogger(__name__)
+
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 TOKEN = re.compile(r"[A-Za-z0-9_-]{32}")
 FORMAT = (
-    "bestvideo[vcodec^=avc1][height<={height}][protocol^=m3u8]+bestaudio[protocol^=m3u8]"
+    "bestvideo[vcodec^=avc1][height<={height}][protocol^=m3u8]+bestaudio[acodec^=mp4a][protocol^=m3u8]"
     "/best[vcodec^=avc1][acodec^=mp4a][height<={height}][protocol^=m3u8]"
 )
 SPLIT_FORMAT = "bestvideo[vcodec^=avc1][height<={height}][protocol=https]+bestaudio[acodec^=mp4a][protocol=https]"
@@ -30,7 +33,7 @@ _SLOTS = asyncio.Semaphore(2)
 _TTL = 60 * 60 * 3
 _RESOLVE_TIMEOUT = 15
 _SOURCE_TTL = 90
-_sources: OrderedDict[tuple[str, str, int], tuple[float, dict]] = OrderedDict()
+_sources: OrderedDict[tuple[str, str, int], tuple[float, tuple]] = OrderedDict()
 _source_tasks: dict[tuple[str, str, int], asyncio.Task] = {}
 
 
@@ -124,7 +127,7 @@ def rewrite_playlist(text: str, source: str, track: str = "video") -> tuple[str,
     return "\n".join(lines) + "\n", tuple(segments)
 
 
-async def _resolve(binary: str, video_id: str, height: int, *, direct: bool = False, split: bool = False) -> dict:
+async def _resolve(binary: str, video_id: str, height: int) -> dict:
     if _SLOTS.locked():
         raise HTTPException(503, "YouTube is busy. Try again in a moment.")
     async with _SLOTS:
@@ -132,14 +135,13 @@ async def _resolve(binary: str, video_id: str, height: int, *, direct: bool = Fa
             proc = await asyncio.create_subprocess_exec(
                 binary, "--ignore-config", "--js-runtimes", "node", "--dump-single-json",
                 "--no-playlist", "--socket-timeout", "8", "--retries", "0",
-                *(("--check-formats",) if direct or split else ()),
-                "--format", (SPLIT_FORMAT if split else DIRECT_FORMAT if direct else FORMAT).format(height=height), "--", f"https://www.youtube.com/watch?v={video_id}",
-                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, start_new_session=True,
+                "--format", "/".join((FORMAT, SPLIT_FORMAT, DIRECT_FORMAT)).format(height=height), "--", f"https://www.youtube.com/watch?v={video_id}",
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, start_new_session=True,
             )
         except OSError as exc:
             raise HTTPException(503, "The YouTube resolver is unavailable.") from exc
         try:
-            output, _ = await asyncio.wait_for(proc.communicate(), _RESOLVE_TIMEOUT)
+            output, stderr = await asyncio.wait_for(proc.communicate(), _RESOLVE_TIMEOUT)
         except (asyncio.TimeoutError, asyncio.CancelledError) as exc:
             if proc.returncode is None:
                 try:
@@ -151,13 +153,18 @@ async def _resolve(binary: str, video_id: str, height: int, *, direct: bool = Fa
                 raise
             raise HTTPException(504, "YouTube took too long to start.") from exc
     if proc.returncode:
+        diagnostic = stderr.lower()
+        reason = next((name for marker, name in (
+            (b"sign in", "sign-in required"), (b"requested format", "no compatible formats"),
+            (b"not available", "unavailable"), (b"timed out", "upstream timeout"),
+        ) if marker in diagnostic), "extraction failed")
+        logger.info("YouTube playback %s: %s", video_id, reason)
         raise HTTPException(422, "PiMedia couldn't stream this YouTube video.")
     try:
         info = json.loads(output)
     except ValueError as exc:
         raise HTTPException(502, "YouTube returned an invalid video source.") from exc
-    if (not isinstance(info, dict) or info.get("has_drm") or info.get("is_live")
-            or str(info.get("protocol", "")) not in {"m3u8", "m3u8_native", "https", "https+https"}):
+    if not isinstance(info, dict) or info.get("has_drm") or info.get("is_live"):
         raise HTTPException(422, "This video is unavailable in the PiMedia player.")
     return info
 
@@ -212,41 +219,83 @@ def storyboard(info: dict, video_id: str) -> dict | None:
     return best
 
 
-async def _load_source(key: tuple[str, str, int]) -> dict:
+def source_candidates(info: dict, ceiling: int):
+    selected = info.get("requested_formats") or [info]
+    candidates = [selected] if isinstance(selected, list) and selected and all(isinstance(fmt, dict) for fmt in selected) else []
+    formats = [fmt for fmt in info.get("formats") or () if isinstance(fmt, dict) and fmt.get("url")]
+    for protocol in ("m3u8", "https"):
+        compatible = [fmt for fmt in reversed(formats) if str(fmt.get("protocol", "")).startswith(protocol)]
+        videos = [fmt for fmt in compatible if str(fmt.get("vcodec", "")).startswith("avc1")
+                  and isinstance(fmt.get("height"), int) and 144 <= fmt["height"] <= ceiling]
+        videos.sort(key=lambda fmt: fmt["height"], reverse=True)
+        audio = next((fmt for fmt in compatible if fmt.get("vcodec") == "none"
+                      and str(fmt.get("acodec", "")).startswith("mp4a")), None)
+        for video in videos:
+            codec = str(video.get("acodec", ""))
+            if codec.startswith("mp4a"):
+                candidates.append([video])
+            elif codec == "none" and audio:
+                candidates.append([video, audio])
+    candidates.sort(key=lambda row: row[0].get("height") or 0, reverse=True)
+    seen = set()
+    for formats in candidates:
+        identity = tuple(fmt.get("url") for fmt in formats)
+        if identity not in seen:
+            seen.add(identity)
+            yield formats
+
+
+async def _load_source(key: tuple[str, str, int]):
     try:
+        info = await _resolve(*key)
+        error = None
+        # Validate a bounded number of candidates within the client's startup budget.
+        # A manifest that fails to load or parse must not block another HD source.
+        candidates = list(source_candidates(info, key[2]))
+        if not candidates:
+            raise HTTPException(422, "No compatible YouTube streams were available.")
+        # Reserve the last attempt for a progressive source when one exists.
+        chosen = candidates[:2]
+        other_transport = next((row for row in candidates if len(row) == 2
+                                and row[0].get("protocol", "").startswith("m3u8") != chosen[0][0].get("protocol", "").startswith("m3u8")), None)
+        if other_transport and other_transport not in chosen:
+            chosen.append(other_transport)
+        elif len(candidates) > 2:
+            chosen.append(candidates[2])
+        chosen.sort(key=lambda row: row[0].get("height") or 0, reverse=True)
+        progressive = next((row for row in candidates if len(row) == 1 and row[0].get("protocol") == "https"), None)
+        if progressive and progressive not in chosen:
+            chosen.append(progressive)
         try:
-            info = await _resolve(*key)
-        except HTTPException as exc:
-            if exc.status_code not in (422, 504):
-                raise
-            try:
-                info = await _resolve(*key, split=True)
-            except HTTPException as split_error:
-                if split_error.status_code not in (422, 504):
-                    raise
-                info = await _resolve(*key, direct=True)
-        _sources[key] = (time.monotonic() + _SOURCE_TTL, info)
-        _sources.move_to_end(key)
-        while len(_sources) > 32:
-            _sources.popitem(last=False)
-        return info
+            async with asyncio.timeout(18):
+                for formats in chosen:
+                    try:
+                        async with asyncio.timeout(4):
+                            prepared = await _prepare_source(info, formats)
+                    except (HTTPException, httpx.HTTPError, TimeoutError) as exc:
+                        error = exc
+                        logger.info("YouTube playback %s: source validation failed at %sp (%s)",
+                                    key[1], formats[0].get("height"), type(exc).__name__)
+                        continue
+                    result = (info, formats, prepared)
+                    actual = formats[0].get("height") or 0
+                    ttl = _SOURCE_TTL if actual >= key[2] else 10
+                    _sources[key] = (time.monotonic() + ttl, result)
+                    _sources.move_to_end(key)
+                    while len(_sources) > 32:
+                        _sources.popitem(last=False)
+                    return result
+        except TimeoutError as exc:
+            raise HTTPException(504, "YouTube took too long to start.") from exc
+        raise HTTPException(502, "None of the available YouTube streams could be opened.") from error
     finally:
         _source_tasks.pop(key, None)
 
 
-async def _stream_source(key: tuple[str, str, int]) -> dict:
+async def _stream_source(key: tuple[str, str, int], fresh: bool = False):
+    if fresh:
+        _sources.pop(key, None)
     cached = _sources.get(key)
-    if cached is None:
-        binary, video_id, height = key
-        # A checked progressive MP4 can also serve other requested ceilings.
-        # Avoid resolving the same lower-resolution fallback for each device.
-        cached = next((entry for (source_binary, source_id, ceiling), entry in reversed(_sources.items())
-                       if source_binary == binary and source_id == video_id and ceiling >= height
-                       and entry[1].get("protocol") == "https"
-                       and 0 < (entry[1].get("height") or 0) <= height
-                       and entry[0] > time.monotonic()), None)
-        if cached:
-            return cached[1]
     if cached and cached[0] > time.monotonic():
         _sources.move_to_end(key)
         return cached[1]
@@ -307,14 +356,7 @@ def indexed_track(data: bytes, url: str, track: str):
     return ("\n".join([*lines, "#EXT-X-ENDLIST", ""]), (url,) * len(ranges)), ranges
 
 
-async def open_session(binary: str, video_id: str, owner: str, height: int = 1080) -> dict:
-    if not 144 <= height <= 2160:
-        raise HTTPException(400, "Invalid playback quality.")
-    if not VIDEO_ID.fullmatch(video_id):
-        raise HTTPException(400, "Invalid YouTube video ID.")
-    key = (binary, video_id, height)
-    info = await _stream_source(key)
-    formats = info.get("requested_formats") or [info]
+async def _prepare_source(info: dict, formats: list):
     direct = ""
     split = isinstance(formats, list) and len(formats) == 2 and all(
         isinstance(fmt, dict) and fmt.get("protocol") == "https" for fmt in formats
@@ -333,26 +375,32 @@ async def open_session(binary: str, video_id: str, owner: str, height: int = 108
     }
     ranges = {}
     tracks = {}
-    try:
-        async with httpx.AsyncClient(timeout=5, trust_env=False, follow_redirects=False) as client:
-            if split:
-                responses = await asyncio.gather(*(
-                    _get(client, fmt["url"], {**headers, "Range": "bytes=0-65535"}) for fmt in formats
-                ))
-                for track, fmt, response in zip(("video", "audio"), formats, responses):
-                    tracks[track], ranges[track] = indexed_track(response.content, fmt["url"], track)
-            elif not direct:
-                responses = await asyncio.gather(*(_get(client, fmt.get("url") or "", headers) for fmt in formats))
-                tracks = {
-                    track: rewrite_playlist(response.text, str(response.url), track)
-                    for track, response in zip(("video", "audio"), responses)
-                }
-    except (httpx.HTTPError, HTTPException) as exc:
-        if _sources.get(key, (0, None))[1] is info:
-            _sources.pop(key, None)
-        if isinstance(exc, HTTPException):
-            raise
-        raise HTTPException(502, "Could not reach the YouTube video source.") from exc
+    async with httpx.AsyncClient(timeout=4, trust_env=False, follow_redirects=False) as client:
+        if split:
+            responses = await asyncio.gather(*(
+                _get(client, fmt["url"], {**headers, "Range": "bytes=0-65535"}) for fmt in formats
+            ))
+            for track, fmt, response in zip(("video", "audio"), formats, responses):
+                tracks[track], ranges[track] = indexed_track(response.content, fmt["url"], track)
+        elif not direct:
+            responses = await asyncio.gather(*(_get(client, fmt.get("url") or "", headers) for fmt in formats))
+            tracks = {
+                track: rewrite_playlist(response.text, str(response.url), track)
+                for track, response in zip(("video", "audio"), responses)
+            }
+        if direct:
+            response = await _get(client, direct, {**headers, "Range": "bytes=0-0"}, stream=True)
+            await response.aclose()
+    return direct, split, headers, tracks, ranges
+
+
+async def open_session(binary: str, video_id: str, owner: str, height: int = 1080, *, fresh: bool = False) -> dict:
+    if not 144 <= height <= 2160:
+        raise HTTPException(400, "Invalid playback quality.")
+    if not VIDEO_ID.fullmatch(video_id):
+        raise HTTPException(400, "Invalid YouTube video ID.")
+    info, formats, prepared = await _stream_source((binary, video_id, height), fresh)
+    direct, split, headers, tracks, ranges = prepared
     master = ["#EXTM3U", "#EXT-X-VERSION:7" if split else "#EXT-X-VERSION:3"]
     attributes = ["BANDWIDTH=6500000"]
     vcodec = str(formats[0].get("vcodec") or "")
@@ -381,7 +429,7 @@ async def open_session(binary: str, video_id: str, owner: str, height: int = 108
             fmt["height"] for fmt in info.get("formats") or []
             if isinstance(fmt.get("height"), int) and 144 <= fmt["height"] <= 2160
             and str(fmt.get("vcodec", "")).startswith("avc1")
-            and (str(fmt.get("protocol", "")).startswith("m3u8") or (split and fmt.get("protocol") == "https"))
+            and (str(fmt.get("protocol", "")).startswith("m3u8") or fmt.get("protocol") == "https")
         }, reverse=True),
         "trickplay": storyboard(info, video_id),
         "title": info.get("title") or "", "channel": info.get("channel") or "",

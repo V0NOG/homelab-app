@@ -887,7 +887,7 @@ function offlineView() {
       Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'video', title: label, subtitle: 'Making playable offline copy', status: 'active', total: item.size || 1, root: this.browseRoot, rel: item.rel, cancelable: true });
       try {
         stopPolling = this.pollVideoTranscodeProgress({ ...item, root: this.browseRoot }, jobId, label, { updatePlayer: false });
-        const data = await API.filesBrowserVideoLink(item.rel, this.browseRoot, { force_transcode: true });
+        const data = await API.filesBrowserVideoLink(item.rel, this.browseRoot, { prefer_compatible_mp4: true });
         const url = new URL(data.direct_url || data.url, location.origin).href;
         const outputName = data.filename || `${String(label).replace(/\.[^.]+$/, '')}.browser.mp4`;
         const outputType = data.content_type || 'video/mp4';
@@ -900,7 +900,7 @@ function offlineView() {
           ext: this.ext({ filename: outputName }) || 'mp4',
           type: outputType,
           browser_playable: true,
-          browser_transcoded: true,
+          browser_transcoded: !data.already_playable,
           original_ext: this.ext(item),
           original_filename: item.filename || item.name || label,
         }, url, progress => {
@@ -913,7 +913,7 @@ function offlineView() {
           Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'video', title: label, subtitle: total > 1 ? `${this.fmtSize(done)} / ${this.fmtSize(total)}` : 'Saving playable offline copy', status: 'active', done, total, progress: Math.round((done / Math.max(1, total)) * 100), root: this.browseRoot, rel: item.rel, cancelable: false });
         }, {
           contentType: outputType,
-          streamToCache: true,
+          largeVideo: true,
           minBytes: 512 * 1024,
           blockedContentTypes: ['text/html', 'application/json', 'text/plain'],
           invalidMessage: 'PiMedia could not create a browser-compatible video copy.',
@@ -1086,7 +1086,7 @@ function offlineView() {
           });
         }, {
           contentType: 'video/mp4',
-          streamToCache: true,
+          largeVideo: true,
           minBytes: 512 * 1024,
           blockedContentTypes: ['text/html', 'application/json', 'text/plain'],
           invalidMessage: 'PiMedia could not create a browser-compatible video copy.',

@@ -217,7 +217,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=19', '/css/watch-youtube.css?v=40'].map(href => {
+      const links = ['/css/watch.css?v=20', '/css/watch-youtube.css?v=40'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -1076,8 +1076,9 @@
       if (uploaded) byline.append(document.createTextNode(' · '), uploaded);
       meta.append(node('strong', '', item.title), byline);
       button.append(thumb, meta);
-      button.addEventListener('click', () => this.play(item, typeof queue === 'function' ? queue() : queue));
-      return this.videoActions(item, button);
+      const card = this.videoActions(item, button);
+      button.addEventListener('click', () => this.play(card.videoItem || item, typeof queue === 'function' ? queue() : queue));
+      return card;
     }
 
     videoActions(item, button) {
@@ -1086,8 +1087,9 @@
       card.append(button, trigger);
       card.addEventListener('contextmenu', event => {
         event.preventDefault();
-        this.openVideoActions(item, trigger, event);
+        this.openVideoActions(card.videoItem || item, trigger, event);
       });
+      trigger.videoItem = () => card.videoItem || item;
       return card;
     }
 
@@ -1097,7 +1099,7 @@
       trigger.setAttribute('aria-label', 'More options for ' + item.title);
       trigger.setAttribute('aria-expanded', 'false');
       trigger.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="13" cy="8" r="1.2"/></svg>';
-      trigger.addEventListener('click', event => this.openVideoActions(item, trigger, event));
+      trigger.addEventListener('click', event => this.openVideoActions(trigger.videoItem?.() || item, trigger, event));
       return trigger;
     }
 
@@ -1310,13 +1312,21 @@
         recent.forEach((item, index) => {
           let card = existing.get(item.id);
           existing.delete(item.id);
-          if (!card || card.videoItem !== item) {
-            card?.remove();
+          if (!card) {
             card = this.card(item, () => this.recentCards);
             card.dataset.videoId = item.id;
             const image = card.querySelector('img[data-artwork]');
             if (container.isConnected && image) image.src = image.dataset.artwork;
-            card.videoItem = item;
+          }
+          card.videoItem = item;
+          const title = card.querySelector('.video-meta strong');
+          const byline = card.querySelector('.video-byline');
+          if (title.textContent !== item.title) title.textContent = item.title;
+          const channel = this.channelName(item) || 'YouTube';
+          const age = videoUploadTime(item);
+          if (byline.firstChild?.textContent !== channel || byline.querySelector('time')?.textContent !== age?.textContent) {
+            byline.replaceChildren(channel);
+            if (age) byline.append(document.createTextNode(' · '), age);
           }
           if (grid.children[index] !== card) grid.insertBefore(card, grid.children[index] || null);
         });
@@ -1351,7 +1361,17 @@
         if (previous && previous !== image && previous.className.replace(' skeleton-art', '') === image.className.replace(' skeleton-art', '')) image.replaceWith(previous);
         else if (!image.getAttribute('src') && !image.hidden) image.src = image.dataset.artwork;
       }
-      container.replaceChildren(draft);
+      const recent = container.querySelector('.subscription-recent');
+      const placeholder = draft.querySelector('.subscription-recent');
+      if (recent && placeholder) {
+        // Keep the existing grid connected while refreshing either side of it.
+        while (recent.previousSibling) recent.previousSibling.remove();
+        while (recent.nextSibling) recent.nextSibling.remove();
+        while (placeholder.previousSibling) recent.before(draft.firstChild);
+        placeholder.remove();
+        container.append(draft);
+        this.renderRecentUploads(recent);
+      } else container.replaceChildren(draft);
     }
 
     renderBrowse() {
@@ -1474,7 +1494,7 @@
         const recent = this.recentSubscriptionUploads();
         const uploads = node('div', 'subscription-recent');
         content.append(uploads);
-        this.renderRecentUploads(uploads);
+        if (!this.ui.content.querySelector('.subscription-recent')) this.renderRecentUploads(uploads);
         if (!this.account?.connected) {
           if (this.account?.configured) this.empty(content, 'YouTube account', 'Connect to bring over your Google subscriptions.')
             .append(this.makeButton('Connect YouTube', () => this.connect()));
@@ -1784,8 +1804,8 @@
           const percent = progress.total > 1 ? Math.min(100, Math.round(progress.saved * 100 / progress.total)) : 0;
           downloads?.upsert({ id: job, kind: 'video', title: item.title, status: 'active',
             subtitle: progress.saved ? 'Saving to this device' : 'Preparing an offline copy', progress: percent || 1 });
-        }, { headers, signal, largeVideo: true, contentType: 'video/mp4', nativeCache: /iPad|iPhone|iPod/.test(navigator.userAgent),
-          streamToCache: true, minBytes: 1, validateResponse: response => {
+        }, { headers, signal, largeVideo: true, contentType: 'video/mp4',
+          minBytes: 1, validateResponse: response => {
             if (response.headers.get('X-PiMedia-Video-Codecs') !== 'h264,aac' || Number(response.headers.get('X-PiMedia-Video-Height')) !== height) {
               throw new Error('PiMedia did not return a compatible offline video.');
             }
@@ -1984,15 +2004,15 @@
           watch.saveHistory(current, event === 'ended' ? 0 : position, event === 'ended');
           if (this.isConnected && !this.query && ['ended', 'stop'].includes(event)) this.renderBrowse();
         },
-        resolve: async position => {
+        resolve: async (position, fresh = false) => {
           let data;
           try {
-            data = await API.ytPlay(item.id, external.quality ?? Number(localStorage.getItem('pimedia.youtube.playback-height') || 1080));
+            data = await API.ytPlay(item.id, external.quality ?? Number(localStorage.getItem('pimedia.youtube.playback-height') || 1080), fresh);
           } catch (error) {
             if (error.status !== 503 || this.watchCurrent !== current || player.closing) throw error;
             await new Promise(resolve => setTimeout(resolve, 350));
             if (this.watchCurrent !== current || player.closing) throw error;
-            data = await API.ytPlay(item.id, external.quality ?? Number(localStorage.getItem('pimedia.youtube.playback-height') || 1080));
+            data = await API.ytPlay(item.id, external.quality ?? Number(localStorage.getItem('pimedia.youtube.playback-height') || 1080), fresh);
           }
           Object.assign(current, {
             title: data.title || current.title, channel: data.channel || current.channel,
