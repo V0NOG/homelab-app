@@ -42,3 +42,26 @@ test('audiobook detail uses the full-height backdrop when its cover is present',
   context.window.Alpine = { store: () => ({ offlineMode: true }) };
   assert.equal(page.hero({ i: 0 }), false);
 });
+
+
+test('the phone layout starts despite the saved classic layout choice and old URL switch', () => {
+  const source = fs.readFileSync('frontend/js/phone/pm3.js', 'utf8');
+  const end = source.lastIndexOf('})();');
+  const app = { authed: true, mobileSetupOpen: false };
+  const window = { matchMedia: () => ({ matches: true }) };
+  const context = vm.createContext({
+    window,
+    document: { documentElement: { dataset: {} }, addEventListener() {} },
+    localStorage: { getItem: key => key === 'pm3.off' ? 'true' : null },
+    location: { search: '?pm3=0' },
+    navigator: { userAgent: 'iPhone' },
+    URLSearchParams,
+  });
+  vm.runInContext(source.slice(0, end) + 'window.test = { wanted, appearance: R.appearance.body };' + source.slice(end), context);
+  window.Alpine = { store: () => app };
+  assert.equal(window.test.wanted(), true);
+  assert.match(window.test.appearance(), /Dock shortcuts/);
+  assert.doesNotMatch(window.test.appearance(), /old UI|classic phone layout|optout/i);
+  app.mobileSetupOpen = true;
+  assert.equal(window.test.wanted(), false);
+});

@@ -11,8 +11,6 @@
  * offline) opens the existing page ("classic" mode) with a floating button
  * that comes back. Playback reuses the app's own players:
  * Alpine.store('player') for video, Alpine.store('previewPlayer') for audio.
- *
- * Opt out with ?pm3=0 (stored), back in with ?pm3=1.
  */
 (() => {
   const { ic } = window.PM3Icons || { ic: () => '' };
@@ -21,11 +19,6 @@
     get(k, d) { try { const v = localStorage.getItem('pm3.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem('pm3.' + k, JSON.stringify(v)); } catch { /* storage blocked */ } },
   };
-  try {
-    const flag = new URLSearchParams(location.search).get('pm3');
-    if (flag === '0' || flag === '1') LS.set('off', flag === '0');
-  } catch { /* old browser */ }
-
   const UA = navigator.userAgent || '';
   const S = {
     on: false,
@@ -2273,7 +2266,6 @@
       if (ios()) h += group([row({ t: 'Clear', s: 'More see-through. Looks best over artwork.', right: S.glass === 'clear' ? ic('check', 'tick') : '', act: 'glass:clear' }), row({ t: 'Tinted', s: 'More solid. Easier to read.', right: S.glass === 'tinted' ? ic('check', 'tick') : '', act: 'glass:tinted' })], { h: 'Liquid Glass' });
       h += group([row({ t: 'Big artwork at the top', s: 'On Home and Watch', toggle: S.homeV === 'billboard', act: 'homev' })]);
       h += group([row({ t: 'Dock shortcuts', chev: 1, act: 'phone-setup' })]);
-      h += group([row({ t: 'Use the classic phone layout', s: 'Switch back to the previous design. Add ?pm3=1 to the address to return.', act: 'optout' })]);
       return h;
     },
   };
@@ -4442,7 +4434,6 @@
       case 'glass': S.glass = v; LS.set('glass', v); render(true); break;
       case 'xftog': { const pp = store('previewPlayer'); pp?.setCrossfade?.(!pp.crossfade); render(true); break; }
       case 'homev': S.homeV = S.homeV === 'billboard' ? 'rows' : 'billboard'; LS.set('homeV', S.homeV); render(true); break;
-      case 'optout': LS.set('off', true); S.classic = null; sync(); a$?.toast?.('Classic phone layout on. Add ?pm3=1 to the address to switch back.', 'info', 6000); break;
       case 'dismisshint': a$?.dismissInstallHint?.(); render(true); break;
       case 'signout': closeSheet(); a$?.logout?.(); break;
       case 'classic': navTo({ queue: 'history', settings: 'settings', music_cinema: 'musicimport' }[v] || (['offline', 'files', 'activity'].includes(v) ? v : 'settings')); break;
@@ -4969,7 +4960,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
   }
   function wanted() {
     const a = app();
-    return !!(a && MQ.matches && a.authed && !a.mobileSetupOpen && !LS.get('off', false));
+    return !!(a && MQ.matches && a.authed && !a.mobileSetupOpen);
   }
   function sync(force) {
     const want = wanted();
