@@ -58,10 +58,10 @@
   <link rel="stylesheet" href="/css/glass.css?v=18" />
   <link rel="stylesheet" href="/css/glass-pages.css?v=22" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
-  <link rel="stylesheet" href="/css/glass-layout.css?v=25" />
+  <link rel="stylesheet" href="/css/glass-layout.css?v=26" />
   <link rel="stylesheet" href="/css/watch.css?v=19" />
   <link rel="stylesheet" href="/css/streaming.css?v=7" />
-  <link rel="stylesheet" href="/css/library.css?v=10" />
+  <link rel="stylesheet" href="/css/library.css?v=11" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
   <link rel="stylesheet" href="/css/books.css?v=5" />
   <link rel="stylesheet" href="/css/audiobooks.css?v=9" />
@@ -69,7 +69,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '678';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '679';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -266,7 +266,7 @@
   <!-- ════════════════════════════════════════════════════════
        OFFLINE TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='offline' || (mediaWorkspace() &amp;&amp; (openingCount || player.open || mangaReader.open || (tab==='books' &amp;&amp; bookView==='reader')))" x-data="offlineView()" x-init="PiMediaLazyInit($data, 'offline'); $watch('$store.app.offlineMode', offline => { if (offline) loadAll() }); if ($store.app.offlineMode) loadAll()" class="wrap offlinePage" :class="{'pmDetailActive':player.open || mangaReader.open || (tab==='books' && bookView==='reader')}">
+  <div x-show="$store.app.activeTab==='offline' || player.open" x-data="offlineView()" x-init="PiMediaLazyInit($data, 'offline'); $watch('$store.app.offlineMode', offline => { if (offline) loadAll() }); if ($store.app.offlineMode) loadAll()" class="wrap offlinePage" :class="{'pmDetailActive':player.open || mangaReader.open || (tab==='books' && bookView==='reader')}">
     <div class="offlineOpening" x-show="openingCount > 0" x-cloak role="status" aria-live="polite"><span class="offlineOpeningSpin" aria-hidden="true"></span><span><strong x-text="openingTitle ? 'Opening ' + openingTitle : 'Opening'"></strong><small>Reading it from this device…</small></span></div>
     <section class="pmMobileUtility pmOfflineMobile" x-show="!player.open && !mangaReader.open && !(tab==='books' && bookView==='reader')" x-cloak>
       <header class="pmMobileTop"><button class="pmMobileBrand" type="button" @click="PiMediaGlass.openSwitcher($el)"><small x-text="managerKindCount('all') + ' items · ' + fmtSize(managerTotalSize())"></small><strong>Offline</strong></button><span><button type="button" @click="PiMediaGlass.openSwitcher($el)" aria-label="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.5"/></svg></button><button type="button" @click="$store.app.openSettingsOverlay()" aria-label="Open settings"><svg viewBox="0 0 24 24"><path d="M9.5 3.8 10 2h4l.5 1.8a8.5 8.5 0 0 1 1.7.7L18 3.6l2.8 2.8-.9 1.8c.3.5.5 1.1.7 1.7l1.9.6v4l-1.9.5a8.5 8.5 0 0 1-.7 1.7l.9 1.8-2.8 2.8-1.8-.9a8.5 8.5 0 0 1-1.7.7L14 22h-4l-.5-1.9a8.5 8.5 0 0 1-1.7-.7l-1.8.9-2.8-2.8.9-1.8a8.5 8.5 0 0 1-.7-1.7l-1.9-.5v-4l1.9-.6c.2-.6.4-1.2.7-1.7l-.9-1.8L6 3.6l1.8.9a8.5 8.5 0 0 1 1.7-.7Z"/><circle cx="12" cy="12" r="3"/></svg></button></span></header>
@@ -9763,7 +9763,7 @@
 <script defer src="/js/views/manga.js?v=450"></script>
 <script defer src="/js/views/manga-cinema.js?v=426"></script>
 <script defer src="/js/views/books.js?v=541"></script>
-<script defer src="/js/views/offline-page.js?v=436"></script>
+<script defer src="/js/views/offline-page.js?v=437"></script>
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
 <script defer src="/js/glass-select.js?v=1"></script>
@@ -9773,7 +9773,7 @@
 <script defer src="/js/youtube-recommendations.js?v=12"></script>
 <script defer src="/js/youtube-profile.js?v=5"></script>
 <script defer src="/js/watch-youtube.js?v=69"></script>
-<script defer src="/js/phone/pm3.js?v=577"></script>
+<script defer src="/js/phone/pm3.js?v=578"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>
