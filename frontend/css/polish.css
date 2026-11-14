@@ -447,14 +447,25 @@ html.gs-glass:not([data-theme="light"]) .mediaDetailSheet .mediaDetailActionGrou
 @media (max-width: 760px) { .offlineOpening { top: calc(16px + env(safe-area-inset-top, 0px)); bottom: auto; } }
 @media (prefers-reduced-motion: reduce) { .offlineOpeningSpin { animation-duration: 1.6s; } .offlineOpening { animation: none; } }
 
-/* Context menus need an opaque surface over artwork and file rows. */
-html.gs-glass .musicSongMenu.desktop,
-html.gs-glass .filesPage .fmContextMenu {
+/* Keep song actions readable over artwork. */
+html.gs-glass .musicSongMenu.desktop {
   background: #181f2b !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
-html.gs-glass[data-theme="light"] .musicSongMenu.desktop,
-html.gs-glass[data-theme="light"] .filesPage .fmContextMenu {
+html.gs-glass[data-theme="light"] .musicSongMenu.desktop {
   background: #fafbff !important;
+}
+
+html.gs-glass .filesPage .fmContextMenu {
+  background: linear-gradient(150deg, #ffffff20, transparent 55%), rgba(24,31,43,.83) !important;
+  border-color: #ffffff29;
+  border-radius: 17px;
+  -webkit-backdrop-filter: blur(24px) saturate(165%) !important;
+  backdrop-filter: blur(24px) saturate(165%) !important;
+  box-shadow: 0 10px 32px #0005, inset 0 1px 0 #ffffff26;
+}
+html.gs-glass[data-theme="light"] .filesPage .fmContextMenu {
+  background: linear-gradient(150deg, #ffffffb3, transparent 55%), rgba(235,240,249,.86) !important;
+  border-color: #25354d33;
 }
