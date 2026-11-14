@@ -1,0 +1,37 @@
+# Atrium for iPhone
+
+The iOS app bundles Atrium's existing mobile web interface in a SwiftUI
+container. It uses the same Watch, YouTube, Music, Read, Manga, Downloads,
+notifications and settings code as the site. Xcode copies the local
+`frontend/` into the app bundle at build time.
+
+The interface loads from a stable, private loopback address. Atrium sends API
+and media requests to the server you select. Each server has its own WebKit
+storage, including its sign-in session and saved media. Safari and earlier
+iOS prototypes have separate storage. Download the media you want from inside
+this app while connected.
+
+## Preview on your Mac
+
+1. Open `Atrium.xcodeproj`, select the **Atrium** scheme and choose an iPhone
+   simulator.
+2. Press **⌘R**. Enter your HTTPS Atrium address or an explicit local address
+   such as `http://MacBook-Pro.local:8009`. For the local address, the iPhone
+   and Mac need to be on the same network. Allow local network access if prompted.
+3. Sign in using your Jellyfin credentials. To change the server, use the
+   button on sign-in or open **Settings → Change server** in Atrium.
+
+## Run on your iPhone
+
+1. Connect and unlock your iPhone, then trust the Mac if prompted.
+2. Sign in to your Apple Account in Xcode and select a team under
+   **Signing & Capabilities** for the Atrium target.
+3. Select your iPhone as the destination and press **⌘R**. Follow any Xcode
+   prompts to enable Developer Mode.
+4. Save media in the app, then enable airplane mode, force-quit, and reopen.
+   Verify a saved video, an audiobook, a music queue and a manga chapter.
+   Repeat with Wi-Fi on and the Atrium server unavailable.
+
+Downloads use the existing mobile download flows. Native background transfers
+and APNs push notifications need separate implementation. Test the iPhone
+flows before archiving a signed TestFlight build.

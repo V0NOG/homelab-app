@@ -611,13 +611,15 @@
     async connect() {
       if (this.connecting) return;
       this.connecting = true;
-      const popup = window.open('', '_blank');
+      const native = window.webkit?.messageHandlers?.atriumYouTubeSignIn;
+      const popup = native ? null : window.open('', '_blank');
       if (popup) popup.opener = null;
       try {
         const { url } = await API.ytConnect();
-        if (popup && !popup.closed) popup.location.href = url;
+        if (native) native.postMessage(url);
+        else if (popup && !popup.closed) popup.location.href = url;
         else { window.location.assign(url); return; }
-        this.status('Complete Google sign-in in the new tab.');
+        this.status(native ? 'Complete Google sign-in in Safari, then return to Atrium.' : 'Complete Google sign-in in the new tab.');
         const deadline = Date.now() + 180000;
         const check = async () => {
           if (!this.isConnected) return;

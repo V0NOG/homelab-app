@@ -854,7 +854,7 @@
   // Only transform and opacity animate (Web Animations API, nothing left
   // behind afterwards), and prefers-reduced-motion turns it all off.
   const RMQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
-  const standalone = () => navigator.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  const standalone = () => Boolean(window.webkit?.messageHandlers?.atriumServerSettings) || navigator.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
   const EASE_IOS = 'cubic-bezier(.32, .72, 0, 1)';
   const EASE_MD = 'cubic-bezier(.2, 0, 0, 1)';
   const CHROME = '.tabbar, .anav, .mini, .amini, .fab, .shw, .toast, .txdim';
@@ -3592,6 +3592,9 @@
           row({ tile: ['list', '#0088ff'], t: 'Download history', s: 'Older downloads and recovery', chev: 1, go: 'history' }),
         ], { h: 'Advanced' });
       }
+      if (window.webkit?.messageHandlers?.atriumServerSettings) {
+        h += group([row({ icon: 'server', t: 'Change server', chev: 1, act: 'native-server-settings' })]);
+      }
       h += group([row({ tile: ['sparkle', '#ff2d55'], t: 'What’s new', v: 'v' + (window.PIMEDIA_ASSET_VERSION || ''), chev: 1, go: 'setupdates' })]);
       return h;
     },
@@ -4408,6 +4411,7 @@
         break;
       }
       case 'navunlink': API.navLinkDel().then(() => { refresh('navlink'); render(true); toast('Disconnected'); }).catch(e => toast(e.message || "Couldn't disconnect")); break;
+      case 'native-server-settings': window.webkit?.messageHandlers?.atriumServerSettings?.postMessage(null); break;
       case 'apk': location.href = '/downloads/homeport.apk'; break;
       case 'userena': API.adminUserEnabled(p.u, !!+p.on).then(() => { refresh('users'); render(true); toast(+p.on ? 'Turned on' : 'Turned off'); }).catch(e => toast(e.message || "Couldn't change it")); break;
       case 'tq': torrentOp(p); break;

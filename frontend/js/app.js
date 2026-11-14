@@ -51,7 +51,7 @@ window.PiMediaLoadEpubReader = async () => {
 
 function syncStandaloneModeClass() {
   const media = window.matchMedia?.('(display-mode: standalone)');
-  const standalone = Boolean(media?.matches || window.navigator.standalone);
+  const standalone = Boolean(media?.matches || window.navigator.standalone || window.webkit?.messageHandlers?.atriumServerSettings);
   document.documentElement.classList.toggle('is-standalone', standalone);
 }
 
@@ -144,7 +144,7 @@ document.addEventListener('alpine:init', () => {
       try {
         const ua = navigator.userAgent || '';
         const ios = /iphone|ipad|ipod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-        const standalone = navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)')?.matches;
+        const standalone = navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)')?.matches || window.webkit?.messageHandlers?.atriumServerSettings;
         return ios && !standalone && !/Homeport\//.test(ua) && localStorage.getItem('hl_install_hint_dismissed') !== '1';
       } catch (_) { return false; }
     })(),
@@ -275,7 +275,9 @@ document.addEventListener('alpine:init', () => {
       window.addEventListener('online', () => this._handleNetworkChange(true));
       window.addEventListener('offline', () => this._handleNetworkChange(false));
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && this.token && !this.offlineMode) this._loadActivityAlerts(false);
+        if (document.hidden) return;
+        if (window.webkit?.messageHandlers?.atriumServerSettings && this.offlineMode) this._handleNetworkChange(navigator.onLine !== false);
+        else if (this.token && !this.offlineMode) this._loadActivityAlerts(false);
       });
       window.addEventListener('touchstart', (event) => this._handleEdgeSwipeStart(event), { passive: true });
       window.addEventListener('touchend', (event) => this._handleEdgeSwipeEnd(event), { passive: true });
@@ -491,7 +493,7 @@ document.addEventListener('alpine:init', () => {
       if (!expiresAt) return;
       const delay = expiresAt - Date.now() - 5000;
       if (delay <= 0) {
-        this.logout('expired');
+        if (!window.webkit?.messageHandlers?.atriumServerSettings) this.logout('expired');
         return;
       }
       // setTimeout fires at once for delays over 2^31-1 ms (~24.8 days), so long
@@ -499,7 +501,10 @@ document.addEventListener('alpine:init', () => {
       const MAX_DELAY = 2147483647;
       this._authExpiryTimer = delay > MAX_DELAY
         ? setTimeout(() => this._scheduleAuthExpiry(), MAX_DELAY)
-        : setTimeout(() => this.logout('expired'), delay);
+        : setTimeout(() => {
+            if (window.webkit?.messageHandlers?.atriumServerSettings) this._loadMe();
+            else this.logout('expired');
+          }, delay);
     },
 
     showTab(tab) {

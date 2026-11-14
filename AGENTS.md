@@ -96,7 +96,7 @@ permission allowlist matches them.
   `<APP_USER_DATA_DIR>/_system/env_overrides.json`.
 - Homeport: id `com.v0nog.homeport`, Capacitor 8.5.3, minSdk 26. Signing uses the
   `HOMEPORT_*` GitHub secrets; the key lives only in `~/homeport-signing` on the Mac. Never
-  print or commit it. iOS has no app (no paid Apple account); iPhone/iPad use Add to Home Screen.
+  print or commit it. The Atrium iPhone preview is in `mobile/ios/`; see its README for Xcode and device setup.
 - Branches: `claude/<topic>` per PR, PRs into `main`. Agents can't delete branches; leave
   that to the owner.
 

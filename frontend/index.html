@@ -75,7 +75,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '692';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '693';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -220,6 +220,7 @@
       <span x-text="loading ? 'Signing in…' : 'Sign in'"></span>
     </button>
     <button type="button" class="pmAuthLink" @click="recovery=true; p=''; showPassword=false; err=''; $nextTick(() => $refs.recoveryTitle.focus())">Forgot password?</button>
+    <button type="button" class="gsLoginSwitch" x-show="window.webkit?.messageHandlers?.atriumServerSettings" x-cloak @click="window.webkit.messageHandlers.atriumServerSettings.postMessage(null)">Change server</button>
     <button type="button" class="gsLoginSwitch" x-show="/Homeport\//.test(navigator.userAgent)" x-cloak @click="window.location.href='https://localhost/?switch=1'">Use a different server</button>
   </form>
   <section class="loginBox pmAuthRecovery" x-show="checked && !needsSetup && recovery" x-cloak aria-labelledby="pmAuthRecoveryTitle">
@@ -9750,7 +9751,7 @@
 <script defer src="/js/shader.js?v=327"></script>
 <script defer src="/js/api.js?v=689"></script>
 <script defer src="/js/offline.js?v=691"></script>
-<script defer src="/js/app.js?v=689"></script>
+<script defer src="/js/app.js?v=693"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=689"></script>
 <script defer src="/js/views/torrents.js?v=689"></script>
@@ -9774,8 +9775,8 @@
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
 <script defer src="/js/youtube-recommendations.js?v=12"></script>
 <script defer src="/js/youtube-profile.js?v=5"></script>
-<script defer src="/js/watch-youtube.js?v=691"></script>
-<script defer src="/js/phone/pm3.js?v=691"></script>
+<script defer src="/js/watch-youtube.js?v=693"></script>
+<script defer src="/js/phone/pm3.js?v=693"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>

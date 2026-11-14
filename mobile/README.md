@@ -6,8 +6,8 @@ finds a PiMedia server (QR code, typed address, or `pimedia.local`), checks
 that it answers `/health` with `"app": "pimedia"`, and then opens PiMedia
 full screen. Nothing but the list of server addresses is stored on the phone.
 
-iPhone and iPad use PiMedia from Safari's **Add to Home Screen** instead,
-because shipping an iOS app needs a paid Apple Developer account.
+For the iPhone Xcode project and device setup, see [Atrium for iPhone](ios/README.md).
+The web app remains available through Safari's **Add to Home Screen**.
 
 ## How people get it
 
