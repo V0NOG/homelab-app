@@ -45,6 +45,7 @@
   const theme = () => (app()?.theme === 'light' ? 'light' : 'dark');
   const view = sel => { try { const el = document.querySelector(sel); return el && window.Alpine.$data(el); } catch { return null; } };
   document.documentElement.dataset.phonePlatform = S.plat;
+  document.documentElement.dataset.phoneGlass = S.glass;
   const ios = () => S.plat === 'ios';
   const phoneName = () => (ios() ? 'iPhone' : 'phone');
 
@@ -4439,7 +4440,12 @@
       case 'q': S.q = v; if (v) { runSearch(v); } render(true); focusSearch(); break;
       case 'theme': a$?.setTheme?.(v); render(true); break;
       case 'plat': S.plat = v; LS.set('plat', v); document.documentElement.dataset.phonePlatform = v; render(true); break;
-      case 'glass': S.glass = v; LS.set('glass', v); render(true); break;
+      case 'glass':
+        S.glass = v;
+        LS.set('glass', v);
+        document.documentElement.dataset.phoneGlass = v;
+        render(true);
+        break;
       case 'xftog': { const pp = store('previewPlayer'); pp?.setCrossfade?.(!pp.crossfade); render(true); break; }
       case 'homev': S.homeV = S.homeV === 'billboard' ? 'rows' : 'billboard'; LS.set('homeV', S.homeV); render(true); break;
       case 'dismisshint': a$?.dismissInstallHint?.(); render(true); break;

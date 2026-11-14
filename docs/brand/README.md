@@ -8,4 +8,4 @@ Branding appears in login/startup/setup, desktop sidebar and app switcher, brows
 
 Compatibility identifiers deliberately remain unchanged: `PiMedia*` JS globals, `PIMEDIA_ASSET_VERSION`, `X-PiMedia-*` HTTP headers, `hl_*` localStorage, `pimedia-*` offline databases/caches, `/health` app identifier, Docker service/image/container names, existing hosts, Jellyfin app key identity, package IDs and download URLs. Renaming these would risk installed clients or saved media. This is a product branding change, not an infrastructure migration.
 
-Release: frontend 699, shell cache v716. New asset query versions refresh branding while preserving offline media/artwork caches. Existing iOS Home Screen installations may still show the prior system-managed icon. Native Android icon changes ship in the signed Homeport APK.
+Release: frontend 700, shell cache v717. New asset query versions refresh branding while preserving offline media/artwork caches. Existing iOS Home Screen installations may still show the prior system-managed icon. Native Android icon changes ship in the signed Homeport APK.

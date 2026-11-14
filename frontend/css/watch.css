@@ -470,6 +470,57 @@ html.pm3-on .pmPlayer.pmPMinimized[data-ios] {
 .watch-mini-close { right: 6px; }
 .watch-mini-controls .watch-mini-playback { width: 44px; height: 44px; }
 .watch-mini-controls .watch-mini-playback svg { width: 20px; height: 20px; }
+
+/* The video player sits outside the phone layout's shadow root. */
+html.pm3-on .watch-mini-actions {
+  --mini-control-ink: #fff;
+  --mini-control-fill: #20202472;
+  --mini-control-rim: #ffffff46;
+  --mini-control-highlight: #ffffff60;
+  --mini-control-scrim: #0004;
+  --mini-control-filter: blur(5px) saturate(2.1) brightness(1.04);
+  --mini-control-radius: 50%;
+}
+html.pm3-on[data-theme="light"] .watch-mini-actions {
+  --mini-control-ink: #151515;
+  --mini-control-fill: #ffffffa6;
+  --mini-control-rim: #ffffff90;
+  --mini-control-highlight: #fffa;
+  --mini-control-scrim: #0003;
+}
+html.pm3-on[data-phone-platform="ios"][data-phone-glass="tinted"] .watch-mini-actions {
+  --mini-control-fill: #222224db;
+  --mini-control-filter: blur(22px) saturate(1.6);
+}
+html.pm3-on[data-phone-platform="ios"][data-phone-glass="tinted"][data-theme="light"] .watch-mini-actions {
+  --mini-control-fill: #ffffffd1;
+}
+html.pm3-on[data-phone-platform="android"] .watch-mini-actions {
+  --mini-control-fill: #33353a;
+  --mini-control-rim: transparent;
+  --mini-control-highlight: transparent;
+  --mini-control-filter: none;
+  --mini-control-radius: 14px;
+}
+html.pm3-on[data-phone-platform="android"][data-theme="light"] .watch-mini-actions {
+  --mini-control-fill: #e6e8ee;
+}
+html.pm3-on .watch-mini-actions[data-controls] .watch-mini-reveal {
+  background: var(--mini-control-scrim);
+}
+html.pm3-on .watch-mini-controls button {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--mini-control-radius);
+  border-color: var(--mini-control-rim);
+  color: var(--mini-control-ink);
+  background: var(--mini-control-fill);
+  box-shadow: inset 0 1px 1px var(--mini-control-highlight), 0 3px 12px #0004;
+  -webkit-backdrop-filter: var(--mini-control-filter);
+  backdrop-filter: var(--mini-control-filter);
+}
+html.pm3-on .watch-mini-controls .watch-mini-playback { width: 44px; height: 44px; }
+
 @media (prefers-reduced-motion: reduce) {
   .watch-mini-reveal, .watch-mini-controls, .watch-mini-controls button { transition: none; }
   .watch-mini-controls button:is(:hover, :active) { transform: none; }
