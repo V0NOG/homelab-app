@@ -469,7 +469,13 @@
   }
 
   /* ---------- navigation ---------- */
-  const TABS = [['home', 'Home', 'home'], ['watch', 'Watch', 'tv'], ['music', 'Music', 'note'], ['read', 'Read', 'book']];
+  const TABS = [
+    ['home', 'Home', 'home'],
+    ['watch', 'Watch', 'tv'],
+    ['music', 'Music', 'note'],
+    ['books', 'Books', 'book', 'read', { seg: 'books' }],
+    ['manga', 'Manga', 'manga', 'read', { seg: 'manga' }],
+  ];
   const rootOf = t => ({ home: 'home', watch: 'watch', music: 'music', read: 'read', search: 'search' })[t] || 'home';
   function stack(t) {
     t = t || S.tab;
@@ -768,21 +774,31 @@
     const hero = typeof d.hero === 'function' ? d.hero(p) : d.hero;
     return `<header class="atb${hero ? ' over' : ''}"><button class="ib"${act('back')} aria-label="Back">${ic('aback')}</button><div class="att">${esc(title)}</div><div class="aacts">${acts}</div></header>`;
   }
-  const enabledLibrary = key => app()?.mobileLibraryChoices?.[key] !== false;
+  function dockActiveKey(tab) {
+    if (tab !== 'read') return tab;
+    const shelf = selectedPageTab('read', stack(tab)[0].p);
+    return shelf === 'manga' ? 'manga' : 'books';
+  }
+
   function tabbar() {
-    const tabs = TABS.filter(([key]) => key === 'read'
-      ? enabledLibrary('books') || enabledLibrary('manga')
-      : enabledLibrary(key));
+    const choices = app()?.mobileDockChoices;
+    const tabs = TABS.filter(([key]) => key === 'home' || choices?.[key] !== false);
+    const activeKey = dockActiveKey(S.tab);
+    const buttons = tabs.map(([key, label, icon, route = key, params]) => {
+      const active = key === activeKey;
+      const glyph = ic(active ? icon + '-f' : icon);
+      return `<button type="button" class="${active ? 'on' : ''}"${act('tab:' + route, params)}${active ? ' aria-current="page"' : ''}>${ios() ? glyph : `<span class="ai">${glyph}</span>`}<span>${label}</span></button>`;
+    }).join('');
     if (ios()) {
       if (S.tab === 'search') {
-        const prev = tabs.find(t => t[0] === (S.prevTab || 'home')) || TABS[0];
+        const prev = TABS.find(([key]) => key === dockActiveKey(S.prevTab || 'home')) || TABS[0];
         return `<nav class="tabbar searching"><button class="tsq glass"${act('back')} aria-label="${prev[1]}">${ic(prev[2])}</button>` +
           `<label class="sfield glass">${ic('search')}<input class="sinput" data-search type="search" enterkeyhint="search" autocomplete="off" placeholder="Movies, music, books, manga" value="${esc(S.q)}">${S.q ? `<button class="sx"${act('q:')} aria-label="Clear">${ic('x')}</button>` : ''}</label></nav>`;
       }
-      return `<nav class="tabbar"><div class="tb glass n4">${tabs.map(([k, l, i]) => `<button class="${S.tab === k ? 'on' : ''}"${act('tab:' + k)}>${ic(S.tab === k ? i + '-f' : i)}<span>${l}</span></button>`).join('')}</div>` +
+      return `<nav class="tabbar"><div class="tb glass">${buttons}</div>` +
         `<button class="tsq glass"${act('tab:search')} aria-label="Search">${ic('search')}</button></nav>`;
     }
-    return `<nav class="anav">${tabs.map(([k, l, i]) => `<button class="${S.tab === k ? 'on' : ''}"${act('tab:' + k)}><span class="ai">${ic(S.tab === k ? i + '-f' : i)}</span><span>${l}</span></button>`).join('')}</nav>`;
+    return `<nav class="anav">${buttons}</nav>`;
   }
   function sheetHTML(n, p) {
     const f = SH[n];
@@ -1129,18 +1145,12 @@
     watchlib: { param: 'kind', options: [['movie', 'Movies'], ['series', 'TV shows']] },
     read: { param: 'seg', options: [['books', 'Books'], ['manga', 'Manga'], ['audio', 'Audiobooks']] },
   };
-  function pageTabOptions(r) {
-    const options = PAGE_TABS[r].options;
-    return r === 'read' ? options.filter(([key]) => enabledLibrary(key === 'audio' ? 'books' : key)) : options;
-  }
   function selectedPageTab(r, p) {
-    const { param } = PAGE_TABS[r];
-    const options = pageTabOptions(r);
-    return options.some(([key]) => key === p?.[param]) ? p[param] : options[0]?.[0];
+    const { param, options } = PAGE_TABS[r];
+    return options.some(([key]) => key === p?.[param]) ? p[param] : options[0][0];
   }
   function pageTabs(r, p) {
-    const options = pageTabOptions(r);
-    if (options.length <= 1) return '';
+    const { options } = PAGE_TABS[r];
     const active = r === 'dl' && app()?.offlineMode ? 'phone' : selectedPageTab(r, p);
     const index = options.findIndex(([key]) => key === active);
     return `<div class="pageTabs" role="group" aria-label="${r === 'read' ? 'Read collections' : r === 'dl' ? 'Download location' : 'Watch library'}"><div class="${ios() ? 'seg' : 'cbg'}" style="--tab-count:${options.length};--tab-index:${index}">${ios() ? '<i class="pageTabMarker" aria-hidden="true"></i>' : ''}${options.map(([key, label]) =>
@@ -1154,9 +1164,9 @@
     const c = cur();
     const config = PAGE_TABS[c.r];
     if (!ph || !config || S.sheet || (c.r === 'dl' && app()?.offlineMode)) return false;
-    const index = pageTabOptions(c.r).findIndex(([key]) => key === selectedPageTab(c.r, c.p));
-    const nextIndex = target ? pageTabOptions(c.r).findIndex(([key]) => key === target) : index + s;
-    const k = pageTabOptions(c.r)[nextIndex]?.[0];
+    const index = config.options.findIndex(([key]) => key === selectedPageTab(c.r, c.p));
+    const nextIndex = target ? config.options.findIndex(([key]) => key === target) : index + s;
+    const k = config.options[nextIndex]?.[0];
     if (!k) return false;
     settleMotion();
     const sc = ph.querySelector('.app:not(.txo) > .scroll');
@@ -1258,7 +1268,7 @@
         g.sc.scrollTop = g.nextScroll;
         cur().y = g.sc.scrollTop;
       }
-      if (g.dirty || !current || (accepted && !g.keepPanes)) render(current);
+      if (g.dirty || !current || accepted) render(current);
     };
     if (!g.animate || remaining < 1) { finish(); return; }
     const options = { duration, easing: 'cubic-bezier(.22,.78,.24,1)', fill: 'both' };
@@ -1277,8 +1287,8 @@
     const c = cur();
     const config = PAGE_TABS[c.r];
     if (drag || !config || (c.r === 'dl' && app()?.offlineMode)) return;
-    const next = pageTabOptions(c.r).findIndex(([key]) => key === k);
-    const current = pageTabOptions(c.r).findIndex(([key]) => key === selectedPageTab(c.r, c.p));
+    const next = config.options.findIndex(([key]) => key === k);
+    const current = config.options.findIndex(([key]) => key === selectedPageTab(c.r, c.p));
     if (next < 0 || next === current) return;
     if ((c.r === 'read' || canAnimate()) && pageStart(Math.sign(next - current), k)) { pageEnd(false, true); return; }
     c.p = { ...c.p, [config.param]: k };
@@ -1294,13 +1304,13 @@
     const hero = typeof d.hero === 'function' ? d.hero(p) : d.hero;
     const root = !!d.root;
     let main;
-    const localKind = app()?.offlineMode && !d.imm && !['youtube', 'offline', 'dl'].includes(r) ? ({
+    const localKind = app()?.offlineMode && !d.imm && !['youtube', 'offline', 'dl', 'bell'].includes(r) ? ({
       watch: 'video', music: 'music', read: 'read', search: 'all',
     })[S.tab] : '';
     try {
       if (localKind === 'read' && r === 'read') {
         const active = selectedPageTab(r, p);
-        main = pageTabOptions('read').map(([key]) =>
+        main = PAGE_TABS.read.options.map(([key]) =>
           `<div class="pagePane" data-shelf="${key}"${key === active ? '' : ' inert'}>${savedWorkspaceRows({ books: 'book', audio: 'audio', manga: 'manga' }[key])}</div>`).join('');
       } else if (localKind) {
         main = savedWorkspaceRows(r === 'watchlib' ? selectedPageTab(r, p) : localKind === 'read' ? 'all' : localKind);
@@ -1309,7 +1319,7 @@
         const active = selectedPageTab(r, p);
         // Keep the shelves mounted so the first move doesn't build and lay
         // out another library, and settling doesn't replace the artwork.
-        main = pageTabOptions('read').map(([key]) => {
+        main = PAGE_TABS.read.options.map(([key]) => {
           let content;
           try { content = d.body({ ...p, seg: key }); }
           catch (e) { console.error('[pm3]', r, key, e); content = errState(); }
@@ -1489,7 +1499,7 @@
   }
   function keepReading() {
     const d = val('dash');
-    const cont = ((d && d.continue_items) || []).filter(x => (x.kind === 'manga' && enabledLibrary('manga')) || (x.kind === 'book' && enabledLibrary('books')));
+    const cont = ((d && d.continue_items) || []).filter(x => x.kind === 'manga' || x.kind === 'book');
     if (!cont.length) return '';
     return H('Keep reading', { go: 'read' }) + rail(cont.map((it, i) =>
       `<div class="bc"${B + act('opencont', { i })}><div class="bw">${img(it.kind === 'manga' ? mangaCover(it) : (it.cover_url || it.coverUrl), 'bci', it.title)}</div><div class="pt">${esc(it.title)}</div><div class="ps">${esc(it.subtitle || (it.kind === 'manga' ? 'Manga' : 'Book'))}</div></div>`).join(''), 'books');
@@ -1509,20 +1519,20 @@
         if (a?.installHintOpen) {
           h += `<div class="pad">${banner({ k: 'info', ic: 'phone', t: 'Add PiMedia to your Home Screen', s: 'Tap Share, then Add to Home Screen. It opens full screen like an app.', b: btn('OK', { sm: 1, k: softK(), act: 'dismisshint' }) })}</div>`;
         }
-        if (enabledLibrary('watch') && S.homeV === 'billboard' && cont[0]) h += `<div class="pad">${billboard(cont[0], 'Resume')}</div>`;
+        if (S.homeV === 'billboard' && cont[0]) h += `<div class="pad">${billboard(cont[0], 'Resume')}</div>`;
         h += needsYou();
         const contRest = S.homeV === 'billboard' ? cont.slice(1) : cont;
-        if (enabledLibrary('watch') && contRest.length) h += H('Continue watching', { go: 'watch' }) + rail(contRest.map(contCard).join(''), 'wide');
+        if (contRest.length) h += H('Continue watching', { go: 'watch' }) + rail(contRest.map(contCard).join(''), 'wide');
         h += keepReading();
         const audio = items(val('audio')).map((it, i) => [it, i]).filter(([it]) => { const p = audioPct(it); return p > 0 && p < 100; });
-        if (enabledLibrary('books') && audio.length) h += H('Continue listening', { go: 'read', p: { seg: 'audio' } }) + rail(audio.slice(0, 8).map(([it, i]) => audioCard(it, i, { sub: `${audioPct(it)}% listened` })).join(''), 'sq');
+        if (audio.length) h += H('Continue listening', { go: 'read', p: { seg: 'audio' } }) + rail(audio.slice(0, 8).map(([it, i]) => audioCard(it, i, { sub: `${audioPct(it)}% listened` })).join(''), 'sq');
         const albums = items(val('naviAlbums'));
-        if (enabledLibrary('music') && albums.length) h += H('New in Music', { go: 'music' }) + rail(albums.slice(0, 10).map(albumCard).join(''), 'sq');
+        if (albums.length) h += H('New in Music', { go: 'music' }) + rail(albums.slice(0, 10).map(albumCard).join(''), 'sq');
         const movies = rowsBy('movies'), shows = rowsBy('shows');
-        if (enabledLibrary('watch') && movies.length) h += H('New movies', { go: 'watchlib', p: { kind: 'movie' } }) + rail(movies.slice(0, 12).map(x => poster(x)).join(''), 'posters');
-        if (enabledLibrary('watch') && shows.length) h += H('New episodes', { go: 'watchlib', p: { kind: 'series' } }) + rail(shows.slice(0, 12).map(x => poster(x)).join(''), 'posters');
+        if (movies.length) h += H('New movies', { go: 'watchlib', p: { kind: 'movie' } }) + rail(movies.slice(0, 12).map(x => poster(x)).join(''), 'posters');
+        if (shows.length) h += H('New episodes', { go: 'watchlib', p: { kind: 'series' } }) + rail(shows.slice(0, 12).map(x => poster(x)).join(''), 'posters');
         const manga = items(val('manga')).map((m, i) => [m, i]).filter(([m]) => Number(m.unread_count) > 0);
-        if (enabledLibrary('manga') && manga.length) h += H('New chapters', { go: 'read', p: { seg: 'manga' } }) + rail(manga.slice(0, 10).map(([m, i]) => mangaCard(m, i)).join(''), 'books');
+        if (manga.length) h += H('New chapters', { go: 'read', p: { seg: 'manga' } }) + rail(manga.slice(0, 10).map(([m, i]) => mangaCard(m, i)).join(''), 'books');
         if (!h.replace(/<[^>]+>/g, '').trim()) {
           return empty({ ic: 'tv', t: 'Nothing here yet', s: 'When something is added to PiMedia, it shows up here. Start with a movie or show you want.', b: btn('Find something to watch', { go: 'find' }) });
         }
@@ -1534,7 +1544,9 @@
     tab: 'any', large: 'Notifications', title: 'Notifications',
     acts: () => [{ txt: 'Activity', go: 'activity' }],
     body() {
-      return gate(['notes'], 'list', 'notifications', () => {
+      const enable = typeof Notification !== 'undefined' && Notification.permission === 'default'
+        ? `<div class="pad">${btn('Allow device notifications', { act: 'phone-notification-permission' })}</div>` : '';
+      return enable + gate(['notes'], 'list', 'notifications', () => {
         const list = items(val('notes'));
         if (!list.length) return empty({ ic: 'bell', t: 'No notifications', s: 'You get one when a download finishes, a new chapter is out, or something needs you.' });
         return group(list.slice(0, 40).map(n => row({ tile: [n.severity === 'bad' || n.severity === 'warn' ? 'warn' : 'bell', n.severity === 'bad' ? '#ff383c' : n.severity === 'warn' ? '#ff8d28' : '#0088ff'], t: n.title || 'Update', s: [n.message, ago(n.ts || n.created_at)].filter(Boolean).join(' · ') })));
@@ -2232,7 +2244,7 @@
       ], { h: 'Style', f: 'Picked automatically from your phone. Change it if you prefer the other look.' });
       if (ios()) h += group([row({ t: 'Clear', s: 'More see-through. Looks best over artwork.', right: S.glass === 'clear' ? ic('check', 'tick') : '', act: 'glass:clear' }), row({ t: 'Tinted', s: 'More solid. Easier to read.', right: S.glass === 'tinted' ? ic('check', 'tick') : '', act: 'glass:tinted' })], { h: 'Liquid Glass' });
       h += group([row({ t: 'Big artwork at the top', s: 'On Home and Watch', toggle: S.homeV === 'billboard', act: 'homev' })]);
-      h += group([row({ t: 'Visible libraries', chev: 1, act: 'phone-setup' })]);
+      h += group([row({ t: 'Dock shortcuts', chev: 1, act: 'phone-setup' })]);
       h += group([row({ t: 'Use the classic phone layout', s: 'Switch back to the previous design. Add ?pm3=1 to the address to return.', act: 'optout' })]);
       return h;
     },
@@ -3620,7 +3632,7 @@
     },
   };
 
-  const NOTIF_ROWS = [['browser_notifications', 'Phone notifications', 'Alerts for finished downloads, reviews and failed imports.'], ['downloads_complete', 'Downloads complete', 'Quiet notices when downloads or imports finish.'], ['failed_imports', 'Failed imports', 'Import failures on Home.'], ['books_sent', 'Books sent', 'Kindle and Kobo sends.'], ['nas_warnings', 'Storage warnings', 'Low space or a missing media drive.'], ['duplicate_scans', 'Duplicate scans', 'Cleanup findings and stuck scans.']];
+  const NOTIF_ROWS = [['downloads_complete', 'Downloads complete', 'Quiet notices when downloads or imports finish.'], ['failed_imports', 'Failed imports', 'Import failures on Home.'], ['books_sent', 'Books sent', 'Kindle and Kobo sends.'], ['nas_warnings', 'Storage warnings', 'Low space or a missing media drive.'], ['duplicate_scans', 'Duplicate scans', 'Cleanup findings and stuck scans.']];
   const REC_MODES = [['rediscover', 'Rediscover old library', 'Things you have but haven’t watched in a while'], ['popular_missing', 'Popular but missing', 'Well-liked titles you don’t have yet'], ['genre_mood', 'Genre mood', 'Stick to one genre or mood']];
   const SCH_ROWS = [['storage_scan_hours', 'Storage scan'], ['duplicate_scan_hours', 'Duplicate scan'], ['recommendation_refresh_hours', 'Recommendations'], ['navidrome_scan_hours', 'Navidrome scan']];
   const MAINT = [['storage_scan', 'Scan storage', 'disk'], ['duplicate_scan', 'Find duplicates', 'swap'], ['recommendations_refresh', 'Refresh recommendations', 'sparkle'], ['jellyfin_scan', 'Rescan Jellyfin', 'film'], ['navidrome_scan', 'Rescan Navidrome', 'note'], ['audiobookshelf_scan', 'Rescan Audiobookshelf', 'lyrics']];
@@ -3837,9 +3849,8 @@
       if (p.k === 'sched') run = API.automationSchedulesSave(body);
       else if (p.k === 'recprefs') run = API.recommendationPreferencesSave(body);
       else {
-        const a = app();
-        run = Promise.resolve(a && a.setBrowserNotificationsPreference ? a.setBrowserNotificationsPreference(!!body.browser_notifications) : body.browser_notifications)
-          .then(ok => { body.browser_notifications = !!ok; return API.notificationPreferencesSave(body); });
+        delete body.browser_notifications;
+        run = API.notificationPreferencesSave(body);
       }
       run.then(r => { D[p.k] = { status: 'ok', v: r || body, t: Date.now() }; delete S.ui['dr_' + p.k]; render(true); toast('Saved'); window.dispatchEvent(new CustomEvent('pimedia:activity-refresh')); })
         .catch(e => toast(e.message || "Couldn't save"));
@@ -4036,6 +4047,7 @@
     switch (k) {
       case 'noop': break;
       case 'phone-setup': a$?.editPhoneSetup(); break;
+      case 'phone-notification-permission': a$?.requestPhoneNotificationPermission().then(() => render(true)); break;
       case 'toastgo': { const t = S.toast; S.toast = null; clearTimeout(toastTimer); render(true); if (t && t.run) t.run(); break; }
       case 'back': if (cur().r === 'youtube' && scroller()?.querySelector('pm-youtube')?.backWithinYouTube()) break; if (!back()) switchTab('home'); break;
       case 'close': back(); break;
@@ -4363,7 +4375,7 @@
 
       case 'pagetab': pageTabGo(v); break;
       case 'ui': { const [key, ...val2] = v.split(':'); S.ui[key] = val2.join(':'); closeSheet(); render(true); break; }
-      case 'tab': switchTab(v); break;
+      case 'tab': switchTab(v, el?.dataset.p ? p : undefined); break;
       case 'q': S.q = v; if (v) { runSearch(v); } render(true); focusSearch(); break;
       case 'theme': a$?.setTheme?.(v); render(true); break;
       case 'plat': S.plat = v; LS.set('plat', v); document.documentElement.dataset.phonePlatform = v; render(true); break;
@@ -4908,8 +4920,6 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     }
     if (S.classic && !force) return;
     if (force) S.classic = null;
-    const hiddenTab = S.tab === 'read' ? !enabledLibrary('books') && !enabledLibrary('manga') : !enabledLibrary(S.tab);
-    if (hiddenTab) S.tab = 'home';
     if (!S.on) setOn(true);
     else render(true);
   }
@@ -4932,7 +4942,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
       window.Alpine.effect(() => {
         const s = window.Alpine.store('app');
         // Touch the fields that should switch or redraw the layout.
-        void [s.authed, s.token, s.offlineMode, s.theme, s.themePreference, s.isAdmin, s.user, s.installHintOpen, s.mobileSetupOpen, s.mobileLibraryChoices];
+        void [s.authed, s.token, s.offlineMode, s.theme, s.themePreference, s.isAdmin, s.user, s.installHintOpen, s.mobileSetupOpen, s.mobileDockChoices];
         Promise.resolve().then(() => { if (s.token) { try { API.watchArtCookie(); } catch { /* old api */ } } sync(); });
       });
       window.Alpine.effect(() => {

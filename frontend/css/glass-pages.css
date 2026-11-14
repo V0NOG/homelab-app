@@ -883,7 +883,6 @@ html.gs-glass .mangaDetailCinemaPage .torrentManualSearch input::placeholder { c
   .pmPhoneSetupList label + label { border-top: 1px solid var(--pm-auth-border); }
   .pmPhoneSetupList small { display: block; margin-top: 3px; }
   .pmPhoneSetupIcon { background: #2875e6; color: white; border-radius: 8px; display: grid; place-items: center; width: 30px; height: 30px; }
-  .pmPhoneSetupIcon.alerts { background: #d63639; }
   .pmPhoneSetupIcon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .pmPhoneSetupList input {
     appearance: none; display: block; width: 46px; height: 27px; margin: 0; border-radius: 30px;

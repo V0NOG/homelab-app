@@ -1,4 +1,5 @@
 const PiMediaScriptLoads = new Map();
+const PIMEDIA_PHONE_LAYOUT = '(max-width: 700px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) and (max-width: 1000px)';
 
 // Line icons for the phone Settings list, keyed by settings section.
 const PiMediaSettingIcons = {apps:'<svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',account:'<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',ereaders:'<svg viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M9 6.5h6M9 10h6M9 13.5h4"/></svg>',health:'<svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg>',storage:'<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>',library:'<svg viewBox="0 0 24 24"><path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="m16 5 3.5-1 2 15.5-3.5 1z"/></svg>',manga:'<svg viewBox="0 0 24 24"><path d="M2 5h7a3 3 0 0 1 3 3v12a2.5 2.5 0 0 0-2.5-2.5H2zM22 5h-7a3 3 0 0 0-3 3v12a2.5 2.5 0 0 1 2.5-2.5H22z"/></svg>',navidrome:'<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',help:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg>'};
@@ -196,28 +197,30 @@ document.addEventListener('alpine:init', () => {
     pendingSettingsSection: '',
 
     mobileSetupOpen: false,
-    mobileSetupChoices: { watch: true, music: true, books: true, manga: true, notifications: false },
-    mobileLibraryChoices: {},
+    mobileSetupChoices: { watch: true, music: true, books: true, manga: true },
+    mobileDockChoices: {},
 
     loadPhonePreferences() {
-      try { this.mobileLibraryChoices = JSON.parse(localStorage.getItem('hl_phone_libraries:' + API.cacheIdentity()) || '{}') || {}; }
-      catch { this.mobileLibraryChoices = {}; }
+      this.mobileDockChoices = {};
+      try {
+        // Keep the existing saved choices from the first-run screen.
+        const choices = JSON.parse(localStorage.getItem('hl_phone_libraries:' + API.cacheIdentity()));
+        for (const key of Object.keys(this.mobileSetupChoices)) {
+          if (typeof choices?.[key] === 'boolean') this.mobileDockChoices[key] = choices[key];
+        }
+      } catch {}
     },
 
     editPhoneSetup() {
       this.mobileSetupChoices = { watch: true, music: true, books: true, manga: true,
-        ...this.mobileLibraryChoices, notifications: this.browserNotifications };
+        ...this.mobileDockChoices };
       this.mobileSetupOpen = true;
     },
 
     savePhoneSetup() {
-      const { notifications, ...libraries } = this.mobileSetupChoices;
-      this.mobileLibraryChoices = libraries;
-      try { localStorage.setItem('hl_phone_libraries:' + API.cacheIdentity(), JSON.stringify(libraries)); } catch {}
+      this.mobileDockChoices = { ...this.mobileSetupChoices };
+      try { localStorage.setItem('hl_phone_libraries:' + API.cacheIdentity(), JSON.stringify(this.mobileDockChoices)); } catch {}
       this.mobileSetupOpen = false;
-      if (this.offlineMode || notifications === this.browserNotifications) return;
-      this.setBrowserNotificationsPreference(notifications).then(enabled =>
-        API.notificationPreferencesSave({ browser_notifications: enabled })).catch(() => {});
     },
 
     // Theme — reactive so glass switcher + bindings update
@@ -265,7 +268,7 @@ document.addEventListener('alpine:init', () => {
       });
       this.applyTheme();
       this.loadPhonePreferences();
-      window.matchMedia('(max-width: 700px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) and (max-width: 1000px)')
+      window.matchMedia(PIMEDIA_PHONE_LAYOUT)
         .addEventListener('change', ({ matches }) => { if (!matches) this.mobileSetupOpen = false; });
       this.browserOnline = navigator.onLine !== false;
       this.offlineMode = !this.browserOnline;
@@ -440,8 +443,8 @@ document.addEventListener('alpine:init', () => {
       this._scheduleAuthExpiry();
       try { localStorage.setItem('hl_last_username', username); } catch {}
       this.loadPhonePreferences();
-      if (window.matchMedia('(max-width: 700px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) and (max-width: 1000px)').matches
-          && !Object.keys(this.mobileLibraryChoices).length) this.editPhoneSetup();
+      if (window.matchMedia(PIMEDIA_PHONE_LAYOUT).matches
+          && !Object.keys(this.mobileDockChoices).length) this.editPhoneSetup();
       this.authNotice = '';
       await this._loadMe();
       window.dispatchEvent(new CustomEvent('pimedia:auth-changed', { detail: { username: this.user?.username || username } }));
@@ -466,7 +469,7 @@ document.addEventListener('alpine:init', () => {
       this._authExpiryTimer = null;
       this.token = '';
       this.mobileSetupOpen = false;
-      this.mobileLibraryChoices = {};
+      this.mobileDockChoices = {};
       this.user = null;
       this.role = '';
       this.isAdmin = false;
@@ -1148,8 +1151,16 @@ document.addEventListener('alpine:init', () => {
       return this.browserNotifications;
     },
 
+    async requestPhoneNotificationPermission() {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        try { await Notification.requestPermission(); } catch {}
+        this.notificationPermission = Notification.permission;
+      }
+    },
+
     async showBrowserNotification(title, body = '', options = {}) {
-      if (!this.browserNotifications || this.notificationPermission !== 'granted') return;
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      if (!window.matchMedia(PIMEDIA_PHONE_LAYOUT).matches && !this.browserNotifications) return;
       const payload = {
         body,
         tag: options.tag || `pimedia-${Date.now()}`,

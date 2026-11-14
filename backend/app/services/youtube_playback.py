@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 import signal
+import socket
 import time
 import struct
 from collections import OrderedDict
@@ -164,12 +165,18 @@ async def _resolve(binary: str, video_id: str, height: int) -> dict:
             raise restricted_video("This YouTube video is for channel members.")
         if b"private video" in diagnostic:
             raise restricted_video("This YouTube video is private.")
-        reason = next((name for marker, name in (
-            (b"sign in", "sign-in required"), (b"requested format", "no compatible formats"),
-            (b"not available", "unavailable"), (b"timed out", "upstream timeout"),
-        ) if marker in diagnostic), "extraction failed")
-        logger.info("YouTube playback %s: %s", video_id, reason)
-        raise HTTPException(422, "PiMedia couldn't stream this YouTube video.")
+        if b"requested format" in diagnostic:
+            logger.info("YouTube playback %s: no compatible formats", video_id)
+            raise HTTPException(422, "YouTube did not offer a compatible stream for this video.")
+        if b"sign in to confirm" in diagnostic and b"bot" in diagnostic:
+            logger.info("YouTube playback %s: upstream verification required", video_id)
+            raise HTTPException(502, detail={"code": "YOUTUBE_UPSTREAM_CHECK",
+                                            "message": "YouTube asked PiMedia’s server to verify its connection."})
+        if any(marker in diagnostic for marker in (b"timed out", b"temporary failure", b"connection reset")):
+            logger.info("YouTube playback %s: resolver network failure", video_id)
+            raise HTTPException(504, "PiMedia timed out getting the video’s stream from YouTube.")
+        logger.info("YouTube playback %s: extraction failed", video_id)
+        raise HTTPException(422, "PiMedia couldn’t get a stream for this YouTube video.")
     try:
         info = json.loads(output)
     except ValueError as exc:
@@ -189,8 +196,6 @@ async def _get(client: httpx.AsyncClient, url: str, headers: dict, *, stream=Fal
         try:
             response = await client.send(request, stream=True)
         except (httpx.ConnectTimeout, httpx.ReadError, httpx.RemoteProtocolError):
-            if not stream:
-                raise
             # A CDN can close an idle connection before sending any bytes.
             response = await client.send(client.build_request("GET", request.url, headers=headers), stream=True)
         if response.is_redirect and (target := response.headers.get("location")):
@@ -275,6 +280,14 @@ def _source_id(formats: list) -> str:
     return hashlib.sha256(repr(parts).encode()).hexdigest()[:24]
 
 
+def _is_dns_failure(error: BaseException) -> bool:
+    while error is not None:
+        if isinstance(error, socket.gaierror):
+            return True
+        error = error.__cause__ or error.__context__
+    return False
+
+
 async def _load_source(key: tuple[str, str, int], avoid: str = ""):
     try:
         info = await _resolve(*key)
@@ -324,6 +337,10 @@ async def _load_source(key: tuple[str, str, int], avoid: str = ""):
         except TimeoutError as exc:
             raise HTTPException(504, "YouTube took too long to start.") from exc
         if failures and all(isinstance(exc, httpx.ConnectError) for exc in failures):
+            if all(_is_dns_failure(exc) for exc in failures):
+                logger.info("YouTube playback %s: media hostname could not resolve", key[1])
+                raise HTTPException(502, detail={"code": "YOUTUBE_MEDIA_DNS",
+                                                "message": "PiMedia’s server could not resolve YouTube’s video addresses."}) from error
             raise HTTPException(502, "PiMedia could not connect to YouTube’s video servers.") from error
         raise HTTPException(502, "YouTube offered streams, but none delivered playable media.") from error
     finally:
