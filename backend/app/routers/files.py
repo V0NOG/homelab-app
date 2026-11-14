@@ -609,7 +609,8 @@ async def create_browser_video_link(req: Request):
     if not (mimetypes.guess_type(target.name)[0] or "").startswith("video/") and target.suffix.lower() not in {".mkv", ".avi", ".wmv", ".mp4", ".m4v", ".mov", ".webm", ".ts", ".m2ts"}:
         raise HTTPException(status_code=400, detail="Path is not a supported video file")
     probe = await _probe_browser_video(target)
-    direct = False
+    direct = (body.get("prefer_compatible_mp4") is True and target.suffix.lower() == ".mp4"
+              and probe.get("browser_playable") is True)
     payload = {
         "sub": claims.get("sub") or "unknown",
         "role": claims.get("role") or "",
@@ -630,7 +631,7 @@ async def create_browser_video_link(req: Request):
         "filename": filename,
         "content_type": content_type or "video/mp4",
         "already_playable": direct,
-        "force_transcoded": True,
+        "force_transcoded": not direct,
         "probe": probe,
         "expires_in": 21600,
     })

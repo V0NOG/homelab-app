@@ -899,6 +899,7 @@ function mangaView() {
       this.persistReaderPage(chapter, pageIndex);
       if (!this.selected) return;
       this.rememberLastRead(chapter, pageIndex);
+      if (Alpine.store('app')?.offlineMode || navigator.onLine === false) return;
       try {
         const data = await API.mangaRecordHistory(this.selected, chapter, Math.max(0, Number(pageIndex) || 0));
         const historyItem = data.item;
