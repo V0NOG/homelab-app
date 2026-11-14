@@ -222,7 +222,7 @@ def test_frontend_login_timeout_network_errors_and_loading_cleanup():
     assert "code: 'NETWORK_ERROR'" in api
     assert "if(this.loading||!this.u||!this.p)return;" in html
     assert "finally{ this.loading=false; }" in html
-    assert "Incorrect username or password." in html
+    assert "That password didn’t work" in html
 
 
 def test_books_and_audiobooks_recommendation_endpoints_are_authenticated(monkeypatch):

@@ -56,7 +56,7 @@
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
   <link rel="stylesheet" href="/css/glass-sweep.css?v=6" />
   <link rel="stylesheet" href="/css/glass.css?v=18" />
-  <link rel="stylesheet" href="/css/glass-pages.css?v=22" />
+  <link rel="stylesheet" href="/css/glass-pages.css?v=23" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=26" />
   <link rel="stylesheet" href="/css/watch.css?v=19" />
@@ -69,7 +69,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '679';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '680';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -95,7 +95,7 @@
          catch(e){
            if(e?.code==='TIMEOUT') this.err='Login timed out. Check PiMedia, Jellyfin and your network path.';
            else if(e?.code==='NETWORK_ERROR') this.err='Network error. Check that this address can reach PiMedia.';
-           else if(e?.status===401) this.err='Incorrect username or password.';
+           else if(e?.status===401) this.err='That password didn’t work';
            else this.err=e.message||'Login failed';
          }
          finally{ this.loading=false; }
@@ -174,12 +174,21 @@
       <img src="/img/logo.svg" alt="PiMedia" class="logo-img" style="width:44px;height:44px;border-radius:14px;" />
       <div>
         <h1>PiMedia</h1>
-        <div class="sub">Sign in to your media library</div>
+        <div class="sub"><span class="pmAuthDarkCopy">Sign in to your media library</span><span class="pmAuthLightCopy">Sign in with your Jellyfin account</span></div>
       </div>
     </div>
     <div class="mini" x-show="$store.app.authNotice"
          style="color:var(--orange);min-height:18px;margin-bottom:10px;"
          x-text="$store.app.authNotice"></div>
+    <div class="pmAuthError" role="alert" x-show="err" x-cloak>
+      <strong x-text="err"></strong>
+      <small x-show="err === 'That password didn’t work'">Use the same password as Jellyfin.</small>
+    </div>
+    <div class="pmAuthServer">
+      <span aria-hidden="true">▤</span>
+      <div><strong x-text="location.host"></strong><small>Current PiMedia server</small></div>
+    </div>
+    <div class="pmAuthFields">
     <div class="field">
       <label class="mini" for="loginUsername">Username</label>
       <input id="loginUsername" name="username" x-model="u" type="text" placeholder="Jellyfin username"
@@ -191,7 +200,7 @@
              autocomplete="current-password" />
       <button type="button" class="pmAuthLink pmAuthShow" @click="showPassword=!showPassword" :aria-pressed="showPassword" x-text="showPassword ? 'Hide' : 'Show'"></button>
     </div>
-    <div class="mini" role="alert" x-show="err" style="color:var(--red);margin-bottom:8px;" x-text="err"></div>
+    </div>
     <button type="submit" class="btn primary" style="width:100%;margin-top:16px;padding:10px 14px;font-size:16px;justify-content:center;"
             :disabled="loading" :class="{'is-loading': loading}" :aria-busy="loading">
       <span class="spinner sm" x-show="loading" aria-hidden="true"></span>

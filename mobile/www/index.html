@@ -72,17 +72,17 @@
   </section>
 
   <section class="card" id="connect" hidden>
-    <h2>Connect to your server</h2>
+    <h2>Find your server</h2>
     <p>Open PiMedia on a computer and go to <b>Settings → Connect the app</b> to show a QR code, or type the address you use in the browser.</p>
 
     <div class="found" id="found" hidden>
-      <span><strong>PiMedia found on this network</strong><small id="foundUrl"></small></span>
+      <span><strong>Found on your Wi-Fi</strong><small id="foundUrl"></small></span>
       <button class="primary" id="useFound" type="button">Connect</button>
     </div>
 
     <button class="primary" id="scan" type="button">Scan QR code</button>
     <form id="form" class="servers" novalidate>
-      <label>Server address<input id="address" inputmode="url" autocapitalize="none" autocomplete="url" spellcheck="false" placeholder="192.168.1.20:8009 or pimedia.local"></label>
+      <label>Type an address<input id="address" inputmode="url" autocapitalize="none" autocomplete="url" spellcheck="false" placeholder="192.168.1.20:8009 or pimedia.local"></label>
       <button class="ghost" type="submit" id="connectBtn">Connect</button>
     </form>
     <p class="error" id="error" role="alert" hidden></p>

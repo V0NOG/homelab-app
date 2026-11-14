@@ -874,3 +874,28 @@ html.gs-glass .mangaDetailCinemaPage .torrentManualSearch input::placeholder { c
   .loginScreen .pmAuthRecovery > img { margin-inline: auto; }
   html[data-phone-platform="android"] .loginScreen input:not([type="checkbox"]) { border-radius: 12px; }
 }
+
+.pmAuthLightCopy, .pmAuthServer { display: none; }
+.pmAuthError { display: grid; gap: 4px; padding: 12px 14px; margin-bottom: 12px; border-radius: 14px; color: var(--red); }
+.pmAuthError small { color: var(--text-3); }
+@media (max-width: 700px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
+  html.gs-glass[data-theme="light"] .loginScreen { background: #f2f2f7; }
+  html[data-theme="light"] .loginScreen:has(.loginBox:not([style*="display: none"]))::before { display: none; }
+  html.gs-glass[data-theme="light"] .loginScreen .loginBox { background: transparent; border: 0; padding-inline: 0; }
+  html[data-theme="light"] .loginBox .pmAuthDarkCopy { display: none; }
+  html[data-theme="light"] .loginBox .pmAuthLightCopy { display: inline; }
+  html[data-theme="light"] .loginBox .pmAuthServer { display: flex; align-items: center; gap: 12px; }
+  html[data-theme="light"] .loginBox :is(.pmAuthServer, .pmAuthFields, .pmAuthError) {
+    background: #fff; border-radius: 18px; margin-bottom: 12px;
+  }
+  .pmAuthServer { padding: 12px 16px; font-size: 14px; }
+  .pmAuthServer > span { color: var(--pm-auth-link); font-size: 20px; }
+  .pmAuthServer small { display: block; color: var(--pm-auth-muted); }
+  html[data-theme="light"] .loginBox .pmAuthFields .field {
+    position: relative; display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center;
+    margin: 0; padding-inline: 14px; gap: 6px;
+  }
+  html[data-theme="light"] .loginBox .pmAuthFields .field + .field { border-top: 1px solid #1c1c1e13; }
+  html[data-theme="light"] .loginBox .pmAuthFields label { margin: 0; color: var(--pm-auth-text); }
+  html.gs-glass[data-theme="light"] .loginBox .pmAuthFields input { background: transparent; border: 0; box-shadow: none; padding-inline-start: 0; }
+}
