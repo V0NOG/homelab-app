@@ -788,15 +788,17 @@
       : `<div class="shh"><div class="sht">${esc(s.title || '')}</div>${s.right || ''}</div>`;
     return `<div class="shw${S.sheet === shownSheet ? ' still' : ''}"><div class="scrim"${act('close')}></div><div class="sheet ${s.size || 'med'}${s.cls ? ' ' + s.cls : ''}"><div class="grab"></div>${head}<div class="shb">${s.body}</div></div></div>`;
   }
+  const dismissedDownloadNotices = new Set();
+  let downloadNoticeSwipe;
   function downloadNoticeHTML() {
-    const jobs = deviceDownloadJobs().filter(job => job.status === 'active' || job.status === 'queued');
+    const jobs = deviceDownloadJobs().filter(job => !dismissedDownloadNotices.has(job.id) && ['active', 'queued'].includes(job.status));
     if (!jobs.length) return '';
     const job = jobs[0];
     const progress = Math.round(pct(job.progress || 0));
     const kind = job.kind === 'audiobook' ? 'audio' : job.kind;
     const icon = OFF_K[kind]?.[0] || 'dl';
     const art = job.artwork ? img(job.artwork, 'downloadNoticeArt', '') : `<span class="downloadNoticeArt">${ic(icon)}</span>`;
-    return `<button type="button" class="toast downloadNotice ${ios() ? 'glass' : ''}"${go('dl', { segment: 'phone' })}
+    return `<button type="button" data-download-notice="${esc(job.id)}" class="toast downloadNotice ${ios() ? 'glass' : ''}"${go('dl', { segment: 'phone' })}
       aria-label="Open offline downloads: ${esc(job.title)}${progress > 1 ? ', ' + progress + '%' : ''}">
       ${art}<span class="downloadNoticeText"><strong>${esc(job.title)}</strong><small>${esc(job.subtitle || 'Preparing download')}${jobs.length > 1 ? ' · +' + (jobs.length - 1) : ''}</small>
       ${bar(progress, { cls: progress > 1 ? '' : 'downloadPending' })}</span>
@@ -4701,6 +4703,12 @@
     const t = e.touches[0];
     if (drag) { if (drag.axis === 'page') pageEnd(true); else dragEnd(true); swipe = null; return; }
     const tgt = e.composedPath()[0];
+    const notice = tgt?.closest?.('[data-download-notice]');
+    if (t && notice && e.touches.length === 1) {
+      swipe = null;
+      downloadNoticeSwipe = { x: t.clientX, y: t.clientY, id: notice.dataset.downloadNotice };
+      return;
+    }
     mswipe = null;
     if (tgt?.closest?.('.npsc')) { swipe = null; return; }
     const mini = t && e.touches.length === 1 && t.clientX >= 24 && !S.sheet ? tgt?.closest?.('.mini, .amini') : null;
@@ -4758,6 +4766,17 @@
     dragMove((swipe.down ? t.clientY : t.clientX) - swipe.from);
   }
   function onTouchEnd(e) {
+    if (downloadNoticeSwipe) {
+      const start = downloadNoticeSwipe;
+      downloadNoticeSwipe = null;
+      const touch = e.changedTouches[0];
+      if (e.type === 'touchend' && touch &&
+          (Math.abs(touch.clientX - start.x) > 45 || start.y - touch.clientY > 35)) {
+        dismissedDownloadNotices.add(start.id);
+        render(true);
+      }
+      return;
+    }
     if (mswipe) { const m = mswipe; mswipe = null; if (m.on) miniEnd(m, e.type === 'touchcancel'); return; }
     if (drag && drag.axis === 'page') { swipe = null; pageEnd(e.type === 'touchcancel', false, e.timeStamp); return; }
     if (drag) { swipe = null; dragEnd(e.type === 'touchcancel'); return; }
@@ -4904,6 +4923,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
         for (const job of jobs) {
           const previous = offlineJobStates.get(job.id);
           offlineJobStates.set(job.id, job.status);
+          if (!['active', 'queued'].includes(job.status)) dismissedDownloadNotices.delete(job.id);
           if (job.id?.startsWith('youtube-offline:') || previous === job.status) continue;
           if (previous && job.status === 'done') toast('Saved ' + job.title);
           if (previous && job.status === 'failed') toast(job.error || "Couldn't save " + job.title, { ic: 'warn', long: 1 });
