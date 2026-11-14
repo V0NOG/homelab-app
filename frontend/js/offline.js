@@ -672,6 +672,38 @@ const PiMediaOffline = (() => {
     return cover;
   }
 
+  async function saveLargeVideo(url, headers, first, total, onProgress, signal) {
+    const directory = await navigator.storage.getDirectory();
+    const name = 'offline-video-' + crypto.randomUUID();
+    const file = await directory.getFileHandle(name, { create: true });
+    let writer;
+    try {
+      writer = await file.createWritable();
+      await writer.write(first);
+      const chunkSize = 8 * 1024 * 1024;
+      for (let start = chunkSize; start < total; start += chunkSize) {
+        onProgress?.({ saved: start, total, bytes: start });
+        const end = Math.min(start + chunkSize, total) - 1;
+        const response = await fetch(url, { cache: 'no-store', credentials: 'same-origin', signal,
+          headers: { ...headers, Range: `bytes=${start}-${end}` } });
+        if (response.status !== 206 || response.headers.get('content-range') !== `bytes ${start}-${end}/${total}`) {
+          await response.body?.cancel();
+          throw new Error('The server interrupted the video transfer. Try again.');
+        }
+        const buffer = await response.arrayBuffer();
+        if (buffer.byteLength !== end - start + 1) throw new Error('A video chunk was incomplete. Try again.');
+        await writer.write(buffer);
+      }
+      await writer.close();
+      onProgress?.({ saved: total, total, bytes: total });
+      return name;
+    } catch (error) {
+      await writer?.abort().catch(() => {});
+      await directory.removeEntry(name).catch(() => {});
+      throw error;
+    }
+  }
+
   async function saveFile(item, url, onProgress, options = {}) {
     const rel = String(item?.rel || item?.path || '').replace(/\\/g, '/').replace(/^\/+/, '');
     if (!rel) throw new Error('File path is missing');
@@ -679,7 +711,9 @@ const PiMediaOffline = (() => {
     const root = String(item?.root || item?.rootName || item?.sourceRoot || 'files');
     const stableUrl = offlineFileBlobKey(root, rel);
     onProgress?.({ saved: 0, total: Number(item?.size || 1), bytes: 0 });
-    const res = await fetch(url, { cache: 'reload', credentials: 'same-origin', headers: options.headers, signal: options.signal });
+    const useChunks = options.largeVideo && navigator.storage?.getDirectory && window.FileSystemFileHandle?.prototype.createWritable;
+    const headers = useChunks ? { ...options.headers, Range: 'bytes=0-8388607' } : options.headers;
+    const res = await fetch(url, { cache: 'reload', credentials: 'same-origin', headers, signal: options.signal });
     if (!res.ok) {
       let detail = '';
       try {
@@ -700,7 +734,23 @@ const PiMediaOffline = (() => {
     const contentType = options.contentType || preferredFileType(item, res.headers.get('content-type') || '');
     let blob = null;
     let blobRecord = null;
-    if (options.nativeCache && cacheApi()) {
+    if (useChunks && res.status === 206) {
+      const range = /^bytes 0-(\d+)\/(\d+)$/.exec(res.headers.get('content-range') || '');
+      const total = Number(range?.[2]);
+      if (!total || Number(range[1]) !== Math.min(total, 8388608) - 1) {
+        await res.body?.cancel();
+        throw new Error('The server returned an incomplete video download.');
+      }
+      const size = Number(range[1]) + 1;
+      const first = await res.arrayBuffer();
+      if (first.byteLength !== size) throw new Error('The video transfer was interrupted. Try again.');
+      const estimate = await navigator.storage.estimate?.().catch(() => null);
+      if (estimate?.quota && total > estimate.quota - (estimate.usage || 0)) {
+        throw new Error('This device is out of space for the offline video.');
+      }
+      const opfsName = await saveLargeVideo(url, options.headers, first, total, onProgress, options.signal);
+      blobRecord = { size: total, content_type: contentType, opfsName };
+    } else if (options.nativeCache && cacheApi()) {
       const size = Number(res.headers.get('content-length') || 0);
       if (!size || res.status !== 200) throw new Error('The server returned an incomplete download.');
       try {
@@ -760,11 +810,19 @@ const PiMediaOffline = (() => {
       series_title: item?.series_title || '',
       poster_url: item?.poster_url || '',
       url: stableUrl,
+      ...(blobRecord.opfsName ? { opfsName: blobRecord.opfsName } : {}),
       saved_at: now,
       updated_at: now,
     };
     const cleanRecord = plainJson(record, record);
-    await storeOp(FILE_STORE, 'readwrite', store => store.put(cleanRecord));
+    const previous = await getFile(root, rel);
+    try {
+      await storeOp(FILE_STORE, 'readwrite', store => store.put(cleanRecord));
+    } catch (error) {
+      if (cleanRecord.opfsName) await removeLargeVideo(cleanRecord.opfsName);
+      throw error;
+    }
+    if (previous?.opfsName && previous.opfsName !== cleanRecord.opfsName) await removeLargeVideo(previous.opfsName);
     if (cleanRecord.youtube_id) {
       const cover = await youtubeCoverObjectUrl(cleanRecord);
       if (cover) URL.revokeObjectURL(cover);
@@ -987,6 +1045,7 @@ const PiMediaOffline = (() => {
         onProgress?.({ phase: 'save', saved, total, progress: Math.round((saved / Math.max(1, total)) * 100) });
       }, {
         contentType: outputType,
+        largeVideo: true,
         nativeCache: /iPad|iPhone|iPod/.test(navigator.userAgent),
         streamToCache: true,
         minBytes: 512 * 1024,
@@ -1130,10 +1189,25 @@ const PiMediaOffline = (() => {
       .then(rows => (rows || []).filter(row => !row.youtube_owner || row.youtube_owner === API.cacheIdentity()).sort((a, b) => Number(b.saved_at || 0) - Number(a.saved_at || 0)));
   }
 
+  async function removeLargeVideo(name) {
+    try { await (await navigator.storage.getDirectory()).removeEntry(name); }
+    catch { /* a missing file has already been removed */ }
+  }
+
+  async function largeVideoFile(name) {
+    try {
+      const directory = await navigator.storage.getDirectory();
+      return await (await directory.getFileHandle(name)).getFile();
+    } catch {
+      throw new Error('Offline file data is missing. Save it again while online.');
+    }
+  }
+
   async function removeFile(rootOrId, path = '') {
     const existing = await getFile(rootOrId, path);
     if (!existing) return false;
     const url = existing.url || offlineFileBlobKey(existing.root, existing.rel);
+    if (existing.opfsName) await removeLargeVideo(existing.opfsName);
     await cacheDelete(url).catch(() => false);
     await deleteMediaBlob(url).catch(() => false);
     if (existing.youtube_id) await deleteMediaBlob(url + '.cover').catch(() => false);
@@ -1145,9 +1219,9 @@ const PiMediaOffline = (() => {
   async function fileObjectUrl(record) {
     const item = record?.id ? record : await getFile(record?.root || record, record?.rel || '');
     if (!item) throw new Error('Offline file is not saved');
-    const cached = await mediaResponse(item.url || offlineFileBlobKey(item.root, item.rel));
-    if (!cached) throw new Error('Offline file data is missing. Save it again while online.');
-    let blob = await cached.blob();
+    const cached = item.opfsName ? null : await mediaResponse(item.url || offlineFileBlobKey(item.root, item.rel));
+    if (!cached && !item.opfsName) throw new Error('Offline file data is missing. Save it again while online.');
+    let blob = item.opfsName ? await largeVideoFile(item.opfsName) : await cached.blob();
     const type = preferredFileType(item, blob.type || item.type || '');
     if (type && blob.type !== type) {
       blob = new Blob([blob], { type });
@@ -1158,9 +1232,9 @@ const PiMediaOffline = (() => {
   async function shareFile(record) {
     const item = record?.id ? record : await getFile(record?.root || record, record?.rel || '');
     if (!item) throw new Error('Offline file is not saved');
-    const cached = await mediaResponse(item.url || offlineFileBlobKey(item.root, item.rel));
-    if (!cached) throw new Error('Offline file data is missing. Save it again while online.');
-    const blob = await cached.blob();
+    const cached = item.opfsName ? null : await mediaResponse(item.url || offlineFileBlobKey(item.root, item.rel));
+    if (!cached && !item.opfsName) throw new Error('Offline file data is missing. Save it again while online.');
+    const blob = item.opfsName ? await largeVideoFile(item.opfsName) : await cached.blob();
     const filename = item.filename || item.title || 'offline-video';
     const type = preferredFileType(item, blob.type || item.type || '') || 'application/octet-stream';
     const file = new File([blob], filename, { type, lastModified: Date.now() });
