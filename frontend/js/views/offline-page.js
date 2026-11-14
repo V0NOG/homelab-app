@@ -1,6 +1,6 @@
 function offlineView() {
   return {
-    tab: localStorage.getItem('hl_offline_tab') || 'manage',
+    tab: window.matchMedia('(min-width: 761px)').matches ? 'manage' : localStorage.getItem('hl_offline_tab') || 'manage',
     managerKind: 'all',
     mobileRecentOnly: false,
     mobileAppSwitcherOpen: false,

@@ -242,15 +242,94 @@ html.gs-glass {
 /* ══ Offline ══════════════════════════════════════════════════════════════
    The kit page covers the overview and device transfers; the saved Movies,
    Books and Manga sub-pages keep their panels with a back pill on top. */
-@media (min-width: 1024px) {
+@media (min-width: 761px) {
   html.gs-glass .offlineDesktopV3Content > :is(.utilityV3Hero, .pmOfflineFilter, .pmInProgress, .pmBackLink),
-  html.gs-glass .offlineDesktopV3Content > section.utilityV3Panel:is([x-show="tab==='manage'"], [x-show="tab==='downloads'"]) { display: none !important; }
-  html.gs-glass .offlineDesktopV3Content > .lkOff { height: calc(100vh - 108px); height: calc(100dvh - 104px); }
+  html.gs-glass .offlineDesktopV3Content > .offlineLegacyTransfers { display: none !important; }
+  html.gs-glass .offlineDesktopV3Content > .lkOff { height: calc(100vh - 108px); height: calc(100dvh - 108px); min-height: 320px; }
   html.gs-glass .lkOffArt { background: var(--utility-cover) center / cover no-repeat, linear-gradient(135deg, var(--utility-cover-a), var(--utility-cover-b)); }
   html.gs-glass .lkBackBar { display: inline-flex; align-items: center; gap: 4px; height: 32px; margin: 0 0 12px; padding: 0 14px 0 10px; border-radius: 999px; border: 1px solid rgba(232,244,255,.14); background: rgba(24,37,50,.56); color: #f3f7fb; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
   html.gs-glass .lkBackBar svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; }
 }
-.lkBackBar { display: none; }
+@media (max-width: 760px) { .lkBackBar { display: none; } }
+
+@media (min-width: 761px) and (max-width: 1023px) {
+  html.gs-glass body .migration-shell > .app-main > .wrap.offlinePage:not(.pmDetailActive) {
+    padding: 92px 16px 16px 4px !important;
+  }
+  html.gs-glass .lkOff {
+    position: relative; display: flex; flex-direction: column; color: var(--lk-ink);
+    border-radius: var(--gs-panel-r, 22px); border: 1px solid var(--gs-edge-soft);
+    background: var(--gs-sheen), var(--gs-tint-panel);
+    box-shadow: var(--gs-depth); overflow: hidden; font-size: 13px;
+    -webkit-backdrop-filter: blur(26px) saturate(150%); backdrop-filter: blur(26px) saturate(150%);
+  }
+  html.gs-glass .lkOff .lkHead { display: flex; align-items: flex-end; gap: 14px; padding: 20px 22px 14px; }
+  html.gs-glass .lkOff .lkHead h1 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -.025em; line-height: 1.1; color: var(--lk-ink); }
+  html.gs-glass .lkOff .lkHead p { margin: 4px 0 0; font-size: 12.5px; color: var(--lk-mute); }
+  html.gs-glass .lkOff .lkActs { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  html.gs-glass .lkOff .lkBtn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 15px; border-radius: 999px; border: 1px solid var(--lk-edge); background: var(--lk-fill2); color: var(--lk-ink); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  html.gs-glass .lkOff .lkBtn:hover:not(:disabled) { background: rgba(255,255,255,.16); }
+  html.gs-glass .lkOff .lkBtn:disabled { opacity: .5; cursor: default; }
+  html.gs-glass .lkOff .lkBtn.main { background: var(--lk-on); color: var(--lk-on-ink); border-color: transparent; }
+  html.gs-glass .lkOff .lkBtn.main:hover:not(:disabled) { background: var(--lk-on); filter: brightness(.94); }
+  html.gs-glass .lkOff .lkBtn.sm { height: 28px; padding: 0 11px; font-size: 12px; }
+  html.gs-glass .lkOff .lkBtn svg, html.gs-glass .lkOff .lkIco { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  html.gs-glass .lkOff .lkTb { display: flex; align-items: center; gap: 8px; padding: 0 22px 14px; border-bottom: 1px solid var(--lk-line); flex-wrap: wrap; }
+  html.gs-glass .lkOff .lkGrow { flex: 1; }
+  html.gs-glass .lkOff .lkSeg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: var(--lk-well); border: 1px solid var(--lk-edge); }
+  html.gs-glass .lkOff .lkSeg button { height: 28px; padding: 0 13px; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; background: none; color: var(--lk-mute); font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  html.gs-glass .lkOff .lkSeg button:hover { color: var(--lk-ink); }
+  html.gs-glass .lkOff .lkSeg button.on { background: var(--lk-on); color: var(--lk-on-ink); }
+  html.gs-glass .lkOff .lkFlt { display: flex; align-items: center; gap: 7px; height: 32px; flex: 0 1 220px; min-width: 150px; padding: 0 12px; border-radius: 999px; background: var(--lk-well); border: 1px solid var(--lk-edge); color: var(--lk-faint); }
+  html.gs-glass .lkOff .lkFlt input { flex: 1; min-width: 0; height: 100%; border: 0 !important; background: none !important; box-shadow: none !important; outline: 0; padding: 0 !important; color: var(--lk-ink); font: inherit; font-size: 12.5px; }
+  html.gs-glass .lkOff .lkFlt input::placeholder { color: var(--lk-faint); }
+  html.gs-glass .lkOff .lkFlt:focus-within { border-color: rgba(10,132,255,.8); }
+  html.gs-glass .lkOff .lkBody { flex: 1; min-height: 0; overflow: auto; padding: 14px 22px 22px; scrollbar-width: thin; }
+  html.gs-glass .lkOff .lkGrp { display: flex; align-items: center; gap: 8px; margin: 6px 0 6px; font-size: 11px; letter-spacing: .12em; font-weight: 700; color: var(--lk-faint); text-transform: uppercase; }
+  html.gs-glass .lkOff .lkGrp em { font-style: normal; color: var(--lk-mute); letter-spacing: 0; font-weight: 600; }
+  html.gs-glass .lkOff .lkGrp + .lkRows { margin-bottom: 14px; }
+  html.gs-glass .lkOff .lkEmpty { padding: 48px 20px; text-align: center; color: var(--lk-mute); }
+  html.gs-glass .lkOff .lkEmpty b { display: block; color: var(--lk-ink); font-size: 15px; margin-bottom: 4px; }
+  html.gs-glass .lkOff .lkRows { display: flex; flex-direction: column; }
+  html.gs-glass .lkOff .lkRow { display: grid; grid-template-columns: 40px minmax(0,1fr) auto; align-items: center; gap: 14px; min-height: 52px; padding: 6px 10px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; width: 100%; cursor: pointer; }
+  html.gs-glass .lkOff .lkRow + .lkRow { background: linear-gradient(var(--lk-line), var(--lk-line)) 10px 0 / calc(100% - 20px) 1px no-repeat; }
+  html.gs-glass .lkOff .lkRow:hover { background: var(--lk-fill); }
+  html.gs-glass .lkOff .lkTh { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; background: var(--lk-fill2); display: block; }
+  html.gs-glass .lkOff .lkTi { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--lk-fill2); color: var(--lk-soft); font-size: 16px; font-weight: 700; }
+  html.gs-glass .lkOff .lkTi svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  html.gs-glass .lkOff .lkTi.blue { background: rgba(10,132,255,.18); color: #6db5ff; }
+  html.gs-glass .lkOff .lkTi.orange { background: rgba(255,159,10,.17); color: #ffc266; }
+  html.gs-glass .lkOff .lkTi.green { background: rgba(48,209,88,.16); color: #7ee69a; }
+  html.gs-glass .lkOff .lkTi.red { background: rgba(255,69,58,.16); color: #ff8f87; }
+  html.gs-glass .lkOff .lkTi.purple { background: rgba(191,90,242,.17); color: #d9a6f7; }
+  html.gs-glass .lkOff .lkTt { min-width: 0; }
+  html.gs-glass .lkOff .lkTt b { display: block; font-size: 13.5px; font-weight: 600; color: var(--lk-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html.gs-glass .lkOff .lkTt small { display: block; margin-top: 2px; font-size: 12px; color: var(--lk-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html.gs-glass .lkOff .lkC { color: var(--lk-mute); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html.gs-glass .lkOff .lkN { color: var(--lk-faint); text-align: right; font-variant-numeric: tabular-nums; }
+  html.gs-glass .lkOff .lkEnd { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  html.gs-glass .lkOff .lkMo { width: 30px; height: 30px; border: 0; border-radius: 50%; display: grid; place-items: center; background: none; color: var(--lk-mute); cursor: pointer; }
+  html.gs-glass .lkOff .lkMo:hover { background: var(--lk-fill2); color: var(--lk-ink); }
+  html.gs-glass .lkOff .lkMo svg { width: 16px; height: 16px; fill: currentColor; }
+  html.gs-glass .lkOff .lkBar { height: 4px; margin-top: 7px; max-width: 420px; border-radius: 9px; background: rgba(255,255,255,.12); overflow: hidden; }
+  html.gs-glass .lkOff .lkBar b { display: block; height: 100%; border-radius: 9px; background: #0a84ff; }
+  html.gs-glass .lkOff .lkBar.o b { background: #ff9f0a; }
+  html.gs-glass .lkOff .lkChip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: var(--lk-fill2); color: var(--lk-soft); white-space: nowrap; }
+  html.gs-glass .lkOff .lkChip.green { background: rgba(48,209,88,.16); color: #7ee69a; }
+  html.gs-glass .lkOff .lkChip.orange { background: rgba(255,159,10,.16); color: #ffc266; }
+  html.gs-glass .lkOff .lkChip.red { background: rgba(255,69,58,.16); color: #ff8f87; }
+  html.gs-glass .lkOff .lkChip.blue { background: rgba(10,132,255,.18); color: #7fbcff; }
+  html.gs-glass .lkOff .lkStats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 0 22px 16px; }
+  html.gs-glass .lkOff .lkStat { border-radius: 16px; background: var(--lk-fill); border: 1px solid var(--lk-edge); padding: 12px 14px; }
+  html.gs-glass .lkOff .lkStat small { display: block; font-size: 11.5px; color: var(--lk-mute); }
+  html.gs-glass .lkOff .lkStat b { display: block; margin-top: 3px; font-size: 20px; font-weight: 800; letter-spacing: -.02em; color: var(--lk-ink); }
+  html.gs-glass .lkOff .lkOffArt { background: var(--utility-cover) center / cover no-repeat, linear-gradient(135deg, var(--utility-cover-a), var(--utility-cover-b)); }
+  html.gs-glass .lkOff .lkHead { align-items: start; flex-wrap: wrap; }
+  html.gs-glass .lkOff .lkSeg { max-width: 100%; overflow-x: auto; }
+  html.gs-glass .lkOff .lkSeg button { flex: none; padding-inline: 9px; }
+  html.gs-glass .lkOff .lkRow { gap: 8px; }
+  html.gs-glass .lkOff .lkStat { padding-inline: 9px; }
+}
 
 /* ══ Settings ═════════════════════════════════════════════════════════════
    One glass card with its own section list on the left (no second floating
