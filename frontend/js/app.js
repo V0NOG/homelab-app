@@ -827,7 +827,18 @@ document.addEventListener('alpine:init', () => {
       const review = Number(this.activitySummary?.needs_review || 0);
       const alerts = Number(this.activitySummary?.alerts || 0);
       if (review > 0) out.push({ id: 'review', title: `${review} download${review === 1 ? ' is' : 's are'} ready to move`, detail: 'Check the files and destination before they go into your library.', action: 'Review', route: { tab: 'queue' } });
-      if (alerts > 0) out.push({ id: 'alerts', title: `${alerts} item${alerts === 1 ? ' needs' : 's need'} attention`, detail: 'Failed or stuck requests are waiting in Downloads.', action: 'Open', route: { tab: 'queue' } });
+      const items = this.activitySummary?.alertItems;
+      if (Array.isArray(items)) {
+        for (const alert of items) {
+          const section = { storage: 'storage', navidrome: 'navidrome' }[alert.target];
+          out.push({ id: 'server-' + alert.id, title: alert.title, detail: alert.message,
+            action: alert.action || (section === 'navidrome' ? 'Open Music Settings' : 'Open'),
+            route: section ? { section } : { tab: 'activity' } });
+        }
+      } else if (alerts > 0) {
+        out.push({ id: 'alerts', title: `${alerts} server alert${alerts === 1 ? '' : 's'}`,
+          detail: 'Check server and library health in Home.', action: 'Open Home', route: { tab: 'activity' } });
+      }
       return out;
     },
 
@@ -1109,9 +1120,14 @@ document.addEventListener('alpine:init', () => {
       if (!force && now - this._lastAlertCheck < 30000) return;
       this._lastAlertCheck = now;
       try {
+        const token = this.token;
         const data = await API.activitySummary();
+        const alertItems = data?.alert_items ?? (Number(data?.alerts) > 0
+          ? await API.activityAlerts().then(result => result.alerts).catch(() => null) : []);
+        if (this.token !== token) return;
         this.activitySummary = {
-          alerts: Number(data?.alerts || 0),
+          alerts: Array.isArray(alertItems) ? alertItems.length : Number(data?.alerts || 0),
+          alertItems,
           needs_review: Number(data?.needs_review || 0),
         };
         const next = this.activitySummary.needs_review;

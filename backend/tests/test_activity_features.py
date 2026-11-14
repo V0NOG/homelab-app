@@ -173,8 +173,13 @@ def test_activity_dashboard_setup_and_maintenance(monkeypatch, tmp_path):
         assert user_id == "0123456789abcdef0123456789abcdef"
         return [{"id": "movie-1", "title": "A real resume", "progress_pct": 42}]
 
+    storage_alert = {
+        "id": "storage-low", "title": "NAS storage is getting full",
+        "message": "5 GB free", "severity": "bad", "target": "storage",
+    }
+
     async def fake_alerts():
-        return []
+        return [storage_alert]
 
     monkeypatch.setattr(activity_router.jellyfin, "resume_items", fake_resume_items)
     monkeypatch.setattr(activity_router, "_alerts", fake_alerts)
@@ -193,7 +198,7 @@ def test_activity_dashboard_setup_and_maintenance(monkeypatch, tmp_path):
 
     summary = client.get("/api/v1/activity/summary")
     assert summary.status_code == 200, summary.text
-    assert set(summary.json()) == {"alerts", "needs_review"}
+    assert summary.json() == {"alerts": 1, "alert_items": [storage_alert], "needs_review": 0}
 
     home_prefs = client.post("/api/v1/activity/home-preferences", json={"services": False, "requests": True})
     assert home_prefs.status_code == 200, home_prefs.text

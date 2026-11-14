@@ -281,12 +281,12 @@ async def _dashboard(claims: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-async def _summary(claims: dict[str, Any]) -> dict[str, int]:
+async def _summary(claims: dict[str, Any]) -> dict[str, Any]:
     """Fast navigation badge payload; intentionally avoids provider I/O."""
     owner = _owner(claims)
     alerts = _filter_alerts_for_user(await _alerts(), owner)
     needs_review = _needs_review_items(owner)
-    return {"alerts": len(alerts), "needs_review": len(needs_review)}
+    return {"alerts": len(alerts), "alert_items": alerts, "needs_review": len(needs_review)}
 
 
 def _list_summaries(owner: str) -> list[dict[str, Any]]:
