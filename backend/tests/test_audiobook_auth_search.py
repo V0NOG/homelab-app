@@ -220,7 +220,11 @@ def test_frontend_login_timeout_network_errors_and_loading_cleanup():
     assert "timeoutMs: 15000" in api
     assert "code: 'TIMEOUT'" in api
     assert "code: 'NETWORK_ERROR'" in api
-    assert "if(this.loading||!this.u||!this.p)return;" in html
+    assert "if(this.loading)return;" in html
+    assert "new FormData(form)" in html
+    assert "if(!username || !password)return;" in html
+    assert 'autocomplete="username"' in html
+    assert 'autocomplete="current-password"' in html
     assert "finally{ this.loading=false; }" in html
     assert "That password didn’t work" in html
 

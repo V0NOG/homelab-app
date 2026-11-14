@@ -972,27 +972,11 @@ const PiMediaOffline = (() => {
       throw new Error('The downloaded song is incomplete');
     }
 
-    let offlineCoverUrl = '';
-    const coverUrl = item?.coverUrl || item?.artworkUrl || item?.artwork_url || item?.imageUrl || '';
     const album = API.musicAlbumName(item?.album);
-    const highResolution = item?.artist && item?.title ? API.naviHiresCoverUrl({
-      artist: item.artist, title: item.title, album, coverArt: item.coverArt,
-    }) : '';
-    for (const candidate of new Set([highResolution, coverUrl])) {
-      if (!candidate) continue;
-      try {
-        const url = new URL(candidate, location.origin);
-        if (url.origin !== location.origin) continue;
-        const coverResponse = await fetch(url, { credentials: 'same-origin', headers, signal: AbortSignal.timeout(4500) });
-        const imageType = coverResponse.headers.get('content-type') || '';
-        if (!coverResponse.ok || !imageType.startsWith('image/') || coverResponse.headers.has('X-PiMedia-Art-Pending')) continue;
-        const coverBlob = await coverResponse.blob();
-        const key = offlineMusicCoverKey(trackId);
-        await putMediaBlobRecord(key, coverBlob, imageType);
-        offlineCoverUrl = key;
-        break;
-      } catch { /* Try the library cover if the high-resolution cover is unavailable. */ }
-    }
+    const coverUrl = item?.coverUrl || (item?.coverArt ? API.naviCoverUrl(item.coverArt) : '')
+      || item?.artworkUrl || item?.artwork_url || item?.imageUrl || '';
+    const recordCover = { ...item, track_id: trackId, original_cover_url: coverUrl };
+    const offlineCoverUrl = await cacheMusicCover(recordCover).catch(() => '');
 
     const extension = String(item?.suffix || item?.ext || '').replace(/^\./, '').toLowerCase()
       || ({ 'audio/flac': 'flac', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/wav': 'wav' }[String(type).split(';')[0]] || 'mp3');
@@ -1015,6 +999,7 @@ const PiMediaOffline = (() => {
       url: stableUrl,
       cover_url: offlineCoverUrl,
       original_cover_url: coverUrl,
+      cover_art: item.coverArt || item.cover_art || '',
       source: item?.source || item?.provider || 'navidrome',
       saved_at: now,
       updated_at: now,
@@ -1078,33 +1063,61 @@ const PiMediaOffline = (() => {
     if (!existing) return false;
     await cacheDelete(existing.url || offlineMusicBlobKey(existing.track_id)).catch(() => false);
     await deleteMediaBlob(existing.url || offlineMusicBlobKey(existing.track_id)).catch(() => false);
-    if (existing.cover_url) {
-      await cacheDelete(existing.cover_url).catch(() => false);
-      await deleteMediaBlob(existing.cover_url).catch(() => false);
+    const cover = existing.cover_url || offlineMusicCoverKey(existing.track_id);
+    if (cover) {
+      await cacheDelete(cover).catch(() => false);
+      await deleteMediaBlob(cover).catch(() => false);
     }
     await storeOp(MUSIC_STORE, 'readwrite', store => store.delete(existing.id));
     window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'music', id: existing.id, removed: true } }));
     return true;
   }
 
-  async function musicCoverObjectUrl(item) {
-    const cached = item.cover_url || offlineMusicCoverKey(item.track_id);
-    const local = await mediaObjectUrl(cached).catch(() => '');
-    if (local) return local;
-    const candidates = [item.original_cover_url, item.track_id ? API.naviCoverUrl(item.track_id) : '']
-      .filter(url => url && url.startsWith('/api/v1/navidrome/'));
+  async function cacheMusicCover(item) {
+    const key = item.cover_url || offlineMusicCoverKey(item.track_id);
+    if (await mediaResponse(key).catch(() => null)) return key;
+    const navi = !item.source || item.source === 'navidrome' || item.coverArt || item.cover_art;
+    const candidates = [item.original_cover_url,
+      navi && item.track_id ? API.naviCoverUrl(item.coverArt || item.cover_art || item.track_id) : '',
+      item.artist && item.title ? API.naviHiresCoverUrl({
+        artist: item.artist, title: item.title, album: item.album, coverArt: item.coverArt || item.cover_art,
+      }) : '',
+    ].flatMap(value => {
+      if (!value) return [];
+      try {
+        const url = new URL(value, location.origin);
+        return url.origin === location.origin && /^\/api\/v1\/(navidrome|music)\//.test(url.pathname) ? [url.pathname + url.search] : [];
+      } catch { return []; }
+    });
+    const online = navigator.onLine !== false && !Alpine.store('app')?.offlineMode;
+    const token = localStorage.getItem('hl_token') || '';
+    let embedded = null;
     for (const url of new Set(candidates)) {
-      const response = await caches.match(url).catch(() => null);
-      if (response?.ok && response.headers.get('content-type')?.startsWith('image/')) {
-        await putMediaBlob(cached, response).catch(() => {});
-        return mediaObjectUrl(cached);
+      const isImage = res => res?.ok && res.headers.get('content-type')?.startsWith('image/');
+      let response = await cacheApi()?.match(url).catch(() => null);
+      if (!isImage(response) && online) {
+        response = await fetch(url, { credentials: 'same-origin', headers: token ? { Authorization: `Bearer ${token}` } : {},
+          signal: AbortSignal.timeout(4000) }).catch(() => null);
       }
+      if (!isImage(response)) continue;
+      if (response.headers.has('X-PiMedia-Art-Pending')) {
+        // Navidrome returns the song's embedded cover while it looks up album art.
+        embedded ||= response;
+        continue;
+      }
+      await putMediaBlob(key, response);
+      return key;
     }
-    if (navigator.onLine !== false && !Alpine.store('app')?.offlineMode) {
-      const key = await fetchCoverInto(cached, candidates);
-      if (key) return mediaObjectUrl(key);
+    if (embedded) {
+      await putMediaBlob(key, embedded);
+      return key;
     }
     return '';
+  }
+
+  async function musicCoverObjectUrl(item) {
+    const key = await cacheMusicCover(item);
+    return key ? mediaObjectUrl(key) : '';
   }
 
   async function musicObjectUrl(itemOrId, { cover = true } = {}) {

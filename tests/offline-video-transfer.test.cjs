@@ -15,7 +15,12 @@ function offline(fetch) {
     setTimeout: (fn, ms) => setTimeout(fn, ms < 3000 ? 0 : ms),
     navigator: { storage: {}, onLine: true }, localStorage: { getItem: () => '' }, window: { dispatchEvent() {} }, CustomEvent: class {},
     location: { origin: 'http://pimedia.local' },
-    API: { cacheIdentity: () => 'viewer' }, stores,
+    API: {
+      cacheIdentity: () => 'viewer', musicAlbumName: album => album || '',
+      naviCoverUrl: id => '/api/v1/navidrome/cover/' + id,
+      naviHiresCoverUrl: () => '/api/v1/navidrome/cover/_hd',
+    },
+    Alpine: { store: () => ({}) }, stores,
   });
   vm.runInContext(source.slice(0, begin) + `
     async function storeOp(name, mode, operation) {
@@ -99,4 +104,22 @@ test('a saved movie, episode and YouTube video retain cover bytes after disconne
     URL.revokeObjectURL(url);
   }
   assert.equal(requests.length, 3);
+});
+
+
+test('saved music retains embedded artwork when catalogue art is unavailable', async () => {
+  const coverBytes = 'embedded album artwork';
+  const { api, navigator } = offline(async url => {
+    if (url === '/track') return new Response(new Uint8Array(8192), { headers: { 'Content-Type': 'audio/mpeg' } });
+    if (url.endsWith('/album-cover')) return new Response(coverBytes, {
+      headers: { 'Content-Type': 'image/jpeg', 'X-PiMedia-Art-Pending': '1' },
+    });
+    if (url.endsWith('/_hd')) return new Response(null, { status: 404 });
+    assert.fail('Unexpected request ' + url);
+  });
+  const record = await api.saveMusic({ id: 'song', title: 'Song', artist: 'Artist', coverArt: 'album-cover' }, '/track');
+  navigator.onLine = false;
+  const cover = await api.musicCoverObjectUrl(record);
+  try { assert.equal(await (await fetch(cover)).text(), coverBytes); }
+  finally { URL.revokeObjectURL(cover); }
 });

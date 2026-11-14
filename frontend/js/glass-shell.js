@@ -176,6 +176,7 @@
     tabsInner.addEventListener('click', onSubClick);
     window.addEventListener('resize', schedule, { passive: true });
     window.addEventListener('pimedia:youtube-view', schedule);
+    window.addEventListener('pimedia:offline-mode-change', schedule);
     tabletSidebar.addEventListener('change', () => { syncSidebar(); schedule(); });
     syncSidebar();
     document.addEventListener('keydown', onKey);
@@ -395,7 +396,7 @@
   function paintTopBar(tab, subs) {
     const youtube = tab === 'youtube' && !app()?.offlineMode
       ? watchWorkspaceElement()?.querySelector('pm-youtube[workspace]') : null;
-    const wide = window.innerWidth >= (youtube ? 761 : 1024);
+    const wide = window.innerWidth >= (youtube || (tab === 'youtube' && app()?.offlineMode) ? 761 : 1024);
     const header = wide && tab !== 'settings' ? currentHeader() : null;
     if (topHeader && topHeader !== header) {
       topHeader.classList.remove('gsTopBar', 'gsYouTubeTopBar');
