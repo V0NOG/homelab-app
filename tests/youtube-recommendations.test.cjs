@@ -118,3 +118,10 @@ test('repeated searches and queued channels can shape Home without a watch histo
   assert.deepEqual(rank({ candidates: [unrelated, machining], signals }), [machining]);
   assert.deepEqual(rank({ candidates: [unrelated, machining] }), []);
 });
+
+test('Dismissed videos stay out of Home and Up Next for the viewer who dismissed them', () => {
+  const candidates = [related];
+  assert.deepEqual(rank({ history: [space], candidates }), [related]);
+  assert.deepEqual(rank({ history: [space], candidates, dismissed: [related.id] }), []);
+  assert.deepEqual(rank({ current: space, candidates, dismissed: [related.id] }), []);
+});

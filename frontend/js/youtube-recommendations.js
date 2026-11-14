@@ -82,8 +82,8 @@
     return relatedTopics.find(([pattern]) => pattern.test(title || ''))?.[1] || '';
   }
 
-  function rank({ current, history = [], follows = [], subscriptionSeeds = [], signals = [], candidates = [], limit = 10, excluded = [] }) {
-    const watched = new Set([...history, ...excluded].map(row => row.id));
+  function rank({ current, history = [], follows = [], subscriptionSeeds = [], signals = [], candidates = [], limit = 10, excluded = [], dismissed = [] }) {
+    const watched = new Set([...history.map(row => row.id), ...excluded.map(row => row.id), ...dismissed]);
     const channels = new Set(follows.map(row => row.id));
     const seenTitles = [...history, ...excluded, ...(current ? [current] : [])].map(titleSignature);
     const signatures = new Map();

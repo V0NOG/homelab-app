@@ -27,6 +27,10 @@
           ...profile.history.filter(row => row.id !== video.id)].slice(0, 40) };
       }
       if (kind === 'clear-history') return { ...profile, history: [], interests: [] };
+      if (kind === 'dismiss') {
+        const id = change.dismissed_video;
+        return { ...profile, dismissed: [id, ...(profile.dismissed || []).filter(item => item !== id)].slice(0, 500) };
+      }
       if (kind === 'interest') return profile;
       if (kind === 'theater') return { ...profile, theater };
       const remaining = profile.follows.filter(row => row.id !== channel.id);
