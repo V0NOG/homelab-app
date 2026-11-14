@@ -234,7 +234,11 @@ def test_pimedia_profile_sync_isolated_and_legacy_import_is_idempotent(oauth, mo
             {**interest, "channel_id": "", "count": 2},
         ]
         assert client.get("/profile", headers=other).json() == {"follows": [], "history": [], "theater": None, "interests": [], "dismissed": []}
+        change(desktop, "dismiss", dismissed_video=video["id"])
+        change(phone, "dismiss", dismissed_video=video["id"])
+        assert client.get("/profile", headers=phone).json()["dismissed"] == [video["id"]]
+        assert client.get("/profile", headers=other).json()["dismissed"] == []
         change(phone, "unfollow", channel=channel)
         change(phone, "clear-history")
         state = change(desktop, "import", legacy={"follows": [channel], "history": [video], "theater": False})
-        assert state == {"follows": [second], "history": [], "theater": True, "interests": []}
+        assert state == {"follows": [second], "history": [], "theater": True, "interests": [], "dismissed": [video["id"]]}
