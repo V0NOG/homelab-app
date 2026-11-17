@@ -67,6 +67,11 @@ def _normalize_token(s: str) -> str:
     return re.sub(r'\s+', ' ', re.sub(r'[^\w\s]', ' ', s)).strip()
 
 
+def known_album(value: str) -> str:
+    album = (value or "").strip()
+    return "" if _normalize_token(album) == "unknown album" else album
+
+
 def _split_artist_title(raw: str) -> tuple[str, str]:
     for sep in (' - ', ' – ', ' — '):
         if sep in raw:
@@ -75,6 +80,16 @@ def _split_artist_title(raw: str) -> tuple[str, str]:
             if a.lower() not in ('na', 'n/a', 'unknown', ''):
                 return a, t
     return '', raw.strip()
+
+
+def strip_matching_artist_prefix(title: str, artist: str) -> str:
+    """Remove a redundant artist prefix while preserving the rest of the title."""
+    def key(value: str) -> str:
+        value = unicodedata.normalize("NFKC", value).casefold()
+        return " ".join(value.replace("’", "").replace("'", "").split())
+
+    prefix, rest = _split_artist_title(title)
+    return rest if rest and prefix and key(prefix) == key(artist) else title
 
 
 def canonicalize(artist: str = '', title: str = '', raw: str = '') -> dict:

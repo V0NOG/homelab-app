@@ -40,7 +40,7 @@ def test_home_mobile_mock_is_implemented_as_a_real_mobile_only_shell():
     assert "body.home-mobile-shell-active .homeCinemaShell { display: none !important; }" in css
     assert "@media (max-width: 760px)" in css
     assert 'app.css?v=456' in html
-    assert 'activity.js?v=689' in html
+    assert 'activity.js?v=711' in html
     assert "data.items || data.recommendations || data.results" in js
     assert "API.naviCoverUrl(item.album.id)" in js
     assert "--home-cover-image:${layers}" in js
@@ -103,7 +103,9 @@ def test_music_mobile_mock_is_implemented_without_replacing_desktop_music():
     assert html.count("<span>Search</span>") >= 1
     assert html.count("<span>Library</span>") >= 1
     assert html.count("<span>Queue</span>") >= 1
-    assert html.count("<span>Repair</span>") >= 1
+    assert "Review library issues" in html
+    assert "<span>Repair</span>" not in html
+    assert "<strong>Repair</strong><small>Only exceptions</small>" not in html
     assert "pimedia:music-player-open" in html
     assert "Go somewhere else" in html
     assert 'class="musicMobileV2Typeahead"' in html

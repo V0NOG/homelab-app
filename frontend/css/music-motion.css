@@ -13,11 +13,28 @@
   --mm-ok: #34c759;
 }
 
-/* ---------- Expanded player: open / close ---------- */
-.mdpOpenIn { transition: opacity .42s var(--mm-ease), transform .5s var(--mm-spring); }
-.mdpOpenOut { transition: opacity .26s ease, transform .3s var(--mm-ease); }
-.mdpOpenFrom { opacity: 0; transform: translateY(28px) scale(.985); }
-.mdpOpenTo { opacity: 1; transform: none; }
+/* ---------- Expanded player ---------- */
+@media (min-width: 761px) {
+  .musicDesktopV2Overlay { position: fixed; inset: 0; z-index: 180; isolation: isolate; overflow: hidden; background: #06090f; }
+  .musicDesktopV2Overlay > .mdpBackdrop {
+    position: absolute; inset: -17.5%; pointer-events: none; opacity: .75;
+    background-position: center; background-size: cover; filter: blur(80px) saturate(1.5) brightness(.6);
+  }
+  .musicDesktopV2Overlay > .musicDesktopV2Player { position: absolute; z-index: 1; background: transparent; overscroll-behavior: contain; scrollbar-gutter: stable; }
+  .musicDesktopV2Player .musicDesktopV2Tracks { background: none; border: 0; box-shadow: none; }
+  .musicDesktopV2Player .musicDesktopV2Tracks:not(:has(> :is(button, .mdpQueueItem))) { display: none !important; }
+}
+@media (max-width: 760px) {
+  .musicDesktopV2Overlay { display: none !important; }
+}
+@media (min-width: 761px) and (max-width: 1120px) {
+  .musicDesktopV2Player > main { grid-template-columns: minmax(190px, 36%) minmax(0, 1fr); }
+  .musicDesktopV2Player main > section > nav { gap: 6px; }
+  .musicDesktopV2Player .musicDesktopV2Tracks > button {
+    grid-template-columns: 24px 40px minmax(0, 1fr) minmax(0, .7fr) 28px; gap: 8px;
+  }
+  .musicDesktopV2Player .musicDesktopV2Tracks > button > small:empty { display: none; }
+}
 .musicDesktopV2Player > main > span.mdpArt {
   transition: transform .5s var(--mm-spring), box-shadow .5s var(--mm-ease);
   background-color: rgba(255, 255, 255, .04);
@@ -34,6 +51,23 @@
 
 /* ---------- Up next ---------- */
 .musicDesktopV2Player .mdpQueue { display: grid; gap: 2px; }
+.musicDesktopV2Player .mdpQueue { overflow: visible; }
+.musicDesktopV2Player .mdpQueueItem { position: relative; min-width: 0; }
+.musicDesktopV2Player .mdpQueueItem > button { display: grid; grid-template-columns: 32px 44px minmax(0,1.2fr) minmax(130px,.75fr) 72px; gap: 11px; align-items: center; width: 100%; min-height: 61px; padding: 8px 52px 8px 13px; border: 0; border-radius: 12px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.musicDesktopV2Player .mdpQueueItem > button:hover { background: var(--mm-hover); }
+.musicDesktopV2Player .mdpQueueItem > button:disabled { cursor: default; opacity: .65; }
+.musicDesktopV2Player .mdpQueueItem > button > span { width: 44px; height: 44px; border-radius: 8px; background-position: center; background-size: cover; }
+.musicDesktopV2Player .mdpQueueItem > button > b { min-width: 0; }
+.musicDesktopV2Player .mdpQueueItem > button > i { font-style: normal; text-align: center; }
+.musicDesktopV2Player .mdpQueueItem > button > em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-style: normal; color: var(--mm-muted); }
+.musicDesktopV2Player .mdpQueueMenu { position: absolute; top: 10px; right: 10px; z-index: 10; }
+.musicDesktopV2Player .mdpQueueMenu[open] { z-index: 20; }
+.musicDesktopV2Player .mdpQueueMenu summary { list-style: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 10px; cursor: pointer; letter-spacing: 2px; color: var(--mm-muted); }
+.musicDesktopV2Player .mdpQueueMenu summary::-webkit-details-marker { display: none; }
+.musicDesktopV2Player .mdpQueueMenu summary:hover, .musicDesktopV2Player .mdpQueueMenu[open] summary { background: var(--mm-hover); color: #fff; }
+.musicDesktopV2Player .mdpQueueMenu nav { position: absolute; top: 42px; right: 0; width: 190px; display: grid; gap: 3px; padding: 7px; border: 1px solid #ffffff30; border-radius: 12px; background: #1e2631; box-shadow: 0 14px 35px #0009; }
+.musicDesktopV2Player .mdpQueueMenu nav button { border: 0; border-radius: 8px; padding: 9px; color: #fff; background: transparent; text-align: left; cursor: pointer; }
+.musicDesktopV2Player .mdpQueueMenu nav button:hover { background: var(--mm-hover); }
 .musicDesktopV2Player .mdpQueue > button {
   border-radius: 14px;
   border-bottom: 0 !important;
@@ -181,8 +215,15 @@ html[data-theme="light"] .mdpPick .mdpPickClose, html[data-theme="light"] .mdpPi
 .npart .nphd.on { opacity: 1; }
 
 @media (prefers-reduced-motion: reduce) {
-  .mdpOpenIn, .mdpOpenOut, .mdpPickIn, .mdpPickOut { transition-duration: .01s; }
-  .mdpOpenFrom { transform: none; }
+  .mdpPickIn, .mdpPickOut { transition-duration: .01s; }
   .mdpQueue > button, .mdpPickRow, .mdpPickIn > section, .mdpPickOut > section, .mdpPickNew form { animation: none !important; }
   .mdpRadioNote > span, .mdpPickState .spin { animation-duration: 2s; }
+}
+
+.musicDesktopV2Player .mdpQueueHeading { margin: 18px 0 8px; font-size: 15px; font-weight: 600; color: rgba(255,255,255,.8); }
+
+/* Queue length cannot vertically recenter the current song's artwork. */
+@media(min-width:761px) {
+  html.gs-glass .musicDesktopV2Overlay .musicDesktopV2Player > main {align-items:start}
+  .musicDesktopV2Player > main > span.mdpArt {align-self:start}
 }

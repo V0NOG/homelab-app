@@ -22,11 +22,12 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from app.auth.deps import require_admin, require_auth
 from app.auth.jwt import verify_token
+from app.auth.navidrome_store import credentials_for_user
 from app.config import get_settings
 from app.services.media import audiobookshelf as abs
 from app.services.media import jellyfin as jf
@@ -979,3 +980,30 @@ async def audiobooks_library(req: Request):
 async def audiobook_stream(req: Request, path: str):
     _require_preview_auth(req)
     return _stream_audiobook_file(_safe_audiobook_path(path), req.headers.get("range") or "")
+
+async def _public_playlist_access(item: dict, viewer: str, password: str) -> tuple[dict, tuple[str, str]] | None:
+    if not item or not item.get("public"):
+        return None
+    owner = str(item.get("owner") or "")
+    if owner.casefold() != viewer.casefold():
+        credentials = await asyncio.to_thread(credentials_for_user, owner)
+        if credentials:
+            # Navidrome filters tracks by library. The sharing user's own account
+            # supplies the full list, including only tracks they can access.
+            shared = await nav.playlist_detail(item["id"], user=credentials[0], password=credentials[1])
+            if not shared or not shared.get("public") or str(shared.get("owner") or "").casefold() != owner.casefold():
+                return None
+            return shared, credentials
+    return item, (viewer, password)
+
+
+
+@router.get("/api/v1/navidrome/search")
+async def navidrome_search(req: Request, q: str = Query(..., max_length=280)):
+    claims = require_auth(req)
+    user, password = await nav.viewer_credentials(claims)
+    query = q.strip()
+    if not query:
+        return {"items": []}
+    tracks = await nav.search_tracks(query, song_count=30, user=user, password=password)
+    return {"items": [nav._song_public(song) for song in tracks if isinstance(song, dict)]}

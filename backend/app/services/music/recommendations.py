@@ -304,10 +304,9 @@ def _album_from_nav(album: dict[str, Any], reason: str, user_key: str, section: 
 
 
 def _cover_url(cover_id: str) -> str:
-    # Navidrome/Subsonic cover art requires auth query params. Avoid exposing
-    # credentials or broken unauthenticated image URLs; the UI shows a music
-    # placeholder until a dedicated cover proxy exists.
-    return ""
+    # The account-scoped cover proxy authenticates using the image cookie.
+    # Never expose Subsonic credentials in a recommendation payload.
+    return nav.cover_url(str(cover_id)) if cover_id else ""
 
 
 def _section(title: str, key: str, group: str, items: list[dict[str, Any]]) -> dict[str, Any] | None:

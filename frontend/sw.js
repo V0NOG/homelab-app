@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v718';
+const CACHE_NAME = 'pimedia-shell-v777';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v6';
 const ARTWORK_MAX_ENTRIES = 900;
@@ -24,6 +24,8 @@ const STATIC_ASSETS = [
   '/css/audiobooks.css',
   '/css/settings-kit.css',
   '/css/music-motion.css',
+  '/css/music-lyrics.css',
+  '/css/jam.css',
   '/css/manga-discover.css',
   '/img/glass/wp-coastal-daylight.jpg',
   '/img/glass/wp-fjord-sunrise.jpg',
@@ -44,6 +46,7 @@ const STATIC_ASSETS = [
   '/vendor/jszip-3.10.1.min.js',
   '/vendor/epub-0.3.93.min.js',
   '/js/api.js',
+  '/js/music-lyrics.js',
   '/js/offline.js',
   '/js/app.js',
   '/js/nav-history.js',
@@ -68,6 +71,8 @@ const STATIC_ASSETS = [
   '/js/page-motion.js',
   '/js/motion.js',
   '/js/remote-playback.js',
+  '/js/jam.js',
+  '/vendor/qrcode-generator-2.0.4.js',
   '/css/pm3.css',
   '/js/phone/pm3-icons.js',
   '/js/youtube-recommendations.js',
@@ -83,12 +88,18 @@ self.addEventListener('install', event => {
     // update banner. Forced activation used to reload long-running readers.
     caches.open(CACHE_NAME)
       .then(async cache => {
-        await cache.addAll(STATIC_ASSETS);
+        await cache.add('/index.html');
         const shell = await cache.match('/index.html');
         const html = await shell.text();
         const assets = [...html.matchAll(/(?:src|href)="(\/(?:js|css|vendor)\/[^"]+\?v=[^"]+)"/g)]
           .map(match => match[1]);
-        await cache.addAll([...new Set(assets)]);
+        const versionedPaths = new Set(assets.map(asset => new URL(asset, self.location.origin).pathname));
+        const version = html.match(/PIMEDIA_ASSET_VERSION = '([^']+)'/)?.[1] || '1';
+        // Cache versioned code once rather than downloading bare and ?v= copies.
+        await cache.addAll([...new Set([
+          ...STATIC_ASSETS.filter(asset => asset !== '/index.html' && !versionedPaths.has(asset)),
+          ...assets, `/css/pm3.css?v=${encodeURIComponent(version)}`,
+        ])]);
       })
   );
 });
@@ -102,6 +113,7 @@ self.addEventListener('activate', event => {
 });
 
 function isArtworkRequest(request, url) {
+  if (url.pathname.startsWith('/api/v1/navidrome/cover/') && url.searchParams.has('playlist')) return false;
   if (request.destination === 'image' || url.pathname.startsWith('/api/v1/navidrome/cover/')) return true;
   if (url.origin === self.location.origin && url.pathname === '/api/v1/manga/image') {
     return request.destination === 'image' || request.cache !== 'reload';

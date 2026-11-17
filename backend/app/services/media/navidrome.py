@@ -786,3 +786,45 @@ async def search_tracks(query: str, song_count: int = 100,
                       user=user, password=password)
     songs = (resp.get("searchResult3") or {}).get("song") or []
     return songs if isinstance(songs, list) else [songs]
+
+async def track_lyrics(track_id: str, user: str | None, password: str | None) -> dict:
+    return await _get("/rest/getLyricsBySongId.view", {"id": track_id}, user=user, password=password, timeout=2)
+
+
+
+async def viewer_credentials(claims: dict) -> tuple[str | None, str | None]:
+    from app.auth.navidrome_store import get_credentials, linked_elsewhere
+    identity = str(claims.get("jellyfin_id") or "")
+    credentials = get_credentials(identity) if identity else None
+    scoped = bool(getattr(get_settings(), "music_private_root", None))
+    if credentials and (not scoped or (
+        not linked_elsewhere(identity, credentials[0]) and await has_personal_library(*credentials)
+    )):
+        return credentials
+    if not scoped and claims.get("role") == "admin":
+        return None, None
+    # Explicit empty credentials prevent falling through to the service account.
+    return "", ""
+
+
+
+async def has_personal_library(user: str, password: str) -> bool:
+    if not user or not password:
+        return False
+    key = (user.casefold(), hashlib.sha256(password.encode()).hexdigest())
+    now = time.monotonic()
+    if _PERSONAL_ACCESS.get(key, 0) > now:
+        return True
+    payload = await _get("/rest/getMusicFolders.view", user=user, password=password)
+    folders = _as_list((payload.get("musicFolders") or {}).get("musicFolder"))
+    expected = "Atrium - " + user.lower()
+    ok = payload.get("status") == "ok" and len(folders) == 1 and isinstance(folders[0], dict) and folders[0].get("name") == expected
+    if ok:
+        if len(_PERSONAL_ACCESS) >= 128:
+            _PERSONAL_ACCESS.clear()
+        _PERSONAL_ACCESS[key] = now + 20
+    return ok
+
+
+
+_PERSONAL_ACCESS: dict[tuple[str, str], float] = {}

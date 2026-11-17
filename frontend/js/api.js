@@ -1,4 +1,29 @@
 const API = (() => {
+  function rankMusicSources(rows, song = {}) {
+    const key = value => String(value || '').normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    const title = key(song.track || song.title);
+    const artist = key(song.artist);
+    const variant = value => (String(value || '').toLowerCase().match(/\b(?:live|remix|karaoke|cover|acoustic|instrumental|sped up|slowed)\b/g) || []).sort().join('|');
+    const wantedVariant = variant(song.track || song.title);
+    const seen = new Set();
+    return (rows || []).filter(row => {
+      const id = row.sourceRef || row.url || row.webpage_url;
+      if (!id || seen.has(id)) return false;
+      seen.add(id); return true;
+    }).map(row => {
+      const found = key(row.track || row.clean_title || row.title);
+      const credit = key(row.artist || row.uploader || row.channel);
+      const titleMatches = title && title.split(' ').every(word => found.split(' ').includes(word));
+      const artistMatches = artist && (found.includes(artist) || credit.includes(artist));
+      let score = (titleMatches ? 100 : 0) + (artistMatches ? 60 : 0);
+      if (variant(row.title) !== wantedVariant) score -= 180;
+      if (/official audio|\btopic\b/i.test([row.title, row.uploader, row.channel].join(' '))) score += 15;
+      if (song.duration && row.duration) score -= Math.min(100, Math.abs(Number(song.duration) - Number(row.duration)) / 2);
+      return { row, score };
+    }).sort((a, b) => b.score - a.score).map(item => item.row);
+  }
+
+
   function token() { return localStorage.getItem('hl_token') || ''; }
   const _cache = new Map();
   const _inflight = new Map();
@@ -163,13 +188,13 @@ const API = (() => {
     // persistent entries. PiMedia supports switching users without a reload.
     const identity = cacheIdentity();
     const key = `${identity}:${p}`;
-    if (cacheMs > 0) {
+    if (!options.fresh && cacheMs > 0) {
       const hit = _cache.get(key);
       if (hit && Date.now() - hit.ts < cacheMs) return hit.value;
     }
     const persistent = options.persistent ? readPersistent(p) : null;
     const persistentAge = persistent ? Date.now() - persistent.ts : Infinity;
-    if (persistent && persistentAge < staleMs) {
+    if (!options.fresh && persistent && persistentAge < staleMs) {
       _cache.set(key, persistent);
       if (persistentAge >= cacheMs && !_inflight.has(key)) {
         const refresh = get(p, { ...options, cache: 'no-cache' })
@@ -188,7 +213,7 @@ const API = (() => {
     }
     if (_inflight.has(key)) return _inflight.get(key);
     const pending = get(p, options).then(value => {
-      if (cacheMs > 0) {
+      if (!options.fresh && cacheMs > 0) {
         _cache.set(key, { ts: Date.now(), value });
         if (options.persistent && (!options.persistIf || options.persistIf(value))) writePersistent(p, value, identity);
         if (_cache.size > 180) {
@@ -727,6 +752,45 @@ const API = (() => {
     naviPlaylistSummary:   () => get('/api/v1/navidrome/playlists/summary', { priority: 'high' }),
     naviPlaylists:         () => get('/api/v1/navidrome/playlists', { priority: 'high' }),
     naviPlaylist:          (id) => get(`/api/v1/navidrome/playlists/${encodeURIComponent(id)}`),
+    jamResume:             () => get('/api/v1/music/jams/resume', { cache: 'no-store', timeoutMs: 10000 }),
+    jamList:               () => get('/api/v1/music/jams', { cache: 'no-store', timeoutMs: 10000 }),
+    jamAdmissions:         (id, locked) => post(`/api/v1/music/jams/${encodeURIComponent(id)}/admissions`, { locked }),
+    jamRemoveMember:       (id, memberId) => post(`/api/v1/music/jams/${encodeURIComponent(id)}/remove-member`, { memberId }),
+    jamCreate:             (options = {}) => post('/api/v1/music/jams', options),
+    jamJoin:               (id, invite) => post(`/api/v1/music/jams/${encodeURIComponent(id)}/join`, { invite }),
+    jamGet:                (id) => get(`/api/v1/music/jams/${encodeURIComponent(id)}`, { cache: 'no-store', timeoutMs: 10000 }),
+    jamListen:             (id, deviceId, label, activate = true) => post(`/api/v1/music/jams/${encodeURIComponent(id)}/listen`, { deviceId, label, activate }),
+    jamListenerState:      (id, deviceId, report) => post(`/api/v1/music/jams/${encodeURIComponent(id)}/listener-state`, { deviceId, ...report }),
+    jamOutput:             (id, deviceId) => post(`/api/v1/music/jams/${encodeURIComponent(id)}/output`, { deviceId }),
+    jamListenerMode:       (id, deviceId, multiDevice) => post(`/api/v1/music/jams/${encodeURIComponent(id)}/listener-mode`, { deviceId, multiDevice }),
+    jamLeave:              (id) => del(`/api/v1/music/jams/${encodeURIComponent(id)}`),
+    jamSettings:           (id, allowGuestControls) => post(`/api/v1/music/jams/${encodeURIComponent(id)}/settings`, { allowGuestControls }),
+    jamAdd:                (id, song) => post(`/api/v1/music/jams/${encodeURIComponent(id)}/tracks`, song),
+    jamQueue:              (id, action, entryId, index = 0) => post(`/api/v1/music/jams/${encodeURIComponent(id)}/queue`, { action, entryId, index }),
+    jamPlayback:           (id, entryId, playing, position, condition = {}) => post(`/api/v1/music/jams/${encodeURIComponent(id)}/playback`, { entryId, playing, position, ...condition }),
+    jamPlaybackOption:     (id, option, enabled) => post(`/api/v1/music/jams/${encodeURIComponent(id)}/playback-option`, { option, enabled }),
+    jamAdvance:            (id, entryId, deviceId, fadeTo = '') => post(`/api/v1/music/jams/${encodeURIComponent(id)}/advance`, { entryId, deviceId, fadeTo }),
+    jamRefresh:            (id) => post(`/api/v1/music/jams/${encodeURIComponent(id)}/refresh`, {}),
+    jamRecommendations:    (id) => get(`/api/v1/music/jams/${encodeURIComponent(id)}/recommendations`, { timeoutMs: 45000 }),
+    jamAcquire:            (id, entryId) => post(`/api/v1/music/jams/${encodeURIComponent(id)}/acquire/${encodeURIComponent(entryId)}`, {}),
+    jamStreamUrl:          (id, entryId) => {
+      const t = token();
+      if (t) document.cookie = `hl_jam_token=${encodeURIComponent(t)}; Max-Age=3600; SameSite=Lax; Path=/api/v1/music/jams`;
+      return `/api/v1/music/jams/${encodeURIComponent(id)}/stream/${encodeURIComponent(entryId)}`;
+    },
+    jamLyrics:             (id, entryId, fresh = false) => cachedGet(`/api/v1/music/jams/${encodeURIComponent(id)}/lyrics/${encodeURIComponent(entryId)}`, { fresh, timeoutMs: 9000, cacheMs: 3600000 }),
+    jamCoverUrl:           (id, entryId, large = false) => {
+      const t = token();
+      if (t) document.cookie = `hl_jam_token=${encodeURIComponent(t)}; Max-Age=3600; SameSite=Lax; Path=/api/v1/music/jams`;
+      return `/api/v1/music/jams/${encodeURIComponent(id)}/cover/${encodeURIComponent(entryId)}${large ? "?large=true" : ""}`;
+    },
+    musicLyrics: (track, fresh = false) =>
+      cachedGet(`/api/v1/music/lyrics?${qs(track)}`, {
+        fresh, timeoutMs: 9000, cacheMs: 3600000, staleMs: 2592000000, persistent: true,
+        persistIf: value => ['synced', 'plain', 'instrumental'].includes(value?.status),
+      }),
+    musicRankSources: rankMusicSources,
+    naviSearch: (q, fresh = false) => cachedGet('/api/v1/navidrome/search?' + qs({ q: String(q || '').slice(0, 280) }), { cacheMs: 20000, fresh }),
     naviPlaylistCreate:    (name) => post('/api/v1/navidrome/playlists', { name }),
     naviPlaylistUpdate:    (id, body) => post(`/api/v1/navidrome/playlists/${encodeURIComponent(id)}`, body),
     naviPlaylistDelete:    (id) => del(`/api/v1/navidrome/playlists/${encodeURIComponent(id)}`),
@@ -758,6 +822,16 @@ const API = (() => {
     // Large (1000-1200px) album art for the expanded player, looked up on
     // iTunes/Deezer by the server and cached. 404 when nothing matches, so use
     // it as the top layer over the normal cover.
+    musicSongTitle: (value) => {
+      let title = String(value || '');
+      const brackets = /\([^()[\]]*\)|\[[^()[\]]*\]/g;
+      let previous;
+      do {
+        previous = title;
+        title = title.replace(brackets, ' ');
+      } while (title !== previous);
+      return title.replace(/\s+/g, ' ').trim();
+    },
     musicAlbumName: (value) => {
       const name = typeof value === 'string' ? value.trim() : '';
       return /^\[unknown album\]$/i.test(name) ? '' : name;

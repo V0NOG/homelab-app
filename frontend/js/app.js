@@ -159,6 +159,7 @@ document.addEventListener('alpine:init', () => {
     _edgeSwipe: null,
     browserNotifications: localStorage.getItem('hl_browser_notifications') === '1',
     notificationPermission: typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
+    nativeNotificationPermission: null,
     helper: { show: false, title: '', text: '' },
     settingsOverlayOpen: false,
     activitySummary: { alerts: 0, needs_review: 0 },
@@ -270,15 +271,28 @@ document.addEventListener('alpine:init', () => {
       this.loadPhonePreferences();
       window.matchMedia(PIMEDIA_PHONE_LAYOUT)
         .addEventListener('change', ({ matches }) => { if (!matches) this.mobileSetupOpen = false; });
+      const nativeRelay = !!window.webkit?.messageHandlers?.atriumServerSettings;
       this.browserOnline = navigator.onLine !== false;
-      this.offlineMode = !this.browserOnline;
-      window.addEventListener('online', () => this._handleNetworkChange(true));
-      window.addEventListener('offline', () => this._handleNetworkChange(false));
+      this.offlineMode = !this.browserOnline && !nativeRelay;
+      window.addEventListener('online', () => this.syncServer());
+      window.addEventListener('offline', () => {
+        if (nativeRelay) this.syncServer();
+        else this._handleNetworkChange(false);
+      });
+      window.addEventListener('atrium:will-background', () => this._suspendNativeNetwork());
+      window.addEventListener('atrium:did-foreground', () => this._resumeNativeNetwork());
+      window.addEventListener('atrium:resync', () => this._resumeNativeNetwork(true));
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) return;
-        if (window.webkit?.messageHandlers?.atriumServerSettings && this.offlineMode) this._handleNetworkChange(navigator.onLine !== false);
-        else if (this.token && !this.offlineMode) this._loadActivityAlerts(false);
+        if (nativeRelay) this._resumeNativeNetwork();
+        this.syncNativeNotificationPermission();
+        window.PiMediaOffline?.resumeNativeTransfers?.();
+        if (nativeRelay && (this.offlineMode || this.realtimeState === 'reconnecting')) this.syncServer();
+        else if (this.token && !this.offlineMode) {
+          this._loadActivityAlerts(false);
+        }
       });
+      this.syncNativeNotificationPermission();
       window.addEventListener('touchstart', (event) => this._handleEdgeSwipeStart(event), { passive: true });
       window.addEventListener('touchend', (event) => this._handleEdgeSwipeEnd(event), { passive: true });
       if (this.token) {
@@ -318,9 +332,11 @@ document.addEventListener('alpine:init', () => {
       } catch {}
     },
 
-    async _loadMe() {
+    async _loadMe(check = this._networkCheck) {
+      const token = this.token;
       try {
         const data = await API.me();
+        if (token !== this.token || check !== this._networkCheck) return;
         this.user = data;
         this.role = data.role || '';
         this.isAdmin = !!data.is_admin || data.role === 'admin';
@@ -328,11 +344,24 @@ document.addEventListener('alpine:init', () => {
         this._leaveOfflineMode();
         try { localStorage.setItem('hl_user_snapshot', JSON.stringify(data)); } catch {}
       } catch (e) {
+        if (token !== this.token || check !== this._networkCheck) return;
         if (e?.auth || e?.status === 401) {
           this.logout('expired');
           return;
         }
+        if (window.webkit?.messageHandlers?.atriumServerSettings) {
+          const reachable = await this._checkServerReachable();
+          if (token !== this.token || check !== this._networkCheck) return;
+          if (reachable) {
+            this._leaveOfflineMode();
+            return;
+          }
+        }
         this._enterOfflineMode(e?.code === 'TIMEOUT' ? 'Server timed out' : 'Atrium is unreachable');
+        if (window.webkit?.messageHandlers?.atriumServerSettings && !document.hidden) {
+          clearTimeout(this._serverRetryTimer);
+          this._serverRetryTimer = setTimeout(() => this.syncServer(), 5000);
+        }
       }
     },
 
@@ -357,12 +386,15 @@ document.addEventListener('alpine:init', () => {
     },
 
     _enterOfflineMode(reason = 'Offline') {
+      if (window.webkit?.messageHandlers?.atriumServerSettings && (this._nativeBackground || document.hidden)) return;
       this.browserOnline = navigator.onLine !== false;
       this.serverOnline = false;
       const wasOffline = this.offlineMode;
       this.offlineMode = true;
       this.offlineReason = reason;
-      if (!wasOffline) this.offlineBannerDismissed = false;
+      window.webkit?.messageHandlers?.atriumConnection?.postMessage('offline');
+      if (wasOffline && this.user) return;
+      this.offlineBannerDismissed = false;
       const snapshot = this._offlineUserSnapshot();
       this.user = this.user || snapshot || { username: 'offline' };
       this.role = this.role || snapshot.role || '';
@@ -380,7 +412,9 @@ document.addEventListener('alpine:init', () => {
       this.offlineMode = false;
       this.offlineReason = '';
       this.offlineBannerDismissed = false;
+      window.webkit?.messageHandlers?.atriumConnection?.postMessage('online');
       if (wasOffline) {
+        window.PiMediaOffline?.reconcileMusic?.();
         window.dispatchEvent(new CustomEvent('pimedia:offline-mode-change', { detail: { offline: false } }));
         this.toast('Atrium is back online', 'ok');
       }
@@ -391,12 +425,14 @@ document.addEventListener('alpine:init', () => {
     },
 
     async _checkServerReachable() {
-      if (navigator.onLine === false) return false;
+      if (navigator.onLine === false && !window.webkit?.messageHandlers?.atriumServerSettings) return false;
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timeout = controller ? setTimeout(() => controller.abort(), 4500) : null;
+      const timeout = controller ? setTimeout(() => controller.abort(), window.webkit?.messageHandlers?.atriumServerSettings ? 8500 : 4500) : null;
       try {
         const res = await fetch('/health', { cache: 'no-store', signal: controller?.signal });
-        return res.ok;
+        if (!res.ok) return false;
+        const health = await res.json();
+        return health.status === 'ok' && health.app === 'pimedia';
       } catch {
         return false;
       } finally {
@@ -405,37 +441,99 @@ document.addEventListener('alpine:init', () => {
     },
 
     async _enterOfflineIfServerUnavailable() {
+      if (window.webkit?.messageHandlers?.atriumServerSettings && (this._nativeBackground || document.hidden)) return;
+      const check = this._networkCheck;
       const reachable = await this._checkServerReachable();
-      if (!reachable && !this.token) {
+      if (this.token || check !== this._networkCheck) return;
+      if (reachable) this._leaveOfflineMode();
+      else {
         this._enterOfflineMode('Atrium is unreachable');
         this.showTab('offline');
+        if (window.webkit?.messageHandlers?.atriumConnection && !document.hidden)
+          this._serverRetryTimer = setTimeout(() => this.syncServer(), 5000);
       }
+    },
+
+    _suspendNativeNetwork() {
+      if (!window.webkit?.messageHandlers?.atriumServerSettings) return;
+      this._nativeBackground = true;
+      clearTimeout(this._serverRetryTimer);
+      this._networkCheck = (this._networkCheck || 0) + 1;
+      this._serverSync = null;
+      this._stopEventStream();
+      this.realtimeState = 'suspended';
+    },
+
+    _resumeNativeNetwork(force = false) {
+      if (force || this._nativeBackground || this.realtimeState === 'suspended') {
+        this._nativeBackground = false;
+        this._networkCheck = (this._networkCheck || 0) + 1;
+        this._serverSync = null;
+      }
+      return this.syncServer();
+    },
+
+    syncServer() {
+      if (window.webkit?.messageHandlers?.atriumServerSettings && (this._nativeBackground || document.hidden)) return Promise.resolve(false);
+      return this._handleNetworkChange(navigator.onLine !== false || !!window.webkit?.messageHandlers?.atriumServerSettings);
     },
 
     async _handleNetworkChange(isOnline) {
       this.browserOnline = !!isOnline;
       if (!isOnline) {
+        clearTimeout(this._serverRetryTimer);
+        this._networkCheck = (this._networkCheck || 0) + 1;
+        this._serverSync = null;
         this._enterOfflineMode('No network connection');
         if (!this.token) {
           this.showTab('offline');
         }
-        return;
+        return false;
       }
-      const reachable = await this._checkServerReachable();
+      if (this._serverSync) return this._serverSync;
+      clearTimeout(this._serverRetryTimer);
+      const check = this._networkCheck = (this._networkCheck || 0) + 1;
+      const sync = this._resyncServer(check);
+      this._serverSync = sync;
+      try { return await sync; }
+      finally { if (this._serverSync === sync) this._serverSync = null; }
+    },
+
+    async _resyncServer(check) {
+      const bridge = window.webkit?.messageHandlers?.atriumConnection;
+      const native = !!window.webkit?.messageHandlers?.atriumServerSettings;
+      bridge?.postMessage('checking');
+      let reachable = await this._checkServerReachable();
+      if (check !== this._networkCheck) return false;
+      if (!reachable && native && !this.offlineMode && !document.hidden) {
+        await new Promise(resolve => setTimeout(resolve, 700));
+        if (check !== this._networkCheck) return false;
+        reachable = await this._checkServerReachable();
+      }
+      if (check !== this._networkCheck) return false;
       if (!reachable) {
-        if ((Alpine.store('offlineDownloads')?.items || []).some(item => item.status === 'active')) return;
-        this._enterOfflineMode('Atrium is unreachable');
-        return;
+        if (native && (this._nativeBackground || document.hidden)) return false;
+        if (native && !document.hidden) {
+          this._enterOfflineMode('Atrium is unreachable');
+          this._serverRetryTimer = setTimeout(() => this.syncServer(), 5000);
+        } else if (!(Alpine.store('offlineDownloads')?.items || []).some(item => item.status === 'active')) this._enterOfflineMode('Atrium is unreachable');
+        else bridge?.postMessage(this.offlineMode ? 'offline' : 'online');
+        return false;
       }
       if (this.token) {
-        await this._loadMe();
-        this._startEventStream();
-        Alpine.store('queue').poll();
-        Alpine.store('nowPlaying')._poll();
-        this._loadActivityAlerts(true);
+        if (this.offlineMode || !this.user?.username) await this._loadMe(check);
+        else this._leaveOfflineMode();
+        if (check !== this._networkCheck || this.offlineMode) return false;
+        if (this.token) {
+          if (this.realtimeState !== 'connected') this._startEventStream();
+          Alpine.store('queue').poll();
+          Alpine.store('nowPlaying')._poll();
+          this._loadActivityAlerts(true);
+        } else this._leaveOfflineMode();
       } else {
         this._leaveOfflineMode();
       }
+      return true;
     },
 
     async doLogin(username, password) {
@@ -1025,7 +1123,7 @@ document.addEventListener('alpine:init', () => {
       source.addEventListener('hello', () => {
         if (this._eventSource === source) this.realtimeState = 'connected';
       });
-      for (const name of ['queue.changed', 'activity.changed', 'files.changed', 'settings.changed']) {
+      for (const name of ['queue.changed', 'activity.changed', 'files.changed', 'settings.changed', 'jam.changed']) {
         source.addEventListener(name, (event) => this._handleRealtimeEvent(name, event));
       }
     },
@@ -1036,15 +1134,21 @@ document.addEventListener('alpine:init', () => {
       try { source.close(); } catch {}
       this._eventSource = null;
       clearTimeout(this._eventReconnectTimer);
-      if (!this.token || this.offlineMode || navigator.onLine === false || typeof EventSource === 'undefined') return;
+      const nativeRelay = !!window.webkit?.messageHandlers?.atriumConnection;
+      if (!this.token || this.offlineMode || (!nativeRelay && navigator.onLine === false) || typeof EventSource === 'undefined') return;
       const delay = this._eventReconnectDelay || 1500;
       this._eventReconnectDelay = Math.min(30000, Math.round(delay * 1.8));
       this._eventReconnectTimer = setTimeout(() => {
         this._eventReconnectTimer = null;
-        if (!this.token || this.offlineMode || navigator.onLine === false) return;
+        if (!this.token || this.offlineMode || (!nativeRelay && navigator.onLine === false)) return;
+        if (nativeRelay) {
+          this.syncServer();
+          return;
+        }
         this._checkServerReachable().then(reachable => {
+          if (this._eventSource || !this.token || this.offlineMode || navigator.onLine === false) return;
           if (reachable) this._startEventStream();
-          else if (this.token && !this.offlineMode && navigator.onLine !== false) this._scheduleEventStreamReconnect(null);
+          else this._scheduleEventStreamReconnect(null);
         });
       }, delay);
     },
@@ -1087,14 +1191,16 @@ document.addEventListener('alpine:init', () => {
         this._debouncedRealtime('activity', 650, () => {
           window.dispatchEvent(new CustomEvent('pimedia:activity-refresh', { detail: { source: name, payload } }));
         });
+      } else if (name === 'jam.changed') {
+        const jam = Alpine.store('jam');
+        if (jam?.session?.id === payload.sessionId) this._debouncedRealtime('jam', 60, () => jam.poll());
+      } else if (name === 'watch.changed') {
+        API.watchChanged(payload);
       } else if (name === 'files.changed') {
         if (payload.action === 'library-refresh') {
           const library = payload.library;
           if (library === 'watch') {
-            API.invalidateCache('/api/v1/watch/home');
-            window.dispatchEvent(new CustomEvent('pimedia:watch-changed'));
-          }
-          if (library === 'music') API.invalidateCache('/api/v1/navidrome/songs');
+            }
           window.dispatchEvent(new CustomEvent('pimedia:library-refreshed', { detail: library }));
           return;
         }
@@ -1172,7 +1278,22 @@ document.addEventListener('alpine:init', () => {
       return this.browserNotifications;
     },
 
+    async syncNativeNotificationPermission(action = 'status') {
+      const bridge = window.webkit?.messageHandlers?.atriumNotificationPermission;
+      if (!bridge) return;
+      // Ignore older status replies if a newer check or request has started.
+      const check = this._nativeNotificationCheck = (this._nativeNotificationCheck || 0) + 1;
+      try {
+        const status = await bridge.postMessage(action);
+        if (this._nativeNotificationCheck === check) this.nativeNotificationPermission = status;
+      } catch {}
+    },
+
     async requestPhoneNotificationPermission() {
+      if (window.webkit?.messageHandlers?.atriumNotificationPermission) {
+        await this.syncNativeNotificationPermission('allow');
+        return;
+      }
       if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
         try { await Notification.requestPermission(); } catch {}
         this.notificationPermission = Notification.permission;
@@ -1671,6 +1792,7 @@ document.addEventListener('alpine:init', () => {
     shuffle: false,
     repeat: false,
     expanded: false,
+    lyricsOpen: false,
     // Autoplay ("song radio"): when the queue is about to run out, append
     // library songs like the one playing. On unless the user turns it off.
     autoplay: (() => { try { return localStorage.getItem('hl_music_autoplay') !== 'off'; } catch { return true; } })(),
@@ -2071,7 +2193,7 @@ document.addEventListener('alpine:init', () => {
     // the normal (often small, embedded) cover underneath as the fallback.
     hiresArtStyle(item = this.item) {
       const base = this.artStyle(item);
-      if (!item || item.mediaKind === 'audiobook' || item.provider === 'offline') return base;
+      if (!item || ['audiobook', 'podcast'].includes(item.mediaKind) || item.provider === 'offline' || Alpine.store('app')?.offlineMode) return base;
       const src = item.sourceResult || {};
       const artist = item.artist || src.artist || src.artistName || '';
       const title = src.title || item.title || '';
@@ -2136,10 +2258,18 @@ document.addEventListener('alpine:init', () => {
     upcoming() {
       if (!this.active || this.queue.length < 2) return [];
       const index = Math.max(0, this.queue.findIndex(row => row?.key === this.openKey));
-      return this.queue.slice(index + 1).concat(this.queue.slice(0, index)).filter(row => row?.key !== this.openKey);
+      if (this.item?.mediaKind === 'podcast') return this.queue.slice(index + 1);
+      return this.queue.slice(index + 1).concat(this.queue.slice(0, index)).filter(row => row?.key !== this.openKey && (!row?.autoplay || this.autoplay));
     },
 
     next() {
+      if (this.openKey?.startsWith('jam:') && Alpine.store('jam')?.session) { Alpine.store('jam').next(); return; }
+      if (this.item?.mediaKind === 'podcast') {
+        const next = this.nextCandidate();
+        if (next) return this.play(next, this.queue);
+        if (this.hasNext) return advancePodcastPage(this);
+        return;
+      }
       if (this.item?.mediaKind === 'audiobook' && this.chapterInfo()) { this.nextChapter(); return; }
       // At the end of the queue, Next (also from the lock screen) moves on to
       // the radio picks, the same way the end of a song does.
@@ -2158,15 +2288,16 @@ document.addEventListener('alpine:init', () => {
       if (!this.hasNext) return null;
       const idx = Math.max(0, this.queue.findIndex(x => x.key === this.openKey));
       // An audiobook plays its files in order, never shuffled or wrapped.
+      if (this.item?.mediaKind === 'podcast') return this.queue[idx + 1] || null;
       if (this.item?.mediaKind === 'audiobook') return this.queue.slice(idx + 1).find(x => x?.mediaKind === 'audiobook') || null;
       const ordered = this.shuffle
         ? this.queue.filter(x => x?.key !== this.openKey).sort(() => Math.random() - 0.5)
         : this.queue.slice(idx + 1).concat(this.queue.slice(0, idx));
-      return ordered.find(x => this._isDifferentSong(x) && (x.url || x.streamUrl)) || null;
+      return ordered.find(x => (!x.autoplay || this.autoplay) && this._isDifferentSong(x) && (x.url || x.streamUrl)) || null;
     },
 
     prebufferNext() {
-      if (!this.hasNext || this._radioAtEnd() || localStorage.getItem('hl_preview_prefetch') === 'off') return;
+      if (this.item?.mediaKind === 'podcast' || !this.hasNext || this._radioAtEnd() || localStorage.getItem('hl_preview_prefetch') === 'off') return;
       const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
       if (!Alpine.store('app')?.offlineMode && (connection?.saveData || /(^|-)2g$/.test(String(connection?.effectiveType || '')))) return;
       const next = this.shuffle && this._prebufferedNext && this.queue.some(row => row.key === this._prebufferedNext.key)
@@ -2225,6 +2356,18 @@ document.addEventListener('alpine:init', () => {
     },
 
     previous() {
+      if (this.openKey?.startsWith('jam:') && Alpine.store('jam')?.session) {
+        const jam = Alpine.store('jam'), rows = jam.ready, index = rows.findIndex(row => 'jam:' + row.id === this.openKey);
+        if (jam.canControl && index > 0) jam.control(rows[index - 1].id, true);
+        else if (jam.canControl) this.seek(0);
+        return;
+      }
+      if (this.item?.mediaKind === 'podcast') {
+        const index = this.queue.findIndex(track => track.key === this.openKey);
+        if (this.time > 4 || index <= 0) this.seek(0);
+        else this.play(this.queue[index - 1], this.queue);
+        return;
+      }
       if (this.item?.mediaKind === 'audiobook') {
         if (this.chapterInfo()) { this.previousChapter(); return; }
         const tracks = this.queue.filter(x => x?.mediaKind === 'audiobook');
@@ -2254,6 +2397,11 @@ document.addEventListener('alpine:init', () => {
       if (this._pausedForVideo) return;
       const audio = event?.target;
       if (audio && (!this._isCurrentAudio(audio) || !audio.ended)) return;
+      if (this.openKey?.startsWith('jam:') && Alpine.store('jam')?.session) {
+        const jam = Alpine.store('jam');
+        jam.advanceFinished(this.openKey.slice(4));
+        return;
+      }
       if (this.item?.mediaKind === 'audiobook') {
         this._saveAudiobookResume(true);
         const index = Number(this.item.trackIndex || 0);
@@ -2338,6 +2486,10 @@ document.addEventListener('alpine:init', () => {
     },
 
     toggle() {
+      if (this.openKey?.startsWith('jam:') && Alpine.store('jam')?.session && Alpine.store('jam').canControl) {
+        Alpine.store('jam').toggleFromPlayer();
+        return;
+      }
       const a = this._audioEl;
       if (!a) return;
       this._xfUnlock();
@@ -2361,33 +2513,61 @@ document.addEventListener('alpine:init', () => {
     },
 
     startExpandedSwipe(event) {
+      if (this._expandedSwipeSettling) return;
       this._expandedSwipe = null;
       const surface = event.currentTarget;
       if (!this.expanded || event.touches?.length !== 1 || surface.scrollTop > 0 ||
           event.target.closest('button, input, select, a, .pmAbScrub, .pmAbBookBar, .pmAbChapters, .pmAbMenuWrap')) return;
       const touch = event.touches[0];
-      this._expandedSwipe = { x: touch.clientX, y: touch.clientY, id: touch.identifier, at: Date.now() };
+      this._expandedSwipe = { x: touch.clientX, y: touch.clientY, id: touch.identifier, at: Date.now(), surface, distance: 0, frame: 0 };
     },
 
     moveExpandedSwipe(event) {
       const start = this._expandedSwipe;
       if (!start) return;
-      if (event.touches?.length !== 1) { this._expandedSwipe = null; return; }
+      if (event.touches?.length !== 1) { this.settleExpandedSwipe(start, false); return; }
       const touch = event.touches[0];
       const dx = Math.abs(touch.clientX - start.x), dy = touch.clientY - start.y;
-      if (dy < -12 || dx > 60) { this._expandedSwipe = null; return; }
+      if (!start.distance && (dy < -12 || dx > 60)) { this._expandedSwipe = null; return; }
       // Keep a downward dismissal from becoming iOS rubber-band scrolling.
-      if (dy > 12 && dy > dx && event.cancelable) event.preventDefault();
+      if (start.distance || (dy > 12 && dy > dx)) {
+        if (event.cancelable) event.preventDefault();
+        start.distance = Math.max(0, dy - 12);
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches || start.frame) return;
+        start.frame = requestAnimationFrame(() => {
+          start.frame = 0;
+          start.surface.style.translate = `0 ${start.distance}px`;
+        });
+      }
     },
 
     endExpandedSwipe(event) {
       const start = this._expandedSwipe;
-      this._expandedSwipe = null;
-      if (!start || event.type === 'touchcancel') return;
+      if (!start) return;
       const touch = Array.from(event.changedTouches || []).find(t => t.identifier === start.id);
-      if (!touch) return;
-      const dx = Math.abs(touch.clientX - start.x), dy = touch.clientY - start.y;
-      if (dy > 90 && dy > dx * 1.5 && Date.now() - start.at < 1000) this.closeExpanded();
+      const dx = touch ? Math.abs(touch.clientX - start.x) : Infinity;
+      const dy = touch ? touch.clientY - start.y : 0;
+      this.settleExpandedSwipe(start, event.type !== 'touchcancel' && dy > 90 && dy > dx * 1.5 && (start.distance > 0 || Date.now() - start.at < 1000));
+    },
+
+    settleExpandedSwipe(start, close) {
+      this._expandedSwipe = null;
+      if (start.frame) cancelAnimationFrame(start.frame);
+      const surface = start.surface;
+      if (!start.distance || !surface.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        if (surface.style) surface.style.translate = '';
+        if (close) this.closeExpanded();
+        return;
+      }
+      this._expandedSwipeSettling = true;
+      const animation = surface.animate([{ translate: `0 ${start.distance}px` }, { translate: close ? '0 100%' : '0 0' }],
+        { duration: close ? 260 : 220, easing: 'cubic-bezier(.22,.75,.22,1)', fill: 'forwards' });
+      animation.finished.catch(() => {}).then(() => {
+        surface.style.translate = close ? '0 100%' : '';
+        animation.cancel();
+        this._expandedSwipeSettling = false;
+        if (close) this.closeExpanded();
+      });
     },
 
     formatTime(value) {
@@ -2411,7 +2591,20 @@ document.addEventListener('alpine:init', () => {
       if (!this._isMusic()) return this.duration || 0;
       const audio = this._audioEl;
       return this._isCurrentAudio(audio) && Number.isFinite(audio.duration) && audio.duration > 0
-        ? audio.duration : 0;
+        ? this._musicMediaDuration(audio.duration) : 0;
+    },
+
+    _musicMediaDuration(reported) {
+      const known = Number(this.item?.duration) || 0;
+      const source = this.item?.provider;
+      // Keep the scanned duration when a library stream reports almost twice
+      // its indexed length. A normal metadata rounding difference still uses
+      // the media element's timeline.
+      if (known >= 30 && ['navidrome', 'offline'].includes(source)) {
+        const ratio = reported / known;
+        if (ratio >= 1.95 && ratio <= 2.05) return known;
+      }
+      return reported;
     },
 
     _stopSeekOverlap() {
@@ -2423,6 +2616,10 @@ document.addEventListener('alpine:init', () => {
       const duration = this.seekDuration();
       if (!audio || !duration) return;
       const target = Math.max(0, Math.min(1, Number(frac) || 0)) * duration;
+      if (this.openKey?.startsWith('jam:') && Alpine.store('jam')?.canControl) {
+        const jam = Alpine.store('jam');
+        jam.control(this.openKey.slice(4), jam.session.playing, target);
+      }
       if (this._isMusic()) {
         this._stopSeekOverlap();
         // A deliberate jump into the final seconds should reach the media's
@@ -2465,7 +2662,7 @@ document.addEventListener('alpine:init', () => {
       const audio = event?.target;
       if (!this._isCurrentAudio(audio) || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
       if (this.item?.mediaKind === 'audiobook' && (this.duration || audio.duration <= 8)) return;
-      this.duration = audio.duration;
+      this.duration = this._isMusic() ? this._musicMediaDuration(audio.duration) : audio.duration;
       this._syncMediaPosition();
     },
 
@@ -2543,12 +2740,24 @@ document.addEventListener('alpine:init', () => {
       } catch {}
       const set = (action, fn) => { try { ms.setActionHandler(action, fn); } catch {} };
       const audio = () => this._audioEl;
+      const jamControl = playing => {
+        const jam = Alpine.store('jam');
+        if (!this.openKey?.startsWith('jam:') || !jam?.session) return false;
+        if (!jam.playingHere || this.openKey !== 'jam:' + jam.session.currentId ||
+            Date.now() < (jam._handoffUntil || 0)) return true;
+        if (jam.canControl) jam.control(this.openKey.slice(4), playing, Number(audio()?.currentTime || 0),
+          { expectedRevision: jam.session.revision });
+        return true;
+      };
       set('play', () => {
         this._pausedForVideo = false;
-        audio()?.play?.().catch(() => {});
+        if (!jamControl(true)) audio()?.play?.().catch(() => {});
       });
-      set('pause', () => audio()?.pause?.());
-      set('stop', () => audio()?.pause?.());
+      set('pause', () => { if (!jamControl(false)) audio()?.pause?.(); });
+      set('stop', () => {
+        if (this.openKey?.startsWith('jam:') && Alpine.store('jam')?.session) { audio()?.pause?.(); return; }
+        audio()?.pause?.();
+      });
       set('seekto', detail => {
         const a = audio();
         if (!a || !Number.isFinite(detail?.seekTime)) return;
@@ -2640,11 +2849,13 @@ document.addEventListener('alpine:init', () => {
         if (this.openKey !== key || this.audioUrl !== url || !this._shouldAutoplay || error?.name === 'AbortError') return;
         if (this._tryFallback()) return;
         if (error?.name === 'NotAllowedError') {
+          const jam = Alpine.store('jam');
+          if (this.openKey?.startsWith('jam:') && jam?.session) { jam.needsTap = true; jam._notice(); }
           this._shouldAutoplay = false;
           this.loading = false;
           this.playing = false;
           clearTimeout(this._loadTimer);
-          try { Alpine.store('app').toast('Tap Play to continue listening', 'info'); } catch {}
+          if (!jam?.session) { try { Alpine.store('app').toast('Tap Play to continue listening', 'info'); } catch {} }
           return;
         }
         if (this._retryCurrent()) return;
@@ -2704,6 +2915,10 @@ document.addEventListener('alpine:init', () => {
       this.playing = true;
       this._shouldAutoplay = false;
       this._audioEl = e?.target || this._audioEl;
+      if (this.openKey?.startsWith('jam:')) {
+        const jam = Alpine.store('jam');
+        if (jam?.playingHere) { jam._audioPrimed = true; jam.needsTap = false; jam._reportPlayback?.(); jam._notice(); }
+      }
       this._applyRate();
       try { navigator.mediaSession.playbackState = 'playing'; } catch {}
       this._syncMediaSession();
@@ -2757,6 +2972,18 @@ document.addEventListener('alpine:init', () => {
       const a = e?.target;
       if (!this._isCurrentAudio(a) || (this._isMusic() && a.seeking)) return;
       this._syncAudioTime(a);
+      // A browser that reports a doubled duration may also delay its ended
+      // event until the silent part of that timeline. Use the same verified
+      // library boundary for completion that the scrubber uses.
+      const musicEnd = this._isMusic() ? this._musicMediaDuration(a.duration) : a.duration;
+      if (musicEnd < a.duration) this.time = Math.min(this.time, musicEnd);
+      if (!a.paused && !a.ended && !this._pausedForVideo && !this._scrubbing && !this._phoneScrubKey &&
+          musicEnd < a.duration && this.time >= musicEnd) {
+        this.duration = musicEnd;
+        a.pause();
+        this.onEnded();
+        return;
+      }
       if (this.item?.mediaKind === 'audiobook' && Date.now() - this._lastResumeSavedAt > 5000) {
         this._saveAudiobookResume();
       }
@@ -3413,7 +3640,18 @@ document.addEventListener('alpine:init', () => {
         if (remaining < 1.5) this._xfFail(this.openKey, ctx?.state !== 'running' ? 'Audio was locked: tap play or pause once.' : 'The end of the song wasn\'t ready in time.');
         return;
       }
+      if (this.openKey?.startsWith('jam:')) {
+        Alpine.store('jam')?.requestCrossfade(this.openKey.slice(4));
+        return;
+      }
       this._xfStart(a, buf);
+    },
+
+    crossfadeJamTo(target, queue, seconds, onSwitch) {
+      const audio = this._audioEl, buffer = pmXf.buf;
+      if (!audio || audio.paused || pmXf.tail || pmXf.ctx?.state !== 'running' || buffer?.key !== this.openKey) return false;
+      if (buffer.el ? !pmXf.el || pmXf.el.paused || buffer.good < 2 : !buffer.buffer) return false;
+      return this._xfStart(audio, buffer, () => { this.play(target, queue); onSwitch(); }, seconds);
     },
 
     _xfContext() {
@@ -3429,8 +3667,8 @@ document.addEventListener('alpine:init', () => {
 
     // Browsers only let Web Audio make sound after a tap, so wake it up on
     // play, pause and the Settings switch.
-    _xfUnlock() {
-      if (!this.crossfade || !this.crossfadeSupported) return;
+    _xfUnlock(prepare = false) {
+      if ((!this.crossfade && !prepare) || !this.crossfadeSupported) return;
       // Only create the context inside a tap. Waking an existing one is
       // always tried: iOS leaves it 'suspended' or 'interrupted' after the
       // phone was locked, and a touch's pointerdown isn't a tap yet (only
@@ -3472,15 +3710,15 @@ document.addEventListener('alpine:init', () => {
         .then(r => {
           if (!r.ok) throw new Error(`The song couldn't be loaded again (${r.status}).`);
           const type = String(r.headers.get('content-type') || '').toLowerCase();
-          if (!/mpeg|mp3/.test(type) && this.crossfadeVolume) {
-            // FLAC, M4A, Opus and other formats seek accurately, so the end
-            // plays on a second element routed through Web Audio instead of
-            // decoding the whole (often large, lossless) file.
+          const size = Number(r.headers.get('content-length') || 0);
+          if (!/mpeg|mp3/.test(type) && this.crossfadeVolume &&
+              (size > 30 * 1024 * 1024 || (a.duration || 0) > 9 * 60)) {
+            // Decode bounded files for a sample-aligned tail in every format.
+            // Keep the streamed element fallback for large lossless files.
             try { ctl?.abort(); } catch {}
             if (pmXf.buf === token) this._xfPrepareElement(a, token, url);
             return null;
           }
-          const size = Number(r.headers.get('content-length') || 0);
           // The whole MP3 is decoded to raw samples (about 20 MB a minute).
           if (size > (this.crossfadeVolume ? 30 : 32) * 1024 * 1024 || (a.duration || 0) > 9 * 60) throw new Error(this.crossfadeVolume ? 'Songs over 9 minutes end normally.' : 'This song is too large to fade on iPhone.');
           return r.arrayBuffer();
@@ -3551,12 +3789,17 @@ document.addEventListener('alpine:init', () => {
       const drift = el.currentTime - a.currentTime;
       try {
         if (Math.abs(drift) > 0.6) { token.good = 0; el.playbackRate = 1; el.currentTime = a.currentTime + 0.35; }
-        else if (Math.abs(drift) > 0.015) { token.good = 0; el.playbackRate = Math.max(0.85, Math.min(1.15, 1 - drift * 1.5)); }
-        else { el.playbackRate = 1; token.good = Math.min(10, token.good + 1); }
+        else {
+          // WebKit media timestamps jitter by more than 15 ms even when the
+          // streams are aligned. Correct drift without permanently rejecting
+          // this bounded, stable overlap as unprepared.
+          el.playbackRate = Math.abs(drift) > 0.02 ? Math.max(0.85, Math.min(1.15, 1 - drift * 1.5)) : 1;
+          token.good = Math.abs(drift) <= 0.075 ? Math.min(10, token.good + 1) : 0;
+        }
       } catch {}
     },
 
-    _xfStart(a, buf) {
+    _xfStart(a, buf, switchTrack = () => this.next(), fadeSeconds = this.crossfadeFadeLength()) {
       const ctx = pmXf.ctx;
       const key = this.openKey;
       const vol = Math.max(0, Math.min(1, a.volume));
@@ -3565,7 +3808,7 @@ document.addEventListener('alpine:init', () => {
       // Without volume control the main element can't dip, so the ending
       // comes in almost at once and the main element switches right away.
       const ramp = canDip ? 0.12 : 0.02;
-      const F = this.crossfadeFadeLength();
+      const F = fadeSeconds;
       let src = null, gain, tailLen;
       try {
         const t0 = ctx.currentTime + lead;
@@ -3574,7 +3817,7 @@ document.addEventListener('alpine:init', () => {
           try { el.playbackRate = 1; } catch {}
           gain = pmXf.elGain;
           const end = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : (this.duration || 0);
-          tailLen = Math.max(0.5, end - el.currentTime - lead - ramp);
+          tailLen = Math.max(0.5, this._musicMediaDuration(end) - el.currentTime - lead - ramp);
           gain.gain.cancelScheduledValues(0);
         } else {
           const offset = a.currentTime + lead - buf.start;
@@ -3624,12 +3867,13 @@ document.addEventListener('alpine:init', () => {
         }
         this._xfSwitchedAt = Date.now();
         this._xfAdvancing = true;
-        try { this.next(); } finally { this._xfAdvancing = false; }
+        try { switchTrack(); } finally { this._xfAdvancing = false; }
         if (this.openKey === key) { try { a.volume = vol; } catch {} this._xfSkipKey = key; this._xfStopTail(); return; }
         this.crossfadeStatus = 'Last song change: crossfaded.';
         this._xfTick();
       };
       tail.timer = setTimeout(step, lead * 1000);
+      return true;
     },
 
     // The next song fades in on the main element by its own media time, so
@@ -3733,7 +3977,7 @@ document.addEventListener('alpine:init', () => {
     _swipeSuppressUntil: 0,
 
     get previewItem() {
-      return Alpine.store('previewPlayer') || null;
+      return Alpine.store('jam')?.player || Alpine.store('previewPlayer') || null;
     },
 
     get active() {
@@ -3755,7 +3999,7 @@ document.addEventListener('alpine:init', () => {
     // Normalised view for the template
     get display() {
       const preview = this.previewItem;
-      if (preview?.active && (this.surface === 'auto' || this.surface === 'preview' || !this.mediaActive)) {
+      if (preview?.active && (preview.sharedJam || this.surface === 'auto' || this.surface === 'preview' || !this.mediaActive)) {
         return preview.display;
       }
       if (this.navItem) {
@@ -3895,7 +4139,7 @@ document.addEventListener('alpine:init', () => {
         const app = Alpine.store('app');
         const needsSwitch = app?.activeTab !== 'music_cinema';
         if (needsSwitch) app?.showTab?.('music_cinema');
-        window.setTimeout(() => window.dispatchEvent(new CustomEvent('pimedia:music-player-open')), needsSwitch ? 60 : 0);
+        window.dispatchEvent(new CustomEvent('pimedia:music-player-open'));
         return true;
       }
       return this.openMobilePreviewPlayer();
@@ -3925,9 +4169,26 @@ if (standaloneMedia?.addEventListener) {
 }
 
 if ('serviceWorker' in navigator) {
+  const swBootAt = Date.now();
   window.addEventListener('load', () => {
     const register = () => {
       const app = () => Alpine.store('app');
+      const offerUpdate = worker => {
+        app()?.markUpdateAvailable(worker);
+        // A Home Screen app launched after the server was updated may still
+        // have a waiting worker from the previous visit. Apply it while this
+        // fresh launch is idle; an update found later stays user initiated.
+        const standalone = window.matchMedia?.('(display-mode: standalone)')?.matches || navigator.standalone === true;
+        if (!standalone || window.webkit?.messageHandlers?.atriumServerSettings ||
+            Date.now() - swBootAt > 15000 || document.hidden ||
+            Alpine.store('previewPlayer')?.active || Alpine.store('jam')?.session) return;
+        const key = `hl_sw_cold_update_${window.PIMEDIA_ASSET_VERSION || 'unknown'}`;
+        try {
+          if (sessionStorage.getItem(key) === '1') return;
+          sessionStorage.setItem(key, '1');
+        } catch { return; }
+        app()?.reloadForUpdate();
+      };
       const hadController = !!navigator.serviceWorker.controller;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!hadController || !app()?._reloadingForUpdate) return;
@@ -3941,7 +4202,7 @@ if ('serviceWorker' in navigator) {
       });
       navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(reg => {
         const markWaiting = () => {
-          if (reg.waiting && navigator.serviceWorker.controller) app()?.markUpdateAvailable(reg.waiting);
+          if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg.waiting);
         };
         markWaiting();
         reg.addEventListener('updatefound', () => {
@@ -3949,7 +4210,7 @@ if ('serviceWorker' in navigator) {
           if (!worker) return;
           worker.addEventListener('statechange', () => {
             if (worker.state === 'installed' && navigator.serviceWorker.controller) {
-              app()?.markUpdateAvailable(worker);
+              offerUpdate(worker);
             }
           });
         });

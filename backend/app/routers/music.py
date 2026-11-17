@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Optional
 
 import httpx
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from app.auth.deps import require_admin, require_auth
@@ -41,7 +41,7 @@ from app.services.music import queue as mq
 from app.services.music import duplicates as music_dupes
 from app.services.music import worker as music_worker
 from app.services.music import recommendations as recs
-from app.services.music import catalog
+from app.services.music import catalog, lyrics, lyrics
 from app.services.music import csv_import
 from app.services.music import dedup as music_dedup
 from app.services.music import slskd, ytdlp
@@ -1568,3 +1568,25 @@ async def retry_request(req: Request):
     mq.write_status(rid, st)
     events.publish("queue.changed", {"source": "music", "id": rid, "status": "QUEUED", "reason": "retry"})
     return JSONResponse({"ok": True, "request_id": rid})
+
+@router.get("/lyrics")
+async def music_lyrics(req: Request, title: str = Query(max_length=200), artist: str = Query(max_length=200),
+                       album: str = Query("", max_length=200), duration: float = Query(0, ge=0, le=86400),
+                       track_id: str = Query("", max_length=128)):
+    claims = require_auth(req)
+    if not title.strip() or not artist.strip():
+        return {"status": "missing"}
+    if track_id:
+        try:
+            async with asyncio.timeout(2):
+                user, password = await nav.viewer_credentials(claims)
+                local = lyrics.library_lyrics(await nav.track_lyrics(track_id, user, password))
+                if local["status"] != "missing":
+                    return local
+        except (TimeoutError, ValueError):
+            pass
+    try:
+        return await lyrics.lookup(artist.strip(), title.strip(), album.strip(), duration)
+    except (httpx.HTTPError, TimeoutError, ValueError) as error:
+        logger.info("Lyrics lookup unavailable (%s)", type(error).__name__)
+        raise HTTPException(503, detail="Lyrics are temporarily unavailable") from error

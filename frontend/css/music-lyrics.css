@@ -1,0 +1,53 @@
+.musicLyricsPanel {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  touch-action: pan-y pinch-zoom;
+  color: white;
+}
+.musicLyricsPanel .lyricsLines { display: grid; gap: 14px; padding: .35em 2px min(25vh, 160px); }
+.musicLyricsPanel .lyricsLines > button {
+  min-height: 44px;
+  padding: 4px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: #ffffff87;
+  text-align: start;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: clamp(23px, 3.1vw, 39px);
+  line-height: 1.18;
+  font-weight: 750;
+  letter-spacing: -.032em;
+  transition: color .24s ease;
+}
+.musicLyricsPanel .lyricsLines > button[aria-current="true"] { color: white; }
+.musicLyricsPanel button:focus-visible { outline: 2px solid #8ac3ff; outline-offset: -2px; }
+@media (hover: hover) {
+  .musicLyricsPanel .lyricsLines > button:hover { color: #fff; background: #ffffff12; }
+}
+.musicLyricsPanel .lyricsPlain { padding-inline: 6px; white-space: pre-wrap; font-size: clamp(17px, 2vw, 23px); line-height: 1.55; }
+.musicLyricsPanel .lyricsStatus { margin: 18px 5px; color: #ffffffd0; font-size: 15px; }
+.musicLyricsPanel [data-lyric-retry] {
+  padding: 8px 14px;
+  min-height: 44px;
+  border: 1px solid #ffffff35;
+  border-radius: 14px;
+  background: #ffffff19;
+  color: white;
+}
+.musicDesktopV2Player.lyricsMode > main { align-items: start; }
+.musicDesktopV2Player.lyricsMode .musicLyricsPanel { height: clamp(180px, 49dvh, 620px); }
+.musicDesktopV2Player.lyricsMode main > section > :is(header, .musicDesktopV2Tracks, .mdpRadioNote) { display: none !important; }
+.musicDesktopV2Player .musicLyricsToggle.active { background: #ffffff20; }
+@media (max-width: 1120px) {
+  .musicDesktopV2Player.lyricsMode > main { grid-template-columns: minmax(200px, 36%) minmax(0, 1fr); }
+  .musicDesktopV2Player.lyricsMode main > section > nav { gap: 5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .musicLyricsPanel .lyricsLines > button { transition: none; }
+}

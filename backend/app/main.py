@@ -14,7 +14,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request as StarletteRequest
 
 from app.config import get_settings
-from app.routers import activity, admin, auth, books, download_covers, env_settings, events, files, kobo, lists, manga, music, services, setup, torrents, watch, youtube
+from app.routers import activity, admin, auth, books, download_covers, env_settings, events, files, jam, kobo, lists, manga, music, services, setup, torrents, watch, youtube
 
 logging.basicConfig(
     level=logging.INFO,
@@ -45,6 +45,8 @@ async def lifespan(app: FastAPI):
     # Music worker (replaces bash download.sh + separate systemd service)
     from app.services.music import worker as music_worker
     music_task = await music_worker.start()
+    from app.services.music import jam
+    jam_idle_task = asyncio.create_task(jam.idle_loop())
 
     # Prime Jellyfin library cache + hourly refresh loop
     from app.services.media import jellyfin as jf
@@ -83,6 +85,7 @@ async def lifespan(app: FastAPI):
     poller_task.cancel()
     recovery_task.cancel()
     music_task.cancel()
+    jam_idle_task.cancel()
     library_loop_task.cancel()
     kobo_cleanup_task.cancel()
     activity_task.cancel()
@@ -191,6 +194,7 @@ def create_app() -> FastAPI:
     app.include_router(lists.router, prefix="/api/v1/lists", tags=["lists"])
     app.include_router(files.router, prefix="/api/v1/files", tags=["files"])
     app.include_router(music.router, prefix="/api/v1/music", tags=["music"])
+    app.include_router(jam.router, prefix="/api/v1/music/jams", tags=["music"])
     app.include_router(youtube.router, prefix="/api/v1/youtube", tags=["youtube"])
     app.include_router(watch.router, prefix="/api/v1/watch", tags=["watch"])
     app.include_router(services.router, tags=["services"])

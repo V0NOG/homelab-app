@@ -93,6 +93,19 @@ def get_credentials(jellyfin_id: str) -> Optional[Tuple[str, str]]:
         return None
 
 
+def credentials_for_user(nav_user: str) -> Optional[Tuple[str, str]]:
+    if not nav_user:
+        return None
+    root = get_settings().app_user_data_dir
+    if not root.is_dir():
+        return None
+    for folder in root.iterdir():
+        if folder.is_dir() and _SAFE_ID_RE.fullmatch(folder.name):
+            if (credentials := get_credentials(folder.name)) and credentials[0].casefold() == nav_user.casefold():
+                return credentials
+    return None
+
+
 def is_linked(jellyfin_id: str) -> bool:
     try:
         return _cred_path(jellyfin_id).exists()
@@ -107,3 +120,11 @@ def unlink(jellyfin_id: str) -> None:
             path.unlink()
     except Exception:
         pass
+
+def linked_elsewhere(jellyfin_id: str, nav_user: str) -> bool:
+    root = get_settings().app_user_data_dir
+    return any(
+        folder.name != jellyfin_id and (creds := get_credentials(folder.name)) and creds[0].casefold() == nav_user.casefold()
+        for folder in root.iterdir()
+        if folder.is_dir() and _SAFE_ID_RE.fullmatch(folder.name)
+    ) if root.exists() else False

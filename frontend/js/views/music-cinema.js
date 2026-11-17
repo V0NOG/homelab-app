@@ -621,6 +621,7 @@ function musicCinemaView() {
     },
 
     mobilePlayerRecommendations() {
+      if (!Alpine.store('previewPlayer')?.autoplay || Alpine.store('jam')?.session) return [];
       const player = Alpine.store('previewPlayer');
       const current = player?.item || {};
       const snapshot = current.selectedSnapshot || current.sourceResult || {};
@@ -931,16 +932,63 @@ function musicCinemaView() {
       if (target && Alpine.store('previewPlayer')?.enqueue(target, 'next')) Alpine.store('app').toast('Playing next', 'ok');
     },
 
-    songMenuAddQueue() {
+    async songMenuAddQueue() {
       const target = this.songMenuTarget;
+      const item = this.songMenuItem;
       this.closeSongMenu();
+      const jam = Alpine.store('jam');
+      if (jam?.session && !Alpine.store('app').offlineMode) {
+        const artist = this.itemArtist(item) || target?.artist || target?.sub;
+        const title = this.itemTitle(item) || target?.title;
+        if (!artist || !title) return Alpine.store('app').toast('Song details are missing', 'bad');
+        jam.status = 'Adding to shared queue…';
+        jam.error = '';
+        const entry = await jam.add({ artist, title, artwork: this.coverUrl(item) || target?.artworkUrl || '',
+          trackId: (item?.sharedPlaylistId || (item?.id && !item?.offline)) ? String(item.id || '') : '', sharedPlaylistId: item?.sharedPlaylistId || '', ownLibrary: !item?.sharedPlaylistId });
+        jam.status = jam.error || (entry?.status === 'pending' ? 'Added · waiting for a playable source' : 'Added to Jam queue');
+        return;
+      }
       if (target && Alpine.store('previewPlayer')?.enqueue(target, 'end')) Alpine.store('app').toast('Added to playback queue', 'ok');
+    },
+
+    desktopKeepAutoplay(track) {
+      const pp = Alpine.store('previewPlayer');
+      if (track?.autoplay && pp?.enqueue({ ...track, autoplay: false }, 'end')) Alpine.store('app').toast('Added to queue', 'ok');
+    },
+
+    async desktopAddRecommendation(item) {
+      const jam = Alpine.store('jam');
+      if (jam?.session) {
+        await jam.add({ artist: this.itemArtist(item), title: this.itemTitle(item), artwork: this.coverUrl(item) || '' });
+        return;
+      }
+      const target = this.recommendationPreviewTarget(item);
+      if (target && Alpine.store('previewPlayer')?.enqueue(target, 'end')) Alpine.store('app').toast('Added to queue', 'ok');
+    },
+
+    async toggleSongFavorite(item = this.songMenuItem) {
+      if (!item?.id || item.offline || item.sharedPlaylistId) return;
+      const favorite = !Boolean(item.starred);
+      try {
+        await API.naviSongFavorite(item.id, favorite);
+        for (const song of [...this.libraryItems, ...(this.playlistSelected?.tracks || [])]) {
+          if (String(song.id) === String(item.id)) song.starred = favorite ? new Date().toISOString() : '';
+        }
+        item.starred = favorite ? new Date().toISOString() : '';
+        Alpine.store('app').toast(favorite ? 'Added to favourites' : 'Removed from favourites', 'ok');
+        this.playlistRecommendationStatus = '';
+      } catch (error) { Alpine.store('app').toast(error.message || 'Could not update favourite', 'bad'); }
     },
 
     songMenuCanRemove() {
       const item = this.songMenuItem || this.songMenuTarget;
-      if (!Alpine.store('app').isAdmin) return false; // removing is admin-only server-side
-      return !!(item?.file_id || item?.path || (item && item.source !== 'navidrome' && item.id));
+      return this.canRemoveLibrarySong(item);
+    },
+
+    canRemoveLibrarySong(item) {
+      if (!item || item.offline || Alpine.store('app').offlineMode) return false;
+      if ((item.source === 'navidrome' || item.provider === 'navidrome') && item.id) return true;
+      return !!(Alpine.store('app').isAdmin && (item.file_id || item.path || item.id));
     },
 
     // Moves the song's file to quarantine after the existing confirm modal.
@@ -2412,7 +2460,19 @@ function musicCinemaView() {
         .filter(Boolean);
     },
 
+    async playInJam(item) {
+      const jam = Alpine.store('jam');
+      if (!jam?.session || Alpine.store('app').offlineMode) return false;
+      const artist = this.itemArtist(item), title = this.itemTitle(item);
+      if (!artist || !title) { jam.error = 'This song needs an artist and title to join the Jam'; return true; }
+      jam.status = 'Updating shared playback…';
+      await jam.playSong({ artist, title, trackId: (item.sharedPlaylistId || (item.id && !item.offline)) ? String(item.id || '') : '',
+        sharedPlaylistId: item.sharedPlaylistId || '', ownLibrary: !item.sharedPlaylistId, artwork: this.coverUrl(item) || '' });
+      return true;
+    },
+
     async previewLibraryFile(item) {
+      if (await this.playInJam(item)) return;
       if (item?.offline) {
         const rows = this.savedDesktopLibrary() ? this.filteredLibraryItems() : this.offlineMusicItems;
         const index = rows.findIndex(row => row.id === item.id);
@@ -2469,6 +2529,10 @@ function musicCinemaView() {
     },
 
     playPlaylistTrack(track, index = 0) {
+      if (Alpine.store('jam')?.session && !Alpine.store('app').offlineMode) {
+        this.playInJam(track);
+        return;
+      }
       if (track?.offline) return this.playSavedTracks(this.displayedPlaylist()?.tracks || [], index);
       const item = this.playlistTrackTarget(track, index);
       if (!item) return;
@@ -3255,13 +3319,21 @@ function musicCinemaView() {
     itemTitle(item) {
       if (!item) return '';
       if (item.issue || item.kind === 'split_album' || item.item) return this.repairParts(item).title;
-      return this.cleanMusicDisplayTitle(item.track?.name || item.album?.name || item.artist?.name || item.title || item.name || item.label || item.filename || item.id || '');
+      const title = this.cleanMusicDisplayTitle(item.track?.name || item.album?.name || item.artist?.name || item.title || item.name || item.label || item.filename || item.id || '');
+      const prefix = title.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+      return prefix && this.libraryArtistKey(prefix[1]) === this.libraryArtistKey(this.itemArtist(item)) ? prefix[2] : title;
     },
 
     itemArtist(item) {
       if (!item) return '';
       const album = item.album && typeof item.album === 'object' ? item.album : null;
       return item.artist?.name || item.artist || album?.artist || item.albumArtist || item.uploader || item.item?.artist || '';
+    },
+
+    displayItemTitle(item) {
+      const title = this.itemTitle(item);
+      if (!title || ['artist', 'album', 'playlist', 'split_album'].includes(item?.type || item?.kind)) return title;
+      return API.musicSongTitle(title) || 'Untitled song';
     },
 
     itemSubtitle(item) {
@@ -3395,9 +3467,8 @@ function musicCinemaView() {
       const ids = Array.isArray(item?.coverArts) ? item.coverArts : [];
       const supplied = Array.isArray(item?.coverUrls) ? item.coverUrls : [];
       const urls = [
-        ...ids.map(id => API.naviCoverUrl(id)),
-        ...supplied,
-        this.directCoverUrl(item),
+        ...ids.map(id => API.naviCoverUrl(id, item.sharedPlaylistId)),
+        ...(item.sharedPlaylistId ? [] : [...supplied, this.directCoverUrl(item)]),
       ].map(value => String(value || '').trim()).filter(Boolean);
       return [...new Set(urls)].slice(0, 4);
     },

@@ -166,6 +166,17 @@ test('seeking uses the loaded duration and playback state follows media events',
   assert.equal(state.playing, true);
 });
 
+test('a doubled library stream duration cannot replace the scanned duration or its scrub range', () => {
+  const { state } = player(async () => {});
+  state.item = { ...state.item, provider: 'navidrome', duration: 367 };
+  const audio = { currentTime: 0, duration: 734 };
+  state._audioEl = audio;
+  state.onDurationChange({ target: audio });
+  assert.equal(state.duration, 367);
+  state.seek(0.5);
+  assert.equal(audio.currentTime, 183.5);
+});
+
 test('manual seeks silence a fading song and publish the new position after seeked', () => {
   const { state, media } = player(async () => {});
   let stopped = false;
@@ -247,4 +258,42 @@ test('offline crossfade prepares the saved track tail using only its blob', asyn
   assert.equal(media.buf.start, 111);
   assert.equal(media.buf.buffer.length, 9);
   assert.equal(state.crossfadeFadeLength(), 2);
+});
+
+test('a doubled library duration ends at the scanned boundary even without a media ended event', () => {
+  const { state } = player(async () => {});
+  state.item = { ...state.item, provider: 'navidrome', duration: 367 };
+  state._prebufferedNext = {};
+  state.prebufferNext = () => {};
+  state._maybeCrossfade = () => {};
+  state.autoplay = false;
+  let advanced = 0;
+  state.next = () => { advanced++; };
+  const audio = {
+    currentTime: 366.95, duration: 734, paused: false, ended: false,
+    pause() { this.paused = true; },
+  };
+  state._audioEl = audio;
+  state.onTimeUpdate({ target: audio });
+  assert.equal(advanced, 0);
+  audio.currentTime = 367.2;
+  state.onTimeUpdate({ target: audio });
+  state.onTimeUpdate({ target: audio });
+  assert.equal(audio.paused, true);
+  assert.equal(advanced, 1);
+  assert.equal(state.duration, 367);
+});
+
+
+test('large streamed crossfade accepts stable WebKit clock jitter but rejects unsynchronised audio', () => {
+  const { state, media } = player(async () => {});
+  state._audioEl = { currentTime: 100 };
+  media.buf = { key: state.openKey, el: true, good: 0 };
+  media.el = { currentTime: 100.06, paused: false, seeking: false, readyState: 4, playbackRate: 1 };
+  state._xfSyncElement(); state._xfSyncElement();
+  assert.equal(media.buf.good, 2);
+  assert.ok(media.el.playbackRate < 1);
+  media.el.currentTime = 100.3;
+  state._xfSyncElement();
+  assert.equal(media.buf.good, 0);
 });

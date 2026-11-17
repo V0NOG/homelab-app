@@ -71,6 +71,8 @@ const ICONS = {
   tray: '<path d="M3.5 13.5 6 5.5h12l2.5 8V19a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1Z"/><path d="M3.5 13.5h5l1 2h5l1-2h5"/>',
   star: `<path ${F} d="m12 3.2 2.6 5.5 6 .7-4.4 4.1 1.1 5.9L12 16.5l-5.3 2.9 1.1-5.9-4.4-4.1 6-.7Z"/>`,
   info: `<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle ${F} cx="12" cy="7.8" r="1.1"/>`,
+  personminus: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-4 3-6 6.5-6s5.7 2 6.5 6M17 10h5"/>',
+  unlock: '<rect x="5" y="10.5" width="14" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 7.5-2"/>',
   lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   cc: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 11h3M12.5 11H17M7 15h6.5M16 15h1"/>',

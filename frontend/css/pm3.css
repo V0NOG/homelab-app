@@ -383,7 +383,7 @@
 /* switches */
 .sw { position: relative; flex: none; width: 64px; height: 28px; border-radius: 14px; background: var(--fill2); cursor: pointer; transition: background .2s; }
 .sw i { position: absolute; top: 2px; left: 2px; width: 38px; height: 24px; border-radius: 12px; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .18); transition: transform .25s cubic-bezier(.3, 1.4, .5, 1); }
-.sw.on { background: var(--green); }
+.sw.on { background: var(--tint); }
 .sw.on i { transform: translateX(22px); }
 .android .sw { width: 52px; height: 32px; border-radius: 16px; background: var(--sc-highest); box-shadow: inset 0 0 0 2px var(--outline); }
 .android .sw i { top: 8px; left: 8px; width: 16px; height: 16px; border-radius: 50%; background: var(--outline); box-shadow: none; display: grid; place-items: center; transition: all .2s; }
@@ -874,6 +874,7 @@
 .app.txn > .scroll { background: var(--page); }
 .ios.txn > .scroll { box-shadow: -8px 0 28px rgba(0, 0, 0, .14); }
 .app.txn > .scroll, .app.txn > header, .app.txn > .edge, .app.txo { will-change: transform; }
+.app.dragging:not(.txn) { will-change: transform; }
 .txdim { position: absolute; inset: 0; z-index: 21; pointer-events: none; background: rgba(0, 0, 0, .14); opacity: 0; }
 .app.txo > .txdim { z-index: 100; }
 .dark .txdim, .darkpage .txdim { background: rgba(0, 0, 0, .4); }
@@ -1165,3 +1166,207 @@ button.phoneNoticeCard:active { background: var(--fill); }
 @media (prefers-reduced-motion: reduce) {
   .app .toast.phoneNotice, .app .toast.downloadNotice { animation: none; }
 }
+@media (prefers-reduced-transparency: reduce) {
+  .app.ios .phoneNoticeSurface { background: var(--cell); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+.app .toast.classicNotice:is(.phoneNotice, .downloadNotice) {
+  position: absolute;
+  top: calc(var(--sat) + 6px);
+  width: min(420px, calc(100% - 22px));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 8px;
+  padding: 8px 11px 9px;
+  border-radius: 21px;
+}
+.classicNoticeHeader {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  grid-column: 1 / -1;
+  font-size: 11px;
+  line-height: 17px;
+  color: var(--label2);
+}
+.classicNoticeHeader img { width: 17px; height: 17px; border-radius: 5px; }
+.classicNoticeTime { margin-inline-start: auto; }
+.app .classicNotice .phoneNoticeMessage { min-height: 36px; align-items: center; gap: 8px; }
+.app .classicNotice .phoneNoticeIcon { width: 27px; height: 27px; border-radius: 8px; align-self: center; }
+.app .classicNotice .phoneNoticeCopy strong { font-size: 14px; line-height: 1.25; }
+.app .classicNotice .phoneNoticeCopy small { font-size: 12px; }
+.app .toast.phoneNotice.classicNotice {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: 5px 10px 8px 12px;
+}
+.noticeToastHeader, .noticeToastBody { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.noticeToastHeader { justify-content: space-between; min-height: 34px; }
+.app .noticeToastHeader .phoneNoticeClose {
+  width: 36px;
+  height: 36px;
+  margin-inline-end: -3px;
+  background: transparent;
+  color: var(--label2);
+}
+.noticeToastBody { padding-inline-end: 2px; }
+.noticeToastBody .phoneNoticeMessage { min-width: 0; }
+.app.ios .noticeToastBody .phoneNoticeIcon { width: 32px; height: 32px; border-radius: 9px; }
+.app.ios .toast.phoneNoticeSurface .noticeToastBody strong { font-size: 15px; }
+.app.ios .toast.phoneNoticeSurface .noticeToastBody small { font-size: 12px; }
+.app .toast.phoneNotice .noticeToastBody .tbtn { flex: none; min-height: 40px; padding-inline: 12px; white-space: nowrap; }
+
+.npc.lyricsMode .nptop { margin-bottom: 8px; }
+.npc.lyricsMode .npti { margin-top: 2px; flex: none; }
+.npc.lyricsMode .npti b { font-size: 17px; }
+.npc.lyricsMode .npti span { font-size: 14px; }
+.lyricThumb { width: 38px; height: 38px; border-radius: 8px; object-fit: cover; flex: none; }
+.npc.lyricsMode .musicLyricsPanel { flex: 1 1 0; margin-top: 12px; scrollbar-width: none; }
+.npc.lyricsMode .musicLyricsPanel .lyricsLines > button { font-size: clamp(24px, 7vw, 36px); }
+.npc.lyricsMode .npctl { margin: 6px 0; }
+.npc.lyricsMode .npctl .ib { height: 52px; }
+.npc.lyricsMode .npbot { padding-top: 2px; }
+.npc.lyricsMode:not(.q) { touch-action: pan-y pinch-zoom; }
+
+/* A floating iPad window still has room for a navigation rail and a grid. */
+@media (min-width: 600px) {
+  .ios.native-pad:not(.notabs):not(:has(> .tabbar.searching)) { --pad-rail: 84px; }
+  .ios.native-pad:not(.notabs):not(:has(> .tabbar.searching)) > :is(.nav, .scroll) {
+    inset-inline-start: var(--pad-rail);
+  }
+  .ios.native-pad:not(.notabs):not(:has(> .tabbar.searching)) > .scroll > .content {
+    padding-bottom: calc(var(--sab) + 20px);
+  }
+  .ios.native-pad.hasmini:not(.notabs):not(:has(> .tabbar.searching)) > .scroll > .content {
+    padding-bottom: calc(var(--sab) + 84px);
+  }
+  .ios.native-pad > .tabbar:not(.searching) {
+    inset: calc(var(--sat) + 40px) auto calc(var(--sab) + 6px) 10px;
+    inline-size: 64px;
+    padding: 8px 0;
+    flex-direction: column;
+    justify-content: flex-start;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .ios.native-pad > .tabbar:not(.searching) .tb {
+    flex: none;
+    inline-size: 100%;
+    height: auto;
+    flex-direction: column;
+    gap: 4px;
+    border-radius: 24px;
+  }
+  .ios.native-pad > .tabbar:not(.searching) .tb button { flex: none; min-height: 52px; border-radius: 20px; }
+  .ios.native-pad > .tabbar:not(.searching) .tsq { inline-size: 50px; block-size: 50px; }
+  .ios.native-pad:not(.notabs):not(:has(> .tabbar.searching)) > .mini {
+    inset-inline-start: calc(var(--pad-rail) + 16px);
+    bottom: calc(var(--sab) + 8px);
+  }
+  .ios.native-pad .rail.wide > * { width: clamp(168px, 42%, 320px); }
+  .ios.native-pad .rail.sq > * { width: clamp(106px, 27%, 174px); }
+  .ios.native-pad .rail:is(.posters, .books) > * { width: clamp(90px, 21%, 136px); }
+  .ios.native-pad .bgrid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+  .ios.native-pad .sheet.med { width: min(100%, 520px); margin-inline: auto; }
+}
+
+.phoneNoticeCard[data-inbox-notice] { touch-action: pan-y; }
+.np.immersiveArt .npc {
+  justify-content: flex-end;
+  padding-inline: clamp(18px, 6vw, 48px);
+  background: linear-gradient(180deg, transparent 24%, rgb(0 0 0 / .38) 75%, rgb(0 0 0 / .58));
+}
+.np.immersiveArt .npc .npart {
+  position: relative; align-self: center; flex: 1 1 auto;
+  width: 100%; max-height: 61dvh; min-height: 0; aspect-ratio: auto;
+  border-radius: 0; box-shadow: none;
+}
+.np.immersiveArt .npart img { position: absolute; inset: 0; object-fit: contain; object-position: center; }
+.np.immersiveArt .npc > :not(.npart) { flex-shrink: 0; }
+.np.immersiveArt .grabber, .np.immersiveArt .nptop { margin-bottom: 10px; }
+.np.immersiveArt .npti { margin-top: clamp(10px, 3dvh, 26px); }
+.np.immersiveArt .npc .npbot { margin-top: 0; }
+@media (max-height: 500px) {
+  .np.immersiveArt .npc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: center; column-gap: 20px; }
+  .np.immersiveArt .npart { grid-column: 1; grid-row: 2 / span 5; align-self: stretch; }
+  .np.immersiveArt :is(.grabber, .nptop) { grid-column: 1 / -1; }
+  .np.immersiveArt :is(.npti, .npError, .npsc, .npctl, .npbot) { grid-column: 2; }
+  .np.immersiveArt .npctl { margin-block: 4px; }
+  .np.immersiveArt .npctl .ib.npp { max-height: 64px; }
+}
+.npError { margin: 4px 0 0; font-size: 13px; color: #fff; }
+
+.app[data-r="podcasts"] :is(.scroll, .nav, .atb) { touch-action: pan-y pinch-zoom; }
+.app :is([data-download-notice], [data-floating-notice]) { touch-action: none; }
+
+/* Jam shares the solo player's geometry; only the queue gesture is added. */
+.npbot.music-icons { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; justify-items: center; }
+.android .npbot.music-icons { gap: 0; }
+.npbot.music-icons > .chip:last-child { font-size: 0; gap: 0; min-width: 44px; padding: 0; }
+.np-output { display: flex; align-items: center; gap: 5px; max-width: 100%; padding: 5px 0 0; border: 0; background: none; color: rgba(255,255,255,.65); font: inherit; font-size: 12px; text-align: left; }
+.np-output .ic { width: 14px; height: 14px; flex: none; }
+.jam-queue-row * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.jam-queue-row { overflow-anchor: none; }
+.qr.jam-queue-row.is-dragging { border-radius: 10px; background: rgba(60,60,65,.96); }
+.qr.jam-queue-row .qr-song { min-width: 0; }
+@media (prefers-reduced-motion: reduce) { .jam-queue-row.is-shifting, .jam-queue-row.is-settling { transition: none; } }
+
+.np .chip.np-jam-icon.is-connected { background: #0a84ff !important; color: #fff; box-shadow: 0 0 0 1px rgba(255,255,255,.16); }
+
+.jam-sheet-entry { display: grid; gap: 14px; padding-block: 16px; }
+.jam-sheet-qr { display: grid; justify-items: center; gap: 8px; padding: 18px 16px; color: var(--label2); font-size: 13px; }
+.jam-sheet-qr img { width: 152px; height: 152px; border-radius: 12px; }
+.jam-sheet-qr details { text-align: center; }
+.jam-sheet-qr details img { display: block; margin-top: 10px; }
+.np-jam-icon { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+.np .chip.np-jam-icon:not(.is-connected) { background: transparent !important; box-shadow: none; color: rgba(255,255,255,.78); }
+.sheet.jam-compact-sheet { animation-duration: .19s; }
+.jam-compact-sheet .grab, .jam-compact-sheet .shh { touch-action: none; }
+.jam-output-picker { gap: 12px; }
+.jam-output-picker select { max-width: 60%; min-width: 0; font: inherit; color: var(--label); background: var(--gcell); border: 1px solid var(--sep); border-radius: 9px; padding: 7px; }
+.jam-sheet-progress { position: sticky; top: 0; z-index: 2; display: flex; gap: 9px; align-items: center; padding: 8px 22px; background: var(--sheet); color: var(--label); font-size: 13px; }
+
+.jam-queue-confirmation { position: absolute; z-index: 55; bottom: calc(var(--sab) + 165px); left: 50%; translate: -50% 0; white-space: nowrap; padding: 9px 16px; border-radius: 999px; background: var(--sheet); color: var(--label); font-size: 13px; pointer-events: none; }
+.npc.lyricsMode .lyricThumb { display: block; width: 38px; height: 38px; }
+@media (prefers-reduced-motion: reduce) { .sheet.jam-compact-sheet { animation-duration: .01ms; } }
+
+.jam-compact-sheet .jam-output-group { margin-top: 10px; }
+.jam-output-trigger, .jam-output-option { display: flex; align-items: center; width: 100%; gap: 12px; padding: 12px 16px; border: 0; background: transparent; color: var(--label); text-align: left; font: inherit; cursor: pointer; }
+.jam-output-trigger > .ic:first-child, .jam-output-option > .ic:first-child { color: var(--tint); }
+.jam-output-trigger > span, .jam-output-option > span { flex: 1; min-width: 0; }
+.jam-output-trigger strong, .jam-output-trigger small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jam-output-trigger strong { font-size: 15px; font-weight: 600; }
+.jam-output-trigger small { color: var(--label2); font-size: 13px; margin-top: 2px; }
+.jam-output-options { border-top: 1px solid var(--sep); }
+.jam-output-option[aria-pressed="true"] { color: var(--tint); }
+.jam-output-trigger:active, .jam-output-option:active { background: color-mix(in srgb, var(--tint) 12%, transparent); }
+
+.jam-output-chevron { transition: transform .16s ease; }
+.jam-output-chevron.is-open { transform: rotate(180deg); }
+
+.jam-compact-sheet, .jam-compact-sheet * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.jam-compact-sheet :is(input, textarea) { -webkit-user-select: text; user-select: text; }
+.np-jam-icon { touch-action: manipulation; }
+
+.jam-compact-sheet .jam-remove-person {color:var(--red,#ff453a);flex-shrink:0}.jam-compact-sheet .jam-output-feedback {font-size:12px;line-height:1.45;color:var(--text2);margin:0}
+
+.jam-share-details {margin:8px 16px 18px;border-radius:18px;background:var(--fill2)}
+.jam-share-details>summary {list-style:none;display:flex;align-items:center;gap:12px;padding:16px;cursor:pointer;font-size:15px}
+.jam-share-details>summary::-webkit-details-marker {display:none}.jam-share-details>summary>span {flex:1}
+.jam-share-details>summary>svg {width:20px;height:20px;color:var(--blue,#0a84ff)}
+.jam-share-details .group {margin:0}.jam-share-details .ghead {display:none}
+
+/* Jam changes state within the player instead of rebuilding it in stages. */
+.np .np-jam-icon {position:relative;transition:background-color .28s ease,color .24s ease,box-shadow .28s ease}
+.jam-membership-pending .np-jam-icon::after {content:"";position:absolute;inset:2px;border:2px solid transparent;border-top-color:currentColor;border-radius:50%;animation:jamControlSpin .8s linear infinite;pointer-events:none}
+.jam-membership-pending .npctl,.jam-membership-pending .npbot {pointer-events:none}
+.jam-admissions .r2 {min-block-size:2.8em;line-height:1.4}
+.jam-admissions .sw {transition:background-color .26s ease}
+.jam-admissions .sw i {transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.jam-admissions[aria-busy="true"] .sw i::after {content:"";position:absolute;inset:5px 12px;border:2px solid #0a84ff33;border-top-color:#0a84ff;border-radius:50%;animation:jamControlSpin .75s linear infinite}
+@keyframes jamControlSpin {to {transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce) {.np .np-jam-icon,.jam-admissions .sw,.jam-admissions .sw i {transition:none}.jam-membership-pending .np-jam-icon::after,.jam-admissions[aria-busy="true"] .sw i::after {animation:none}}
+
+/* Connection feedback never pushes the artwork, scrubber or controls around. */
+.np .npError {position:absolute;inset-inline:28px;bottom:calc(var(--sab) + 64px);margin:0;padding:7px 12px;border-radius:12px;background:rgba(0,0,0,.55);font-size:12px;line-height:1.35;text-align:center;z-index:3;pointer-events:none}
