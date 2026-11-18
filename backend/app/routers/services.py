@@ -866,7 +866,7 @@ async def navidrome_cover(req: Request, cover_id: str):
         # The right cover is still being looked up: let the next view get it.
         headers = {"Cache-Control": "private, max-age=60", "X-PiMedia-Art-Pending": "1"}
     else:
-        headers = {"Cache-Control": "private, max-age=604800, immutable", "ETag": etag}
+        headers = {"Cache-Control": "private, max-age=60", "ETag": etag}
     if not pending and req.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
     return Response(content=data, media_type=content_type, headers=headers)

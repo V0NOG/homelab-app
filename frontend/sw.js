@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v779';
+const CACHE_NAME = 'pimedia-shell-v780';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v6';
 const ARTWORK_MAX_ENTRIES = 900;
@@ -72,6 +72,7 @@ const STATIC_ASSETS = [
   '/js/motion.js',
   '/js/remote-playback.js',
   '/js/jam.js',
+  '/js/music-player-motion.js',
   '/vendor/qrcode-generator-2.0.4.js',
   '/css/pm3.css',
   '/js/phone/pm3-icons.js',

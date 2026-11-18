@@ -27,6 +27,7 @@ _COVER_CACHE_MAX = 384
 _COVER_CACHE: OrderedDict[str, tuple[bytes, str]] = OrderedDict()
 _COVER_INFLIGHT: dict[str, asyncio.Task] = {}
 _COVER_DISK_TTL_SECONDS = 60 * 60 * 24 * 30
+_COVER_DIRTY_UNTIL = 0.0
 
 
 def _cover_disk_paths(cover_id: str) -> tuple[Path, Path]:
@@ -37,6 +38,8 @@ def _cover_disk_paths(cover_id: str) -> tuple[Path, Path]:
 
 async def _cover_disk_read(cover_id: str) -> tuple[bytes, str] | None:
     def read() -> tuple[bytes, str] | None:
+        if time.monotonic() < _COVER_DIRTY_UNTIL:
+            return None
         try:
             image_path, mime_path = _cover_disk_paths(cover_id)
             if not image_path.is_file() or time.time() - image_path.stat().st_mtime > _COVER_DISK_TTL_SECONDS:
@@ -54,6 +57,8 @@ async def _cover_disk_read(cover_id: str) -> tuple[bytes, str] | None:
 
 async def _cover_disk_write(cover_id: str, result: tuple[bytes, str]) -> None:
     def write() -> None:
+        if time.monotonic() < _COVER_DIRTY_UNTIL:
+            return
         try:
             image_path, mime_path = _cover_disk_paths(cover_id)
             image_path.parent.mkdir(parents=True, exist_ok=True)
@@ -138,6 +143,23 @@ def mark_catalog_changed(window_seconds: float = 45.0) -> None:
     _CATALOG_DIRTY_UNTIL = max(_CATALOG_DIRTY_UNTIL, time.time() + window_seconds)
 
 
+def invalidate_cover_cache() -> None:
+    """Drop display caches after embedded artwork/tags have been repaired."""
+    global _COVER_DIRTY_UNTIL
+    _COVER_DIRTY_UNTIL = time.monotonic() + 45
+    _COVER_CACHE.clear()
+    _COVER_META.clear()
+    for task in list(_COVER_INFLIGHT.values()):
+        task.cancel()
+    _COVER_INFLIGHT.clear()
+    root = get_settings().app_user_data_dir / "cache" / "navidrome-covers-v1"
+    if root.is_dir():
+        for path in root.iterdir():
+            if path.is_file() and path.suffix in {".img", ".mime", ".tmp"}:
+                path.unlink(missing_ok=True)
+    mark_catalog_changed()
+
+
 async def recently_added(limit: int = 20,
                           user: Optional[str] = None, password: Optional[str] = None) -> list:
     resp = await _get("/rest/getAlbumList2.view", {"type": "newest", "size": str(limit)},
@@ -150,7 +172,7 @@ async def recently_added(limit: int = 20,
 
 # Bumped when the cover endpoint starts returning different images for the
 # same Navidrome cover id, so browsers drop their week-long cached copies.
-COVER_REV = "2"
+COVER_REV = "3"
 
 
 def cover_url(cover_id: str) -> str:
@@ -422,8 +444,9 @@ async def _load_cover_art(cover_id: str, user: Optional[str], password: Optional
     content_type = (response.headers.get("content-type") or "image/jpeg").split(";", 1)[0]
     result = (response.content, content_type)
     await _cover_disk_write(cover_id, result)
-    _COVER_CACHE[cover_id] = result
-    _COVER_CACHE.move_to_end(cover_id)
+    if time.monotonic() >= _COVER_DIRTY_UNTIL:
+        _COVER_CACHE[cover_id] = result
+        _COVER_CACHE.move_to_end(cover_id)
     while len(_COVER_CACHE) > _COVER_CACHE_MAX:
         _COVER_CACHE.popitem(last=False)
     return result
@@ -434,7 +457,7 @@ async def cover_art(cover_id: str, *, user: Optional[str] = None, password: Opti
     if not cover_id:
         return None
     cached = _COVER_CACHE.get(cover_id)
-    if cached:
+    if cached and time.monotonic() >= _COVER_DIRTY_UNTIL:
         _COVER_CACHE.move_to_end(cover_id)
         return cached
     task = _COVER_INFLIGHT.get(cover_id)
@@ -468,7 +491,7 @@ async def cover_metadata(cover_id: str, *, user: Optional[str] = None,
     the correct album art. None for artist/playlist covers or unknown ids."""
     now = time.time()
     hit = _COVER_META.get(cover_id)
-    if hit and now - hit[0] < _COVER_META_TTL:
+    if hit and now - hit[0] < _COVER_META_TTL and time.monotonic() >= _COVER_DIRTY_UNTIL:
         return hit[1]
     kind, item_id = _cover_kind_and_id(cover_id)
     meta: Optional[dict[str, str]] = None
@@ -496,7 +519,7 @@ async def cover_metadata(cover_id: str, *, user: Optional[str] = None,
             if len(tracks) == 1:
                 meta["title"] = str(tracks[0].get("title") or "")
                 meta["artist"] = str(tracks[0].get("artist") or meta["artist"])
-    if not _should_cache_meta(meta, kind):
+    if time.monotonic() < _COVER_DIRTY_UNTIL or not _should_cache_meta(meta, kind):
         return meta
     _COVER_META[cover_id] = (now, meta)
     _COVER_META.move_to_end(cover_id)

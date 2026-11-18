@@ -74,6 +74,7 @@ services:
     environment:
       ND_MUSICFOLDER: /music
       ND_DATAFOLDER: /data
+      ND_COVERARTPRIORITY: "embedded, cover.*, folder.*, front.*, external"
       ND_SCANSCHEDULE: 1h
       ND_ENABLEINSIGHTSCOLLECTOR: "false"
     volumes:

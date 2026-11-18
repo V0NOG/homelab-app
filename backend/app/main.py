@@ -45,6 +45,8 @@ async def lifespan(app: FastAPI):
     # Music worker (replaces bash download.sh + separate systemd service)
     from app.services.music import worker as music_worker
     music_task = await music_worker.start()
+    from app.services.music import library_metadata
+    music_metadata_task = asyncio.create_task(library_metadata.sync_loop())
     from app.services.music import jam
     jam_idle_task = asyncio.create_task(jam.idle_loop())
 
@@ -85,6 +87,7 @@ async def lifespan(app: FastAPI):
     poller_task.cancel()
     recovery_task.cancel()
     music_task.cancel()
+    music_metadata_task.cancel()
     jam_idle_task.cancel()
     library_loop_task.cancel()
     kobo_cleanup_task.cancel()

@@ -535,6 +535,7 @@ document.addEventListener('alpine:init', () => {
       this._oldSettings = null;
     },
     _clear(persist = true) {
+      if (this.session) window.AtriumMusicMotion?.endJam();
       Object.values(this._leavingTimers).forEach(clearTimeout);
       this._leavingTimers = {}; this.leavingSongs = {};
       clearTimeout(this._restoreTimer);

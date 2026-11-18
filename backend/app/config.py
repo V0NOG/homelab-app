@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     final_movies_dir: Path = Path("/mnt/media/Movies")
     final_tv_dir: Path = Path("/mnt/media/TV")
     final_music_dir: Path = Path("/mnt/media/Music")
+    # Explicit opt-in: sends library recording identity to public catalogues.
+    music_metadata_sync_enabled: bool = False
     final_audiobooks_dir: Path = Path("/mnt/media/Audiobooks")
     final_books_dir: Path = Path("/mnt/media/Books")
     youtube_oauth_client_id: str = ""

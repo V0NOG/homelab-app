@@ -1177,7 +1177,9 @@ document.addEventListener('alpine:init', () => {
       if (!this.token) return;
       let payload = {};
       try { payload = JSON.parse(event.data || '{}')?.payload || {}; } catch {}
-      if (name === 'queue.changed') {
+      if (name === 'music.changed') {
+        this._debouncedRealtime('music-metadata', 500, () => API.musicMetadataChanged());
+      } else if (name === 'queue.changed') {
         this._debouncedRealtime('queue', 350, async () => {
           await Alpine.store('queue').poll();
           this._loadActivityAlerts(true);

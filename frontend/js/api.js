@@ -25,6 +25,18 @@ const API = (() => {
 
 
   function token() { return localStorage.getItem('hl_token') || ''; }
+  let _metadataRefreshTimers = [];
+  function musicMetadataChanged() {
+    const currentToken = token();
+    _metadataRefreshTimers.forEach(clearTimeout);
+    const refresh = () => {
+      if (token() !== currentToken) return;
+      invalidateCache('/api/v1/navidrome/', '/api/v1/music/library/');
+      window.dispatchEvent(new CustomEvent('pimedia:music-changed', { detail: { reason: 'metadata' } }));
+    };
+    refresh();
+    _metadataRefreshTimers = [3000, 12000].map(delay => setTimeout(refresh, delay));
+  }
   const _cache = new Map();
   const _inflight = new Map();
 
@@ -237,6 +249,7 @@ const API = (() => {
   return {
     cacheIdentity,
     invalidateCache,
+    musicMetadataChanged,
     // Auth
     login:      (username, password) => post('/api/v1/auth/login', { username, password }, { timeoutMs: 15000 }),
     me:         ()                   => get('/api/v1/auth/me'),
@@ -817,7 +830,7 @@ const API = (() => {
       }
       // ?r= changes when the server starts returning different art for the
       // same id (2 = catalogue album art), so week-old browser copies are dropped.
-      return `/api/v1/navidrome/cover/${encodeURIComponent(id || '')}?r=2`;
+      return `/api/v1/navidrome/cover/${encodeURIComponent(id || '')}?r=3`;
     },
     // Large (1000-1200px) album art for the expanded player, looked up on
     // iTunes/Deezer by the server and cached. 404 when nothing matches, so use

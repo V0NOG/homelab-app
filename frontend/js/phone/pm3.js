@@ -1505,6 +1505,7 @@
     if (!kept) ph.innerHTML = html;
     const live = ph.querySelector('.app:not(.txo)');
     if (live) live._pk = pageKey(c);
+    window.AtriumMusicMotion?.sync(ph, musicPlayer()?.openKey, c.r === 'nowplaying' && !!musicPlayer()?.active);
     shownSheet = S.sheet;
     shownToast = S.toast;
     if (kind && oldApp) playMotion(kind, ph, oldApp, oldTop);
@@ -1559,7 +1560,7 @@
   // Make `oldP`'s children match `newP`'s, keeping every node that is still
   // the same kind of element. An image showing the same picture is left alone.
   function morph(oldP, newP) {
-    const ok = [...oldP.childNodes], nk = [...newP.childNodes];
+    const ok = [...oldP.childNodes].filter(node => !node.hasAttribute?.('data-music-art-ghost')), nk = [...newP.childNodes];
     nk.forEach((n, i) => {
       const o = ok[i];
       if (!o) { oldP.appendChild(n); return; }

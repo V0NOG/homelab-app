@@ -73,11 +73,11 @@
   <link rel="stylesheet" href="/css/audiobooks.css?v=728" />
   <link rel="stylesheet" href="/css/polish.css?v=10" />
   <link rel="stylesheet" href="/css/settings-kit.css?v=711" />
-  <link rel="stylesheet" href="/css/music-motion.css?v=762" />
+  <link rel="stylesheet" href="/css/music-motion.css?v=763" />
   <link rel="stylesheet" href="/css/music-lyrics.css?v=713" />
-  <link rel="stylesheet" href="/css/jam.css?v=762" />
+  <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '762';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '763';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -2679,7 +2679,7 @@
 
         <div class="musicDesktopV2Apps" x-show="desktopAppSwitcherOpen" x-cloak @click.self="desktopAppSwitcherOpen=false"><section><header><span><small>Atrium</small><h2>Go somewhere else</h2><p>Music keeps playing while you switch workspaces.</p></span><button type="button" @click="desktopAppSwitcherOpen=false">×</button></header><div><template x-for="app in [{tab:'activity',label:'Home'},{tab:'torrent_cinema',label:'Watch'},{tab:'music_cinema',label:'Music'},{tab:'books',label:'Books'},{tab:'manga_cinema',label:'Manga'},{tab:'offline',label:'Offline'},{tab:'files',label:'Files'},{tab:'workout',label:'Workout'},{tab:'settings',label:'Settings'}]" :key="'desktop-music-app-'+app.tab"><button type="button" :class="{active:app.tab==='music_cinema'}" @click="desktopVisitApp(app.tab)"><span><svg viewBox="0 0 24 24" x-html="$store.app.mobileAppIcon(app.tab)"></svg></span><strong x-text="app.label"></strong><small x-text="app.tab==='music_cinema'?'You are here':'Open workspace'"></small></button></template></div></section></div>
 
-        <section class="musicDesktopV2Overlay" role="dialog" aria-label="Expanded music player" x-show.immediate="desktopPlayerOpen && $store.nowPlaying.previewItem.active" x-cloak>
+        <section class="musicDesktopV2Overlay" x-effect="window.AtriumMusicMotion?.sync($el, $store.nowPlaying.previewItem.openKey, desktopPlayerOpen &amp;&amp; $store.nowPlaying.previewItem.active)" role="dialog" aria-label="Expanded music player" x-show.immediate="desktopPlayerOpen && $store.nowPlaying.previewItem.active" x-cloak>
           <div class="mdpBackdrop" :style="desktopPlayerOpen && $store.nowPlaying.previewItem.active ? $store.nowPlaying.previewItem.artStyle() : null" aria-hidden="true"></div>
           <div class="musicDesktopV2Player" :class="{lyricsMode:$store.nowPlaying.previewItem.lyricsOpen}">
           <header><button type="button" @click="desktopPlayerOpen=false" aria-label="Minimise player"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button><span><small>Now playing · Navidrome</small><h1 x-text="API.musicSongTitle($store.nowPlaying.previewItem.item?.title)||'Music'"></h1><p x-text="$store.nowPlaying.previewItem.item?.artist || $store.nowPlaying.previewItem.item?.sub"></p></span><button type="button" class="pmCastPill" x-show="!$store.jam.session && ($store.remote?.available.music || $store.remote?.active.music)" :class="{'is-active': $store.remote?.active.music}" @click="$store.remote.prompt('music')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><path d="m12 15 5 6H7Z"/></svg><span x-text="$store.remote?.label('music')"></span></button><button type="button" x-show="!$store.jam.session" @click="currentPlayerLibraryTrack()?openCurrentPlaylistPicker():$store.nowPlaying.previewItem.addCurrentToLibrary()" x-text="currentPlayerLibraryTrack()?'＋ Playlist':'＋ Library'"></button></header>
@@ -9825,17 +9825,17 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=327"></script>
-<script defer src="/js/api.js?v=762"></script>
-<script defer src="/js/music-lyrics.js?v=762"></script>
+<script defer src="/js/api.js?v=763"></script>
+<script defer src="/js/music-lyrics.js?v=763"></script>
 <script defer src="/js/offline.js?v=736"></script>
-<script defer src="/js/app.js?v=762"></script>
+<script defer src="/js/app.js?v=763"></script>
 <script defer src="/js/nav-history.js?v=716"></script>
 <script defer src="/js/views/activity.js?v=711"></script>
 <script defer src="/js/views/torrents.js?v=737"></script>
 <script defer src="/js/views/watch.js?v=736"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=711"></script>
-<script defer src="/js/views/music-cinema.js?v=762"></script>
+<script defer src="/js/views/music-cinema.js?v=763"></script>
 <script defer src="/js/views/setup.js?v=689"></script>
 <script defer src="/js/views/files.js?v=736"></script>
 <script defer src="/js/views/env-settings.js?v=689"></script>
@@ -9853,12 +9853,13 @@
 <script defer src="/js/youtube-recommendations.js?v=13"></script>
 <script defer src="/js/youtube-profile.js?v=5"></script>
 <script defer src="/js/watch-youtube.js?v=736"></script>
-<script defer src="/js/phone/pm3.js?v=762"></script>
+<script defer src="/js/music-player-motion.js?v=763"></script>
+<script defer src="/js/phone/pm3.js?v=763"></script>
 <script defer src="/js/page-motion.js?v=716"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>
 <script defer src="/vendor/qrcode-generator-2.0.4.js"></script>
-<script defer src="/js/jam.js?v=762"></script>
+<script defer src="/js/jam.js?v=763"></script>
 
 <!-- Alpine executes after every component factory has registered. -->
 <script defer src="/vendor/alpine-3.14.1.min.js"></script>

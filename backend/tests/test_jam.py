@@ -59,7 +59,7 @@ def test_jam_membership_queue_and_host_stream(tmp_path, monkeypatch):
 
 
 def test_recommendation_cover_uses_authenticated_proxy():
-    assert recommendations._cover_url("album 12") == "/api/v1/navidrome/cover/album%2012?r=2"
+    assert recommendations._cover_url("album 12") == "/api/v1/navidrome/cover/album%2012?r=3"
     assert recommendations._cover_url("") == ""
 
 

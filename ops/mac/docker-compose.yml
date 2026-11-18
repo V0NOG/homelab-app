@@ -52,6 +52,7 @@ services:
       JELLYFIN_URL: http://jellyfin:8096
       TRANSMISSION_HOST: transmission
       TRANSMISSION_PORT: "9091"
+      MUSIC_METADATA_SYNC_ENABLED: ${MUSIC_METADATA_SYNC_ENABLED:-false}
       NAVIDROME_URL: http://navidrome:4533
       AUDIOBOOKSHELF_URL: http://audiobookshelf:80
       IMMICH_URL: http://immich-server:2283
@@ -106,6 +107,7 @@ services:
     environment:
       ND_MUSICFOLDER: /music
       ND_DATAFOLDER: /data
+      ND_COVERARTPRIORITY: "embedded, cover.*, folder.*, front.*, external"
       ND_SCANSCHEDULE: 1h
       ND_ENABLEINSIGHTSCOLLECTOR: "false"
     volumes:
