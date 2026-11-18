@@ -109,3 +109,23 @@ playback are active. Inspect Settings' request timing diagnostics and server
 resource usage separately from client long tasks. Exercise seeking, reader
 resume, queue review, offline reload and account changes on the actual client
 devices. The browser fixture tests do not establish real playback or NAS latency.
+
+## Music follow-up (web765 / SW782)
+
+- Song rows support a deliberate rightward swipe to queue, with a temporary
+  indicator, reduced-motion support, cancellation, scroll/edge-back protection
+  and click suppression. The same gesture routes to Jam while joined, or uses
+  saved audio when offline. No per-row listeners or persistent hidden cue nodes
+  are added; background row updates wait for the gesture to end.
+- Discover shares one exclusion rule across phone, tablet and desktop. Library
+  recommendation sections stay available to other consumers, but never enter
+  Discover. Completed imports override stale `missing` flags. This uses the
+  server's existing per-viewer discovery matches and does not fetch a full
+  library on startup. Already-open phone Discover refreshes on music changes.
+- 144 Node tests and 48 focused Python tests pass. The 34 responsive startup,
+  Jam and player browser checks pass; focused gestures also pass in WebKit and Firefox.
+  Chromium's native touch-input check confirms vertical scrolling and exactly
+  one queue addition. Physical Pi/NAS latency remains unmeasured.
+- Release publishing keeps the signed APK on the build runner through image
+  assembly; optional Actions artifact storage cannot block delivery. Frontend
+  unit tests now run alongside backend tests before image publication.

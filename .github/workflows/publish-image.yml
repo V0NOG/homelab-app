@@ -111,6 +111,10 @@ jobs:
           cd backend && python -m pytest tests
 
       - if: github.event_name != 'pull_request'
+        name: Run frontend unit tests
+        run: node --test tests/*.test.cjs
+
+      - if: github.event_name != 'pull_request'
         name: Put the APK where PiMedia serves it
         run: |
           mkdir -p frontend/downloads

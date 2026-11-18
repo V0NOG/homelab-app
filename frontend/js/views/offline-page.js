@@ -427,6 +427,25 @@ function offlineView() {
       this._playerObjectUrls = urls.filter(Boolean);
     },
 
+    async enqueueOfflineMusic(item) {
+      const player = Alpine.store('previewPlayer');
+      if (!player || !item?.id) return false;
+      player._xfUnlock();
+      const account = API.cacheIdentity();
+      const result = await window.PiMediaOffline.musicObjectUrl(item, { cover: false });
+      const urls = [result.url, result.coverObjectUrl].filter(Boolean);
+      const song = result.item;
+      const key = `offline-music:${song.id}`;
+      if (account !== API.cacheIdentity() || !player.enqueue({ ...song, key, id: key,
+        url: result.url, streamUrl: result.url, artworkUrl: result.coverObjectUrl || '',
+        provider: 'offline', sourceLabel: 'On this device' }, 'end')) {
+        urls.forEach(url => URL.revokeObjectURL(url));
+        return false;
+      }
+      this._playerObjectUrls.push(...urls);
+      return true;
+    },
+
     async playOfflineMusic(item, orderedSongs = null) {
       const player = Alpine.store('previewPlayer');
       // Unlock Web Audio synchronously, before IndexedDB gives up the tap.

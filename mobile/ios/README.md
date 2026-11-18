@@ -213,3 +213,8 @@ right-aligned countdown, native per-track artwork and the top-right Refresh
 action. User accepted the current card as good enough with this removal.
 Drag scrubbing remains inside Atrium. Automatic remote updates/End while fully
 suspended remain unavailable without push-enabled signing/APNs. Web760/SW777.
+
+Build 48 bundles web765: swipe a song to the right to add it to the local or
+active Jam queue, with scrolling and cancellation preserved. Saved songs use
+local audio. Discover filters library picks and recently imported songs with
+the same rule as desktop and tablet.

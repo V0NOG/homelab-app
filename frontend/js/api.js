@@ -88,6 +88,18 @@ const API = (() => {
     return removed.some(item => item.until > Date.now()) ? filter(value) : value;
   }
 
+  function musicRecommendationOwned(item) {
+    // A cached recommendation can still say "missing" after its import finishes.
+    return [item?.libraryStatus, item?.queueStatus?.status].some(status =>
+      ['in_library', 'available', 'done', 'imported'].includes(String(status || '').toLowerCase()));
+  }
+
+  function musicDiscoverySections(sections) {
+    return (sections || []).filter(section => section.group !== 'library').map(section => ({
+      ...section, items: (section.items || []).filter(item => !musicRecommendationOwned(item)),
+    })).filter(section => section.items.length);
+  }
+
   async function musicLibraryRemove(item) {
     const identity = cacheIdentity();
     const navSong = item.source === 'navidrome' || item.provider === 'navidrome';
@@ -341,6 +353,8 @@ const API = (() => {
     adminUserDeleteFeedback,
     musicLibraryRemove,
     musicLibraryVisible,
+    musicRecommendationOwned,
+    musicDiscoverySections,
     musicLibraryChanged,
     cacheIdentity,
     invalidateCache,

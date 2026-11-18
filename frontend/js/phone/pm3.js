@@ -1501,6 +1501,7 @@
   let renderQueued = false;
   function render(keep) {
     if (!S.on || !shadow) return;
+    if (keep && songSwipe) return;
     if (keep === true && (renderQueued || swipe?.home)) return;
     if (queueDrag?.active || queueSettling) { if (queueDrag) queueDrag.dirty = true; return; }
     // A finger is dragging the page: draw once it lets go.
@@ -2199,7 +2200,7 @@
   const songTitle = title => API.musicSongTitle?.(title) ?? title;
   function songRow(s, i, listKey, o = {}) {
     const more = s.offline ? '' : `<button class="ib sm"${sh('trackmore', { k: listKey, i })} aria-label="More">${ic(ios() ? 'more' : 'morev')}</button>`;
-    return row({ img: naviCover(s), imgc: 'sq', t: songTitle(s.title) || 'Song', s: o.s || [s.artist, API.musicAlbumName(s.album)].filter(Boolean).join(' · '), act: o.action || 'playlist', p: { k: listKey, i }, hold: s.offline ? '' : 'trackmore', located: o.located,
+    return row({ cls: 'song-swipe', img: naviCover(s), imgc: 'sq', t: songTitle(s.title) || 'Song', s: o.s || [s.artist, API.musicAlbumName(s.album)].filter(Boolean).join(' · '), act: o.action || 'playlist', p: { k: listKey, i }, hold: s.offline ? '' : 'trackmore', located: o.located,
       right: songSaveButton(s, listKey, i) + more });
   }
   function saveCollectionButton(songs, key, title, { partial = false, all = false } = {}) {
@@ -4531,7 +4532,7 @@
       need('disc', () => API.musicRecommendations({ timeoutMs: 45000 }), 600000);
       return gate(['disc'], 'list', 'recommendations', () => {
         const v = val('disc') || {};
-        const secs = (v.sections || []).filter(x => (x.items || []).length);
+        const secs = API.musicDiscoverySections(v.sections);
         if (v.enabled === false) return empty({ ic: 'sparkle', t: 'Discover is disabled', s: 'Music recommendations are disabled on this server.' });
         if (!secs.length) return empty({ ic: 'sparkle', t: 'No picks yet', s: (v.provider && v.provider.message) || 'Play some music and Atrium learns what you like.' });
         return secs.map(sec => group(sec.items.slice(0, 12).map(it => {
@@ -5416,7 +5417,7 @@
     if (S.on) render(true);
   });
   window.addEventListener?.('pimedia:music-changed', () => {
-    const keys = ['naviSongs', 'naviAlbums', 'naviPlaylists', ...Object.keys(D).filter(k => k.startsWith('album:') || k.startsWith('pl:'))];
+    const keys = ['disc', 'naviSongs', 'naviAlbums', 'naviPlaylists', ...Object.keys(D).filter(k => k.startsWith('album:') || k.startsWith('pl:'))];
     refresh(...keys);
     // Force the server song cache to refresh, even on an already-open page.
     if (D.naviSongs) need('naviSongs', () => API.naviSongs(1000, true), 0);
@@ -6412,6 +6413,7 @@
     fireHold(el);
   }
   function onClick(e) {
+    if (Date.now() - songSwipedAt < 450 && e.composedPath().some(node => node.closest?.('.song-swipe'))) { e.preventDefault(); e.stopPropagation(); return; }
     if (S.sheet?.n === 'jammenu' && Date.now() - holdFired < 750 &&
         (e.pointerType === 'touch' || e.sourceCapabilities?.firesTouchEvents)) {
       e.preventDefault(); e.stopPropagation(); return;
@@ -6598,6 +6600,38 @@
   // iOS home-screen apps have no browser back gesture: swipe in from the
   // left edge to go back, like a native navigation stack.
   let swipe = null;
+  let songSwipe = null, songSwipedAt = 0;
+  function finishSongSwipe(commit = false) {
+    const g = songSwipe;
+    if (!g) return;
+    songSwipe = null;
+    holdEnd();
+    if (g.active) songSwipedAt = Date.now();
+    g.row.classList.remove('is-swiping', 'swipe-ready');
+    g.row.style.removeProperty('--song-swipe');
+    g.row.querySelector('.song-swipe-cue')?.remove();
+    if (commit && g.active && g.dx >= 72) queuePhoneSong(g.song);
+    render(true);
+  }
+
+  async function queuePhoneSong(song) {
+    if (!song) return;
+    const jam = store('jam');
+    if (jam?.session && !app()?.offlineMode) {
+      if (S.ui.jamBusy) { toast('Please wait for the current Jam update'); return; }
+      await jamAction('add', 'Adding to shared queue…', jam => jam.add({ artist: song.artist, title: song.title,
+        artwork: naviCover(song), trackId: song.id && !song.offline ? String(song.id) : '',
+        sharedPlaylistId: song.sharedPlaylistId || '', ownLibrary: !song.sharedPlaylistId }), 'Added to Jam queue');
+      toast(jam.error || 'Added to Jam queue');
+      return;
+    }
+    try {
+      const pp = store('previewPlayer');
+      const added = song.offline ? await view('.offlinePage')?.enqueueOfflineMusic(song.offline)
+        : pp?.enqueue(trackTarget(song), 'end');
+      toast(added ? 'Added to queue' : 'Could not add this song to the queue');
+    } catch (error) { toast(error?.message || 'Could not add this song to the queue'); }
+  }
   let jamSheetSwipe = null;
   let queueDraggedAt = 0, queueDrag = null, queueSettling = false;
   const jamDropSlot = (rows, y) => {
@@ -6640,6 +6674,7 @@
   // as usual; the card only follows the finger when the list is at the top.
   function onTouchStart(e) {
     const t = e.touches[0];
+    if (songSwipe) { finishSongSwipe(); return; }
     if (queueSettling) return;
     if (drag) { if (drag.axis === 'page') pageEnd(true); else dragEnd(true); swipe = null; return; }
     const tgt = e.composedPath()[0];
@@ -6660,6 +6695,16 @@
     const mini = t && e.touches.length === 1 && t.clientX >= 24 && !S.sheet ? tgt?.closest?.('.mini, .amini') : null;
     if (mini) { swipe = null; mswipe = { x: t.clientX, y: t.clientY, el: mini, parts: miniParts(mini), w: mini.clientWidth || 300, dx: 0, v: 0, t: Date.now(), on: false }; return; }
     const route = cur().r;
+    const song = tgt?.closest?.('.song-swipe');
+    if (song && t && e.touches.length === 1 && t.clientX >= 24 && !S.sheet &&
+        !tgt.closest('button, input, textarea, select, a')) {
+      const p = dec(song.dataset.p), item = (LISTS[p.k] || [])[+p.i];
+      if (item) {
+        songSwipe = { row: song, song: item, x: t.clientX, y: t.clientY, dx: 0, active: false };
+        swipe = null;
+        return;
+      }
+    }
     const grip = tgt?.closest?.('.jam-reorder-handle');
     if (route === 'upnext' && store('jam')?.canControl && t && e.touches.length === 1 && !S.sheet &&
         (grip || !tgt?.closest?.('button, input, textarea, select')) && tgt?.closest?.('.jam-queue-row[data-jam-entry]')) {
@@ -6711,6 +6756,28 @@
   // Once the gesture clearly goes the right way, the page starts to follow
   // the finger; until then a scroll can still win.
   function onTouchMove(e) {
+    if (songSwipe) {
+      const g = songSwipe, t = e.touches[0];
+      if (!t || e.touches.length !== 1 || S.sheet || !g.row.isConnected) { finishSongSwipe(); return; }
+      const dx = t.clientX - g.x, dy = t.clientY - g.y;
+      if (!g.active) {
+        if ((Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) || dx < -10) { finishSongSwipe(); return; }
+        if (dx < 12 || dx < Math.abs(dy) * 1.4) return;
+        g.active = true;
+        holdEnd();
+        g.row.classList.add('is-swiping');
+        // One transient cue, rather than hidden icons in every song row.
+        g.row.insertAdjacentHTML('afterbegin', `<span class="song-swipe-cue" aria-hidden="true">${ic('queue')}<small>Queue</small></span>`);
+      }
+      if (e.cancelable) e.preventDefault();
+      g.dx = Math.max(0, dx);
+      g.row.style.setProperty('--song-swipe', Math.min(112, g.dx) + 'px');
+      const ready = g.dx >= 72;
+      if (ready && !g.ready) { try { navigator.vibrate?.(8); } catch {} }
+      g.ready = ready;
+      g.row.classList.toggle('swipe-ready', ready);
+      return;
+    }
     if (jamSheetSwipe) {
       const t = e.touches[0], g = jamSheetSwipe;
       if (!t || e.touches.length !== 1) { g.sheet.style.translate = ''; jamSheetSwipe = null; return; }
@@ -6839,6 +6906,7 @@
     dragMove((swipe.down ? t.clientY : t.clientX) - swipe.from);
   }
   function onTouchEnd(e) {
+    if (songSwipe) { finishSongSwipe(e.type === 'touchend'); return; }
     if (jamSheetSwipe) {
       const gesture = jamSheetSwipe;
       jamSheetSwipe = null;

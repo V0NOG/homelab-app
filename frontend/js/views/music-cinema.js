@@ -1310,7 +1310,7 @@ function musicCinemaView() {
     recommendationItems() {
       const seen = new Set();
       const items = [];
-      (this.recSections || []).forEach(section => {
+      API.musicDiscoverySections(this.recSections).forEach(section => {
         (section.items || []).forEach(item => {
           if (this.isInNavidrome(item) || this.libraryHasRecommendation(item)) return;
           const key = this.itemKey(item);
@@ -3581,8 +3581,7 @@ function musicCinemaView() {
     },
 
     isInNavidrome(item) {
-      const status = item?.libraryStatus || item?.queueStatus?.status || '';
-      return ['in_library', 'available', 'DONE', 'IMPORTED'].includes(String(status));
+      return API.musicRecommendationOwned(item);
     },
 
     recommendationStatusLabel(item) {
