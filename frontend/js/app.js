@@ -3146,7 +3146,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     _recordListeningSignal() {
-      if (!this.item || this.item.mediaKind === 'video') return;
+      if (!this.item || ['video', 'podcast'].includes(this.item.mediaKind)) return;
       const item = this.item;
       if (item.mediaKind === 'audiobook') {
         const key = API.cacheIdentity?.() + ':' + (item.bookId || item.bookItem?.id || item.bookTitle);

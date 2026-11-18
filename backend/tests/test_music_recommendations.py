@@ -687,6 +687,7 @@ def test_generate_adds_discover_picks_without_lastfm(monkeypatch):
     monkeypatch.setattr(recs.nav, "recently_added", fake_empty)
     monkeypatch.setattr(recs, "library_match", fake_match)
     monkeypatch.setattr(recs, "provider", lambda: FakeDeezer())
+    recs.record_listening("tester", "Numb", "Linkin Park")
     payload = asyncio.run(recs.generate({"sub": "tester"}))
     discover = [s for s in payload["sections"] if s["group"] == "discover"]
     titles = {i["track"]["name"] for s in discover for i in s["items"]}
@@ -720,6 +721,7 @@ def test_stale_cache_from_older_build_is_regenerated(isolated_recommendations, m
     monkeypatch.setattr(recs, "provider", lambda: FakeDeezer())
     old = {"enabled": True, "generatedAt": __import__("time").time(), "provider": {"id": "none", "available": False},
            "sections": [{"title": "Recommended for You", "key": "recommended_for_you", "group": "library", "items": [{"id": "x"}]}]}
+    recs.record_listening("tester", "Numb", "Linkin Park")
     recs._write_json(recs._user_recommendation_cache_path("tester"), old)
     payload = asyncio.run(recs.generate({"sub": "tester"}))
     assert calls["n"] == 1
@@ -757,3 +759,133 @@ def test_personalized_music_ranks_the_signed_in_listeners_own_artists(monkeypatc
     assert first_artist("viewer-a") == "Jazz Artist"
     assert first_artist("viewer-b") == "Rock Artist"
     assert recs.user_key_from_claims({"sub": "a.b"}) != recs.user_key_from_claims({"sub": "a_b"})
+
+
+@pytest.fixture
+def personal_discovery(monkeypatch, isolated_recommendations):
+    settings = isolated_recommendations
+    calls, owned = [], set()
+
+    async def credentials(claims):
+        return claims['sub'] + '-nav', 'fixture-password'
+
+    async def catalog(*args, **kwargs):
+        return [{'id': 'shared', 'artist': 'Shared Artist', 'title': 'Shared Song', 'playCount': 99}]
+
+    async def empty(*args, **kwargs):
+        return []
+
+    async def match(item, user=None, password=None):
+        assert user.endswith('-nav') and password == 'fixture-password'
+        return {'status': 'in_library' if (user, item['track']['name']) in owned else 'missing'}
+
+    class Provider(recs.NullRecommendationProvider):
+        id = 'deezer'
+        async def get_recommended_tracks(self, artist, limit=8):
+            calls.append(artist)
+            await asyncio.sleep(0)
+            return [{'artist': artist, 'track': title, 'album': 'Album'} for title in ['Owned Song', 'New Song', 'Another Song']]
+
+    monkeypatch.setattr(recs.nav, 'viewer_credentials', credentials)
+    monkeypatch.setattr(recs.nav, 'random_songs', catalog)
+    monkeypatch.setattr(recs.nav, 'starred_tracks', empty)
+    monkeypatch.setattr(recs.nav, 'recently_added', empty)
+    monkeypatch.setattr(recs, 'library_match', match)
+    monkeypatch.setattr(recs, 'provider', Provider)
+    monkeypatch.setattr(recs, 'schedule_preview_lookups', lambda payload: None)
+
+    def download(user, artist, title='Owned Song', status='IMPORTED', rid=None):
+        rid = rid or user + '-download'
+        recs._write_json(settings.musicreq_base_dir / 'status' / (rid + '.json'), {
+            'request_id': rid, 'nav_user': user, 'status': status,
+            'requestIdentity': {'canonical_artist': artist, 'canonical_title': title},
+        })
+    return SimpleNamespace(settings=settings, calls=calls, owned=owned, download=download)
+
+
+def personal_picks(payload):
+    return next((s['items'] for s in payload['sections'] if s['key'] == 'personal_discovery'), [])
+
+
+def test_discover_is_personal_and_excludes_only_the_viewers_downloads(personal_discovery):
+    fixture = personal_discovery
+    recs.record_listening('alice', 'Jazz recording', 'Jazz Artist')
+    recs.record_listening('bob', 'Metal recording', 'Metal Artist')
+    fixture.download('alice', 'Jazz Artist')
+    fixture.download('someone-else', 'Metal Artist', 'New Song')
+
+    async def both():
+        return await asyncio.gather(recs.generate({'sub': 'alice'}), recs.generate({'sub': 'bob'}))
+    alice, bob = asyncio.run(both())
+    a, b = personal_picks(alice), personal_picks(bob)
+    assert a and b
+    assert {row['artist']['name'] for row in a} == {'Jazz Artist'}
+    assert {row['artist']['name'] for row in b} == {'Metal Artist'}
+    assert 'Owned Song' not in {row['track']['name'] for row in a}
+    assert 'New Song' in {row['track']['name'] for row in b}
+    assert all(row['queueStatus'] is None for row in b)
+    assert 'Shared Artist' not in fixture.calls
+    assert recs._VIEWER_REQUESTS.get() is None
+    # Reloading each account's persisted cache cannot swap the recommendations.
+    recs._CACHE.clear()
+    assert {r['artist']['name'] for r in personal_picks(asyncio.run(recs.generate({'sub':'alice'})))} == {'Jazz Artist'}
+    assert {r['artist']['name'] for r in personal_picks(asyncio.run(recs.generate({'sub':'bob'})))} == {'Metal Artist'}
+
+
+def test_downloads_seed_discover_without_play_history_or_other_users_music(personal_discovery):
+    fixture = personal_discovery
+    fixture.download('alice', 'Folk Artist')
+    fixture.download('bob', 'Metal Artist')
+    picks = personal_picks(asyncio.run(recs.generate({'sub':'alice'})))
+    assert picks and {row['artist']['name'] for row in picks} == {'Folk Artist'}
+    assert all(row['track']['name'] != 'Owned Song' for row in picks)
+    assert all(row['reason'] == 'Based on music you downloaded' for row in picks)
+    assert not personal_picks(asyncio.run(recs.generate({'sub':'new-user'})))
+    assert 'Shared Artist' not in fixture.calls
+
+
+def test_import_and_external_library_changes_remove_cached_recommendations(personal_discovery):
+    fixture = personal_discovery
+    recs.record_listening('alice', 'Jazz recording', 'Jazz Artist')
+    first = asyncio.run(recs.generate({'sub':'alice'}))
+    assert 'New Song' in {r['track']['name'] for r in personal_picks(first)}
+    fixture.download('alice', 'Jazz Artist', 'New Song')
+    second = asyncio.run(recs.generate({'sub':'alice'}))
+    assert 'New Song' not in {r['track']['name'] for r in personal_picks(second)}
+    # A song added directly to Navidrome is also excluded on a cache hit.
+    remaining = personal_picks(second)[0]['track']['name']
+    fixture.owned.add(('alice-nav', remaining))
+    count = len(fixture.calls)
+    third = asyncio.run(recs.generate({'sub':'alice'}))
+    assert remaining not in {r['track']['name'] for r in personal_picks(third)}
+    assert len(fixture.calls) == count  # no external catalogue regeneration
+
+
+def test_private_library_seeds_new_listener_but_shared_library_never_does(personal_discovery):
+    fixture = personal_discovery
+    fixture.settings.music_private_root = Path('/fixture/private')
+    assert personal_picks(asyncio.run(recs.generate({'sub':'private-user'})))
+    fixture.settings.music_private_root = None
+    assert not personal_picks(asyncio.run(recs.generate({'sub':'shared-user'})))
+
+
+def test_owned_album_does_not_hide_different_tracks_and_failed_downloads_are_not_taste(personal_discovery):
+    fixture = personal_discovery
+    fixture.download('alice', 'Ignored Artist', status='FAILED')
+    assert not personal_picks(asyncio.run(recs.generate({'sub':'alice'})))
+    row = {'nav_user':'alice','status':'IMPORTED','recommendation':{'artist':'Artist','track':'One','album':'Album'}}
+    token = recs._VIEWER_REQUESTS.set([row])
+    try:
+        item = {'artist':{'name':'Artist'},'track':{'name':'Two'},'album':{'name':'Album'}}
+        assert recs.queue_status_for_item(item) is None
+    finally:
+        recs._VIEWER_REQUESTS.reset(token)
+
+
+def test_completed_import_wins_over_an_older_failed_request(personal_discovery):
+    fixture = personal_discovery
+    fixture.download('alice', 'Artist', 'Owned Song', 'FAILED', 'old-failed')
+    fixture.download('alice', 'Artist', 'Owned Song', 'IMPORTED', 'new-import')
+    picks = personal_picks(asyncio.run(recs.generate({'sub':'alice'})))
+    assert picks and all(row['track']['name'] != 'Owned Song' for row in picks)
+    assert recs._VIEWER_REQUEST_INDEX.get() is None

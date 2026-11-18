@@ -28,7 +28,7 @@ async function mount(page, jam = false) {
   source = source.slice(0, end) + `
     LISTS.fixture = Array.from({length: 30}, (_, i) => ({id: 's' + i, title: 'Song ' + i, artist: 'Artist', album: 'Album'}));
     R.fixture = {title: 'Songs', tab: 'music', body: () => group(LISTS.fixture.map((s,i) => songRow(s,i,'fixture')), {cls:'flushl'})};
-    window.fixture = { S, D, render, show(route) { S.sheet = null; S.stacks.music = [{r:route,p:{},y:0}]; render(); },
+    window.fixture = { S, D, render, need, handleAct, show(route) { S.sheet = null; S.stacks.music = [{r:route,p:{},y:0}]; render(); },
       discover(sections) { D.disc = {status:'ok',t:Date.now(),v:{sections}}; return R.discover.body(); } };
     ensureHost(); S.on=true; S.plat='ios'; S.tab='music'; host.hidden=false; fixture.show('fixture');
   ` + source.slice(end);
@@ -166,4 +166,37 @@ test('threshold reversal cancels and reduced motion skips the spring', async ({p
   await touch(page,'touchend');
   await expect(row.locator('.song-swipe-cue')).toHaveCount(0);
   expect(await page.evaluate(()=>added.length)).toBe(1);
+});
+
+
+test('mobile shows the personal song shelf and discards responses from the previous account', async ({page}) => {
+  await mount(page);
+  await page.evaluate(() => {
+    window.owner='alice'; API.cacheIdentity=()=>owner;
+    const track=(title)=>({id:title,type:'track',title,artist:'Artist',libraryStatus:'missing'});
+    const payload={sections:[
+      {key:'personal_discovery',group:'discover',title:'Recommended for you',subtitle:'Based on your listening',items:[track('Alice pick')]},
+      {key:'extra',group:'discover',title:'More music',items:[track('Other shelf')]}
+    ]};
+    fixture.D.disc={status:'ok',t:Date.now(),v:payload}; fixture.show('discover');
+    API.musicRecommendationsRefresh=()=>new Promise(resolve=>window.releaseOld=resolve);
+    fixture.handleAct('disrefresh',{});
+  });
+  await page.evaluate(() => {
+    owner='bob';
+    fixture.D.disc={status:'ok',t:Date.now(),v:{sections:[{key:'personal_discovery',group:'discover',title:'Recommended for you',items:[{id:'bob',type:'track',title:'Bob pick',artist:'Artist'}]}]}};
+    fixture.render(true);
+    releaseOld({sections:[{key:'personal_discovery',group:'discover',title:'Recommended for you',items:[{id:'alice',title:'Alice late reply',artist:'Artist'}]}]});
+  });
+  await expect(page.locator('#pm3 .gl .r1')).toHaveText(['Bob pick']);
+  // The same protection applies to the initial load, including account-reset data.
+  await page.evaluate(async () => {
+    owner='alice'; delete fixture.D.disc;
+    const pending=fixture.need('disc',()=>new Promise(resolve=>window.releaseInitial=resolve)).p;
+    await Promise.resolve();
+    owner='bob'; fixture.D.disc={status:'ok',t:Date.now(),v:{sections:[]}};
+    releaseInitial({sections:[{items:[{title:'Alice initial reply'}]}]});
+    await pending;
+    if (fixture.D.disc.v.sections.length) throw Error('Old account response replaced new account');
+  });
 });

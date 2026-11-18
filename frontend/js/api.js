@@ -701,7 +701,12 @@ const API = (() => {
     musicQuarantineDelete: (id)     => del(`/api/v1/music/quarantine/${encodeURIComponent(id)}`),
     musicQuarantineEmpty: ()        => del('/api/v1/music/quarantine'),
     musicRecommendations: (options = {}) => { refreshImageCookie(); return get('/api/v1/music/recommendations', { timeoutMs: 10000, ...options }); },
-    musicRecommendationListening: (body) => post('/api/v1/music/recommendations/listening', body),
+    musicRecommendationListening: async (body) => {
+      const owner = cacheIdentity();
+      const result = await post('/api/v1/music/recommendations/listening', body);
+      if (result.recorded && owner === cacheIdentity()) window.dispatchEvent(new CustomEvent('pimedia:music-taste-changed'));
+      return result;
+    },
     musicRecommendationsRefresh: (options) => post('/api/v1/music/recommendations/refresh', undefined, options),
     musicRecommendationSeeds: (q, limit = 8) =>
       cachedGet('/api/v1/music/recommendations/seeds?' + qs({ q, limit }), { timeoutMs: 7000, cacheMs: 120000 }),

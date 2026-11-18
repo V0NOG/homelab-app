@@ -146,6 +146,7 @@
   };
   function need(key, loader, maxAge = 60000) {
     let e = D[key];
+    const owner = API.cacheIdentity?.();
     const stale = e && e.status === 'ok' && Date.now() - e.t > maxAge;
     if (!e || stale || e.status === 'retry') {
       const prev = e && e.v;
@@ -153,12 +154,12 @@
       const fn = loader || SOURCES[key];
       e.p = Promise.resolve().then(fn).then(v => {
         e.refreshSucceeded = true;
-        if ((key.startsWith('podcast') || key === 'offline') && D[key] !== e) return;
+        if (owner !== API.cacheIdentity?.() || D[key] !== e) return;
         D[key] = { status: 'ok', v, t: Date.now() };
         if (S.on) render(true);
       }).catch(err => {
         e.refreshSucceeded = false;
-        if ((key.startsWith('podcast') || key === 'offline') && D[key] !== e) return;
+        if (owner !== API.cacheIdentity?.() || D[key] !== e) return;
         D[key] = prev ? { status: 'ok', v: prev, t: Date.now() } : { status: 'error', err, t: Date.now() };
         if (S.on) render(true);
       });
@@ -4533,9 +4534,13 @@
       need('disc', () => API.musicRecommendations({ timeoutMs: 45000 }), 600000);
       return gate(['disc'], 'list', 'recommendations', () => {
         const v = val('disc') || {};
-        const secs = API.musicDiscoverySections(v.sections);
+        const available = API.musicDiscoverySections(v.sections);
+        const personal = available.find(section => section.key === 'personal_discovery');
+        const secs = (personal ? [personal] : available).map(section => ({ ...section,
+          items: section.items.filter(item => !['album', 'artist'].includes(item.type)),
+        })).filter(section => section.items.length);
         if (v.enabled === false) return empty({ ic: 'sparkle', t: 'Discover is disabled', s: 'Music recommendations are disabled on this server.' });
-        if (!secs.length) return empty({ ic: 'sparkle', t: 'No picks yet', s: (v.provider && v.provider.message) || 'Play some music and Atrium learns what you like.' });
+        if (!secs.length) return empty({ ic: 'sparkle', t: 'No picks yet', s: (v.provider && v.provider.message) || 'Listen to songs, add favourites or download music to get picks made for you.' });
         return secs.map(sec => group(sec.items.slice(0, 12).map(it => {
           const name = value => typeof value === 'string' ? value.trim() : String(value?.name || '').trim();
           const artist = name(it.artist) || name(it.artistName);
@@ -4546,7 +4551,7 @@
           const query = [...new Set([title, artist].filter(Boolean))].join(' ');
           return row({ ...songImg(song), t: title, s: [artist, album].filter(value => value && value !== title).join(' · '),
             right: btn('Get', { sm: 1, k: softK(), act: 'findmusic', p: { q: query } }) });
-        }), { h: sec.title, cls: 'flushl' })).join('');
+        }), { h: sec.title, f: sec.subtitle || '', cls: 'flushl' })).join('');
       });
     },
   };
@@ -5417,6 +5422,7 @@
     refresh('naviAlbums', 'naviPlaylists');
     if (S.on) render(true);
   });
+  window.addEventListener?.('pimedia:music-taste-changed', () => { refresh('disc'); });
   window.addEventListener?.('pimedia:music-changed', () => {
     const keys = ['disc', 'naviSongs', 'naviAlbums', 'naviPlaylists', ...Object.keys(D).filter(k => k.startsWith('album:') || k.startsWith('pl:'))];
     refresh(...keys);
@@ -5886,11 +5892,19 @@
         break;
       }
       case 'reqact': API.activityRequestAction(p.id, p.a).then(() => { refresh('reqs'); render(true); toast(p.a === 'approve' ? 'Approved' : 'Declined'); }).catch(e => toast(e.message || "Couldn't update it")); break;
-      case 'disrefresh':
-        D.disc = { status: 'loading', t: Date.now() };
+      case 'disrefresh': {
+        const owner = API.cacheIdentity?.();
+        const request = D.disc = { status: 'loading', t: Date.now() };
         render(true);
-        API.musicRecommendationsRefresh({ timeoutMs: 45000 }).then(v2 => { D.disc = { status: 'ok', v: v2, t: Date.now() }; render(true); }).catch(e => { D.disc = { status: 'error', err: e, t: Date.now() }; render(true); });
+        API.musicRecommendationsRefresh({ timeoutMs: 45000 }).then(v2 => {
+          if (owner !== API.cacheIdentity?.() || D.disc !== request) return;
+          D.disc = { status: 'ok', v: v2, t: Date.now() }; render(true);
+        }).catch(e => {
+          if (owner !== API.cacheIdentity?.() || D.disc !== request) return;
+          D.disc = { status: 'error', err: e, t: Date.now() }; render(true);
+        });
         break;
+      }
       case 'plcreate': {
         const name = String(S.ui.plname || '').trim();
         if (!name) { toast('Give it a name'); break; }

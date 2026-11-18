@@ -8,6 +8,7 @@ import re
 import tempfile
 import time
 import unicodedata
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -17,9 +18,12 @@ import httpx
 from app.config import get_settings
 from app.services.media import navidrome as nav
 from app.services.music import queue as mq, ytdlp
+from app.services.music.track_identity import canonicalize
 
 logger = logging.getLogger("music.recommendations")
 
+_VIEWER_REQUESTS: ContextVar[list[dict] | None] = ContextVar("music_discovery_requests", default=None)
+_VIEWER_REQUEST_INDEX: ContextVar[dict | None] = ContextVar("music_discovery_request_index", default=None)
 _CACHE: dict[str, tuple[float, dict]] = {}
 _SEED_CACHE: dict[str, tuple[float, dict]] = {}
 _PLAYLIST_CACHE: dict[str, tuple[float, dict]] = {}
@@ -386,31 +390,70 @@ def available_actions(item: dict[str, Any]) -> list[str]:
     return actions
 
 
+def _request_song(row: dict[str, Any]) -> dict[str, Any]:
+    def name(value: Any) -> str:
+        return str(value.get("name") or "") if isinstance(value, dict) else str(value or "")
+
+    metadata = row.get("recommendation") if isinstance(row.get("recommendation"), dict) else {}
+    identity = row.get("requestIdentity") if isinstance(row.get("requestIdentity"), dict) else {}
+    snapshot = row.get("selectedSnapshot") if isinstance(row.get("selectedSnapshot"), dict) else {}
+    artist = name(metadata.get("artist") or snapshot.get("artist") or identity.get("canonical_artist"))
+    title = name(metadata.get("track") or snapshot.get("title") or identity.get("canonical_title"))
+    if not artist or not title:
+        parsed = canonicalize(artist=artist, title=title, raw=name(row.get("requested_name") or row.get("title")))
+        artist, title = parsed.get("canonical_artist") or artist, parsed.get("canonical_title") or title
+    return {"artist": artist, "title": title, "album": name(metadata.get("album") or snapshot.get("album"))}
+
+
+def _viewer_requests(claims: dict[str, Any]) -> list[dict[str, Any]]:
+    # nav_user in a request is the Atrium username, not the linked Navidrome login.
+    owner = str(claims.get("sub") or "").casefold()
+    if not owner:
+        return []
+    rows = []
+    for path in (_settings().musicreq_base_dir / "status").glob("*.json"):
+        row = _read_json(path, {})
+        if isinstance(row, dict) and str(row.get("nav_user") or "").casefold() == owner:
+            rows.append({**row, "request_id": row.get("request_id") or path.stem})
+    return rows
+
+
+def _request_state_index(rows: list[dict]) -> dict[tuple[str, str, str], dict]:
+    index: dict[tuple[str, str, str], dict] = {}
+    completed = {"DONE", "IMPORTED", "COMPLETE", "COMPLETED"}
+    for row in rows:
+        song = _request_song(row)
+        artist = identity_match_text(song["artist"])
+        title = identity_match_text(song["title"], title=True)
+        album = identity_match_text(song["album"], title=True)
+        metadata = row.get("recommendation") or {}
+        keys = [("track", artist, title)] if artist and title else []
+        if artist and album and isinstance(metadata, dict) and metadata.get("requestType") == "album":
+            keys.append(("album", artist, album))
+        state = {"requestId": row.get("request_id") or "", "status": row.get("status") or "queued",
+                 "message": row.get("message") or ""}
+        for key in keys:
+            previous = index.get(key)
+            if previous is None or str(state["status"]).upper() in completed:
+                index[key] = state
+    return index
+
+
 def queue_status_for_item(item: dict[str, Any]) -> dict[str, Any] | None:
-    target_artist = normalize_text((item.get("artist") or {}).get("name") or "")
-    target_album = normalize_text((item.get("album") or {}).get("name") or "")
-    target_track = normalize_text((item.get("track") or {}).get("name") or "")
+    artist = identity_match_text((item.get("artist") or {}).get("name") or "")
+    album = identity_match_text((item.get("album") or {}).get("name") or "", title=True)
+    track = identity_match_text((item.get("track") or {}).get("name") or "", title=True)
     try:
-        for folder in ("inbox", "status"):
-            files = list(mq._dirs()[folder].glob("*.json" if folder == "status" else "*.txt"))
-            for fp in files:
-                if fp.suffix == ".json":
-                    st = _read_json(fp, {})
-                    title = normalize_text(st.get("title") or st.get("requested_name") or "")
-                    metadata = st.get("recommendation") or {}
-                    artist = normalize_text(metadata.get("artist") or "")
-                    album = normalize_text(metadata.get("album") or "")
-                    track = normalize_text(metadata.get("track") or title)
-                    if (target_track and (target_track == track or target_track in title)) or (target_album and target_album == album):
-                        if not target_artist or not artist or target_artist == artist:
-                            return {
-                                "requestId": st.get("request_id") or fp.stem,
-                                "status": st.get("status") or "queued",
-                                "message": st.get("message") or "",
-                            }
+        index = _VIEWER_REQUEST_INDEX.get()
+        if index is None:
+            rows = _VIEWER_REQUESTS.get()
+            if rows is None:
+                rows = [_read_json(path, {}) for path in mq._dirs()["status"].glob("*.json")]
+            index = _request_state_index(rows)
+        # A track must match the recording, not another song on the same album.
+        return index.get(("track", artist, track) if track else ("album", artist, album))
     except Exception:
         return None
-    return None
 
 
 async def library_match(item: dict[str, Any], user: str | None = None, password: str | None = None) -> dict[str, Any]:
@@ -663,7 +706,7 @@ def provider() -> RecommendationProvider:
     return DeezerRecommendationProvider()
 
 
-_CACHE_VERSION = 4
+_CACHE_VERSION = 5
 # A payload with no discovery picks renders an empty "Made for you" shelf, so
 # it is only reused briefly: a transient provider failure must not blank the
 # shelf for the whole TTL.
@@ -695,21 +738,42 @@ def _cache_ttl(payload: Any) -> float:
 
 
 async def generate(claims: dict[str, Any], *, refresh: bool = False) -> dict[str, Any]:
+    requests = await asyncio.to_thread(_viewer_requests, claims)
+    credentials = await nav.viewer_credentials(claims)
+    # One disk snapshot per request, shared by all recommendation cards. Context
+    # isolation also keeps simultaneous listeners from reading each other's jobs.
+    token = _VIEWER_REQUESTS.set(requests)
+    index_token = _VIEWER_REQUEST_INDEX.set(_request_state_index(requests))
+    try:
+        return await _generate_for_viewer(claims, requests, credentials, refresh=refresh)
+    finally:
+        _VIEWER_REQUEST_INDEX.reset(index_token)
+        _VIEWER_REQUESTS.reset(token)
+
+
+async def _generate_for_viewer(claims: dict[str, Any], requests: list[dict],
+                               credentials: tuple, *, refresh: bool = False) -> dict[str, Any]:
     settings = _settings()
     user_key = user_key_from_claims(claims)
     now = time.time()
+    scope = hashlib.sha256(json.dumps([credentials[0], bool(getattr(settings, "music_private_root", None)), sorted(
+        (str(row.get("request_id")), json.dumps(_request_song(row), sort_keys=True)) for row in requests
+        if str(row.get("status") or "").upper() in {"DONE", "IMPORTED", "COMPLETE", "COMPLETED"}
+    )]).encode()).hexdigest()[:20]
     cached = _CACHE.get(user_key)
+    if cached and cached[1].get("discoveryScope") != scope:
+        cached = None
     if not refresh and cached and now - cached[0] < _cache_ttl(cached[1]) and _cache_usable(cached[1]):
-        payload = refresh_live_payload(cached[1])
+        payload = await _refresh_discovery_library(refresh_live_payload(cached[1]), credentials)
         remember_payload(user_key, payload)
         schedule_preview_lookups(payload)
         return payload
     if not refresh:
         persisted = _read_json(_user_recommendation_cache_path(user_key), {})
         persisted_at = float(persisted.get("generatedAt") or 0) if isinstance(persisted, dict) else 0
-        if persisted_at and now - persisted_at < _cache_ttl(persisted) and persisted.get("sections") and _cache_usable(persisted):
+        if persisted_at and now - persisted_at < _cache_ttl(persisted) and persisted.get("sections") and _cache_usable(persisted) and persisted.get("discoveryScope") == scope:
             _CACHE[user_key] = (persisted_at, persisted)
-            payload = refresh_live_payload(persisted)
+            payload = await _refresh_discovery_library(refresh_live_payload(persisted), credentials)
             remember_payload(user_key, payload)
             schedule_preview_lookups(payload)
             return payload
@@ -717,7 +781,7 @@ async def generate(claims: dict[str, Any], *, refresh: bool = False) -> dict[str
     if not settings.music_recommendations_enabled:
         return {"enabled": False, "sections": [], "provider": {"id": "disabled", "available": False}}
 
-    nav_user, nav_pass = await nav.viewer_credentials(claims)
+    nav_user, nav_pass = credentials
 
     errors: list[dict[str, str]] = []
     async def private_stars():
@@ -765,20 +829,39 @@ async def generate(claims: dict[str, Any], *, refresh: bool = False) -> dict[str
     if sec:
         sections.append(sec)
 
-    discover_artists = fav_artists or _favourite_artists(random_items)
+    downloaded = [_request_song(row) for row in requests if str(row.get("status") or "").upper() in {"DONE", "IMPORTED", "COMPLETE", "COMPLETED"}]
+    # A shared catalogue is not evidence of this listener's taste. Only a
+    # verified private library can supply the weak "downloaded music" fallback.
+    owned_sample = random_items if nav_user and nav_pass and getattr(settings, "music_private_root", None) else []
+    taste = ([{**row, "_tasteWeight": 4} for row in listened]
+             + [{**row, "_tasteWeight": 4} for row in starred]
+             + [{**row, "_tasteWeight": 2} for row in downloaded]
+             + [{**row, "_tasteWeight": .25} for row in owned_sample])
+    discover_artists = _favourite_artists(taste)
     discover_sections = await _discover_missing_sections(user_key, discover_artists, nav_user, nav_pass, _artist_genres(starred + random_items))
-    if not fav_artists:
+    if not listened and not starred:
         for section in discover_sections:
             for item in section.get("items") or []:
-                item["reason"] = "Related to artists in the library"
+                item["reason"] = "Based on music you downloaded"
     for discover_section in discover_sections:
         discover_section["items"] = [i for i in discover_section.get("items") or [] if i["id"] not in hidden]
         if discover_section["items"]:
             sections.append(discover_section)
 
+    picks = [item for section in discover_sections for item in section.get("items") or []
+             if item.get("type") == "track" and item.get("id") not in hidden
+             and str((item.get("queueStatus") or {}).get("status") or "").upper() not in {"DONE", "IMPORTED", "COMPLETE", "COMPLETED"}]
+    # Keep the old library shelves for their existing consumers. Discovery gets
+    # its own clearly named, diverse song selection ahead of artist/album shelves.
+    personal = _section("Recommended for you", "personal_discovery", "discover", picks)
+    if personal:
+        personal["subtitle"] = "New songs based on your listening, favourites and downloads"
+        sections.insert(0, personal)
+
     payload = {
         "enabled": True,
         "cacheVersion": _CACHE_VERSION,
+        "discoveryScope": scope,
         "generatedAt": now,
         "ttlSeconds": settings.music_recommendations_ttl_seconds,
         "provider": _provider_status(),
@@ -790,6 +873,30 @@ async def generate(claims: dict[str, Any], *, refresh: bool = False) -> dict[str
     remember_payload(user_key, payload)
     schedule_preview_lookups(payload)
     return payload
+
+
+async def _refresh_discovery_library(payload: dict[str, Any], credentials: tuple) -> dict[str, Any]:
+    """Recheck cached songs against this viewer's current library, never a full scan."""
+    if credentials == ("", ""):
+        return payload
+    candidates = {item["id"]: item for section in payload.get("sections") or []
+                  if section.get("group") == "discover" for item in section.get("items") or []
+                  if item.get("type") == "track"}
+    sem = asyncio.Semaphore(4)
+    async def missing(item):
+        async with sem:
+            try:
+                result = await library_match(item, user=credentials[0], password=credentials[1])
+                return result.get("status") == "missing"
+            except Exception:
+                return False  # Do not label a song as new when the library check failed.
+    checks = await asyncio.gather(*(missing(item) for item in candidates.values()))
+    keep = {key for key, allowed in zip(candidates, checks) if allowed}
+    return {**payload, "sections": [
+        {**section, "items": [item for item in section.get("items") or []
+                               if item.get("id") not in candidates or item["id"] in keep]}
+        if section.get("group") == "discover" else section for section in payload.get("sections") or []
+    ]}
 
 
 def refresh_live_payload(payload: dict[str, Any]) -> dict[str, Any]:
@@ -837,7 +944,7 @@ def _favourite_artists(songs: list[dict[str, Any]]) -> list[str]:
             play_count = float(song.get("playCount") or 0)
         except Exception:
             play_count = 0.0
-        counts[artist] = counts.get(artist, 0.0) + 1.0 + min(play_count, 20.0) * 0.1
+        counts[artist] = counts.get(artist, 0.0) + float(song.get("_tasteWeight", 1)) * (1.0 + min(play_count, 20.0) * 0.1)
         if song.get("starred"):
             counts[artist] += 3.0
     return [a for a, _ in sorted(counts.items(), key=lambda kv: kv[1], reverse=True)[:6]]
@@ -918,6 +1025,9 @@ async def _discover_missing(
         )
         if ident in seen:
             return None
+        status = queue_status_for_item(item)
+        if str((status or {}).get("status") or "").upper() in {"DONE", "IMPORTED", "COMPLETE", "COMPLETED"}:
+            return None
         async with match_sem:
             match = await library_match(item, user=nav_user, password=nav_pass)
         if match["status"] == "missing" or (item.get("type") == "album" and match["status"] != "in_library"):
@@ -943,7 +1053,7 @@ async def _discover_missing(
     async def artist_picks(artist: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         try:
             tracks, albums = await asyncio.gather(
-                rec_provider.get_recommended_tracks(artist, limit=6),
+                rec_provider.get_recommended_tracks(artist, limit=18),
                 rec_provider.get_recommended_albums(artist, limit=2),
             )
             return tracks or [], albums or []
