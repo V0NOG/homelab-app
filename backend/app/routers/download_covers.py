@@ -329,6 +329,24 @@ async def _music_cover(title: str, artist: str, album: str, url: str) -> Respons
     return _none()
 
 
+def _request_music_cover(request_id: str, claims: dict) -> tuple[bytes, str] | None:
+    from app.routers.music import request_audio_path
+    from app.services.music.duplicates import _cover_blob
+
+    try:
+        binary = request_audio_path(request_id, claims)
+    except HTTPException:
+        return None
+    data, _source = _cover_blob(binary, allow_sidecar=False)
+    if len(data) > 8 * 1024 * 1024:
+        return None
+    if data.startswith(b"\xff\xd8\xff"):
+        return data, "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return data, "image/png"
+    return None
+
+
 @router.get("/cover")
 async def download_cover(
     req: Request,
@@ -339,10 +357,12 @@ async def download_cover(
     album: str = Query("", max_length=200),
     url: str = Query("", max_length=2000),
 ):
-    _require_cover_auth(req)
+    claims = _require_cover_auth(req)
     if kind == "torrent":
         return await _torrent_cover(id.strip())
     if kind == "music":
+        if id and (embedded := await asyncio.to_thread(_request_music_cover, id, claims)):
+            return _image(embedded)
         return await _music_cover(title, artist, album, url)
     if kind == "video":
         vid = youtube_id(url)

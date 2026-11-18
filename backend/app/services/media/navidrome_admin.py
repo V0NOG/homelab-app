@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import ipaddress
+import asyncio
+import time
 import logging
 import re
 from typing import Any
@@ -13,6 +15,8 @@ from app.config import get_settings
 logger = logging.getLogger("services.media.navidrome_admin")
 
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9._@+\-]{3,64}$")
+_SESSION = None
+_SESSION_LOCK = asyncio.Lock()
 
 
 def _is_local_host(host: str) -> bool:
@@ -102,6 +106,18 @@ async def _client() -> httpx.AsyncClient:
 
 
 async def _login(client: httpx.AsyncClient) -> dict[str, str]:
+    global _SESSION
+    s = get_settings()
+    key = (_base_url(), s.navidrome_admin_username, s.navidrome_admin_password)
+    async with _SESSION_LOCK:
+        if _SESSION and _SESSION[0] == key and _SESSION[1] > time.monotonic():
+            return dict(_SESSION[2])
+        headers = await _login_uncached(client)
+        _SESSION = (key, time.monotonic() + 240, dict(headers))
+        return headers
+
+
+async def _login_uncached(client: httpx.AsyncClient) -> dict[str, str]:
     s = get_settings()
     body = {"username": s.navidrome_admin_username, "password": s.navidrome_admin_password}
     attempts = [
@@ -173,6 +189,7 @@ def _user_list(data: Any) -> list[dict[str, Any]]:
 
 
 async def list_users() -> list[dict[str, Any]]:
+    global _SESSION
     if not configured():
         raise NavidromeUnsupported("Navidrome admin credentials are not configured")
     async with await _client() as client:
@@ -180,6 +197,10 @@ async def list_users() -> list[dict[str, Any]]:
         for path in ("/user", "/users"):
             url = _api(path)
             r = await client.get(url, headers=headers)
+            if r.status_code == 401:
+                _SESSION = None
+                headers = await _login(client)
+                r = await client.get(url, headers=headers)
             logger.info("Navidrome admin GET %s -> HTTP %s", url, r.status_code)
             if r.status_code == 404:
                 continue
@@ -193,15 +214,20 @@ async def list_users() -> list[dict[str, Any]]:
 
 
 async def _request_json(method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+    global _SESSION
     if not configured():
         raise NavidromeUnsupported("Navidrome admin credentials are not configured")
     async with await _client() as client:
         headers = await _login(client)
         url = _api(path)
         r = await client.request(method, url, headers=headers, json=body)
+        if r.status_code == 401:
+            _SESSION = None
+            headers = await _login(client)
+            r = await client.request(method, url, headers=headers, json=body)
         logger.info("Navidrome admin %s %s -> HTTP %s", method, url, r.status_code)
         if r.status_code == 404:
-            raise NavidromeUnsupported("Navidrome native user endpoint not found")
+            raise NavidromeUnsupported("Navidrome native endpoint not found")
         if r.status_code == 409:
             raise ValueError("Navidrome user already exists")
         if r.status_code in (401, 403):
@@ -223,6 +249,20 @@ async def create_user(username: str, password: str, is_admin: bool = False) -> d
     if isinstance(data, dict):
         return _normalise_user(data.get("user") if isinstance(data.get("user"), dict) else data)
     return {"username": username, "enabled": True, "admin": bool(is_admin)}
+
+
+async def libraries() -> list[dict[str, Any]]:
+    data = await _request_json("GET", "/library?_start=0&_end=10000")
+    if not isinstance(data, list) or any(not isinstance(row, dict) or not row.get("id") for row in data):
+        raise NavidromeUnsupported("Navidrome library response was not recognised")
+    return data
+
+
+async def assign_library(user_id: str, library_id: int) -> None:
+    await _request_json("PUT", f"/user/{user_id}/library", {"libraryIds": [library_id]})
+    actual = await _request_json("GET", f"/user/{user_id}/library")
+    if not isinstance(actual, list) or [int(row.get("id", 0)) for row in actual] != [library_id]:
+        raise NavidromeAdminError("Navidrome did not confirm the private library assignment")
 
 
 async def _update_user(user_id: str, changes: dict[str, Any]) -> None:

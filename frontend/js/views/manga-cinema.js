@@ -1756,8 +1756,11 @@ function mangaCinemaView() {
 
     handleCinemaReaderKey(event) {
       if (Alpine.store('app')?.activeTab !== 'manga_cinema' || this.section !== 'reader' || !this.readerOpen || this.readerLoading) return;
-      const tag = (event.target?.tagName || '').toLowerCase();
-      if (['input', 'textarea', 'select'].includes(tag) || event.target?.isContentEditable || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.composedPath?.()[0] || event.target;
+      if (window.PiMediaPhone?.state?.on || event.defaultPrevented || event.isComposing ||
+          target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])') ||
+          event.metaKey || event.ctrlKey || event.altKey) return;
+      const tag = (target?.tagName || '').toLowerCase();
       const key = event.key;
       // A clicked reader button keeps focus; only let it own Enter/Space so
       // arrow keys keep working after clicking next chapter, the rail, etc.

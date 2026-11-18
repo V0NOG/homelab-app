@@ -47,6 +47,8 @@ async def lifespan(app: FastAPI):
     music_task = await music_worker.start()
     from app.services.music import library_metadata
     music_metadata_task = asyncio.create_task(library_metadata.sync_loop())
+    from app.services.music import personal_accounts
+    personal_music_task = asyncio.create_task(personal_accounts.reconcile_loop())
     from app.services.music import jam
     jam_idle_task = asyncio.create_task(jam.idle_loop())
 
@@ -59,6 +61,8 @@ async def lifespan(app: FastAPI):
             await asyncio.sleep(3600)
             await jf.refresh_library_cache()
     library_loop_task = asyncio.create_task(_library_refresh_loop())
+    from app.routers.watch import watch_series_changes
+    tv_metadata_task = asyncio.create_task(watch_series_changes())
 
     # Kobo receiver: clean up expired transfers/temp files on boot + on a loop.
     from app.services.media import kobo_receiver
@@ -88,8 +92,10 @@ async def lifespan(app: FastAPI):
     recovery_task.cancel()
     music_task.cancel()
     music_metadata_task.cancel()
+    personal_music_task.cancel()
     jam_idle_task.cancel()
     library_loop_task.cancel()
+    tv_metadata_task.cancel()
     kobo_cleanup_task.cancel()
     activity_task.cancel()
     manga_task.cancel()

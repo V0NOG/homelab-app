@@ -23,6 +23,8 @@ services:
       XDG_CONFIG_HOME: /home/von/.config
       APP_USER_DATA_DIR: /data/user_data
       MUSICREQ_BASE_DIR: /data/music-requests
+      MUSIC_PRIVATE_ROOT: ${MUSIC_PRIVATE_ROOT:-/mnt/media/PrivateMusic}
+      NAVIDROME_PRIVATE_MUSIC_ROOT: ${NAVIDROME_PRIVATE_MUSIC_ROOT:-/music-private}
       SEARCH_JOBS_DIR: /data/runtime/search_jobs
     volumes:
       - ${PIMEDIA_HOME}/appdata/pimedia/user_data:/data/user_data
@@ -77,9 +79,11 @@ services:
       ND_COVERARTPRIORITY: "embedded, cover.*, folder.*, front.*, external"
       ND_SCANSCHEDULE: 1h
       ND_ENABLEINSIGHTSCOLLECTOR: "false"
+      ND_ENABLESHARING: "false"
     volumes:
       - ${PIMEDIA_HOME}/appdata/navidrome:/data
       - ${PIMEDIA_MEDIA}/Music:/music:ro
+      - ${PIMEDIA_MEDIA}/PrivateMusic:/music-private:ro
     ports:
       - "${NAVIDROME_PORT:-4533}:4533/tcp"
 

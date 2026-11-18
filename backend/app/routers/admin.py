@@ -9,6 +9,7 @@ from app.auth.deps import require_auth
 from app.auth import revocation, user_preferences
 from app.auth.jellyfin import is_jellyfin_admin
 from app.services.client_ip import client_ip
+from app.services import events
 from app.services.media import user_management
 
 logger = logging.getLogger("routers.admin")
@@ -90,6 +91,14 @@ async def admin_create_user(req: Request):
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@router.post("/users/music/sync")
+async def admin_sync_personal_music(req: Request):
+    await _require_verified_admin(req)
+    _rate_limit(req)
+    from app.services.music.personal_accounts import reconcile
+    return JSONResponse(_scrub(await reconcile()))
+
+
 @router.post("/users/{username}/password")
 async def admin_change_password(username: str, req: Request):
     await _require_verified_admin(req)
@@ -130,12 +139,15 @@ async def admin_set_user_preferences(username: str, req: Request):
         body = await req.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON body")
-    allowed = {}
-    if "files_media_root_enabled" in body:
-        allowed["files_media_root_enabled"] = bool(body.get("files_media_root_enabled"))
+    supported = {"files_access_enabled", "files_media_root_enabled", "manage_series_enabled"}
+    allowed = {key: body[key] for key in supported & body.keys()} if isinstance(body, dict) else {}
     if not allowed:
         raise HTTPException(status_code=400, detail="No supported preferences supplied")
-    return JSONResponse({"ok": True, "preferences": user_preferences.update_preferences(username, allowed)})
+    if not all(isinstance(value, bool) for value in allowed.values()):
+        raise HTTPException(status_code=400, detail="Permissions must be true or false")
+    preferences = user_preferences.update_preferences(username, allowed)
+    events.publish("settings.changed", {"reason": "user-access"})
+    return JSONResponse({"ok": True, "preferences": preferences})
 
 
 @router.delete("/users/{username}")

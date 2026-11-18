@@ -79,6 +79,15 @@ function filesView() {
       window.addEventListener('app-tab-change', (event) => {
         if (event.detail === 'files') this.ensureLoaded();
       });
+      window.addEventListener('pimedia:access-changed', () => {
+        this._rootsRun = (this._rootsRun || 0) + 1;
+        this.rootsLoaded = this.rootsLoading = false;
+        this.closeCtxMenu();
+        this.closePreview();
+        this.renameOpen = this.deleteOpen = this.mkdirOpen = false;
+        this.roots = this.items = this.searchResults = [];
+        if (Alpine.store('app')?.activeTab === 'files') this.ensureLoaded();
+      });
       if (!this._smartSearchBound) {
         this._smartSearchBound = true;
         window.addEventListener('pimedia:smart-search', (event) => this.handleSmartSearch(event.detail || {}));
@@ -103,7 +112,7 @@ function filesView() {
       if (detail.target !== 'files') return;
       this.searchQ = detail.query || '';
       this.searchResults = [];
-      Alpine.store('app').focusHelperTarget('[x-data="filesView()"] [data-main-search]');
+      Alpine.store('app').focusHelperTarget('.filesPage [data-main-search]');
     },
 
     handleHomeOpen(detail) {
@@ -120,7 +129,7 @@ function filesView() {
       } else {
         this.searchResults = [];
       }
-      Alpine.store('app').focusHelperTarget('[x-data="filesView()"] [data-main-search]');
+      Alpine.store('app').focusHelperTarget('.filesPage [data-main-search]');
     },
 
     handleFilesChanged(detail = {}) {
@@ -134,23 +143,27 @@ function filesView() {
     },
 
     async ensureLoaded() {
+      if (!Alpine.store('app')?.canAccessFiles) return;
       if (Alpine.store('app')?.offlineMode) {
         await this.loadOfflineItems();
         return;
       }
       if (this.rootsLoaded || this.rootsLoading || !Alpine.store('app').authed) return;
       this.rootsLoading = true;
+      const run = this._rootsRun = (this._rootsRun || 0) + 1;
       try {
         const data = await API.filesRoots();
+        if (run !== this._rootsRun) return;
         this.roots = this.normalizeRoots(data.roots || []);
         this.root = this.rootOptions.find(r => r.name === this.root)?.name || this.rootOptions[0]?.name || '';
         this.rootsLoaded = true;
         await this.loadDir('');
       } catch {
+        if (run !== this._rootsRun) return;
         this.roots = [];
         this.rootsLoaded = false;
       } finally {
-        this.rootsLoading = false;
+        if (run === this._rootsRun) this.rootsLoading = false;
       }
     },
 
@@ -295,6 +308,7 @@ function filesView() {
     // Non-admins can only change files in their own "my-files" root; the
     // server returns 403 for shared roots, so hide those actions there.
     canWriteRoot(item = null) {
+      if (!Alpine.store('app')?.canAccessFiles) return false;
       if (Alpine.store('app')?.isAdmin) return true;
       return this.rootNameForItem(item) === 'my-files';
     },
@@ -318,6 +332,9 @@ function filesView() {
     },
 
     async loadDir(rel) {
+      if (!Alpine.store('app')?.canAccessFiles || !this.root) return;
+      const run = this._rootsRun;
+      const root = this.root;
       this.path = rel;
       this.loading = true;
       this.filterText = '';
@@ -331,15 +348,17 @@ function filesView() {
       this.closePreview();
       this.cancelInlineRename();
       try {
-        const data = await API.filesList(rel, this.root);
+        const data = await API.filesList(rel, root);
+        if (this._rootsRun !== run || this.root !== root || this.path !== rel) return;
         this.items = data.items || [];
         this.rootPath = data.root_path || '';
         this._buildBreadcrumbs(rel);
       } catch (e) {
+        if (this._rootsRun !== run || this.root !== root || this.path !== rel) return;
         Alpine.store('app').toast(e.message, 'bad');
         this.items = [];
       } finally {
-        this.loading = false;
+        if (this._rootsRun === run && this.root === root && this.path === rel) this.loading = false;
       }
     },
 

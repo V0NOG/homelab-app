@@ -23,6 +23,7 @@ import logging
 import re
 import secrets
 import shutil
+import tempfile
 import time
 import unicodedata
 import os
@@ -1104,8 +1105,14 @@ def _move_file(src: Path, dst: Path) -> None:
         if exc.errno != errno.EXDEV:
             raise
         # A rename cannot cross filesystems (for example separate Docker bind mounts): copy, then remove.
-        shutil.copy2(src, dst)
-        src.unlink()
+        with tempfile.NamedTemporaryFile(dir=dst.parent, prefix=".atrium-import-", suffix=".part", delete=False) as file:
+            pending = Path(file.name)
+        try:
+            shutil.copy2(src, pending)
+            os.replace(pending, dst)
+            src.unlink()
+        finally:
+            pending.unlink(missing_ok=True)
 
 
 def _normalise_dest_type(value: str) -> str:
@@ -2016,6 +2023,7 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
         "success": True,
         "id": entry["id"],
         "status": entry["status"],
+        "reused": bool(entry.get("reused")),
         "download_profile": profile,
         "kindle_send_scheduled": bool(kindle_user_id),
         "kobo_send_scheduled": bool(kobo_device_ids),
@@ -2125,8 +2133,27 @@ async def get_queue(
     })
 
 
+@router.get("/queue/{qid}/progress")
+async def download_progress(qid: str, claims: dict = Depends(require_auth)):
+    row = dl_queue.get_public_item(qid)
+    requester = str(claims.get("sub") or "").casefold()
+    if not row or (claims.get("role") != "admin" and (not requester or requester not in {
+        user.casefold() for user in dl_queue._requester_list(row)
+    })):
+        raise HTTPException(status_code=404, detail="Download not found")
+    state = str(row.get("ui_state") or "queued")
+    if str(row.get("status") or "").lower() == "cancelled":
+        state = "cancelled"
+    elif state == "review" and awaiting_auto_move(qid):
+        state = "importing"
+    return JSONResponse({"state": state, "percent": row.get("progress") or 0},
+                        headers={"Cache-Control": "no-store"})
+
+
 @router.post("/queue/{qid}/cancel")
 async def cancel_download(qid: str, _: None = Depends(require_auth)):
+    if qid in _PROCESSING:
+        raise HTTPException(status_code=409, detail="This download is being moved into your library")
     ok = await dl_queue.cancel(qid, delete_data=True)
     if not ok:
         raise HTTPException(status_code=404, detail="Queue item not found")
@@ -2252,6 +2279,8 @@ async def restore_download(qid: str, _: None = Depends(require_auth)):
 
 @router.delete("/queue/{qid}")
 async def delete_download(qid: str, _: None = Depends(require_auth)):
+    if qid in _PROCESSING:
+        raise HTTPException(status_code=409, detail="This download is being moved into your library")
     ok = await dl_queue.delete(qid)
     if not ok:
         raise HTTPException(status_code=404, detail="Queue item not found")
@@ -2382,18 +2411,27 @@ async def _prepare_payload(qid: str, mark_reviewed: bool = True) -> dict:
             suggested.update(candidates[0])
 
     elif category == "tv":
-        results, tmdb_debug = await tmdb.search_tv(tmdb_query)
+        queued_title = str(entry.get("media_title") or "").strip()
+        title = queued_title or tmdb_query
+        year = _tv_import_year(entry, raw_title)
+        results, tmdb_debug = await tmdb.search_tv(title)
         for t in results:
-            year = (t.get("first_air_date") or "")[:4] or None
+            if not isinstance(t, dict) or not t.get("id") or not t.get("name"):
+                continue
+            first_year = (t.get("first_air_date") or "")[:4] or None
             candidates.append({
                 "source": "tmdb", "kind": "tv", "type": "tv",
                 "id": t.get("id"), "tmdb_id": t.get("id"),
                 "show": t.get("name"), "title": t.get("name"), "name": t.get("name"),
-                "year": year, "first_air_date": t.get("first_air_date") or "",
+                "year": first_year, "first_air_date": t.get("first_air_date") or "",
                 "label": tmdb.tv_label(t),
             })
-        if candidates:
-            suggested.update(candidates[0])
+        suggested.update({"title": title, "year": year or None})
+        match = _confident_tv_match(candidates, title, year)
+        if match:
+            suggested.update(match)
+            candidates.remove(match)
+            candidates.insert(0, match)
         season_default = season_guess
         if len(detected_seasons) == 1 and season_default not in detected_seasons:
             season_default = detected_seasons[0]
@@ -2465,6 +2503,7 @@ async def process(req: Request, claims: dict = Depends(require_auth)):
 
 
 _PROCESSING: set[str] = set()
+_MOVE_FILES_LOCK = asyncio.Lock()
 
 
 async def _process_guarded(body: dict, claims: dict):
@@ -2574,6 +2613,7 @@ async def _process_body(body: dict, claims: dict):
     user_title = (body.get("title") or "").strip()
     user_custom = (body.get("custom_subfolder") or "").strip()
     user_year = body.get("year")
+    series_match = {}
     if dest_type in {"movies", "tv"}:
         title_for_year = user_title or ("" if user_custom else (entry.get("title") or entry.get("transmission_name") or ""))
         clean_user_title, clean_user_year = _split_title_year(title_for_year, user_year)
@@ -2581,6 +2621,16 @@ async def _process_body(body: dict, claims: dict):
             user_title = clean_user_title
         if clean_user_year:
             user_year = clean_user_year
+    selected_id = str(body.get("tmdb_id") or "")
+    if dest_type == "tv" and not user_custom and re.fullmatch(r"[1-9][0-9]{0,9}", selected_id):
+        details, status = await tmdb.details("tv", int(selected_id))
+        match_title = str(details.get("name") or "")
+        match_year = str(details.get("first_air_date") or "")[:4]
+        if (status == "ok" and str(details.get("id")) == selected_id
+                and _title_key(user_title) in {_title_key(match_title), _title_key(str(details.get("original_name") or ""))}
+                and (not user_year or str(user_year) == match_year)):
+            series_match = {"title": match_title, "year": match_year, "tmdb_id": int(selected_id)}
+            user_year = user_year or match_year
     if dest_type == "audiobooks":
         book_name = user_title or entry.get("title") or entry.get("transmission_name") or "Unknown"
         if user_year and user_title:
@@ -2702,9 +2752,12 @@ async def _process_body(body: dict, claims: dict):
             src = _resolve_under(staging_dir, rel)
             if not src.is_file():
                 continue
-            dst = _allocate_unique_path(_dest_dir_for(rel) / _dest_name_for(rel))
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            _move_file(src, dst)
+            # Keep allocation and the move exclusive across imports so two
+            # requests for the same title cannot select the same filename.
+            async with _MOVE_FILES_LOCK:
+                dst = _allocate_unique_path(_dest_dir_for(rel) / _dest_name_for(rel))
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                await asyncio.to_thread(_move_file, src, dst)
             moved.append(str(dst))
         except Exception as e:
             errors.append(f"{rel}: {e}")
@@ -2726,9 +2779,18 @@ async def _process_body(body: dict, claims: dict):
     # so the files that failed are still there to retry.
     try:
         if not errors:
-            shutil.rmtree(staging_dir, ignore_errors=True)
+            await asyncio.to_thread(shutil.rmtree, staging_dir, ignore_errors=True)
     except Exception as e:
         logger.warning("Failed to remove staging dir %s: %s", staging_dir, e)
+
+    scan_warning = ""
+    if series_match and moved:
+        try:
+            if show_dir.resolve().is_relative_to(dest_base.resolve()):
+                await asyncio.to_thread(jellyfin.write_series_nfo, show_dir, **series_match)
+        except OSError:
+            logger.warning("Could not save TV series identity in %s", show_dir, exc_info=True)
+            scan_warning = "Episodes moved, but Jellyfin’s series metadata file could not be saved."
 
     # Trigger library rescan in the background — don't make the user wait.
     # Jellyfin gets a double-scan (scan, wait for completion, scan again):
@@ -2739,12 +2801,16 @@ async def _process_body(body: dict, claims: dict):
     elif dest_type == "music":
         asyncio.create_task(navidrome.start_scan())
 
+    if dest_type == "audiobooks" and moved:
+        from app.services.books import audiobook_access
+
+        owners = entry.get("requested_by_users") or [entry.get("requested_by") or claims.get("sub") or ""]
+        await asyncio.to_thread(audiobook_access.record, moved, owners)
     await dl_queue.mark_moved(qid, str(show_dir), moved, errors)
     activity_router.invalidate_alerts_cache()
 
     audiobookshelf_scan = None
     book_delivery = None
-    scan_warning = ""
     if dest_type == "audiobooks" and moved and not errors:
         audiobookshelf_scan = await audiobookshelf.scan_library()
         await dl_queue.record_audiobookshelf_scan(qid, audiobookshelf_scan)
@@ -2814,6 +2880,20 @@ def _title_key(value: str) -> str:
     value = value.replace("&", " and ")
     words = re.findall(r"[a-z0-9]+", value)
     return " ".join(w for w in words if w not in _TITLE_STOPWORDS)
+
+
+def _tv_import_year(entry: dict, release: str) -> str:
+    year = str(entry.get("media_year") or "").strip()
+    return year if re.fullmatch(r"(?:19|20)\d{2}", year) else str(_extract_year(release) or "")
+
+
+def _confident_tv_match(candidates: list[dict], title: str, year: str) -> dict | None:
+    title_key = _title_key(title)
+    if not title_key:
+        return None
+    exact = [row for row in candidates if _title_key(str(row.get("title") or "")) == title_key
+             and (not year or str(row.get("year") or "") == year)]
+    return exact[0] if len(exact) == 1 else None
 
 
 def _auto_book_move_plan(entry: dict, prep: dict, dest: str) -> tuple[Optional[dict], str]:
@@ -2886,17 +2966,26 @@ def _auto_move_plan(entry: dict, prep: dict) -> tuple[Optional[dict], str]:
     # user picked when they queued it from PiMedia search.
     raw_title = str(prep.get("title") or entry.get("title") or "")
     suggested = prep.get("suggested") or {}
-    top = (prep.get("candidates") or [{}])[0] if prep.get("candidates") else {}
+    candidates = prep.get("candidates") or []
+    top = candidates[0] if candidates else {}
     if dest == "tv":
         release_name, _ = _split_title_year(_guess_tv_show_season(raw_title)[0] or _clean_title(raw_title))
     else:
         release_name, _ = _split_title_year(_clean_title(raw_title), _extract_year(raw_title))
     release_key = _title_key(release_name)
     queued_key = _title_key(str(entry.get("media_title") or ""))
-    tmdb_key = _title_key(str(top.get("title") or ""))
     if not release_key:
         return None, "Could not read a title from the release name."
-    if tmdb_key and tmdb_key == release_key:
+    if dest == "tv":
+        if queued_key and queued_key != release_key:
+            return None, "The queued series title and release name disagree."
+        match = _confident_tv_match(candidates, release_name, _tv_import_year(entry, raw_title))
+        if not match:
+            return None, "Choose the correct TV series in the import review."
+        top = match
+        title = str(match["title"])
+        source = "TMDB match"
+    elif _title_key(str(top.get("title") or "")) == release_key:
         title = str(top.get("title"))
         source = "TMDB match"
     elif queued_key and queued_key == release_key:
@@ -2904,7 +2993,7 @@ def _auto_move_plan(entry: dict, prep: dict) -> tuple[Optional[dict], str]:
         source = "matches the title you searched"
     else:
         return None, "Title is not a confident match."
-    year = suggested.get("year") or prep.get("suggested_year")
+    year = top.get("year") if dest == "tv" else (suggested.get("year") or prep.get("suggested_year"))
     if dest == "movies":
         release_year = _extract_year(raw_title)
         if source == "TMDB match" and release_year and top.get("year"):
@@ -2957,6 +3046,7 @@ def _auto_move_plan(entry: dict, prep: dict) -> tuple[Optional[dict], str]:
     body.update({
         "season": fallback_season,
         "tv_auto_split": True,
+        "tmdb_id": top.get("tmdb_id") or top.get("id"),
         "keep_files": [f["rel"] for f in videos] + subs,
     })
     count = len(episodes)
@@ -2975,8 +3065,8 @@ def _auto_move_signature(entry: dict) -> str:
 def awaiting_auto_move(qid: str) -> bool:
     """True while the server auto-mover still owns a finished download.
 
-    Badges skip these: the item either moves on its own within a minute or
-    lands in review once the auto-mover has decided it is not confident.
+    Badges skip these while the importer checks the files. New completions
+    wake the importer, with the periodic pass as a fallback.
     """
     entry = dl_queue.get_item(str(qid or ""))
     if not entry or entry.get("status") not in _READY_STATUSES_FOR_AUTO:
@@ -3055,7 +3145,7 @@ async def auto_move_loop() -> None:
             await auto_move_once()
         except Exception as exc:
             logger.warning("Auto-move loop error: %s", exc)
-        await asyncio.sleep(_AUTO_MOVE_INTERVAL)
+        await dl_queue.wait_for_import_ready(_AUTO_MOVE_INTERVAL)
 
 
 @router.post("/queue/{qid}/audiobookshelf/scan")

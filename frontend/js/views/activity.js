@@ -211,21 +211,6 @@ function activityView() {
       }, 1200);
     },
 
-    homeGreeting() {
-      const attention = this.attentionItems().length;
-      if (attention) return `${attention} thing${attention === 1 ? '' : 's'} need attention`;
-      const active = this.activeQueueItems.length || this.dashboard?.summary?.active_downloads || 0;
-      if (active) return `${active} item${active === 1 ? '' : 's'} in progress`;
-      return 'Everything looks calm';
-    },
-
-    homeSummaryText() {
-      if (this.attentionItems().length) return 'Review the items below, then Atrium can keep moving.';
-      const active = this.activeQueueItems.length || this.dashboard?.summary?.active_downloads || 0;
-      if (active) return 'Downloads and imports are tracked below with direct queue access.';
-      return 'No alerts or stuck work are waiting right now.';
-    },
-
     searchTargetOptions() {
       return [
         { id: 'torrents', label: 'Movies / TV', icon: 'TV', hint: 'Search torrents and movie/TV recommendations' },
@@ -507,12 +492,6 @@ function activityView() {
       }[this.homeSearchTarget] || 'Search Atrium...';
     },
 
-    homeSearchHint() {
-      const target = this.activeSearchTarget();
-      if (this.homeSearchQuery.trim()) return `Press Enter to search ${target.label}.`;
-      return target.hint;
-    },
-
     openHomeSearchDropdown() {
       this.homeSearchFocused = true;
     },
@@ -672,16 +651,7 @@ function activityView() {
       requestAnimationFrame(() => {
         const input = mobile
           ? document.querySelector('[data-home-mobile-search]')
-          : document.querySelector('.homeCinemaSearchField input');
-        input?.focus?.();
-        input?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-      });
-    },
-
-    focusHomeSubpageSearch(target = this.homeSearchTarget) {
-      this.homeSearchTarget = target || this.homeSearchTarget;
-      requestAnimationFrame(() => {
-        const input = document.querySelector('.homeSubpageSearch input');
+          : document.querySelector('.homeDesktopV2Search input');
         input?.focus?.();
         input?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
       });
@@ -1279,28 +1249,6 @@ function activityView() {
       return rows[Math.max(0, Math.min(this.homeHeroIndex, rows.length - 1))] || rows[0];
     },
 
-    homeHeroTitle() {
-      return this.featuredHomeRecommendation()?.title || 'Everything starts with something worth opening';
-    },
-
-    homeHeroSubtitle() {
-      const item = this.featuredHomeRecommendation();
-      if (item?.meta) return item.meta;
-      return 'Search across media, continue where you left off, or pick from recommendations without the page feeling like a system monitor.';
-    },
-
-    homeHeroKicker() {
-      const item = this.featuredHomeRecommendation();
-      return item ? this.recommendationTargetLabel(item.target) : 'Tonight on Atrium';
-    },
-
-    homeHeroStyle() {
-      const image = this.heroArtworkUrl(this.featuredHomeRecommendation()?.image || '');
-      if (!image) return `--home-hero-image:url("${this.homeFallbackHeroImage()}")`;
-      const safe = String(image).replace(/"/g, '%22');
-      return `--home-hero-image:url("${safe}")`;
-    },
-
     heroArtworkUrl(value) {
       const image = this.normalizeArtworkUrl(value || '');
       if (!image) return '';
@@ -1362,113 +1310,6 @@ function activityView() {
       return (this.homeRecommendations || []).filter(item => item.target === target).slice(0, limit);
     },
 
-    homeModePageTitle() {
-      return {
-        watch: 'Watch',
-        read: 'Read',
-        listen: 'Listen',
-        queue: 'Queue',
-      }[this.homeMode] || 'Home';
-    },
-
-    homeModePageSubtitle() {
-      return {
-        watch: 'Movie and TV discovery, torrent search, and finished downloads ready for review.',
-        read: 'Manga, books, and audiobooks grouped into one reading workspace.',
-        listen: 'Music and audiobook discovery with quick access to continue listening.',
-        queue: 'Active work, review-ready downloads, and service checks without leaving Home.',
-      }[this.homeMode] || '';
-    },
-
-    homeSubpageHero() {
-      const reviewCount = this.reviewTorrentItems().length;
-      const active = this.activeQueueItems.length || this.dashboard?.summary?.active_downloads || 0;
-      return {
-        watch: {
-          eyebrow: "Tonight's pick",
-          title: 'Find something to watch, then queue the best version.',
-          text: 'Search movie and TV sources, browse recommendations, see recently added media, and review completed downloads before Jellyfin sees them.',
-          primary: 'Search Movies / TV',
-          secondary: 'Find Similar',
-          tertiary: reviewCount ? 'Review Ready' : 'Recently Added',
-          action: 'target:torrents',
-          altAction: 'recommend:torrents',
-          thirdAction: reviewCount ? 'review' : 'queue',
-        },
-        read: {
-          eyebrow: 'Reading room',
-          title: 'Track chapters, discover series, and save reading for later.',
-          text: 'Search manga, books, and audiobooks from one place, surface new chapters clearly, and keep followed series separate from general recommendations.',
-          primary: 'Search Reading',
-          secondary: 'New Chapters',
-          tertiary: 'Send to E-Reader',
-          action: 'target:manga',
-          altAction: 'recommend:manga',
-          thirdAction: 'target:books',
-        },
-        listen: {
-          eyebrow: 'Now listening',
-          title: 'Preview, request, and continue audio from one Home subpage.',
-          text: 'Search music, preview tracks, queue downloads, find audiobooks, and see what is currently importing or failing.',
-          primary: 'Search Music',
-          secondary: 'Search Audiobooks',
-          tertiary: 'Open Preview Queue',
-          action: 'target:music',
-          altAction: 'target:audiobooks',
-          thirdAction: 'queue',
-        },
-        queue: {
-          eyebrow: 'Needs action',
-          title: active ? `${active} live item${active === 1 ? '' : 's'} moving through Atrium.` : 'Move, delete, repair, or wait from a calm queue workspace.',
-          text: 'Show what needs review first, then active downloads, stalled jobs, and service health. The full Queue tab remains for advanced detail.',
-          primary: reviewCount ? 'Review Ready Items' : 'Refresh Queue',
-          secondary: 'Refresh Queue',
-          tertiary: 'Open Full Queue',
-          action: reviewCount ? 'review' : 'refresh',
-          altAction: 'refresh',
-          thirdAction: 'open-full-queue',
-        },
-      }[this.homeMode] || {};
-    },
-
-    homeSubpageClass() {
-      return {
-        watch: 'homeSubpage--watch',
-        read: 'homeSubpage--read',
-        listen: 'homeSubpage--listen',
-        queue: 'homeSubpage--queue',
-      }[this.homeMode] || '';
-    },
-
-    homeSubpageHeroItems() {
-      const targets = {
-        watch: ['torrents'],
-        read: ['manga', 'books', 'audiobooks'],
-        listen: ['music', 'audiobooks'],
-        queue: ['torrents', 'music', 'audiobooks'],
-      }[this.homeMode] || [];
-      const rows = (this.homeRecommendations || [])
-        .filter(item => targets.includes(item.target))
-        .sort((a, b) => Number(!!b.image) - Number(!!a.image));
-      if (rows.length) return rows.slice(0, 3);
-      return targets.slice(0, 3).map(target => ({
-        id: `fallback:${target}`,
-        target,
-        title: this.recommendationTargetLabel(target),
-        image: '',
-      }));
-    },
-
-    homeSubpageHeroStyle() {
-      const image = this.normalizeArtworkUrl(this.homeSubpageHeroItems().find(item => item.image)?.image || '');
-      if (!image) return '';
-      return `--home-subpage-hero-image:url("${String(image).replace(/"/g, '%22')}")`;
-    },
-
-    homeSubpageHeroCoverStyle(item) {
-      return this.coverStyle(item);
-    },
-
     homeSubpageSearchPlaceholder() {
       return {
         watch: 'Search movie, show, actor, or genre...',
@@ -1476,40 +1317,6 @@ function activityView() {
         listen: 'Search artist, album, track, audiobook, or narrator...',
         queue: 'Search queue item, title, or stalled job...',
       }[this.homeMode] || this.homeSearchPlaceholder();
-    },
-
-    homeSubpageMetrics() {
-      const active = this.activeQueueItems.length || this.dashboard?.summary?.active_downloads || 0;
-      const reviewCount = this.reviewTorrentItems().length;
-      const recCount = this.homeModeRecommendations(99).length;
-      return {
-        watch: [
-          { id: 'missing', value: recCount || 0, label: 'watch picks', text: 'Movie and TV recommendations.' },
-          { id: 'review', value: reviewCount, label: 'ready', text: 'Downloads to move or delete.' },
-        ],
-        read: [
-          { id: 'updated', value: recCount || 0, label: 'reading picks', text: 'Manga, books, and audiobooks.' },
-          { id: 'cleanup', value: this.cleanupSuggestions.length || 0, label: 'cleanup', text: 'Library/history suggestions.' },
-        ],
-        listen: [
-          { id: 'recs', value: recCount || 0, label: 'audio picks', text: 'Music and audiobook recommendations.' },
-          { id: 'jobs', value: active, label: 'active', text: 'Downloads and imports.' },
-        ],
-        queue: [
-          { id: 'review', value: reviewCount, label: 'review', text: 'Move or delete.' },
-          { id: 'active', value: active, label: 'active', text: 'Downloading/importing.' },
-          { id: 'attention', value: this.attentionItems().length, label: 'attention', text: 'Failed or stuck work.' },
-        ],
-      }[this.homeMode] || [];
-    },
-
-    homeModeSearchLabel() {
-      return {
-        watch: 'Search movies and TV',
-        read: 'Search reading',
-        listen: 'Search listening',
-        queue: 'Find or review work',
-      }[this.homeMode] || 'Search';
     },
 
     homeModeRecommendationTargets() {
@@ -1524,39 +1331,6 @@ function activityView() {
     homeModeRecommendations(limit = 8) {
       const targets = new Set(this.homeModeRecommendationTargets());
       return (this.homeRecommendations || []).filter(item => targets.has(item.target)).slice(0, limit);
-    },
-
-    homeModeCards() {
-      const rec = (target) => this.modeRecommendations(target, 1)[0];
-      const active = this.activeQueueItems.length || this.dashboard?.summary?.active_downloads || 0;
-      const reviewCount = this.reviewTorrentItems().length;
-      const cards = {
-        watch: [
-          { id: 'watch-search', icon: 'TV', title: 'Search movies / TV', text: 'Find torrents from fast sources without leaving Watch first.', action: 'target:torrents' },
-          { id: 'watch-quality', icon: '4K', title: 'Quality picker', text: 'Prefer 1080p, 4K, trusted uploaders, or smaller files before queueing.', action: 'target:torrents', tone: 'info' },
-          { id: 'watch-review', icon: 'REV', title: `${reviewCount} ready for review`, text: 'Final filenames and metadata before Jellyfin.', action: 'review', tone: reviewCount ? 'warn' : 'ok' },
-          { id: 'watch-rec', icon: '★', title: rec('torrents')?.title || 'Recommended to download', text: rec('torrents')?.meta || 'Ranked from missing library and similar-title searches.', action: 'recommend:torrents' },
-        ],
-        read: [
-          { id: 'read-new', icon: 'NEW', title: 'New chapter alerts', text: 'Followed manga with real released chapters from the best source.', action: 'target:manga', tone: 'warn' },
-          { id: 'read-library', icon: 'LIB', title: 'Library lanes', text: 'A-Z, recently updated, recent view, offline saved, and duplicates.', action: 'target:manga' },
-          { id: 'read-books', icon: 'B', title: 'Books and e-readers', text: 'Find ebooks, save offline, or send to Kindle and Kobo.', action: 'target:books', tone: 'info' },
-          { id: 'read-rec', icon: 'SIM', title: rec('manga')?.title || rec('books')?.title || 'Similar reading', text: rec('manga')?.meta || rec('books')?.meta || 'Manga, books, and audiobooks in one reading hub.', action: 'recommend:manga' },
-        ],
-        listen: [
-          { id: 'listen-preview', icon: 'PRV', title: 'Preview-first search', text: 'Search results show preview state, provider, quality, and request action.', action: 'target:music' },
-          { id: 'listen-album', icon: 'ALB', title: 'Album and artist cards', text: 'Artist shortcuts, album queues, and similar music recommendations.', action: 'recommend:music' },
-          { id: 'listen-audio', icon: 'AUD', title: 'Audiobook search', text: 'Long audiobook searches run as jobs with progress visible here.', action: 'target:audiobooks', tone: 'info' },
-          { id: 'listen-rec', icon: '★', title: rec('music')?.title || 'Music recommendations', text: rec('music')?.meta || 'Open a music recommendation.', action: 'recommend:music' },
-        ],
-        queue: [
-          { id: 'queue-review', icon: 'REV', title: `${reviewCount} ready to review`, text: 'Final filenames, media type, year, season, and delete option before approval.', action: 'review', tone: reviewCount ? 'warn' : 'ok' },
-          { id: 'queue-live', icon: 'RUN', title: `${active} active item${active === 1 ? '' : 's'}`, text: 'Downloads, imports, audiobook jobs, and offline saves grouped by state.', action: 'queue', tone: active ? 'info' : 'neutral' },
-          { id: 'queue-fix', icon: 'FIX', title: `${this.attentionItems().length} attention item${this.attentionItems().length === 1 ? '' : 's'}`, text: 'Failed imports, stuck jobs, service failures, and source errors.', action: 'queue', tone: this.attentionItems().length ? 'bad' : 'ok' },
-          { id: 'queue-refresh', icon: '↻', title: 'Refresh queue panels', text: 'Reload live work and quiet panels.', action: 'refresh' },
-        ],
-      };
-      return cards[this.homeMode] || [];
     },
 
     homeModeRows() {
@@ -1808,12 +1582,6 @@ function activityView() {
       return 'Unknown';
     },
 
-    homeJellyfinSessionValue() {
-      const display = Alpine.store('nowPlaying')?.display;
-      if (display?.source === 'Jellyfin') return 'Live';
-      return 'Idle';
-    },
-
     recentFinished() {
       return (this.dashboard?.recent_downloads || []).slice(0, 5);
     },
@@ -1957,15 +1725,6 @@ function activityView() {
       };
     },
 
-    requestTabs() {
-      const counts = this.requestCounts();
-      return [
-        { id: 'open', label: 'Open', count: counts.open },
-        { id: 'in_progress', label: 'Active', count: counts.in_progress },
-        { id: 'done', label: 'Done', count: counts.done },
-      ];
-    },
-
     filteredRequests() {
       const rows = this.mediaRequests || [];
       const filter = this.requestFilter || 'open';
@@ -1993,19 +1752,6 @@ function activityView() {
         audiobooks: 'Audiobook',
         music: 'Music',
       }[kind] || kind || 'Request';
-    },
-
-    requestTone(req) {
-      const status = req?.status || '';
-      if (status === 'rejected' || status === 'failed') return 'bad';
-      if (status === 'done') return 'ok';
-      if (status === 'ready') return 'warn';
-      if (['queued', 'downloading'].includes(status)) return 'info';
-      return 'neutral';
-    },
-
-    requestIcon(req) {
-      return req?.kind === 'music' ? 'M' : (req?.kind === 'books' ? 'B' : (req?.kind === 'audiobooks' ? 'A' : 'T'));
     },
 
     requestDetailsOpen(req) {
@@ -2177,10 +1923,12 @@ function activityView() {
 
     openAlert(alert) {
       const target = alert?.target || '';
-      if (target === 'storage' || target === 'health' || target === 'navidrome') {
+      if (target === 'storage') {
+        Alpine.store('app').openNasStorageReview(alert.message);
+      } else if (target === 'health' || target === 'navidrome') {
         Alpine.store('app').pendingSettingsSection = target === 'navidrome' ? 'navidrome' : target;
         Alpine.store('app').showTab('settings');
-        Alpine.store('app').guide('Settings', target === 'storage' ? 'Storage is highlighted so you can check space and mounts.' : 'The matching Settings section is highlighted.');
+        Alpine.store('app').guide('Settings', 'The matching Settings section is highlighted.');
         Alpine.store('app').focusHelperTarget('.settingsContent');
       } else if (target === 'review') {
         Alpine.store('app').showTab('queue');

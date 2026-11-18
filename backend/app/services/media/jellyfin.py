@@ -3,8 +3,12 @@ Jellyfin HTTP client — library status, recently-added, now-playing, refresh.
 """
 import asyncio
 import logging
+import os
+import tempfile
 import time
+from pathlib import Path
 from typing import Any, Optional
+from xml.etree import ElementTree
 
 import httpx
 
@@ -18,6 +22,44 @@ _LIBRARY_LAST_FETCH: float = 0.0
 _LIBRARY_TTL = 3600.0  # refresh library cache hourly
 
 _EMBY_AUTH = 'MediaBrowser Client="Homelab", Device="Server", DeviceId="homelab-local", Version="1.0"'
+
+
+def write_series_nfo(folder: Path, title: str, year: str, tmdb_id: int, imdb_id: str = "", *, update: bool = False) -> bool:
+    """Keep the verified series identity beside the media for future scans."""
+    path = folder / "tvshow.nfo"
+    def can_write() -> bool:
+        if path.is_symlink():
+            return False
+        if not update:
+            return not path.exists()
+        try:
+            root = ElementTree.parse(path).getroot()
+            return root.tag == "tvshow" and root.get("atrium") == "true"
+        except (OSError, ElementTree.ParseError):
+            return False
+
+    if not can_write():
+        return False
+    root = ElementTree.Element("tvshow", {"atrium": "true"})
+    ElementTree.SubElement(root, "title").text = title
+    if year:
+        ElementTree.SubElement(root, "year").text = year
+    ElementTree.SubElement(root, "uniqueid", {"type": "tmdb", "default": "true"}).text = str(tmdb_id)
+    if imdb_id:
+        ElementTree.SubElement(root, "uniqueid", {"type": "imdb"}).text = imdb_id
+    data = ElementTree.tostring(root, encoding="utf-8", xml_declaration=True)
+    with tempfile.NamedTemporaryFile(dir=folder, prefix=".tvshow-", suffix=".tmp", delete=False) as file:
+        pending = Path(file.name)
+        try:
+            file.write(data)
+            file.flush()
+            os.fchmod(file.fileno(), 0o644)
+            if not can_write():
+                return False
+            pending.replace(path)
+            return True
+        finally:
+            pending.unlink(missing_ok=True)
 
 
 def _headers(token: Optional[str] = None) -> dict:

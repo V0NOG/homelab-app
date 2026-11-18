@@ -7,15 +7,19 @@ test('desktop controls clear selected failures without affecting active or finis
   let downloads;
   let saved;
   const events = [];
+  const rows = ['failed', 'interrupted', 'active', 'done'].map(status => ({ id: status, status }));
   const ctx = vm.createContext({
     Alpine: { store(_name, value) { if (value) downloads = value; return downloads; } },
-    localStorage: { getItem: () => null, setItem: (_key, value) => { saved = JSON.parse(value); } },
+    API: { cacheIdentity: () => 'listener' },
+    clearTimeout, setTimeout,
+    localStorage: { getItem: () => JSON.stringify(rows), setItem: (_key, value) => { saved = JSON.parse(value); } },
     window: { dispatchEvent: event => events.push(event.type) },
     CustomEvent: class { constructor(type) { this.type = type; } },
   });
   const app = fs.readFileSync('frontend/js/app.js', 'utf8');
   vm.runInContext(app.slice(app.indexOf("  Alpine.store('offlineDownloads', {"), app.indexOf("  Alpine.store('mediaDetail', {")), ctx);
-  downloads.items = ['failed', 'interrupted', 'active', 'done'].map(status => ({ id: status, status }));
+  downloads.upsert({ id: 'active', status: 'active' });
+  events.length = 0;
   downloads.dismissFailed(['failed', 'active']);
   assert.deepEqual(Array.from(downloads.items, item => item.id), ['interrupted', 'active', 'done']);
   downloads.clearDone(false);

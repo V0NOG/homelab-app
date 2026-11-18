@@ -15,8 +15,8 @@ function playerForTest({ phone = true, width = 390, height = 844 } = {}) {
     },
     navigator: { userAgent: 'iPhone' },
     localStorage: { getItem: () => null },
-    Alpine: { store(_name, value) { player = value; }, nextTick: fn => fn() },
-    matchMedia: () => ({ matches: true }),
+    Alpine: { store(_name, value) { player = value; }, nextTick: fn => fn?.() },
+    matchMedia: query => ({ matches: query === '(max-width: 760px)' ? phone : true }),
     setTimeout(fn, delay) { timers.set(++timerId, { fn, delay }); return timerId; },
     clearTimeout: id => timers.delete(id),
   });
@@ -101,4 +101,38 @@ test('the phone mini player keeps its drop height on either edge while desktop u
     assert.equal(player.miniCorner, side);
     assert.equal(props.get('--mini-y'), phone ? `${top}px` : undefined);
   }
+});
+
+test('expanding a desktop micro player with a hidden YouTube slot stays on the current page', async () => {
+  const { player } = playerForTest({ phone: false, width: 900 });
+  const attached = [];
+  Object.assign(player, {
+    minimized: true, open: true,
+    external: {
+      inlineSlot: { isConnected: true, getRootNode: () => ({ host: { getClientRects: () => [] } }) },
+      restoreInline: () => assert.fail('The desktop player should not navigate to YouTube'),
+    },
+    root: () => ({ getBoundingClientRect: () => ({ width: 165, height: 93 }) }),
+    miniLayer() {},
+    presentExternal: slot => attached.push(slot),
+  });
+  await player.expandVideo();
+  assert.equal(player.minimized, false);
+  assert.deepEqual(attached, [null]);
+});
+
+test('desktop video controls hide immediately on pointer exit while touch and scrubbing keep them visible', () => {
+  const { player, timers } = playerForTest({ phone: false });
+  player.paused = false;
+  player.poke();
+  const mouse = { pointerType: 'mouse', currentTarget: { querySelector: () => null } };
+  player.leavePlayer({ ...mouse, pointerType: 'touch' });
+  assert.equal(player.controls, true);
+  player.scrubbing = true;
+  player.leavePlayer(mouse);
+  assert.equal(player.controls, true);
+  player.scrubbing = false;
+  player.leavePlayer(mouse);
+  assert.equal(player.controls, false);
+  assert.ok(!timers.has(player._hideTimer));
 });

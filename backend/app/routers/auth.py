@@ -22,7 +22,7 @@ from app.auth.deps import require_auth
 from app.auth.jellyfin import authenticate_jellyfin
 from app.auth.jwt import create_token
 from app.auth.navidrome_store import is_linked, link as nav_link, unlink as nav_unlink
-from app.auth import kindle_store, revocation
+from app.auth import kindle_store, revocation, user_preferences
 from app.services import kindle as kindle_service
 from app.services.client_ip import client_ip
 
@@ -91,8 +91,18 @@ async def login(req: Request):
         raise HTTPException(status_code=401, detail=str(e))
 
     role = "admin" if user_info["is_admin"] else "user"
+    from app.services.music import personal_accounts, personal_library
     navidrome_linked = is_linked(user_info["jellyfin_id"])
-    if not navidrome_linked:
+    if personal_library.enabled():
+        try:
+            result = await personal_accounts.provision(user_info["username"], user_info["jellyfin_id"], password)
+            navidrome_linked = result["linked"]
+        except Exception as exc:
+            # Jellyfin remains usable if music is down. Music requests and
+            # playback separately verify exclusive personal-library access.
+            navidrome_linked = False
+            logger.warning("Personal music login setup deferred for %s: %s", user_info["username"], type(exc).__name__)
+    elif not navidrome_linked:
         try:
             navidrome_linked = await asyncio.wait_for(
                 nav_link(user_info["jellyfin_id"], user_info["username"], password),
@@ -132,6 +142,7 @@ async def me(req: Request):
         "jellyfin_id": claims.get("jellyfin_id"),
         "role": claims.get("role"),
         "is_admin": claims.get("role") == "admin",
+        "access": user_preferences.access_for(claims),
     })
 
 

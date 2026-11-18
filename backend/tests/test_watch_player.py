@@ -1,6 +1,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -79,6 +80,117 @@ def test_play_direct_file_lists_text_subtitles_and_resumes(monkeypatch):
     assert "KEY" not in session.locator and session.user == "viewer-1"
     info = next(c for c in calls if c[1].endswith("/PlaybackInfo"))
     assert info[2]["UserId"] == "viewer-1" and info[2]["SubtitleStreamIndex"] == -1
+
+
+def test_series_management_checks_permissions_and_refreshes_metadata(monkeypatch):
+    client, headers, _ = _client(monkeypatch, direct=True)
+    allowed = False
+    title = "Wrong title"
+    published = []
+    deleted = []
+    series_id = "series01"
+    prefix = f"/api/v1/watch/items/{series_id}"
+
+    async def get(path, **params):
+        if path == f"/Users/viewer-1/Items/{series_id}":
+            return {"Id": series_id, "Type": "Series", "Name": title, "Path": "/media/TV/Example",
+                    "ImageTags": {"Primary": "old" if title == "Wrong title" else "new"}}
+        return {"Items": []}
+
+    candidate = {"Name": "Example", "ProviderIds": {"Tmdb": "123", "Imdb": "tt7654321"}, "ProductionYear": 2022}
+
+    async def post(path, body=None, **params):
+        nonlocal title
+        if path == "/Items/RemoteSearch/Series":
+            assert body == {"ItemId": series_id, "SearchInfo": {"Name": "Example", "Year": 2022}}
+            return 200, [candidate]
+        assert path == f"/Items/RemoteSearch/Apply/{series_id}"
+        assert body == candidate and params["replaceAllImages"] == "true"
+        title = "Example"
+        return 204, None
+
+    async def send(method, path, params, **kwargs):
+        deleted.append((method, path))
+        return 204
+
+    async def no_tmdb_results(name, *, year):
+        return [], "TMDB unavailable"
+
+    monkeypatch.setattr(watch.user_preferences, "access_for", lambda _: {"manage_series": allowed})
+    monkeypatch.setattr(watch.tmdb, "search_tv", no_tmdb_results)
+    monkeypatch.setattr(watch.jf, "_get", get)
+    monkeypatch.setattr(watch, "_post", post)
+    monkeypatch.setattr(watch, "_send", send)
+    monkeypatch.setattr(watch.events, "publish", lambda kind, detail: published.append((kind, detail)))
+    assert client.delete(prefix + "/series", headers=headers).status_code == 403
+    allowed = True
+    assert client.get(prefix, headers=headers).json()["item"]["poster"].endswith("?v=old")
+    response = client.post(prefix + "/series-matches", headers=headers, json={"name": "Example", "year": "2022"})
+    choice = response.json()["items"][0]["id"]
+    assert client.post(prefix + "/reidentify", headers=headers, json={"choice": "fake"}).status_code == 409
+    assert client.post(prefix + "/reidentify", headers=headers, json={"choice": choice}).status_code == 200
+    updated = client.get(prefix, headers=headers).json()["item"]
+    assert updated["title"] == "Example" and updated["poster"].endswith("?v=new")
+    assert client.delete(prefix + "/series", headers=headers).status_code == 200
+    assert deleted == [("DELETE", f"/Items/{series_id}")]
+    assert [data["action"] for channel, data in published if channel == "watch.changed"] == ["reidentify", "delete"]
+
+
+@pytest.mark.parametrize("imdb_id, external_status", [("tt1234567", "ok"), (None, "ok"), (None, "TMDB HTTP 503")])
+def test_series_reidentify_prefers_tmdb_and_enriches_the_selected_show(monkeypatch, tmp_path, imdb_id, external_status):
+    from xml.etree import ElementTree
+
+    client, headers, _ = _client(monkeypatch, direct=True)
+    calls = []
+    applied = []
+    tv_root = tmp_path / "TV"
+    series = tv_root / "Wrong show"
+    series.mkdir(parents=True)
+    watch.get_settings().final_tv_dir = tv_root
+    assert jf.write_series_nfo(series, "Wrong show", "2001", 9000)
+
+    async def jellyfin_get(path, **params):
+        return {"Id": "series01", "Type": "Series", "Name": "Wrong show", "Path": "/media/TV/Wrong show"}
+
+    async def tmdb_get(path, params):
+        calls.append((path, params))
+        if path == "/search/tv":
+            return {"results": [
+                {"id": 82, "name": "Example Remake", "first_air_date": "2001-09-01"},
+                {"id": 81, "name": "Example", "first_air_date": "2001-01-01"},
+            ]}, "ok"
+        assert path == "/tv/82/external_ids"
+        return {"imdb_id": imdb_id}, external_status
+
+    async def jellyfin_post(path, body=None, **params):
+        assert path == "/Items/RemoteSearch/Apply/series01"
+        applied.append(body)
+        return 204, None
+
+    monkeypatch.setattr(watch.user_preferences, "access_for", lambda _: {"manage_series": True})
+    monkeypatch.setattr(watch.jf, "_get", jellyfin_get)
+    monkeypatch.setattr(watch.tmdb, "_get", tmdb_get)
+    monkeypatch.setattr(watch, "_post", jellyfin_post)
+    route = "/api/v1/watch/items/series01"
+    response = client.post(route + "/series-matches", headers=headers, json={"name": "Example", "year": "2001"})
+    assert response.status_code == 200
+    matches = response.json()["items"]
+    assert [(m["name"], m["year"], m["provider"]) for m in matches] == [
+        ("Example", 2001, "TheMovieDb"), ("Example Remake", 2001, "TheMovieDb")
+    ]
+    assert calls == [("/search/tv", {"query": "Example", "include_adult": False, "first_air_date_year": 2001})]
+    response = client.post(route + "/reidentify", headers=headers, json={"choice": matches[1]["id"]})
+    assert response.status_code == 200
+    assert calls[-1] == ("/tv/82/external_ids", {})
+    assert applied[0]["Name"] == "Example Remake"
+    expected = {"Tmdb": "82"}
+    if imdb_id:
+        expected["Imdb"] = imdb_id
+    assert applied[0]["ProviderIds"] == expected
+    local_metadata = ElementTree.parse(series / "tvshow.nfo")
+    assert local_metadata.findtext("title") == "Example Remake"
+    assert local_metadata.findtext("uniqueid[@type='tmdb']") == "82"
+    assert local_metadata.findtext("uniqueid[@type='imdb']") == imdb_id
 
 
 def test_other_audio_track_is_an_hls_stream_without_secrets(monkeypatch):

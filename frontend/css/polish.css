@@ -162,10 +162,7 @@ html.gs-glass .is-redesigned .mangaReaderTopActions { display: flex; align-items
 .pmReaderMenu button span { flex: 1; }
 .pmReaderMenu button .mangaReaderIcon { width: 18px; height: 18px; color: rgba(232, 240, 248, .8); }
 .pmReaderMenu kbd { padding: 2px 7px; border-radius: 6px; background: rgba(255, 255, 255, .1); font: 600 11px/1.4 inherit; color: rgba(232, 240, 248, .7); }
-.pmReaderMenu hr { height: 1px; margin: 5px 8px; border: 0; background: rgba(255, 255, 255, .1); }
-
-/* The old tool rail and paged footer are replaced by the dock. */
-.is-redesigned .mangaReaderToolRail, .is-redesigned .mangaReaderPagedFooter { display: none !important; }
+.pmReaderMenu hr { height: 1px; margin: 5px 8px; border: 0; background: rgba(255, 255, 255, .1); } .is-redesigned .mangaReaderPagedFooter { display: none !important; }
 /* Keep the last page clear of the dock. */
 .is-redesigned .mangaReaderChapterEnd { margin-bottom: 96px; }
 

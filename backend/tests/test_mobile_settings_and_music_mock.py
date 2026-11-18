@@ -13,7 +13,7 @@ def test_mobile_settings_fill_the_installed_pwa_viewport():
     assert "position: fixed; inset: 0" in css
     assert "height: auto; min-height: 0; max-height: none" in css
     assert "min-height: calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 104px)" in css
-    assert 'app.css?v=456' in html
+    assert 'app.css?v=764' in html
     assert re.search(r"window\.PIMEDIA_ASSET_VERSION = '[0-9]+'", html)
     assert re.search(r"const CACHE_NAME = 'pimedia-shell-v[0-9]+'", sw)
 
@@ -25,7 +25,7 @@ def test_home_mobile_mock_is_implemented_as_a_real_mobile_only_shell():
 
     assert "'home-mobile-shell-active':" in html
     assert 'class="homeMobileV2"' in html
-    assert 'class="homeCinemaShell"' in html
+    assert 'class="homeCinemaShell"' not in html
     assert 'data-home-mobile-search' in html
     for label in ("Pick up where you left off", "Ready when you are", "Server pulse", "Go somewhere else"):
         assert label in html
@@ -37,10 +37,10 @@ def test_home_mobile_mock_is_implemented_as_a_real_mobile_only_shell():
     ):
         assert method in js
     assert ".homePageWrap .homeMobileV2 { display: none; }" in css
-    assert "body.home-mobile-shell-active .homeCinemaShell { display: none !important; }" in css
+    assert ".homeCinemaShell" not in css
     assert "@media (max-width: 760px)" in css
-    assert 'app.css?v=456' in html
-    assert 'activity.js?v=711' in html
+    assert 'app.css?v=764' in html
+    assert 'activity.js?v=764' in html
     assert "data.items || data.recommendations || data.results" in js
     assert "API.naviCoverUrl(item.album.id)" in js
     assert "--home-cover-image:${layers}" in js
@@ -79,9 +79,10 @@ def test_home_offline_files_desktop_redesigns_and_workout_return_are_functional(
         "coverStyle(item)",
     ):
         assert method in activity
-    assert ".homePageWrap .homeCinemaShell { display:none !important; }" in css
+    assert ".homeCinemaShell" not in css
     assert "background-image:var(--home-cover-image" in css
-    assert ".utilityV3MediaGrid" in css
+    assert ".utilityV3MediaGrid" not in css
+    assert ".lkOff" in (ROOT / "frontend/css/library.css").read_text()
     assert ".filesV3Rows.grid" in css
     assert "desktopOfflineArtwork(item = {}, kind = '')" in (ROOT / "frontend/js/views/offline-page.js").read_text()
     assert "desktopFileRows()" in (ROOT / "frontend/js/views/files.js").read_text()

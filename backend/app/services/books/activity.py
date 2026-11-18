@@ -20,8 +20,8 @@ _LOCK = threading.RLock()
 _ACTIONS = {"library_download", "device_download", "kindle", "kobo", "library_remove"}
 
 
-def _path() -> Path:
-    return get_settings().app_user_data_dir / "books" / "activity.json"
+def _path(collection: str = "books") -> Path:
+    return get_settings().app_user_data_dir / collection / "activity.json"
 
 
 def _clean(value: Any, limit: int = 240) -> str:
@@ -42,8 +42,8 @@ def _key(rel: str, title: str = "") -> str:
     return hashlib.sha256(identity.encode("utf-8")).hexdigest()[:32]
 
 
-def _read() -> dict[str, Any]:
-    fp = _path()
+def _read(collection: str = "books") -> dict[str, Any]:
+    fp = _path(collection)
     try:
         data = json.loads(fp.read_text(encoding="utf-8")) if fp.exists() else {}
         return data if isinstance(data, dict) else {}
@@ -51,9 +51,9 @@ def _read() -> dict[str, Any]:
         return {}
 
 
-def _write(data: dict[str, Any]) -> bool:
+def _write(data: dict[str, Any], collection: str = "books") -> bool:
     try:
-        fp = _path()
+        fp = _path(collection)
         fp.parent.mkdir(parents=True, exist_ok=True)
         tmp = fp.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
@@ -83,6 +83,7 @@ def record(
     *,
     target: str = "",
     at: float | None = None,
+    collection: str = "books",
 ) -> dict[str, Any]:
     if action not in _ACTIONS:
         raise ValueError("Unsupported book activity")
@@ -91,7 +92,7 @@ def record(
     who = _user(username, display_name)
     now = float(at or time.time())
     with _LOCK:
-        data = _read()
+        data = _read(collection)
         books = data.setdefault("books", {})
         key = _key(rel_clean, title_clean)
         row = books.setdefault(key, {
@@ -115,7 +116,7 @@ def record(
         if not duplicate:
             row["events"] = (row.get("events") or [])[-199:] + [event]
         row["updated_at"] = now
-        _write(data)
+        _write(data, collection)
         return summary(rel_clean, title_clean, data=data)
 
 
@@ -211,3 +212,42 @@ def filter_for_user(items: list[dict[str, Any]], identities: list[Any]) -> list[
         if latest_positive > latest_remove:
             visible.append(item)
     return visible
+
+def downloaded_paths(username: str, *, collection: str) -> set[str]:
+    """Return the paths indexed for an individual library member."""
+    if not username:
+        return set()
+    data = _read(collection)
+    visible = set()
+    for row in data.get("books", {}).values():
+        people = [row.get("initial_download") or {}]
+        people.extend(event.get("user") or {} for event in row.get("events", ())
+                      if event.get("action") == "library_download")
+        if row.get("rel") and any(str(user.get("username") or "").casefold() == username for user in people):
+            visible.add(row["rel"])
+    return visible
+
+
+def exact_asset(identity: str, root: Path) -> Path | None:
+    record = _read().get("assets", {}).get(identity)
+    if not record or Path(record["name"]).name != record["name"]:
+        return None
+    candidate = root / record["name"]
+    try:
+        stat = candidate.stat()
+        if (candidate.is_file() and candidate.resolve().parent == root.resolve()
+                and stat.st_size == record["size"] and stat.st_mtime_ns == record["mtime_ns"]):
+            return candidate
+    except OSError:
+        pass
+    return None
+
+
+def remember_asset(identity: str, path: Path) -> None:
+    stat = path.stat()
+    with _LOCK:
+        data = _read()
+        data.setdefault("assets", {})[identity] = {
+            "name": path.name, "size": stat.st_size, "mtime_ns": stat.st_mtime_ns,
+        }
+        _write(data)

@@ -110,3 +110,26 @@ test('saved playlists keep their song order and route only downloaded songs to o
   view.playPlaylist();
   assert.deepEqual(queued, ['music:2', ['music:2', 'music:1']]);
 });
+
+test('Music groups equivalent artist credits and keeps their tracks in the artist view', () => {
+  const context = vm.createContext({ window: {}, Alpine: { store: () => ({ offlineMode: false }) } });
+  vm.runInContext(fs.readFileSync('frontend/js/views/music-cinema.js', 'utf8'), context);
+  const view = context.musicCinemaView();
+  view.coverUrl = () => '';
+  view.libraryItems = [
+    { id: '1', artist: "DMA'S", title: 'Track one' },
+    { id: '2', artist: 'DMA’s', title: "DMA's - Track two (Live)" },
+    { id: '3', artist: 'Massive Attack; Horace Andy', title: 'Angel' },
+    { id: '4', artist: 'Massive Attack, Hope Sandoval', albumArtist: 'Massive Attack', title: 'Paradise Circus' },
+    { id: '5', artist: 'Tyler, The Creator', title: 'Song' },
+    { id: '6', artist: 'The Prodigy', title: 'Prodigy - Different title' },
+  ];
+  const artists = view.desktopLibraryCollections('artists');
+  assert.deepEqual(Array.from(artists, row => [row.label, row.count]), [
+    ["DMA'S", 2], ['Massive Attack', 2], ['The Prodigy', 1], ['Tyler, The Creator', 1],
+  ]);
+  view.musicAlbum = artists[0];
+  assert.deepEqual(Array.from(view.musicAlbumTracks(), row => row.id), ['1', '2']);
+  assert.equal(view.itemTitle(view.libraryItems[1]), 'Track two (Live)');
+  assert.equal(view.itemTitle(view.libraryItems[5]), 'Prodigy - Different title');
+});

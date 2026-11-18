@@ -5,6 +5,7 @@ from app import config
 from app.auth.jwt import create_token
 from app.routers import music
 from app.services.music import duplicates
+from app.services.media import navidrome
 
 
 def _client(monkeypatch, tmp_path):
@@ -19,6 +20,9 @@ def _client(monkeypatch, tmp_path):
     monkeypatch.setenv("APP_USER_DATA_DIR", str(tmp_path / "ud"))
     config.get_settings.cache_clear()
     monkeypatch.setattr(duplicates, "_remove_cached_file_id", lambda _id: None)
+    async def scan():
+        return True
+    monkeypatch.setattr(navidrome, "start_scan", scan)
     app = FastAPI()
     app.include_router(music.router, prefix="/api/v1/music")
     return TestClient(app), lib
@@ -35,6 +39,7 @@ def test_navidrome_song_is_quarantined_by_its_library_path(monkeypatch, tmp_path
     res = client.delete("/api/v1/music/library/by-path", params={"path": "/music/Artist/Album/01 Song.mp3"},
                         headers=_h("admin"))
     assert res.status_code == 200, res.text
+    assert res.json()["scan_started"] is True
     assert not (lib / "Artist" / "Album" / "01 Song.mp3").exists()
     assert (tmp_path / "req" / "quarantine" / "duplicates").exists()
     config.get_settings.cache_clear()

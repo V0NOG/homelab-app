@@ -60,12 +60,23 @@ async def search_movie(query: str, year: Optional[int] = None) -> tuple[list[dic
     return results, dbg
 
 
-async def search_tv(query: str) -> tuple[list[dict], str]:
+async def search_tv(query: str, year: Optional[int] = None) -> tuple[list[dict], str]:
     q = (query or "").strip()
     if not q:
         return [], "empty query"
-    data, dbg = await _get("/search/tv", {"query": q, "include_adult": False})
+    params: dict[str, Any] = {"query": q, "include_adult": False}
+    if year:
+        params["first_air_date_year"] = year
+    data, dbg = await _get("/search/tv", params)
     return (data.get("results") or [])[:8], dbg
+
+
+async def tv_imdb_id(series_id: str) -> str:
+    if not re.fullmatch(r"[1-9][0-9]*", series_id):
+        return ""
+    data, status = await _get(f"/tv/{series_id}/external_ids", {})
+    imdb_id = str(data.get("imdb_id") or "") if status == "ok" else ""
+    return imdb_id if re.fullmatch(r"tt[0-9]+", imdb_id) else ""
 
 
 async def search_multi(query: str, limit: int = 8) -> tuple[list[dict], str]:

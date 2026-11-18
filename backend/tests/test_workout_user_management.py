@@ -211,7 +211,8 @@ def test_frontend_uses_reliable_workout_navigation_and_shared_settings_icon():
     assert "piMediaUrl(destination)" in workout_app
     assert "if (tab === 'workout') return Alpine.store('app')?.openWorkoutApp?.();" in torrents_js
     assert "window.open('https://pimedia.local:8444/" not in views
-    assert '@click.prevent="$store.app.openWorkoutApp()"' in html
+    assert "homeMobileVisitApp(app.tab)" in html
+    assert "if (tab === 'workout') { a.openWorkoutApp?.(); return; }" in (ROOT / "frontend/js/glass-shell.js").read_text()
     assert "adminUserForm.services.workout" in html
     assert "syncWorkoutUsers()" in html
     assert "adminWorkoutSync" in api_js

@@ -3,6 +3,7 @@ import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -194,7 +195,10 @@ def test_navidrome_track_preview_streams_ranges_without_buffering(monkeypatch, t
         calls.update(track_id=track_id, range_header=range_header, user=user, password=password)
         return FakeClient(), FakeUpstream()
 
-    monkeypatch.setattr(services, "_navidrome_user_password", lambda _claims: ("tester", "secret"))
+    async def scoped_credentials(_claims):
+        return "tester", "secret"
+
+    monkeypatch.setattr(services.nav, "viewer_credentials", scoped_credentials)
     monkeypatch.setattr(services.nav, "open_track_stream", fake_open)
 
     response = TestClient(_app()).get(
@@ -216,6 +220,10 @@ def test_navidrome_track_preview_streams_ranges_without_buffering(monkeypatch, t
     }
 
 
+async def _navidrome_test_identity(_claims):
+    return "Jennc", "secret"
+
+
 def test_navidrome_playlists_are_owned_or_public_and_annotated(monkeypatch, tmp_path):
     _patch_settings(monkeypatch, _settings(tmp_path))
     async def fake_playlists(user=None, password=None):
@@ -226,7 +234,7 @@ def test_navidrome_playlists_are_owned_or_public_and_annotated(monkeypatch, tmp_
             {"id": "hidden", "name": "Private Mix", "owner": "von", "public": False},
         ]
 
-    monkeypatch.setattr(services, "_require_navidrome_identity", lambda claims: ("Jennc", "secret"))
+    monkeypatch.setattr(services, "_require_navidrome_identity", _navidrome_test_identity)
     monkeypatch.setattr(services.nav, "playlists", fake_playlists)
 
     response = TestClient(_app()).get(
@@ -254,7 +262,7 @@ def test_navidrome_playlist_summary_does_not_load_tracks(monkeypatch, tmp_path):
             {"id": "hidden", "name": "Hidden", "owner": "von", "public": False, "songCount": 3},
         ]
 
-    monkeypatch.setattr(services, "_require_navidrome_identity", lambda claims: ("Jennc", "secret"))
+    monkeypatch.setattr(services, "_require_navidrome_identity", _navidrome_test_identity)
     monkeypatch.setattr(services.nav, "playlist_summaries", fake_summaries)
     response = TestClient(_app()).get(
         "/api/v1/navidrome/playlists/summary",
@@ -336,7 +344,7 @@ def test_navidrome_public_playlist_is_read_only_for_other_users(monkeypatch, tmp
         updates.append((args, kwargs))
         return True
 
-    monkeypatch.setattr(services, "_require_navidrome_identity", lambda claims: ("Jennc", "secret"))
+    monkeypatch.setattr(services, "_require_navidrome_identity", _navidrome_test_identity)
     monkeypatch.setattr(services.nav, "playlist_detail", fake_detail)
     monkeypatch.setattr(services.nav, "update_playlist", fake_update)
 
@@ -353,6 +361,69 @@ def test_navidrome_public_playlist_is_read_only_for_other_users(monkeypatch, tmp
     assert updates == []
 
 
+def test_navidrome_public_playlist_grants_only_its_tracks_and_revokes_online_access(monkeypatch, tmp_path):
+    settings = _settings(tmp_path)
+    _patch_settings(monkeypatch, settings)
+    owner_folder = settings.app_user_data_dir / "owner-jellyfin-id"
+    owner_folder.mkdir(parents=True)
+    (owner_folder / "navidrome.json").write_text('{"nav_user":"Connor","nav_pass":"owner-pass"}')
+    from app.auth import navidrome_store
+    monkeypatch.setattr(navidrome_store, "get_settings", lambda: settings)
+    is_public = True
+    track = {"id": "shared-song", "coverArt": "shared-album", "title": "Track", "path": "Private/track.mp3",
+             "playCount": 9, "starred": "2026-11-17"}
+    stream_calls = []
+
+    async def playlist(playlist_id, user, password):
+        if playlist_id != "mix":
+            return None
+        if user == "Connor":
+            assert password == "owner-pass"
+        return {"id": playlist_id, "owner": "Connor", "name": "Mix", "public": is_public,
+                "tracks": [track] if user == "Connor" else [], "tracksLoaded": True}
+
+    async def stream(track_id, *, range_header, user, password):
+        stream_calls.append((track_id, range_header, user, password))
+        if user != "Connor":
+            return None
+        return httpx.AsyncClient(), httpx.Response(206, content=b"audio", headers={
+            "Content-Type": "audio/mpeg", "Content-Range": "bytes 0-4/20",
+        })
+
+    async def art(cover_id, user, password):
+        assert (cover_id, user, password) == ("shared-album", "Connor", "owner-pass")
+        return b"art", "image/jpeg"
+
+    monkeypatch.setattr(services, "_require_navidrome_identity", _navidrome_test_identity)
+    monkeypatch.setattr(services.nav, "viewer_credentials", _navidrome_test_identity)
+    monkeypatch.setattr(services.nav, "playlist_detail", playlist)
+    monkeypatch.setattr(services.nav, "open_track_stream", stream)
+    monkeypatch.setattr(services.nav, "cover_art", art)
+    client = TestClient(_app())
+    headers = {"Authorization": f"Bearer {_token()}", "Range": "bytes=0-4"}
+    detail = "/api/v1/navidrome/playlists/mix"
+    audio = "/api/v1/navidrome/tracks/shared-song/stream"
+    cover = "/api/v1/navidrome/cover/shared-album?playlist=mix"
+    item = client.get(detail, headers=headers).json()["item"]
+    assert not item["can_edit"]
+    song, = item["tracks"]
+    assert song["sharedPlaylistId"] == "mix"
+    assert song["path"] == song["starred"] == ""
+    assert song["playCount"] == 0
+    assert client.get(audio, headers=headers).status_code == 404
+    assert client.get(audio.replace("shared-song", "unrelated") + "?playlist=mix", headers=headers).status_code == 404
+    response = client.get(audio + "?playlist=mix", headers=headers)
+    assert response.status_code == 206
+    assert response.content == b"audio"
+    assert response.headers["Cache-Control"] == "no-store"
+    assert stream_calls[-1] == ("shared-song", "bytes=0-4", "Connor", "owner-pass")
+    assert client.get(cover, headers=headers).content == b"art"
+    is_public = False
+    assert client.get(detail, headers=headers).status_code == 404
+    assert client.get(audio + "?playlist=mix", headers=headers).status_code == 404
+    assert client.get(cover, headers=headers).status_code == 404
+
+
 def test_navidrome_owner_can_publish_and_update_own_playlist(monkeypatch, tmp_path):
     _patch_settings(monkeypatch, _settings(tmp_path))
     seen = {}
@@ -364,7 +435,7 @@ def test_navidrome_owner_can_publish_and_update_own_playlist(monkeypatch, tmp_pa
         seen.update(playlist_id=playlist_id, **kwargs)
         return True
 
-    monkeypatch.setattr(services, "_require_navidrome_identity", lambda claims: ("Jennc", "secret"))
+    monkeypatch.setattr(services, "_require_navidrome_identity", _navidrome_test_identity)
     monkeypatch.setattr(services.nav, "playlist_detail", fake_detail)
     monkeypatch.setattr(services.nav, "update_playlist", fake_update)
 
@@ -391,7 +462,7 @@ def test_navidrome_playlist_creation_uses_callers_linked_account(monkeypatch, tm
     async def fake_detail(playlist_id, user=None, password=None):
         return {"id": playlist_id, "name": "My New Mix", "owner": "Jennc", "public": False, "tracks": []}
 
-    monkeypatch.setattr(services, "_require_navidrome_identity", lambda claims: ("Jennc", "secret"))
+    monkeypatch.setattr(services, "_require_navidrome_identity", _navidrome_test_identity)
     monkeypatch.setattr(services.nav, "create_playlist", fake_create)
     monkeypatch.setattr(services.nav, "playlist_detail", fake_detail)
 
@@ -423,7 +494,7 @@ def test_frontend_public_navidrome_playlists_are_read_only():
     assert "item.is_owner ? 'Mine'" not in html
     assert "resetMusicUserState" in js
     assert "pimedia:auth-changed" in js
-    assert "pimedia_music_cinema_library_v2:${username}" in js
+    assert "pimedia_music_cinema_library_v5:${username}" in js
     assert "pimedia_music_cinema_library_v1" not in js
     assert "libraryMobilePane: 'songs'" in js
     assert "setLibraryMobilePane" in js
@@ -481,6 +552,54 @@ def test_admin_controls_files_media_root_visibility(monkeypatch, tmp_path):
 
     roots = client.get("/api/v1/files/roots", headers=user_headers).json()["roots"]
     assert "media" in {r["name"] for r in roots}
+
+    movie = settings.final_movies_dir / "Clip.mp4"
+    movie.write_bytes(b"sample")
+    signed = client.post("/api/v1/files/download-link", headers=user_headers,
+                         json={"root": "movies", "path": movie.name}).json()["url"]
+    assert client.get(signed).status_code == 200
+    pref = "/api/v1/admin/users/tester/preferences"
+    assert client.post(pref, headers=admin_headers, json={"files_access_enabled": False}).status_code == 200
+    assert client.get("/api/v1/auth/me", headers=user_headers).json()["access"]["files_access"] is False
+    assert client.get("/api/v1/files/roots", headers=user_headers).status_code == 403
+    assert client.get("/api/v1/files/list?root=movies", headers=user_headers).status_code == 403
+    assert client.get(signed).status_code == 403
+    assert client.post(pref, headers=admin_headers, json={"files_access_enabled": True}).status_code == 200
+    assert client.get(signed).status_code == 200
+    assert client.post(pref, headers=admin_headers, json={"files_media_root_enabled": False}).status_code == 200
+    assert client.get("/api/v1/files/list?root=media", headers=user_headers).status_code == 403
+
+
+def test_watch_download_still_works_without_file_browser_access(monkeypatch, tmp_path):
+    from app.routers import watch
+
+    settings = _settings(tmp_path)
+    _patch_settings(monkeypatch, settings)
+    settings.final_movies_dir.mkdir()
+    target = settings.final_movies_dir / "Clip.mp4"
+    target.write_bytes(b"video")
+    user_preferences.update_preferences("tester", {"files_access_enabled": False})
+
+    async def watch_file(item_id, claims):
+        assert item_id == "movie-01"
+        assert claims["jellyfin_id"] == "12345678"
+        return {}, ("movies", target.name, target.resolve())
+
+    async def probe(path):
+        assert path == target
+        return {"browser_playable": True}
+
+    monkeypatch.setattr(watch, "_watch_offline_file", watch_file)
+    monkeypatch.setattr(files, "_probe_browser_video", probe)
+    client = TestClient(_app())
+    headers = {"Authorization": f"Bearer {_token()}"}
+    route = "/api/v1/files/browser-video-link"
+    source = {"root": "movies", "path": target.name, "prefer_compatible_mp4": True}
+    assert client.post(route, headers=headers, json=source).status_code == 403
+    assert client.post(route, headers=headers, json={**source, "path": "Other.mp4", "watch_id": "movie-01"}).status_code == 404
+    response = client.post(route, headers=headers, json={**source, "watch_id": "movie-01"})
+    assert response.status_code == 200
+    assert client.get(response.json()["url"]).content == b"video"
 
 
 def test_files_delete_preserves_trailing_space_paths(monkeypatch, tmp_path):
@@ -596,7 +715,6 @@ def test_books_library_match_ignores_ebook_extension(monkeypatch, tmp_path):
     assert response.status_code == 200
     assert response.json()["item"]["rel"] == "The Book.epub"
 
-
 def test_books_library_match_handles_provider_heading_and_author(monkeypatch, tmp_path):
     settings = _settings(tmp_path)
     _patch_settings(monkeypatch, settings)
@@ -617,7 +735,11 @@ def test_books_download_returns_owned_library_identity(monkeypatch, tmp_path):
     settings = _settings(tmp_path)
     _patch_settings(monkeypatch, settings)
 
+    monkeypatch.setattr(books.book_activity, "get_settings", lambda: settings)
+    downloads = []
+
     async def fake_download(_url, _extension, destination, _max_bytes):
+        downloads.append(destination)
         with zipfile.ZipFile(destination, "w") as archive:
             archive.writestr("META-INF/container.xml", "<container/>")
             archive.writestr("OEBPS/content.opf", "<package/>")
@@ -639,6 +761,22 @@ def test_books_download_returns_owned_library_identity(monkeypatch, tmp_path):
     assert response.status_code == 200, response.text
     assert response.json()["library_rel"] == "The Book.epub"
     assert response.json()["item"]["rel"] == "The Book.epub"
+
+
+    again = TestClient(_app()).post(
+        "/api/v1/books/download",
+        headers={"Authorization": f"Bearer {_token(jellyfin_id='second-reader')}"},
+        json={
+            "source": "oceanofpdf",
+            "download_url": "https://oceanofpdf.com/authors/example/the-book/",
+            "extension": "epub",
+            "title": "The Book",
+        },
+    )
+    assert again.status_code == 200, again.text
+    assert again.json()["reused"] is True
+    assert again.json()["library_rel"] == response.json()["library_rel"]
+    assert len(downloads) == 1
 
 
 def test_kobo_receiver_pairing_multiple_devices_and_transfer(monkeypatch, tmp_path):
@@ -806,7 +944,8 @@ def test_frontend_admin_ereader_and_mobile_search_guards():
     assert 'class="btn sm primary" @click="toggleAddUser()"' in html
     assert "pimedia-shell-v" in sw
     assert "Immich" in html
-    assert "Show Media tab" in html and "Hide Media tab" in html
+    assert "Show Media folder" in html and "Hide Media folder" in html
+    assert "Enable My Files" in html and "Allow TV series management" in html
     assert "adminUserPreferences" in api
     assert "Create friend link" in html
     assert "KOBO_PUBLIC_BASE_URL" in html

@@ -111,3 +111,70 @@ busy timeout. Repeated form URLs are allowed only while their payload advances,
 and escaped/protocol-relative CDN links are supported. Destination restrictions,
 size limits and provider cooldowns still apply. A challenge/rate limit returns
 an actionable message and Retry-After instead of another immediate attempt.
+
+## Personal music libraries
+
+The Mac Compose configuration now enables this automatically. When Atrium
+creates a user, it creates their private folder, creates `Atrium - <listener>`
+in Navidrome, assigns only that library, and links the account. Login and a
+background reconciliation retry interrupted setup. Navidrome administrators
+get a separate non-admin listening account, so personal playback stays private.
+The service administrator retains all-library access for maintenance.
+
+The `PrivateMusic` directory is mounted into both containers. `MUSIC_LEGACY_OWNER`
+defaults to `von` on this existing Mac deployment: their shared music is
+linked/copied into their personal library without deleting originals. Other
+users receive only their recorded completed requests. A durable manifest
+prevents removed songs from being restored on restart. Shared libraries stop
+being granted to new accounts. Use `POST /api/v1/admin/users/music/sync` as an
+administrator to retry immediately; otherwise reconciliation runs every five
+minutes. Missing mounts or service credentials return an incomplete setup,
+never shared-library fallback.
+
+Recreate Navidrome and rebuild Atrium when applying these Compose changes.
+For the future split PiNAS/pimedia migration, see [portable transfer](../portable/README.md).
+No per-user manual Navidrome setup is required on the supported configuration.
+
+### Retag music already on disk
+
+The Navidrome switch and the download-worker changes do not retag existing
+files. Use the one-off backfill on a sample before enabling personal libraries.
+From the rebuilt Atrium container on the Mac:
+
+```sh
+docker exec mac-pimedia python -m app.services.music.backfill --root /mnt/media/Music --limit 10
+```
+
+The preview shows proposed field changes without writing. It searches the
+tagged album first and preserves a confirmed edition. Spelling corrections
+need a matching artist or title, album and duration. The preview marks tracks
+whose album tags can be aligned to an existing release as `existing album`.
+Album grouping uses matching release IDs or compatible album and artist tags,
+with catalog corroboration for album spelling corrections. Other proposed
+album changes stay in review. The backfill also reports alternate versions,
+ambiguous recordings, catalog failures and hard links. Use
+`--limit 0 --local-albums-only` to check the whole library for album repairs
+that can be verified locally, without contacting the catalogs. After reviewing the
+sample, an apply run looks up the same batch again, keeps each changed original
+in a separate backup directory, and requests one Navidrome scan:
+
+```sh
+docker exec mac-pimedia python -m app.services.music.backfill --root /mnt/media/Music --limit 10 --apply --backup-dir /data/runtime/music-tag-backup --scan
+```
+
+For the full NAS migration, preview the entire collection after checking a
+sample. Migration mode checks compatible local album tags, repairs corroborated
+legacy YouTube credits and queries the catalog only for incomplete records.
+Review its JSON lines before adding `--apply --backup-dir <persistent-backup>
+--scan` to the same command:
+
+```sh
+docker exec mac-pimedia python -m app.services.music.backfill --root /mnt/media/Music --migration --limit 0
+```
+
+Substitute the actual container music mount and a persistent backup path for a
+Pi or NAS deployment. Start with a working backup and run against the original
+collection before creating personal-library hard links. Apply keeps file paths
+unchanged, updates embedded artwork when verified release art is available,
+and retains the current embedded cover when it cannot match one. The scan runs
+after import. Existing sidecar image files are preserved.

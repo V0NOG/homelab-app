@@ -25,6 +25,41 @@
 .gsDockBar b { display: block; height: 100%; border-radius: 9px; background: #0a84ff; transition: width .5s var(--gs-ease); }
 .gsDockPlayer { display: none; }
 
+@media (min-width: 761px) {
+  .miniPlayer.is-preview .miniPlayerOpen {
+    position: absolute; inset: 0; border: 0; background: transparent; border-radius: inherit; cursor: pointer;
+  }
+  .miniPlayer.is-preview .miniPlayerOpen:hover { background: rgba(255, 255, 255, .06); }
+  .miniPlayer.is-preview .miniPlayerOpen:focus-visible { outline-offset: -3px; }
+  .miniPlayer.is-preview :is(.miniPlayerArt, .miniPlayerInfo, .miniPlayerPreviewControls) { pointer-events: none; }
+  .miniPlayer.is-preview :is(.miniPlayerPreviewControls, .miniPlayerBadge, .miniPlayerProgress) { z-index: 1; }
+  .miniPlayer.is-preview .miniPlayerPreviewControls > button { pointer-events: auto; }
+  html.gs-glass.gs-rail .gsSide .gsDockDl {
+    width: 48px; margin-inline: auto; padding: 7px 5px; gap: 5px; border-radius: 12px !important;
+  }
+  .gs-rail .gsDockRow { justify-content: center; gap: 3px; }
+  .gs-rail .gsDockRow .gsDockText { display: none; }
+  .gs-rail .gsSide .gsDockRow svg { width: 13px; height: 13px; }
+  .gs-rail .gsDockRow em { font-size: 10px; }
+  .gs-rail .gsDockBar { height: 3px; }
+  html.gs-glass.gs-rail body.has-mini-player .gsDockPlayer { display: block; height: 50px; }
+  html.gs-glass.gs-rail .miniPlayer {
+    left: calc((var(--gs-col) - 48px) / 2) !important; right: auto !important;
+    bottom: 76px !important; top: auto !important; z-index: 61 !important;
+    display: grid; place-items: center; width: 48px !important; height: 48px !important;
+    min-width: 0 !important; min-height: 0 !important; padding: 4px !important;
+    border-radius: 12px !important; overflow: hidden;
+  }
+  html.gs-glass.gs-rail .miniPlayer :is(.miniPlayerInfo, .miniPlayerPreviewControls, .miniPlayerBadge, .miniPlayerHideMobile) {
+    display: none !important;
+  }
+  html.gs-glass.gs-rail .miniPlayer .miniPlayerArt {
+    width: 38px !important; height: 38px !important; border-radius: 8px;
+  }
+}
+
+@media (max-width: 760px) { .miniPlayerOpen { display: none; } }
+
 @media (min-width: 1024px) {
   /* One search: the top bar. ⌘K still opens the palette everywhere. */
   html.gs-glass .gsSide .gsSearch { display: none !important; }
@@ -75,7 +110,6 @@
 
   /* ── Content first: marketing heroes go ─────────────────────────────── */
   html.gs-glass .torrentDesktopV3Hero,
-  html.gs-glass .musicDesktopV2Hero,
   html.gs-glass .booksDesktopV2Hero,
   html.gs-glass .mangaDesktopV2 .mangaCinemaHero { display: none !important; }
 
@@ -579,4 +613,30 @@ html.gs-glass .fmSelectionToolbarInner .btn { border-radius: 999px !important; h
 @media (761px <= width < 1024px) {
   .pm-offline-workspaces .torrentDesktopV3Top { grid-template-columns: minmax(0, 1fr) auto; }
   .pm-offline-workspaces .torrentDesktopV3Top.gsTopBar > :first-child { display: none; }
+}
+
+/* Loading placeholders sit inside the page's content, below its controls. */
+.atrium-loading {
+  display: grid;
+  gap: 12px;
+  margin-block: 12px 20px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--loading-width, 104px)), 1fr));
+}
+.atrium-loading.rows { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.atrium-loading.wide { --loading-width: 180px; }
+.atrium-loading > span { display: grid; gap: 8px; }
+.atrium-loading.rows > span { grid-template-columns: 40px minmax(0, 1fr); align-items: center; min-height: 48px; }
+.atrium-loading :is(i, b) {
+  display: block;
+  border-radius: 10px;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+}
+.atrium-loading i { aspect-ratio: 1; }
+.atrium-loading.wide i { aspect-ratio: 16 / 9; }
+.atrium-loading.posters i { aspect-ratio: 2 / 3; }
+.atrium-loading b { height: 11px; width: 65%; max-width: 240px; }
+.atrium-loading.rows b { width: 44%; }
+@media (prefers-reduced-motion: no-preference) {
+  .atrium-loading > span { animation: atrium-loading-pulse 1.6s ease-in-out infinite alternate; }
+  @keyframes atrium-loading-pulse { from { opacity: .58; } to { opacity: 1; } }
 }

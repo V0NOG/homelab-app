@@ -13,6 +13,8 @@ carries it, and text subtitles are converted to WebVTT and never burned in.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import logging
 import os
 import re
@@ -29,10 +31,13 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 
+from app.auth import user_preferences
 from app.auth.deps import require_auth
 from app.auth.jwt import verify_token
 from app.config import get_settings
+from app.services import events
 from app.services.media import jellyfin as jf
+from app.services.media import tmdb
 
 logger = logging.getLogger("routers.watch")
 
@@ -114,6 +119,12 @@ def _items(data: Any) -> list[dict]:
     return []
 
 
+def _watch_image_url(item_id: str, kind: str, tag: str = "") -> str | None:
+    if not item_id:
+        return None
+    return f"/api/v1/watch/img/{item_id}/{kind}" + ("?" + urlencode({"v": tag}) if tag else "")
+
+
 def _card(row: dict) -> dict:
     """The fields the Watch page needs for one Jellyfin item."""
     kind = str(row.get("Type") or "").lower()
@@ -151,10 +162,10 @@ def _card(row: dict) -> dict:
         "played": bool(ud.get("Played")),
         "favorite": bool(ud.get("IsFavorite")),
         "unplayed_count": ud.get("UnplayedItemCount"),
-        "poster": f"/api/v1/watch/img/{poster_id}/primary" if poster_id else None,
-        "thumb": f"/api/v1/watch/img/{item_id}/primary" if kind == "episode" and tags.get("Primary") else None,
-        "backdrop": f"/api/v1/watch/img/{backdrop_id}/backdrop" if (backdrops or parent_backdrops or series_id) else None,
-        "logo": f"/api/v1/watch/img/{item_id}/logo" if tags.get("Logo") else None,
+        "poster": _watch_image_url(poster_id, "primary", tags.get("Primary") if poster_id == item_id else row.get("SeriesPrimaryImageTag")),
+        "thumb": _watch_image_url(item_id, "primary", tags["Primary"]) if kind == "episode" and tags.get("Primary") else None,
+        "backdrop": _watch_image_url(backdrop_id, "backdrop", next(iter(backdrops or parent_backdrops), "")) if (backdrops or parent_backdrops or series_id) else None,
+        "logo": _watch_image_url(item_id, "logo", tags["Logo"]) if tags.get("Logo") else None,
         "has_backdrop": bool(backdrops or parent_backdrops),
     }
 
@@ -210,7 +221,7 @@ async def watch_home(req: Request):
         if str(row.get("Type")) == "Episode" and row.get("SeriesId"):
             show_cards.append({**_card(row), "id": str(row["SeriesId"]), "type": "series",
                                "title": str(row.get("SeriesName") or row.get("Name") or ""),
-                               "code": None, "poster": f"/api/v1/watch/img/{row['SeriesId']}/primary"})
+                               "code": None, "poster": _watch_image_url(str(row["SeriesId"]), "primary", row.get("SeriesPrimaryImageTag"))})
         else:
             show_cards.append(_card(row))
     resume_ids = {str(r.get("Id")) for r in resume}
@@ -304,6 +315,164 @@ async def watch_item(item_id: str, req: Request, season: str = ""):
     return JSONResponse(result)
 
 
+async def _managed_series(item_id: str, claims: dict) -> dict:
+    if not user_preferences.access_for(claims)["manage_series"]:
+        raise HTTPException(status_code=403, detail="You do not have permission to manage TV series")
+    uid = _user(claims)
+    _check_id(item_id)
+    if not _configured():
+        raise HTTPException(status_code=503, detail="Jellyfin is not configured")
+    item = await jf._get(f"/Users/{uid}/Items/{item_id}", Fields="Path")
+    if (not isinstance(item, dict) or item.get("Type") != "Series"
+            or str(item.get("Id", "")).replace("-", "").lower() != item_id.replace("-", "").lower()):
+        raise HTTPException(status_code=404, detail="TV series not found")
+    return item
+
+
+# Only the results returned by a metadata provider can be applied. A choice belongs to
+# the same account and series that made the search and expires after 10 minutes.
+_series_matches: OrderedDict[str, tuple[str, str, float, dict]] = OrderedDict()
+
+
+async def _tmdb_series_matches(name: str, year: int | None) -> list[dict]:
+    rows, _ = await tmdb.search_tv(name, year=year)
+    matches = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        title = row.get("name") or row.get("original_name")
+        tmdb_id = str(row.get("id") or "")
+        if not title or not re.fullmatch(r"[1-9][0-9]*", tmdb_id):
+            continue
+        first_year = str(row.get("first_air_date") or "")[:4]
+        matches.append({
+            "Name": title,
+            "ProductionYear": int(first_year) if first_year.isascii() and first_year.isdecimal() else None,
+            "Overview": row.get("overview") or "",
+            "SearchProviderName": "TheMovieDb",
+            "ProviderIds": {"Tmdb": tmdb_id},
+        })
+    # TMDB can rank a longer title above an exact one (e.g. Steins;Gate over Gate).
+    query = " ".join(name.casefold().split())
+    return sorted(matches, key=lambda match: " ".join(match["Name"].casefold().split()) != query)
+
+
+@router.post("/items/{item_id}/series-matches")
+async def watch_series_matches(item_id: str, req: Request):
+    claims = require_auth(req)
+    await _managed_series(item_id, claims)
+    body = await _json_body(req)
+    name = str(body.get("name") or "").strip()
+    year = str(body.get("year") or "").strip()
+    if not name or len(name) > 200 or (year and not re.fullmatch(r"[1-9][0-9]{3}", year)):
+        raise HTTPException(status_code=400, detail="Enter a series name and an optional four-digit year")
+    year_number = int(year) if year else None
+    data = await _tmdb_series_matches(name, year_number)
+    if not data:
+        search_info: dict[str, Any] = {"Name": name}
+        if year_number:
+            search_info["Year"] = year_number
+        status, data = await _post("/Items/RemoteSearch/Series", {"ItemId": item_id, "SearchInfo": search_info}, timeout=25)
+        if not 200 <= status < 300 or not isinstance(data, list):
+            raise HTTPException(status_code=502, detail="Could not search TMDB or Jellyfin for series matches")
+    matches = []
+    for result in data[:15]:
+        if (not isinstance(result, dict) or not result.get("Name")
+                or not isinstance(result.get("ProviderIds"), dict) or not result["ProviderIds"]):
+            continue
+        choice = secrets.token_urlsafe(18)
+        _series_matches[choice] = (_user(claims), item_id, time.monotonic() + 600, result)
+        matches.append({"id": choice, "name": result["Name"], "year": result.get("ProductionYear"),
+                        "provider": result.get("SearchProviderName"), "overview": str(result.get("Overview") or "")[:360]})
+    while len(_series_matches) > 512:
+        _series_matches.popitem(last=False)
+    return {"items": matches}
+
+
+@router.post("/items/{item_id}/reidentify")
+async def watch_reidentify_series(item_id: str, req: Request):
+    claims = require_auth(req)
+    item = await _managed_series(item_id, claims)
+    body = await _json_body(req)
+    key = str(body.get("choice") or "")
+    selected = _series_matches.get(key)
+    if not selected or selected[:2] != (_user(claims), item_id) or selected[2] < time.monotonic():
+        raise HTTPException(status_code=409, detail="Search again to choose a current series match")
+    _series_matches.pop(key)
+    result = selected[3]
+    provider_ids = {str(key).casefold(): value for key, value in result["ProviderIds"].items()}
+    tmdb_id = str(provider_ids.get("tmdb") or "")
+    if tmdb_id and not provider_ids.get("imdb"):
+        imdb_id = await tmdb.tv_imdb_id(tmdb_id)
+        if imdb_id:
+            result = {**result, "ProviderIds": {**result["ProviderIds"], "Imdb": imdb_id}}
+    persisted = False
+    tv_root = getattr(get_settings(), "final_tv_dir", None)
+    path = PurePosixPath(str(item.get("Path") or ""))
+    if tv_root and path.is_absolute() and path.parent.name.casefold() == tv_root.name.casefold() and re.fullmatch(r"[1-9][0-9]*", tmdb_id):
+        root = tv_root.resolve()
+        folder = (root / path.name).resolve()
+        if folder.parent == root and folder.is_dir():
+            try:
+                persisted = await asyncio.to_thread(
+                    jf.write_series_nfo, folder, result["Name"], str(result.get("ProductionYear") or ""), int(tmdb_id),
+                    str(next((value for key, value in result["ProviderIds"].items() if key.casefold() == "imdb"), "") or ""),
+                    update=True,
+                )
+            except OSError:
+                raise HTTPException(status_code=500, detail="Could not save the new match in the series metadata file")
+    status, _ = await _post(f"/Items/RemoteSearch/Apply/{item_id}", result, timeout=110, replaceAllImages="true")
+    if not 200 <= status < 300:
+        detail = "The match was saved, but Jellyfin could not refresh the series yet" if persisted else "Jellyfin could not update the series"
+        raise HTTPException(status_code=502, detail=detail)
+    events.publish("watch.changed", {"id": item_id, "action": "reidentify"})
+    return {"ok": True}
+
+
+@router.delete("/items/{item_id}/series")
+async def watch_delete_series(item_id: str, req: Request):
+    item = await _managed_series(item_id, require_auth(req))
+    if not item.get("Path") or item.get("LocationType") in {"Virtual", "Remote"}:
+        raise HTTPException(status_code=400, detail="This series has no local files to delete")
+    status = await _send("DELETE", f"/Items/{item_id}", {}, timeout=60)
+    if status == 404:
+        raise HTTPException(status_code=404, detail="TV series not found")
+    if not 200 <= status < 300:
+        raise HTTPException(status_code=502, detail="Jellyfin could not delete the series or its files")
+    events.publish("watch.changed", {"id": item_id, "action": "delete"})
+    events.publish("files.changed", {"root": "tv", "action": "delete"})
+    return {"ok": True}
+
+
+_series_revision = ""
+
+
+@router.get("/series-revision")
+async def watch_series_revision(req: Request):
+    require_auth(req)
+    return {"revision": _series_revision}
+
+
+async def watch_series_changes() -> None:
+    global _series_revision
+    while True:
+        if _configured():
+            try:
+                result = await jf._get("/Items", Recursive="true", IncludeItemTypes="Series",
+                                       Fields="ProviderIds,Overview", EnableUserData="false")
+                if isinstance(result, dict) and isinstance(result.get("Items"), list):
+                    snapshot = {row["Id"]: tuple(row.get(field) for field in (
+                        "Name", "ProductionYear", "ProviderIds", "Overview", "ImageTags", "BackdropImageTags"
+                    )) for row in _items(result) if row.get("Id")}
+                    revision = hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
+                    previous, _series_revision = _series_revision, revision
+                    if previous and revision != previous:
+                        events.publish("watch.changed", {"action": "metadata"})
+            except Exception:
+                logger.debug("Could not check Jellyfin series for changes", exc_info=True)
+        await asyncio.sleep(20)
+
+
 def _library_file(jellyfin_path: str, roots: dict[str, Path]) -> Optional[tuple[str, str, Path]]:
     """Find Jellyfin's file inside Atrium's own Movies/TV folders.
 
@@ -328,7 +497,20 @@ def _library_file(jellyfin_path: str, roots: dict[str, Path]) -> Optional[tuple[
 async def watch_offline_source(item_id: str, req: Request):
     """Where a movie or episode lives in Atrium's Files roots, so the page
     can save it offline through the same browser-video copy as Files does."""
-    claims = require_auth(req)
+    row, (root, rel, target) = await _watch_offline_file(item_id, require_auth(req))
+    card = _card(row)
+    return JSONResponse({
+        "root": root,
+        "path": rel,
+        "filename": target.name,
+        "size": target.stat().st_size,
+        "title": card.get("title"),
+        "series_title": card.get("series_title"),
+        "type": card.get("type"),
+    })
+
+
+async def _watch_offline_file(item_id: str, claims: dict) -> tuple[dict, tuple[str, str, Path]]:
     uid = _user(claims)
     _check_id(item_id)
     if not _configured():
@@ -340,22 +522,12 @@ async def watch_offline_source(item_id: str, req: Request):
         raise HTTPException(status_code=400, detail="Choose a movie or an episode to download")
     sources = [s for s in row.get("MediaSources") or [] if isinstance(s, dict)]
     paths = [str(row.get("Path") or "")] + [str(s.get("Path") or "") for s in sources]
-    from app.routers.files import _named_roots
-    roots = _named_roots(claims)
+    from app.routers.files import _named_roots, _visible_file
+    roots = _named_roots(claims, require_access=False)
     found = next((hit for hit in (_library_file(p, roots) for p in paths if p) if hit), None)
-    if found is None:
+    if found is None or not _visible_file(claims, found[2], roots):
         raise HTTPException(status_code=404, detail="Atrium can't see this file in its Movies or TV folders")
-    root, rel, target = found
-    card = _card(row)
-    return JSONResponse({
-        "root": root,
-        "path": rel,
-        "filename": target.name,
-        "size": target.stat().st_size,
-        "title": card.get("title"),
-        "series_title": card.get("series_title"),
-        "type": card.get("type"),
-    })
+    return row, found
 
 
 @router.post("/items/{item_id}/favorite")

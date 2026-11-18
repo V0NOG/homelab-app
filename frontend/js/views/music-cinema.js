@@ -6,6 +6,7 @@ function musicCinemaView() {
   return {
     section: 'discover',
     query: '',
+    podcast: typeof podcastsView === 'function' ? podcastsView() : null,
     type: 'all',
     suggestions: [],
     suggestionsOpen: false,
@@ -31,6 +32,7 @@ function musicCinemaView() {
     libraryLoading: false,
     libraryCacheStatus: '',
     libraryFilter: '',
+    libraryFavoritesOnly: false,
     librarySort: 'recent',
     libraryEditing: false,
     libraryEditForm: { artist: '', album: '', track: '' },
@@ -59,9 +61,13 @@ function musicCinemaView() {
     playlistTrackFilter: '',
     playlistMutationIndex: -1,
     playlistStatus: '',
+    playlistSaveBusy: false,
+    playlistSaveStatus: '',
     playlistRecommendations: [],
     playlistRecommendationLoading: false,
     playlistRecommendationStatus: '',
+    playlistRecommendationSelected: {},
+    playlistRecommendationBusy: false,
     playlistRecommendationTheme: { artists: [], genres: [] },
     playlistViewer: '',
     newPlaylistName: '',
@@ -74,6 +80,12 @@ function musicCinemaView() {
     csvSkipped: [],
     csvPreview: null,
     csvMakePlaylist: true,
+    csvRecoveryId: '',
+    csvRecovery: null,
+    csvRecoveryTrack: null,
+    csvRecoveryMatches: [],
+    csvRecoveryLoading: false,
+    csvRecoveryError: '',
     repairItems: [],
     repairSelected: null,
     repairForm: { artist: '', album: '', track: '', artwork: 'suggested' },
@@ -143,6 +155,34 @@ function musicCinemaView() {
     async lazyInit() {
       this.resetMusicUserState();
       this.loadCachedLibrary();
+      if (!this._publicPlaylistRefreshBound) {
+        this._publicPlaylistRefreshBound = true;
+        const refreshPublicPlaylists = () => {
+          if (document.hidden || Alpine.store('app')?.offlineMode ||
+              Alpine.store('app')?.activeTab !== 'music_cinema' || this.playlistLoading) return;
+          if (this.section === 'playlists' || this.section === 'library' && this.mobileLibraryMode === 'playlists') this.loadPlaylists(false);
+        };
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshPublicPlaylists(); });
+        window.setInterval(refreshPublicPlaylists, 20000);
+      }
+      window.addEventListener('pimedia:music-changed', () => {
+        this._libraryLoadSeq++;
+        this.libraryLoading = false;
+        this.loadLibrary(true);
+        if (this.playlistSelected?.id) this.loadPlaylistDetail(this.playlistSelected.id);
+      });
+      window.addEventListener('pimedia:music-removed', () => {
+        this._libraryLoadSeq++;
+        this.libraryLoading = false;
+        this.libraryItems = API.musicLibraryVisible(this.libraryItems);
+        this.playlistItems = API.musicLibraryVisible(this.playlistItems);
+        if (this.playlistSelected) this.playlistSelected = API.musicLibraryVisible(this.playlistSelected);
+        if (this.librarySelected && !API.musicLibraryVisible([this.librarySelected]).length) {
+          this.librarySelected = this.libraryItems[0] || null;
+          this.selected = this.librarySelected;
+        }
+        this.cacheLibrary(this.libraryItems);
+      });
       this.loadCachedRecommendations();
       this.bindPreviewPlayerEvents();
       this.loadSavedPlaylistIndex();
@@ -182,18 +222,25 @@ function musicCinemaView() {
       // songs before the first mobile frame is usable.
       if (Alpine.store('app')?.offlineMode) return;
       this.loadLibraryPreview(false);
-      window.setTimeout(() => {
+      this.loadRecommendations(false);
+      const loadExtras = () => {
         Promise.allSettled([
           this.loadProviders(),
-          this.loadRecommendations(false),
           this.loadQueue(),
           this.loadPlaylistSummary(),
         ]);
-      }, 900);
+      };
+      if ('requestIdleCallback' in window) window.requestIdleCallback(loadExtras, { timeout: 900 });
+      else window.setTimeout(loadExtras, 250);
     },
 
     resetMusicUserState() {
       this.resetMusicArtworkRequests();
+      this.csvRecoveryId = '';
+      this.csvRecovery = this.csvRecoveryTrack = null;
+      this.csvRecoveryMatches = [];
+      this.csvRecoveryLoading = false;
+      this.csvRecoveryError = '';
       clearTimeout(this._playlistUndoTimer);
       clearTimeout(this._artworkPersistTimer);
       this._playlistUndoTimer = null;
@@ -264,7 +311,7 @@ function musicCinemaView() {
     setSection(section) {
       // On desktop, music transfers are part of the shared Downloads app.
       if (section === 'queue' && !window.matchMedia?.('(max-width: 760px)')?.matches) return Alpine.store('app')?.showTab?.('queue');
-      const next = ['discover', 'search', 'detail', 'queue', 'library', 'playlists', 'repair'].includes(section) ? section : 'discover';
+      const next = ['discover', 'search', 'detail', 'queue', 'library', 'playlists', 'repair', 'podcasts'].includes(section) ? section : 'discover';
       this.musicAlbum = null;
       const previous = this.section;
       if (next !== this.section && !this._suppressSectionHistory) {
@@ -335,9 +382,9 @@ function musicCinemaView() {
     musicRecentAlbums(limit = 12, kind = 'album') {
       const rows = new Map();
       for (const item of this.libraryItems || []) {
-        const label = String(kind === 'artist' ? this.itemArtist(item) : this.itemAlbum(item) || '').trim();
+        const label = String(kind === 'artist' ? this.libraryArtistLabel(item) : this.itemAlbum(item) || '').trim();
         if (!label) continue;
-        const key = `${kind}:${label.toLowerCase()}`;
+        const key = `${kind}:${kind === 'artist' ? this.libraryArtistKey(label) : label.toLowerCase()}`;
         const row = rows.get(key);
         if (row) {
           row.count += 1;
@@ -359,9 +406,12 @@ function musicCinemaView() {
     musicAlbumTracks() {
       const row = this.musicAlbum;
       if (!row) return [];
+      if (row.kind === 'artist') {
+        const artist = this.libraryArtistKey(row.label);
+        return this.musicLibraryRows().filter(item => this.libraryArtistKey(this.libraryArtistLabel(item)) === artist);
+      }
       const want = String(row.label || '').trim().toLowerCase();
-      const pick = row.kind === 'artist' ? item => this.itemArtist(item) : item => this.itemAlbum(item);
-      return this.musicLibraryRows().filter(item => String(pick(item) || '').trim().toLowerCase() === want);
+      return this.musicLibraryRows().filter(item => String(this.itemAlbum(item) || '').trim().toLowerCase() === want);
     },
 
     musicAlbumMeta() {
@@ -394,6 +444,19 @@ function musicCinemaView() {
       if (this.mobileLibraryMode === 'playlists' && !this.playlistItems.length) this.loadPlaylists(false);
     },
 
+    libraryArtistKey(name) {
+      return String(name || '').normalize('NFKC').toLowerCase().replace(/['’]/g, '').replace(/\s+/g, ' ').trim();
+    },
+
+    libraryArtistLabel(item) {
+      const artist = String(this.itemArtist(item) || '').trim();
+      const credited = artist.split(/\s*;\s*|\s+\(?\b(?:feat(?:uring)?|ft)\.?\s+/i, 1)[0].trim();
+      const albumArtist = String(item?.albumArtist || '').trim();
+      if (artist.includes(',') && albumArtist &&
+          this.libraryArtistKey(artist.split(',', 1)[0]) === this.libraryArtistKey(albumArtist)) return albumArtist;
+      return credited || artist;
+    },
+
     mobileLibraryCollections(mode = this.mobileLibraryMode) {
       if (mode === 'playlists') {
         return (this.playlistItems || []).map(item => ({
@@ -404,13 +467,14 @@ function musicCinemaView() {
           item,
         }));
       }
-      const accessor = mode === 'artists' ? item => this.itemArtist(item) : item => this.itemAlbum(item);
+      const artists = mode === 'artists';
+      const accessor = artists ? item => this.libraryArtistLabel(item) : item => this.itemAlbum(item);
       const rows = new Map();
       for (const item of this.musicLibraryRows()) {
         const label = String(accessor(item) || '').trim();
         if (!label) continue;
-        const key = `${mode}:${label.toLowerCase()}`;
-        const current = rows.get(key) || { key, kind: mode === 'artists' ? 'artist' : 'album', label, count: 0, item };
+        const key = `${mode}:${artists ? this.libraryArtistKey(label) : label.toLowerCase()}`;
+        const current = rows.get(key) || { key, kind: artists ? 'artist' : 'album', label, count: 0, item };
         if (!this.coverUrl(current.item) && this.coverUrl(item)) current.item = item;
         current.count += 1;
         rows.set(key, current);
@@ -425,7 +489,7 @@ function musicCinemaView() {
     },
 
     musicLibraryRows() {
-      return this.savedDesktopLibrary() ? this.offlineMusicItems : this.libraryItems;
+      return this.savedDesktopLibrary() ? this.offlineMusicItems.filter(item => !item.sharedPlaylistId) : this.libraryItems;
     },
 
     playlistIndexKey() {
@@ -1552,12 +1616,12 @@ function musicCinemaView() {
           const data = await API.musicSearch(q, 6, p.id);
           const next = this.rankMusicResults(q, (data.results || []).map(row => ({ ...row, provider: row.provider || p.id })));
           rows.push(...next);
-          this.sourceResults = this.rankMusicResults(q, this.dedupeSources(rows)).slice(0, 12);
+          this.sourceResults = API.musicRankSources(this.dedupeSources(rows), { ...this.downloadIdentity(), duration: this.selected?.duration }).slice(0, 12);
           this.selectedSource = this.selectedSource || this.sourceResults[0] || null;
           this.warmSourcePreview();
           if (this.sourceResults.length) this.sourceStatus = `${this.sourceResults.length} source${this.sourceResults.length === 1 ? '' : 's'} found. Still checking other providers...`;
         }));
-        this.sourceResults = this.rankMusicResults(q, this.dedupeSources(rows)).slice(0, 12);
+        this.sourceResults = API.musicRankSources(this.dedupeSources(rows), { ...this.downloadIdentity(), duration: this.selected?.duration }).slice(0, 12);
         this.selectedSource = this.sourceResults[0] || null;
         this.warmSourcePreview();
         this.sourceStatus = this.sourceResults.length
@@ -1644,7 +1708,7 @@ function musicCinemaView() {
       const loadSeq = ++this._libraryLoadSeq;
       this.libraryLoading = true;
       if (!refresh) this.loadCachedLibrary();
-      const navRequest = API.naviSongs(2000, refresh);
+      const navRequest = API.naviSongs(5000, refresh);
       try {
         const navSongs = await navRequest;
         if (loadSeq !== this._libraryLoadSeq) return;
@@ -1653,8 +1717,8 @@ function musicCinemaView() {
           && window.matchMedia?.('(max-width: 760px)')?.matches
           && this.libraryItems.length > 0;
         this.libraryItems = (preservePreview
-          ? this.dedupeLibrary([...this.libraryItems, ...navItems])
-          : this.dedupeLibrary(navItems)).slice(0, 2000);
+          ? this.dedupeLibrary([...navItems, ...this.libraryItems])
+          : this.dedupeLibrary(navItems)).slice(0, 5000);
         this.cacheLibrary(this.libraryItems, navSongs);
         this.libraryCacheStatus = `${this.libraryItems.length} songs ready${navSongs.cached ? ' from cache' : ''}`;
         this.libraryLoading = false;
@@ -1717,7 +1781,7 @@ function musicCinemaView() {
         if (loadSeq !== this._libraryLoadSeq || navigator.onLine === false) return;
         const library = await API.musicLibrarySearch('', 500, refresh).catch(() => ({ items: [] }));
         if (loadSeq !== this._libraryLoadSeq) return;
-        this.libraryItems = this.mergeLibraryItems(navItems, library.items || []).slice(0, 2000);
+        this.libraryItems = this.mergeLibraryItems(navItems, library.items || []).slice(0, 5000);
         this.cacheLibrary(this.libraryItems, navMeta);
         this.scheduleLibraryArtworkHydration();
       };
@@ -1758,7 +1822,7 @@ function musicCinemaView() {
           await this.loadPlaylistDetail(this.playlistSelected.id, false);
         } else if (this.playlistSelected?.id) {
           this.playlistStatus = this.playlistSelected.tracks?.length ? '' : 'Playlist is empty.';
-          if (this.playlistSelected.tracks?.length) this.loadPlaylistRecommendations(false);
+          this.loadPlaylistRecommendations(false);
         } else if (!this.playlistItems.length) {
           this.playlistStatus = 'No Navidrome playlists yet.';
         }
@@ -1768,6 +1832,22 @@ function musicCinemaView() {
       } finally {
         this.playlistLoading = false;
       }
+    },
+
+    async saveSharedPlaylistSongs() {
+      const playlist = this.playlistSelected;
+      if (!playlist?.id || !playlist.public || this.playlistCanEdit(playlist) || this.playlistSaveBusy) return;
+      this.playlistSaveBusy = true;
+      this.playlistSaveStatus = 'Adding existing recordings to your library…';
+      try {
+        const result = await API.naviPlaylistSaveToLibrary(playlist.id);
+        this.playlistSaveStatus = `${result.linked} song${result.linked === 1 ? '' : 's'} added without copying audio` +
+          (result.already ? ` · ${result.already} already in your library` : '') +
+          (result.unavailable ? ` · ${result.unavailable} unavailable` : '') +
+          (result.linked && !result.scanQueued ? ' · Navidrome scan still needed' : '');
+        if (result.linked) { API.musicLibraryChanged(); this.loadLibrary(true); }
+      } catch (error) { this.playlistSaveStatus = error.message || 'Could not add shared songs'; }
+      finally { this.playlistSaveBusy = false; }
     },
 
     async loadPlaylistDetail(playlistId = '', setStatus = true) {
@@ -1789,10 +1869,7 @@ function musicCinemaView() {
         this.playlistStatus = e.message || 'Could not load playlist';
       } finally {
         this.playlistDetailLoading = false;
-        if (
-          String(this.playlistSelected?.id || '') === id
-          && (this.playlistSelected?.tracks || []).length
-        ) {
+        if (String(this.playlistSelected?.id || '') === id) {
           this.loadPlaylistRecommendations(false);
         }
       }
@@ -1834,12 +1911,12 @@ function musicCinemaView() {
 
     musicLibraryCacheKey() {
       const username = String(Alpine.store('app')?.user?.username || API.cacheIdentity?.() || '').trim().toLowerCase();
-      return username ? `pimedia_music_cinema_library_v2:${username}` : '';
+      return username ? `pimedia_music_cinema_library_v5:${username}` : '';
     },
 
     musicRecommendationsCacheKey() {
       const username = String(Alpine.store('app')?.user?.username || API.cacheIdentity?.() || '').trim().toLowerCase();
-      return username ? `pimedia_music_recommendations_v3:${username}` : '';
+      return username ? `pimedia_music_recommendations_v4:${username}` : '';
     },
 
     loadCachedRecommendations() {
@@ -1896,19 +1973,24 @@ function musicCinemaView() {
     mergeLibraryItems(navItems, localItems) {
       const localByIdentity = new Map();
       const localByTrack = new Map();
+      const localByPath = new Map();
       (localItems || []).forEach(item => {
         const key = this.libraryIdentityKey(item);
         if (key && !localByIdentity.has(key)) localByIdentity.set(key, item);
         const trackKey = this.libraryTrackIdentityKey(item);
         if (trackKey && !localByTrack.has(trackKey)) localByTrack.set(trackKey, item);
+        if (item.libraryPath && !localByPath.has(item.libraryPath)) localByPath.set(item.libraryPath, item);
       });
       const merged = [];
       const seen = new Set();
       const mergedTracks = new Set();
+      const indexedPaths = new Set();
       (navItems || []).forEach(item => {
         const key = this.libraryIdentityKey(item);
         const trackKey = this.libraryTrackIdentityKey(item);
-        const local = (key ? localByIdentity.get(key) : null) || (trackKey ? localByTrack.get(trackKey) : null);
+        const path = String(item.path || '').replace(/^\.\//, '');
+        if (path) indexedPaths.add(path);
+        const local = localByPath.get(path) || (key ? localByIdentity.get(key) : null) || (trackKey ? localByTrack.get(trackKey) : null);
         const row = local ? {
           ...item,
           file_id: local.id || local.file_id || '',
@@ -1926,7 +2008,7 @@ function musicCinemaView() {
         const id = this.itemKey(item);
         const identity = this.libraryIdentityKey(item);
         const trackKey = this.libraryTrackIdentityKey(item);
-        if (!id || seen.has(id) || (trackKey && mergedTracks.has(trackKey)) || (identity && merged.some(row => this.libraryIdentityKey(row) === identity))) return;
+        if (!id || seen.has(id) || indexedPaths.has(item.libraryPath) || (trackKey && mergedTracks.has(trackKey)) || (identity && merged.some(row => this.libraryIdentityKey(row) === identity))) return;
         seen.add(id);
         if (trackKey) mergedTracks.add(trackKey);
         merged.push(item);
@@ -1955,7 +2037,7 @@ function musicCinemaView() {
 
     dedupeLibrary(items) {
       const seen = new Set();
-      return (items || []).filter(item => {
+      return API.musicLibraryVisible(items || []).filter(item => {
         const key = this.libraryDedupeKey(item);
         if (seen.has(key)) return false;
         seen.add(key);
@@ -1989,11 +2071,13 @@ function musicCinemaView() {
 
     selectPlaylist(item) {
       if (!item?.id) return;
+      if (this.playlistSelected?.id !== item.id) this.playlistSaveStatus = '';
       this.playlistSelected = item;
       if (this.savedDesktopLibrary()) { this.playlistTrackFilter = ''; return; }
       this._playlistRecommendationSeq += 1;
       this.playlistRecommendationLoading = false;
       this.playlistRecommendations = [];
+      this.playlistRecommendationSelected = {};
       this.playlistRecommendationStatus = '';
       this.playlistRecommendationTheme = { artists: [], genres: [] };
       this.playlistDeleteConfirm = false;
@@ -2003,7 +2087,7 @@ function musicCinemaView() {
       this.playlistFormName = item.name || '';
       if (item.tracksLoaded) {
         this.playlistStatus = item.tracks?.length ? '' : 'Playlist is empty.';
-        if (item.tracks?.length) this.loadPlaylistRecommendations(false);
+        this.loadPlaylistRecommendations(false);
       } else {
         this.loadPlaylistDetail(item.id);
       }
@@ -2012,10 +2096,6 @@ function musicCinemaView() {
     async loadPlaylistRecommendations(refresh = false) {
       const playlist = this.playlistSelected;
       if (!playlist?.id || this.playlistRecommendationLoading) return;
-      if (!(playlist.tracks || []).length) {
-        this.playlistRecommendationStatus = 'Add songs to this playlist first.';
-        return;
-      }
       const requestSeq = ++this._playlistRecommendationSeq;
       const playlistId = String(playlist.id);
       this.playlistRecommendationLoading = true;
@@ -2030,6 +2110,9 @@ function musicCinemaView() {
           seen.add(key);
           return true;
         }).slice(0, 12);
+        this.playlistRecommendations.filter(item => !item.artworkUrl && !item.artworkThumbUrl)
+          .forEach(item => this.queueArtworkResolution(item));
+        this.playlistRecommendationSelected = {};
         this.playlistRecommendationTheme = data.playlist?.theme || { artists: [], genres: [] };
         const theme = [
           ...(this.playlistRecommendationTheme.genres || []).slice(0, 2),
@@ -2050,6 +2133,48 @@ function musicCinemaView() {
       }
     },
 
+    togglePlaylistRecommendation(item) {
+      const id = this.itemKey(item);
+      this.playlistRecommendationSelected = { ...this.playlistRecommendationSelected, [id]: !this.playlistRecommendationSelected[id] };
+    },
+
+    async addSelectedPlaylistRecommendations() {
+      if (!this.playlistCanEdit() || this.playlistRecommendationBusy) return;
+      const selected = this.playlistRecommendations.filter(item => this.playlistRecommendationSelected[this.itemKey(item)]);
+      if (!selected.length) return;
+      const local = selected.filter(item => item.libraryStatus === 'in_library' && item.track?.id);
+      const external = selected.filter(item => item.libraryStatus !== 'in_library' || !item.track?.id);
+      this.playlistRecommendationBusy = true;
+      try {
+        if (external.length) {
+          const quoted = value => `"${String(value || '').replaceAll('"', '""')}"`;
+          const csv = ['artist,title,album', ...selected.map(item => [item.artist?.name, item.track?.name, item.album?.name].map(quoted).join(','))].join('\r\n');
+          const form = new FormData();
+          form.append('file', new Blob([csv], { type: 'text/csv' }), 'playlist-suggestions.csv');
+          form.append('playlist_name', this.playlistSelected.name || 'Playlist');
+          form.append('existing_playlist_id', this.playlistSelected.id);
+          const result = await API.musicCsvUpload(form);
+          this.playlistRecommendationSelected = {};
+          Alpine.store('app').toast(`${selected.length} songs queued for this playlist · review progress in Downloads`, 'ok');
+          Alpine.store('queue')?.poll?.();
+          return result;
+        }
+        if (local.length) {
+          const ids = [...new Set(local.map(item => item.track.id))].filter(id => !(this.playlistSelected.tracks || []).some(track => String(track.id) === String(id)));
+          if (ids.length) {
+            const data = await API.naviPlaylistUpdate(this.playlistSelected.id, { add_track_ids: ids });
+            this.playlistSelected = data.item || this.playlistSelected;
+            this.playlistItems = this.playlistItems.map(row => row.id === this.playlistSelected.id ? { ...row, ...(data.item || {}) } : row);
+            this.cachePlaylistIndex();
+          }
+        }
+        this.playlistRecommendationSelected = {};
+        Alpine.store('app').toast(`${local.length} song${local.length === 1 ? '' : 's'} added`, 'ok');
+        await this.loadPlaylistRecommendations(true);
+      } catch (error) { Alpine.store('app').toast(error.message || 'Could not add songs', 'bad'); }
+      finally { this.playlistRecommendationBusy = false; }
+    },
+
     openPlaylistRecommendation(item) {
       if (!item) return;
       const trackId = String(item?.track?.id || '').trim();
@@ -2066,6 +2191,20 @@ function musicCinemaView() {
         return;
       }
       this.openRecommendation(item);
+    },
+
+    async previewPlaylistRecommendation(item) {
+      if (this.isInNavidrome(item)) return this.openPlaylistRecommendation(item);
+      let target = this.recommendationPreviewTarget(item);
+      if (!target) {
+        try {
+          const data = await API.musicRecommendationPreviewSearch(item.id);
+          item.preview = data.preview;
+          target = this.recommendationPreviewTarget(item);
+        } catch (error) { Alpine.store('app').toast(error.message || 'Preview unavailable', 'warn'); }
+      }
+      if (target) Alpine.store('previewPlayer')?.play(target, [target]);
+      else Alpine.store('app').toast('No playable preview found for this song', 'warn');
     },
 
     playlistCanEdit(item = this.playlistSelected) {
@@ -2354,6 +2493,7 @@ function musicCinemaView() {
     filteredLibraryItems() {
       const needle = this.libraryFilter.trim().toLowerCase();
       const rows = this.musicLibraryRows().filter(item => {
+        if (this.libraryFavoritesOnly && !item.starred) return false;
         if (!needle) return true;
         const hay = [this.itemTitle(item), this.itemArtist(item), this.itemAlbum(item), item.filename, item.path].filter(Boolean).join(' ').toLowerCase();
         return hay.includes(needle);
@@ -2424,7 +2564,7 @@ function musicCinemaView() {
       const navId = isNavidrome ? String(item.id || '').trim() : '';
       const localId = String(item.file_id || (!isNavidrome ? item.id : '') || '').trim();
       const key = navId ? `library-nav:${navId}` : (localId ? `library-local:${localId}` : '');
-      const streamUrl = navId ? API.naviTrackStreamUrl(navId) : (localId ? API.musicLibraryPreviewUrl(localId) : '');
+      const streamUrl = navId ? API.naviTrackStreamUrl(navId, item.sharedPlaylistId) : (localId ? API.musicLibraryPreviewUrl(localId) : '');
       if (!key || !streamUrl) return null;
       return {
         key,
@@ -2521,7 +2661,7 @@ function musicCinemaView() {
         id: navId,
         title: this.itemTitle(track),
         sub: this.itemSubtitle(track) || this.itemArtist(track),
-        streamUrl: API.naviTrackStreamUrl(navId),
+        streamUrl: API.naviTrackStreamUrl(navId, track.sharedPlaylistId),
         provider: 'navidrome',
         sourceResult: { ...track },
       };
@@ -2678,6 +2818,59 @@ function musicCinemaView() {
       }
     },
 
+    csvImports() {
+      return [...new Map([...this.queueItems, ...(Alpine.store('queue')?.musicItems || [])]
+        .filter(item => item.sourceType === 'csv' || String(item.request_id).startsWith('csv_'))
+        .map(item => [item.request_id, item])).values()]
+        .sort((a, b) => Number(b.updated_at || 0) - Number(a.updated_at || 0)).slice(0, 8);
+    },
+
+    async openCsvRecovery(id) {
+      this.csvRecoveryId = id;
+      this.csvRecovery = this.csvRecoveryTrack = null;
+      this.csvRecoveryMatches = [];
+      this.csvRecoveryLoading = true;
+      this.csvRecoveryError = '';
+      try {
+        const data = await API.musicCsvReview(id);
+        if (this.csvRecoveryId === id) this.csvRecovery = data;
+      } catch (error) {
+        if (this.csvRecoveryId === id) this.csvRecoveryError = error.message;
+      } finally {
+        if (this.csvRecoveryId === id) this.csvRecoveryLoading = false;
+      }
+    },
+
+    async searchCsvRecovery(track) {
+      this.csvRecoveryTrack = track;
+      this.csvRecoveryMatches = [];
+      this.csvRecoveryError = '';
+      try {
+        const data = await API.naviSearch([track.artist, track.title].filter(Boolean).join(' '), true);
+        if (this.csvRecoveryTrack === track) this.csvRecoveryMatches = data.items || [];
+      } catch (error) {
+        if (this.csvRecoveryTrack === track) this.csvRecoveryError = error.message;
+      }
+    },
+
+    async resolveCsvRecovery(song) {
+      const id = this.csvRecoveryId;
+      const index = this.csvRecoveryTrack?.index;
+      if (index == null || this.csvRecoveryLoading) return;
+      this.csvRecoveryLoading = true;
+      this.csvRecoveryError = '';
+      try {
+        await API.musicCsvResolve(id, index, song.id);
+        if (this.csvRecoveryId === id) await this.openCsvRecovery(id);
+        Alpine.store('queue')?.poll?.();
+        this.loadPlaylists(true);
+      } catch (error) {
+        if (this.csvRecoveryId === id) this.csvRecoveryError = error.message;
+      } finally {
+        if (this.csvRecoveryId === id) this.csvRecoveryLoading = false;
+      }
+    },
+
     populateLibraryEditForm(item = null) {
       const target = item || this.librarySelected || this.selected || {};
       this.libraryEditForm = {
@@ -2748,19 +2941,13 @@ function musicCinemaView() {
     },
 
     canDeleteLibrarySelected() {
-      const item = this.librarySelected || this.selected;
-      return !!(item?.file_id || (item?.source !== 'navidrome' && item?.id));
+      return this.canRemoveLibrarySong(this.librarySelected || this.selected);
     },
 
     async deleteLibrarySelected(confirmed = false) {
       const item = this.librarySelected || this.selected;
       if (!item || this.libraryDeleteLoading) return;
-      const fileId = item.file_id || (item.source !== 'navidrome' ? item.id : '');
-      const libPath = fileId ? '' : String(item.path || '');
-      if (!fileId && !libPath) {
-        Alpine.store('app').toast('This Navidrome song is not matched to a local file yet. Refresh the library scan first.', 'warn', 7000);
-        return;
-      }
+      if (!this.canRemoveLibrarySong(item)) return;
       if (!confirmed) {
         this.musicLibraryConfirmItem = item;
         this.musicLibraryConfirmOpen = true;
@@ -2769,14 +2956,14 @@ function musicCinemaView() {
       this.musicLibraryConfirmOpen = false;
       this.libraryDeleteLoading = true;
       try {
-        if (fileId) await API.musicLibraryDelete(fileId);
-        else await API.musicLibraryDeleteByPath(libPath);
-        this.libraryItems = this.libraryItems.filter(row => fileId ? (row.file_id || row.id) !== fileId : row !== item && row.id !== item.id);
+        const result = await API.musicLibraryRemove(item);
+        this.libraryItems = API.musicLibraryVisible(this.libraryItems);
+        if (this.playlistSelected) this.playlistSelected = API.musicLibraryVisible(this.playlistSelected);
         this.cacheLibrary(this.libraryItems);
         this.librarySelected = this.filteredLibraryItems()[0] || null;
         this.selected = this.librarySelected;
-        Alpine.store('app').toast('Moved song to quarantine', 'ok');
-        await Promise.allSettled([this.loadLibrary(true), this.loadRepair(true)]);
+        Alpine.store('app').toast(result.scan_started ? 'Song deleted. Navidrome rescan started.' : 'Song deleted, but Navidrome could not rescan. Try a library rescan when it reconnects.', result.scan_started ? 'ok' : 'warn', 7000);
+        await this.loadLibrary(true);
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Could not move song to quarantine', 'bad');
       } finally {
@@ -3149,6 +3336,7 @@ function musicCinemaView() {
         provider: result.provider || 'youtube',
         duration: Number(result.duration || result.durationSeconds || result.previewDuration || 0) || 0,
         musicCinemaRequest: true,
+        previewOnly: true,
         selectedSnapshot: this.selected ? { ...this.selected } : null,
         sourceResult: { ...result },
       };
@@ -3445,7 +3633,7 @@ function musicCinemaView() {
       if (direct) {
         return direct;
       }
-      if (item.coverArt) return API.naviCoverUrl(item.coverArt);
+      if (item.coverArt) return API.naviCoverUrl(item.coverArt, item.sharedPlaylistId);
       const suppliedCover = String(item.coverUrl || item.cover_url || '').trim();
       if (suppliedCover) {
         const navidromeMatch = suppliedCover.match(/\/api\/v1\/navidrome\/cover\/([^?#/]+)/);

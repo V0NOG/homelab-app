@@ -93,7 +93,7 @@ def _audiobook_cover_url(book_id: str, mtime: float) -> str:
     return cover_url(book_id, mtime)
 
 
-def audiobook_library(root: Path, limit: int = 120) -> list[dict]:
+def audiobook_library(root: Path, limit: int = 120, visible_paths: set[str] | None = None) -> list[dict]:
     """Group an audiobook folder into a book with its ordered playable tracks.
 
     A single-file audiobook at the library root remains its own book. Paths are
@@ -106,6 +106,8 @@ def audiobook_library(root: Path, limit: int = 120) -> list[dict]:
         for path in root.rglob("*"):
             try:
                 if not path.is_file() or path.suffix.lower() not in _AUDIOBOOK_EXTS:
+                    continue
+                if visible_paths is not None and str(path.relative_to(root)) not in visible_paths:
                     continue
                 rel_parent = path.parent.relative_to(root)
                 group_key = str(rel_parent) if str(rel_parent) != "." else f"__file__:{path.name}"

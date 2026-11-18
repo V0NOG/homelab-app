@@ -1828,7 +1828,9 @@ function booksView() {
 
     handleBookReaderKeydown(event) {
       if (Alpine.store('app')?.activeTab !== 'books' || this.section !== 'reader' || !this.bookReaderItem) return;
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName || '')) return;
+      const target = event.composedPath?.()[0] || event.target;
+      if (window.PiMediaPhone?.state?.on || event.defaultPrevented || event.isComposing ||
+          target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) return;
       const key = String(event.key || '');
       if (key === 'Escape') {
         if (this.bookReaderAaOpen || this.bookReaderChapterOpen) {

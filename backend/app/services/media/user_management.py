@@ -11,6 +11,7 @@ from app.auth import navidrome_store
 from app.config import get_settings
 from app.services.media import immich_admin, navidrome_admin, workout_admin
 from app.auth import user_preferences
+from app.services.music import personal_accounts, personal_library
 
 logger = logging.getLogger("services.user_management")
 
@@ -95,6 +96,7 @@ def _safe_immich_user(user: dict[str, Any]) -> dict[str, Any]:
 
 def _navidrome_capability() -> dict[str, Any]:
     cap = navidrome_admin.capabilities()
+    cap["personal_libraries"] = personal_library.enabled()
     if not cap.get("supported"):
         cap["note"] = _NAVIDROME_NOTE
     return cap
@@ -262,6 +264,14 @@ async def list_users() -> dict[str, Any]:
             immich_warning = str(e)
     abs_by_name = {u["username"].lower(): u for u in abs_users}
     nav_by_name = {u["username"].lower(): u for u in nav_users}
+    # Keep generated personal-listening accounts attached to the Atrium user
+    # instead of displaying them as unrelated people.
+    for user in jf_users:
+        linked = navidrome_store.get_credentials(user["id"])
+        if linked and linked[0].lower() != user["username"]:
+            listener = nav_by_name.pop(linked[0].lower(), None)
+            if listener:
+                nav_by_name[user["username"]] = listener
     workout_by_name = {u["username"].lower(): u for u in workout_users if u.get("username")}
     immich_by_name = {u["username"].lower(): u for u in immich_users if u.get("username")}
     names = sorted(set(
@@ -319,7 +329,7 @@ async def create_user(
     services = services or {}
     use_jellyfin = bool(services.get("jellyfin", True))
     use_abs = bool(services.get("audiobookshelf", True))
-    use_nav = bool(services.get("navidrome", navidrome_admin.configured()))
+    use_nav = personal_library.enabled() or bool(services.get("navidrome", navidrome_admin.configured()))
     use_workout = bool(services.get("workout", workout_admin.configured()))
     use_immich = bool(services.get("immich", immich_admin.configured()))
     results: dict[str, Any] = {"jellyfin": {}, "navidrome": {}, "audiobookshelf": {}, "workout": {}, "immich": {}}
@@ -333,11 +343,26 @@ async def create_user(
             results["jellyfin"] = _result(True, "created", id=jellyfin_user_id)
         except Exception as e:
             results["jellyfin"] = _result(False, str(e))
+            if personal_library.enabled():
+                # Retrying a partially completed creation must finish music
+                # setup without resetting an unrelated existing account.
+                try:
+                    existing = await jf.authenticate_jellyfin(username, password)
+                    jellyfin_user_id = existing["jellyfin_id"]
+                    results["jellyfin"] = _result(True, "existing account verified", id=jellyfin_user_id)
+                except Exception:
+                    pass
     else:
         results["jellyfin"] = _result(True, "skipped", skipped=True)
     if use_nav and navidrome_admin.configured():
         try:
-            results["navidrome"] = _result(True, "created", user=await navidrome_admin.create_user(username, password, is_admin=admin))
+            if personal_library.enabled():
+                if not jellyfin_user_id:
+                    raise ValueError("Jellyfin account must be created before personal music can be linked")
+                account = await personal_accounts.provision(username, jellyfin_user_id, password)
+                results["navidrome"] = _result(True, "personal library created and linked", user=account)
+            else:
+                results["navidrome"] = _result(True, "created", user=await navidrome_admin.create_user(username, password, is_admin=admin))
         except Exception as e:
             logger.warning("Navidrome user create failed username=%s error=%s detail=%s", username, type(e).__name__, str(e))
             results["navidrome"] = _result(False, str(e))
@@ -437,6 +462,10 @@ async def change_password(username: str, password: str) -> dict[str, Any]:
     if navidrome_admin.configured() and nav_id:
         try:
             await navidrome_admin.change_password(nav_id, password)
+            if jf_id and personal_library.enabled():
+                nav_user = ((row.get("services") or {}).get("navidrome") or {}).get("username") or username
+                if not await navidrome_store.link(jf_id, nav_user, password):
+                    raise ValueError("Password changed but the personal music link could not be refreshed")
             results["navidrome"] = _result(True, "password updated")
         except Exception as e:
             results["navidrome"] = _result(False, str(e))
@@ -529,6 +558,8 @@ async def delete_user(username: str, current_jellyfin_id: str, confirm: str) -> 
     if jf_id:
         try:
             await jf.delete_jellyfin_user(jf_id)
+            navidrome_store.unlink(jf_id)
+            personal_accounts._pending_path(jf_id).unlink(missing_ok=True)
             results["jellyfin"] = _result(True, "deleted")
         except Exception as e:
             results["jellyfin"] = _result(False, str(e))
@@ -557,11 +588,13 @@ async def delete_user(username: str, current_jellyfin_id: str, confirm: str) -> 
             results["workout"] = _result(False, str(e))
     else:
         results["workout"] = _result(True, "not configured or missing", skipped=True, unsupported=not workout_admin.configured())
+    immich_retained = bool(((row.get("services") or {}).get("immich") or {}).get("id"))
     results["immich"] = _result(
         True,
-        "retained to protect photos" if immich_admin.configured() else "not configured",
+        "retained to protect photos" if immich_retained else "not configured or missing",
         skipped=True,
         unsupported=True,
+        retained=immich_retained,
     )
     logger.info("User delete requested username=%s", username)
     return {"success": all(r.get("ok") for r in results.values() if not r.get("skipped")), "results": results}

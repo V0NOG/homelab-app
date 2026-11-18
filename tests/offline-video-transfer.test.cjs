@@ -4,16 +4,22 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 // Replace the storage boundary, leaving the download and reopen paths intact.
-function offline(fetch) {
+function offline(fetch, native = false) {
   const stores = new Map();
   const path = 'frontend/js/offline.js';
   const source = fs.readFileSync(path, 'utf8');
   const begin = source.indexOf('  async function storeOp(');
   const end = source.indexOf('  function plainJson(', begin);
+  const saved = new Map();
+  const webcrypto = require('node:crypto').webcrypto;
   const ctx = vm.createContext({
     fetch, crypto: require('node:crypto').webcrypto, AbortController, AbortSignal, DOMException, TypeError, Blob, URL, URLSearchParams, Response, clearTimeout,
     setTimeout: (fn, ms) => setTimeout(fn, ms < 3000 ? 0 : ms),
-    navigator: { storage: {}, onLine: true }, localStorage: { getItem: () => '' }, window: { dispatchEvent() {} }, CustomEvent: class {},
+    navigator: { storage: {}, onLine: true }, localStorage: {
+      getItem: key => key === 'hl_token' ? 'test-token' : saved.get(key),
+      setItem: (key, value) => saved.set(key, value), removeItem: key => saved.delete(key),
+    }, window: { dispatchEvent() {}, ...(native ? { crypto: webcrypto, webkit: { messageHandlers: { atriumNotifications: {} } } } : {}) },
+    ReadableStream, CustomEvent: class {},
     location: { origin: 'http://pimedia.local' },
     API: {
       cacheIdentity: () => 'viewer', musicAlbumName: album => album || '',
@@ -26,16 +32,39 @@ function offline(fetch) {
     async function storeOp(name, mode, operation) {
       if (!stores.has(name)) stores.set(name, new Map());
       const data = stores.get(name);
-      return operation({ put: row => data.set(row.id, row), get: id => data.get(id), delete: id => data.delete(id) });
+      return operation({ put: row => data.set(row.id, row), get: id => data.get(id), getAll: () => [...data.values()], delete: id => data.delete(id) });
     }
     function requestResult(value) { return value; }
   ` + source.slice(end), ctx, { filename: path });
-  return { api: ctx.window.PiMediaOffline, stores, navigator: ctx.navigator };
+  return { api: ctx.window.PiMediaOffline, stores, saved, navigator: ctx.navigator, remote: ctx.API };
 }
 
 const partSize = 4 * 1024 * 1024;
 const total = partSize + 9;
 const video = { root: 'movies', rel: 'Iron Man.mp4', ext: 'mp4' };
+
+test('iPhone imports the completed native download in bounded chunks and clears its staging file', async () => {
+  const reads = [];
+  const { api, saved } = offline(async (url, { method = 'GET', headers } = {}) => {
+    if (url.startsWith('blob:')) return fetch(url);
+    assert.equal(headers['X-Atrium-Transfer'], '1');
+    if (method === 'POST') {
+      assert.equal(headers.Authorization, 'Bearer test-token');
+      assert.equal(new URL(url, 'http://localhost').searchParams.get('source'), '/api/v1/files/browser-video/token/Iron-Man.mp4');
+      return new Response(null, { status: 204 });
+    }
+    if (method === 'DELETE') { reads.push('cleanup'); return new Response(null, { status: 204 }); }
+    const offset = /\/(\d+)$/.exec(url)?.[1];
+    if (offset === undefined) return Response.json({ complete: true, size: total, headers: { 'Content-Type': 'video/mp4' } });
+    reads.push(Number(offset));
+    return new Response(new Uint8Array(Math.min(partSize, total - Number(offset))).fill(1));
+  }, true);
+  const item = await api.saveFile(video, '/api/v1/files/browser-video/token/Iron-Man.mp4', null, { largeVideo: true });
+  assert.deepEqual(reads, [0, partSize, 'cleanup']);
+  assert.equal(item.size, total);
+  assert.equal(item.chunkKeys.length, 2);
+  assert.equal(saved.size, 0);
+});
 
 function rangeResponse(start, partial = false) {
   const end = Math.min(start + partSize, total) - 1;
@@ -144,4 +173,54 @@ test('manga saves retry a transient page error and isolate chapter images', asyn
   const image = await api.mediaObjectUrl(second.pages[0].offline_url);
   assert.equal(await (await fetch(image)).text(), 'image data');
   URL.revokeObjectURL(image);
+});
+
+
+test('reconnection removes confirmed deleted songs and their artwork, preserving other users', async () => {
+  const { api, remote } = offline(async () => new Response(new Uint8Array(9000), { headers: { 'Content-Type': 'audio/mpeg' } }));
+  await api.saveMusic({ id: 'gone', title: 'Old DARE', album: 'Wrong', source: 'navidrome' }, '/song');
+  remote.cacheIdentity = () => 'other';
+  await api.saveMusic({ id: 'other-song', title: 'Other', source: 'navidrome' }, '/song');
+  remote.cacheIdentity = () => 'viewer';
+  remote.naviOfflineCheck = async ids => {
+    assert.deepEqual(Array.from(ids), ['gone']);
+    return { missing: ['gone'], items: [] };
+  };
+  await api.reconcileMusic();
+  assert.equal(await api.getMusic('gone'), undefined);
+  assert.equal(await api.getMusic('other-song'), undefined);
+  remote.cacheIdentity = () => 'other';
+  assert.ok(await api.getMusic('other-song'));
+  await assert.rejects(api.musicObjectUrl('gone'), /not saved/);
+});
+
+test('offline sync preserves downloaded songs during an outage or active scan', async () => {
+  const { api, remote } = offline(async () => new Response(new Uint8Array(9000), { headers: { 'Content-Type': 'audio/mpeg' } }));
+  await api.saveMusic({ id: 'keep', title: 'Keep', source: 'navidrome' }, '/song');
+  remote.naviOfflineCheck = async () => { throw new Error('offline'); };
+  await api.reconcileMusic();
+  assert.ok(await api.getMusic('keep'));
+  remote.naviOfflineCheck = async () => ({ deferred: true, missing: ['keep'] });
+  await api.reconcileMusic();
+  assert.ok(await api.getMusic('keep'));
+});
+
+test('personal-library migration saves the new song ID before removing its old offline copy', async () => {
+  let fail = false;
+  const { api, remote } = offline(async () => {
+    if (fail) throw new Error('offline');
+    return new Response(new Uint8Array(9000), { headers: { 'Content-Type': 'audio/mpeg' } });
+  });
+  await api.saveMusic({ id: 'old-id', title: 'DARE', source: 'navidrome' }, '/song');
+  remote.naviTrackStreamUrl = id => '/song/' + id;
+  remote.naviOfflineCheck = async () => ({ items: [], missing: [], replacements: [
+    { previousId: 'old-id', item: { id: 'new-id', title: 'DARE', album: 'Demon Days', source: 'navidrome' } },
+  ] });
+  fail = true;
+  await api.reconcileMusic();
+  assert.ok(await api.getMusic('old-id'));
+  fail = false;
+  await api.reconcileMusic();
+  assert.equal(await api.getMusic('old-id'), undefined);
+  assert.equal((await api.getMusic('new-id')).album, 'Demon Days');
 });

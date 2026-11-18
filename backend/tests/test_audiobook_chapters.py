@@ -81,7 +81,7 @@ def test_chapters_endpoint_reads_real_m4b(monkeypatch, tmp_path):
     ch._CACHE.clear()
     app = FastAPI()
     app.include_router(books.router, prefix="/api/v1/books")
-    token = jwt.create_token({"sub": "listener", "jellyfin_id": "l-1", "role": "user"})
+    token = jwt.create_token({"sub": "listener", "jellyfin_id": "l-1", "role": "admin"})
     client = TestClient(app)
 
     r = client.get("/api/v1/books/audiobook-chapters", params={"id": "Lewis Carroll/Alice"}, headers={"Authorization": f"Bearer {token}"})

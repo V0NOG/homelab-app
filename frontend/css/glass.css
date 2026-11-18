@@ -53,21 +53,24 @@ html.gs-glass:not([data-theme="light"]) {
 }
 html.gs-glass body { background: transparent !important; }
 
-@property --gs-sidebar-size {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
 @media (min-width: 761px) {
-  html.gs-glass { --gs-sidebar-size: 214px; --gs-col: var(--gs-sidebar-size); }
-  html.gs-glass.gs-rail { --gs-sidebar-size: 120px; }
+  html.gs-glass { --gs-col: 214px; }
+  html.gs-glass.gs-rail { --gs-col: 120px; }
   html.gs-glass { --gs-icon-inset: clamp(10px, calc(30px - var(--gs-col) * .135), 17px); }
-  @media (prefers-reduced-motion: no-preference) {
-    html.gs-glass { transition: --gs-sidebar-size 340ms cubic-bezier(.22,.75,.22,1); }
-  }
 }
-@media (min-width: 1024px) { html.gs-glass { --gs-sidebar-size: 244px; } }
-@media (min-width: 1280px) { html.gs-glass { --gs-sidebar-size: 276px; } }
+@media (min-width: 1024px) { html.gs-glass { --gs-col: 244px; } }
+@media (min-width: 1280px) { html.gs-glass { --gs-col: 276px; } }
+
+html.gs-sidebar-transition { view-transition-name: none; overflow-x: clip; }
+html.gs-sidebar-transition .gsSide { view-transition-name: atrium-sidebar; }
+::view-transition { pointer-events: none; }
+::view-transition-group(atrium-sidebar),
+::view-transition-old(atrium-sidebar),
+::view-transition-new(atrium-sidebar) {
+  animation-duration: 440ms;
+  animation-timing-function: cubic-bezier(.22,.8,.28,1);
+}
+::view-transition-image-pair(atrium-sidebar) { overflow: clip; border-radius: 26px; }
 
 /* ── Scene ─────────────────────────────────────────────────────────────── */
 #gsScene { display: none; }
@@ -109,7 +112,6 @@ html.gs-glass .gsGlass {
 
 /* Big panels get real frost; smaller cards stay as tints for performance. */
 html.gs-glass .torrentDesktopV3Hero,
-html.gs-glass .musicDesktopV2Hero,
 html.gs-glass .booksDesktopV2Hero,
 html.gs-glass .utilityV3Hero,
 html.gs-glass .utilityV3Panel,
@@ -237,6 +239,11 @@ html.gs-glass .pmMobileHero {
 .gsSide .gsBrand { flex: 1; min-width: 42px; padding: 2px 0; overflow: hidden; }
 .gsSide .gsSideToggle { flex: none; width: 26px; height: 34px; display: grid; place-items: center; border-radius: 10px; color: var(--gs-ink-mute); }
 .gsSide .gsSideToggle:hover { color: var(--gs-ink); background: var(--gs-hover); }
+.gs-rail .gsSideHeader { flex-direction: column; align-items: center; flex-shrink: 0; }
+.gs-rail .gsSideHeader .gsBrand { flex: none; justify-content: center; }
+.gs-rail .gsSideHeader .gsSideToggle { width: 42px; }
+html.gs-sidebar-transition .gsSubs { transition: none; }
+
 .gsSideToggle svg { transition: transform 340ms var(--gs-ease); }
 .gsSide :is(.gsBrand strong, .gsSearch span, .gsSearch kbd, .gsApp .gsLabel, .gsMe div, .gsDockText) {
   opacity: 1; transition: opacity 160ms ease-out, translate 220ms var(--gs-ease);
@@ -250,7 +257,14 @@ html.gs-glass.gs-rail .gsSide :is(.gsBrand strong, .gsSearch span, .gsSearch kbd
 .gsSide .gsApp { padding-inline-start: var(--gs-icon-inset); }
 .gs-rail .gsApp .gsBadge { position: absolute; top: 0; right: 0; }
 .gsSide .gsMe { padding-inline-start: calc(var(--gs-icon-inset) - 7px); }
-.gs-rail .gsDockDl { display: none; }
+/* Collapsed hit areas share the logo's centre line. */
+html.gs-glass.gs-rail .gsSide :is(.gsApp, .gsSearch, .gsMe) {
+  width: 46px; margin-inline: auto; padding-inline: 0;
+  gap: 0; justify-content: center;
+}
+html.gs-glass.gs-rail .gsSide :is(.gsApp .gsLabel, .gsSearch span, .gsSearch kbd, .gsMe div) { display: none; }
+.gs-rail .gsNav > .gsLens { left: 50%; right: auto; width: 46px; margin-left: -23px; }
+.gs-rail .gsGroup { height: 12px; margin-block: 4px; padding: 0; }
 @media (prefers-reduced-motion: reduce) {
   .gsSideToggle svg, .gsSide :is(.gsBrand strong, .gsSearch span, .gsSearch kbd, .gsApp .gsLabel, .gsMe div, .gsDockText) { transition: none; }
 }
@@ -725,3 +739,11 @@ html.gs-glass .torrentDesktopV3TopSearch > button.ytSearchClear:hover {
   color: var(--gs-ink) !important; background: var(--gs-hover) !important;
 }
 html.gs-glass .torrentDesktopV3TopSearch > .ytSearchClear svg { width: 15px !important; height: 15px !important; }
+
+@media (min-width: 761px) {
+  html.atrium-ipad.gs-glass { --gs-col: 216px; }
+  html.atrium-ipad.gs-glass.gs-rail { --gs-col: 104px; }
+  html.atrium-ipad.gs-glass .gsSide .gsApp { height: 44px; }
+  html.atrium-ipad.gs-glass .gsSide .gsNav { min-block-size: 0; overflow-y: auto; scrollbar-width: none; }
+  html.atrium-ipad.gs-glass .gsTabsInner :is(.gsLens, button) { height: 44px; }
+}

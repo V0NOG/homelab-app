@@ -1,0 +1,108 @@
+# Portable app host, with NAS storage mounted at ATRIUM_MEDIA.
+name: atrium-app
+services:
+  pimedia:
+    build:
+      context: ../..
+      dockerfile: ops/pimedia/Dockerfile
+    image: atrium-local:portable
+    container_name: atrium
+    restart: unless-stopped
+    ports:
+    - 8009:8009/tcp
+    user: ${PUID:-1000}:${PGID:-1000}
+    env_file:
+    - ${ATRIUM_DATA}/.env
+    environment:
+      HOME: /home/von
+      XDG_CONFIG_HOME: /home/von/.config
+      JELLYFIN_URL: http://${NAS_HOST}:8096
+      TRANSMISSION_HOST: ${NAS_HOST}
+      TRANSMISSION_PORT: '9091'
+      NAVIDROME_URL: http://${NAS_HOST}:4533
+      AUDIOBOOKSHELF_URL: http://${NAS_HOST}:13378
+      IMMICH_URL: http://${NAS_HOST}:2283
+      APP_USER_DATA_DIR: /data/user_data
+      MUSICREQ_BASE_DIR: /data/music-requests
+      MUSIC_PRIVATE_ROOT: /mnt/media/PrivateMusic
+      NAVIDROME_PRIVATE_MUSIC_ROOT: /music-private
+      MUSIC_LEGACY_OWNER: ${MUSIC_LEGACY_OWNER:-}
+      SEARCH_JOBS_DIR: /data/runtime/search_jobs
+      TRUSTED_PROXIES: proxy
+      OCEANOFPDF_BROWSER_URL: http://ocean-browser:8191
+      WORKOUT_ADMIN_URL: http://workout-api:5050
+    volumes:
+    - ${ATRIUM_DATA}/appdata/pimedia/user_data:/data/user_data
+    - ${ATRIUM_DATA}/appdata/pimedia/runtime:/data/runtime
+    - ${ATRIUM_DATA}/appdata/pimedia/music-requests:/data/music-requests
+    - ${ATRIUM_DATA}/appdata/pimedia/beets:/home/von/.config/beets
+    - ${ATRIUM_MEDIA}:/mnt/media
+  workout-mongo:
+    image: mongo:8.0
+    container_name: atrium-workout-mongo
+    restart: unless-stopped
+    volumes:
+    - ${ATRIUM_DATA}/appdata/workout:/data/db
+    healthcheck:
+      test:
+      - CMD
+      - mongosh
+      - --quiet
+      - --eval
+      - db.adminCommand('ping').ok
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+  workout-api:
+    build:
+      context: ../workout
+      dockerfile: Dockerfile.api
+    image: workout-app-api:latest
+    container_name: atrium-workout-api
+    restart: unless-stopped
+    environment:
+      MONGODB_URI: mongodb://workout-mongo:27017/workout
+      PORT: '5050'
+      CORS_ORIGIN: http://pimedia.local:8445
+      PIMEDIA_AUTH_URL: http://pimedia:8009/api/v1/auth/login
+      PIMEDIA_ME_URL: http://pimedia:8009/api/v1/auth/me
+    ports:
+    - 127.0.0.1:5050:5050
+    depends_on:
+      workout-mongo:
+        condition: service_healthy
+    healthcheck:
+      test:
+      - CMD
+      - node
+      - -e
+      - fetch('http://127.0.0.1:5050/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+  workout-web:
+    build:
+      context: ../workout
+      dockerfile: Dockerfile.web
+      args:
+        VITE_API_BASE: /api
+    image: workout-app-web:latest
+    container_name: atrium-workout-web
+    restart: unless-stopped
+    ports:
+    - 8445:80
+    depends_on:
+      workout-api:
+        condition: service_healthy
+  ocean-browser:
+    image: ghcr.io/flaresolverr/flaresolverr:v3.5.2
+    restart: unless-stopped
+    shm_size: 256m
+    environment:
+      LOG_LEVEL: warn
+      LOG_HTML: 'false'
+      TZ: Europe/Athens
+    tmpfs:
+    - /tmp:size=256M,mode=1777

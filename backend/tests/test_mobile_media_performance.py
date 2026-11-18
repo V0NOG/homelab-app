@@ -138,12 +138,13 @@ def test_mobile_media_startup_and_manga_mock_regressions():
     assert "items: (items || []).slice(0, 400)" in music
     assert "navidromeMatch" in music and "API.naviCoverUrl(decodeURIComponent" in music
     assert "this.hydrateArtwork(this.recommendationItems().slice(0, 12))" in music
-    assert "this.dedupeLibrary([...this.libraryItems, ...navItems])" in music
+    assert "this.dedupeLibrary([...navItems, ...this.libraryItems])" in music
     assert "const navSongs = await navRequest" in music
     assert "this.libraryLoading = false;" in music
     assert "maxActive = window.matchMedia?.('(max-width: 760px)')?.matches ? 2 : 3" in music
     assert "trustedArtwork" in music
-    assert "musicRecommendations: (options = {}) => get('/api/v1/music/recommendations', { timeoutMs: 10000, ...options })" in api
+    assert "musicRecommendations: (options = {}) => { refreshImageCookie();" in api
+    assert "return get('/api/v1/music/recommendations', { timeoutMs: 10000, ...options })" in api
     assert "mobile ? 12 : 24" in manga
     assert "fastPriority = ['asurascans', 'mgeko', 'mangakatana']" in manga
     assert "recommendations.slice(0,6)" in html
@@ -156,7 +157,7 @@ def test_shared_page_cache_and_artwork_streaming_do_not_block_first_paint():
     music = (root / "frontend/js/views/music-cinema.js").read_text()
 
     assert "const _inflight = new Map()" in api
-    assert "pimedia_api_cache_v2:" in api
+    assert "pimedia_api_cache_v3:" in api
     assert "staleMs: 86400000, persistent: true" in api
     assert "if (_inflight.has(key)) return _inflight.get(key)" in api
     assert "API.cacheIdentity?.()" in music

@@ -102,7 +102,7 @@ def test_cover_endpoint_and_library_url(settings, monkeypatch):
     tracks = _book(settings.final_audiobooks_dir)
     (tracks[0].parent / "folder.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + struct.pack(">II", 800, 800) + b"\x00" * 4096)
     monkeypatch.setattr(books_router, "get_settings", lambda: settings)
-    monkeypatch.setattr(books_router, "_require_cover_auth", lambda req: {"sub": "u"})
+    monkeypatch.setattr(books_router, "_require_cover_auth", lambda req: {"sub": "u", "role": "admin"})
 
     items = library_scan.audiobook_library(settings.final_audiobooks_dir)
     assert items[0]["cover_url"].startswith("/api/v1/books/audiobook-cover?id=Andy%20Weir%20-%20Project%20Hail%20Mary")

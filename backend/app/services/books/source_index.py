@@ -7,7 +7,7 @@ import unicodedata
 from contextlib import closing
 from pathlib import Path
 from time import time
-from urllib.parse import urlparse, urlunparse
+from urllib.parse import urljoin, urlparse, urlunparse
 
 from app.config import get_settings
 
@@ -25,6 +25,25 @@ def _words(value: str) -> list[str]:
     return list(dict.fromkeys(word for word in re.findall(r'[^\W_]+', text) if word != 'by'))
 
 
+def public_cover_url(value: str) -> str:
+    try:
+        url = urlparse(urljoin("https://oceanofpdf.com/", str(value or "").strip()))
+    except ValueError:
+        return ""
+    if url.scheme != "https":
+        return ""
+    path = url.path
+    if url.netloc in {"i0.wp.com", "i1.wp.com", "i2.wp.com"}:
+        path = path.removeprefix("/oceanofpdf.com")
+        if path == url.path:
+            return ""
+    elif url.netloc != "oceanofpdf.com":
+        return ""
+    if not path.startswith("/wp-content/uploads/") or not re.search(r"\.(?:jpe?g|png|webp)$", path, re.I):
+        return ""
+    return url._replace(query="", fragment="").geturl()
+
+
 def _edition(row: dict) -> dict | None:
     url = urlparse(str(row.get('download_url') or ''))
     if (row.get('source') != 'oceanofpdf' or row.get('direct_download') is not True
@@ -36,7 +55,8 @@ def _edition(row: dict) -> dict | None:
         return None
     stable_url = urlunparse(url)
     clean.update(download_url=stable_url, source_url=stable_url,
-                 size_bytes=0, source='oceanofpdf', direct_download=True)
+                 size_bytes=0, source='oceanofpdf', direct_download=True,
+                 cover_url=public_cover_url(row.get('cover_url') or ''))
     return clean
 
 

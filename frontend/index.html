@@ -58,26 +58,26 @@
   <link rel="icon" href="/icons/favicon-32.png?v=690" type="image/png" sizes="32x32" />
   <link rel="icon" href="/favicon.svg?v=690" type="image/svg+xml" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=690" />
-  <link rel="stylesheet" href="/css/app.css?v=456" />
+  <link rel="stylesheet" href="/css/app.css?v=764" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <link rel="stylesheet" href="/css/glass-sweep.css?v=6" />
-  <link rel="stylesheet" href="/css/glass.css?v=717" />
-  <link rel="stylesheet" href="/css/glass-pages.css?v=712" />
+  <link rel="stylesheet" href="/css/glass-sweep.css?v=764" />
+  <link rel="stylesheet" href="/css/glass.css?v=764" />
+  <link rel="stylesheet" href="/css/glass-pages.css?v=764" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=3" />
-  <link rel="stylesheet" href="/css/glass-layout.css?v=716" />
+  <link rel="stylesheet" href="/css/glass-layout.css?v=764" />
   <link rel="stylesheet" href="/css/watch.css?v=736" />
-  <link rel="stylesheet" href="/css/streaming.css?v=715" />
+  <link rel="stylesheet" href="/css/streaming.css?v=764" />
   <link rel="stylesheet" href="/css/library.css?v=742" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
   <link rel="stylesheet" href="/css/books.css?v=6" />
-  <link rel="stylesheet" href="/css/audiobooks.css?v=728" />
-  <link rel="stylesheet" href="/css/polish.css?v=10" />
+  <link rel="stylesheet" href="/css/audiobooks.css?v=764" />
+  <link rel="stylesheet" href="/css/polish.css?v=764" />
   <link rel="stylesheet" href="/css/settings-kit.css?v=711" />
   <link rel="stylesheet" href="/css/music-motion.css?v=763" />
-  <link rel="stylesheet" href="/css/music-lyrics.css?v=713" />
+  <link rel="stylesheet" href="/css/music-lyrics.css?v=764" />
   <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '763';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '764';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -306,17 +306,24 @@
   <!-- ════════════════════════════════════════════════════════
        OFFLINE TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='offline'" x-data="offlineView()" x-init="PiMediaLazyInit($data, 'offline'); $watch('$store.app.offlineMode', offline => { if (offline) loadAll() }); if ($store.app.offlineMode) loadAll()" class="wrap offlinePage" :class="{'pmDetailActive':player.open || mangaReader.open || (tab==='books' && bookView==='reader')}">
-    <div class="offlineOpening" x-show="openingCount > 0" x-cloak role="status" aria-live="polite"><span class="offlineOpeningSpin" aria-hidden="true"></span><span><strong x-text="openingTitle ? 'Opening ' + openingTitle : 'Opening'"></strong><small>Reading it from this device…</small></span></div>
-    <section class="pmMobileUtility pmOfflineMobile" x-show="!player.open && !mangaReader.open && !(tab==='books' && bookView==='reader')" x-cloak>
+  <div x-show="$store.app.activeTab==='offline'" x-data="PiMediaPanel(offlineView())" x-effect="if ($store.app.authed &amp;&amp; $store.app.activeTab === 'offline') _panelMounted = true" x-init="PiMediaLazyInit($data, 'offline'); $watch('$store.app.offlineMode', offline => { if (offline) loadAll() }); if ($store.app.offlineMode) loadAll()" class="wrap offlinePage" :class="{'pmDetailActive':player.open || mangaReader.open || (tab==='books' && bookView==='reader')}">
+    <template x-if="_panelMounted">
+<div class="offlineOpening" x-show="openingCount > 0" x-cloak role="status" aria-live="polite"><span class="offlineOpeningSpin" aria-hidden="true"></span><span><strong x-text="openingTitle ? 'Opening ' + openingTitle : 'Opening'"></strong><small>Reading it from this device…</small></span></div>
+</template>
+    <template x-if="_panelMounted">
+<section class="pmMobileUtility pmOfflineMobile" x-show="!player.open && !mangaReader.open && !(tab==='books' && bookView==='reader')" x-cloak>
       <header class="pmMobileTop"><button class="pmMobileBrand" type="button" @click="PiMediaGlass.openSwitcher($el)"><small x-text="managerKindCount('all') + ' items · ' + fmtSize(managerTotalSize())"></small><strong>Offline</strong></button><span><button type="button" @click="PiMediaGlass.openSwitcher($el)" aria-label="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.5"/></svg></button><button type="button" @click="$store.app.openSettingsOverlay()" aria-label="Open settings"><svg viewBox="0 0 24 24"><path d="M9.5 3.8 10 2h4l.5 1.8a8.5 8.5 0 0 1 1.7.7L18 3.6l2.8 2.8-.9 1.8c.3.5.5 1.1.7 1.7l1.9.6v4l-1.9.5a8.5 8.5 0 0 1-.7 1.7l.9 1.8-2.8 2.8-1.8-.9a8.5 8.5 0 0 1-1.7.7L14 22h-4l-.5-1.9a8.5 8.5 0 0 1-1.7-.7l-1.8.9-2.8-2.8.9-1.8a8.5 8.5 0 0 1-.7-1.7l-1.9-.5v-4l1.9-.6c.2-.6.4-1.2.7-1.7l-.9-1.8L6 3.6l1.8.9a8.5 8.5 0 0 1 1.7-.7Z"/><circle cx="12" cy="12" r="3"/></svg></button></span></header>
       <main class="pmMobileBody" x-show="!mobileMangaGroupKey"><section class="pmMobileHero green"><span>This device</span><h2>Everything saved for when the network disappears.</h2><p>Books, manga and video stay available here without Atrium.</p></section><section class="pmMobileStorage"><header><span><strong>Local Atrium storage</strong><small x-text="fmtSize(managerTotalSize()) + ' used by downloads'"></small></span><i>Ready</i></header><b><b :style="'width:' + Math.min(100, Math.max(managerKindCount('all') ? 8 : 0, managerKindCount('all') * 2)) + '%' "></b></b></section><div class="pmMobileSectionTitle"><div><small>On this device</small><h3 x-text="managerKind==='manga' ? 'Downloaded series' : 'Downloaded titles'"></h3></div><button type="button" @click="loadAll()" :disabled="loading" x-text="loading ? 'Loading…' : 'Refresh'"></button></div><div class="pmMobileRows"><template x-for="row in mobileManagerRows()" :key="'mobile:'+row.key"><article class="pmMobileRow"><button type="button" @click="openManagerRow(row)"><span class="pmMobileRowIcon" :class="row.kind"><svg x-show="row.kind==='book'" viewBox="0 0 24 24"><path d="M4 5.5A3.5 3.5 0 0 1 7.5 2H12v18H7.5A3.5 3.5 0 0 0 4 23ZM20 5.5A3.5 3.5 0 0 0 16.5 2H12v18h4.5A3.5 3.5 0 0 1 20 23Z"/></svg><svg x-show="row.kind==='manga'" viewBox="0 0 24 24"><rect x="3.5" y="3" width="7" height="18" rx="2"/><rect x="13.5" y="3" width="7" height="18" rx="2"/></svg><svg x-show="row.kind==='video'" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="m10 8 6 4-6 4Z"/></svg></span><span><strong x-text="row.title"></strong><small x-text="row.meta"></small></span></button><span><button type="button" @click="openManagerRow(row)" x-text="row.group ? 'View' : 'Open'"></button><button class="danger" type="button" @click="requestManagerDelete(row)" x-text="row.group ? 'Remove all' : 'Remove'"></button></span></article></template><div class="pmMobileEmpty" x-show="!mobileManagerRows().length">No downloads match this view.</div></div></main>
       <main class="pmMobileBody pmMobileMangaDetail" x-show="mobileMangaGroupKey" x-cloak><button class="pmMobileInlineBack" type="button" @click="closeMobileMangaGroup()">‹ All manga</button><template x-if="mobileMangaGroup()"><div><section class="pmMobileHero green compact"><span>Offline manga</span><h2 x-text="mobileMangaGroup().series?.title || 'Saved manga'"></h2><p x-text="mangaMeta(mobileMangaGroup())"></p><div class="pmMobileHeroActions"><button type="button" @click="openMobileMangaChapter(mobileMangaGroup().records[0])">Start reading</button><button class="danger" type="button" @click="requestManagerDelete({kind:'manga',title:mobileMangaGroup().series?.title || 'Saved manga',item:mobileMangaGroup().records[0],group:mobileMangaGroup()})">Remove series</button></div></section><div class="pmMobileSectionTitle"><div><small>On this device</small><h3>Downloaded chapters</h3></div><span x-text="mobileMangaGroup().records.length + ' saved'"></span></div><div class="pmMobileRows"><template x-for="record in mobileMangaGroup().records" :key="'mobile-manga-chapter:' + record.id"><article class="pmMobileRow pmMobileChapterRow"><button type="button" @click="openMobileMangaChapter(record)"><span class="pmMobileRowIcon manga" x-text="record.chapter?.chapter || '?' "></span><span><strong x-text="'Chapter ' + (record.chapter?.chapter || '?')"></strong><small x-text="mangaRecordProgress(record)"></small></span></button><span><button type="button" @click="openMobileMangaChapter(record)">Read</button><button class="danger" type="button" @click="requestManagerDelete({kind:'manga',title:(mobileMangaGroup().series?.title || 'Manga') + ' · Chapter ' + (record.chapter?.chapter || '?'),item:record})">Remove</button></span></article></template></div></div></template></main>
       <nav class="pmMobileNav" x-show="!mobileMangaGroupKey"><button :class="{active:managerKind==='all'&&!mobileRecentOnly}" @click="setMobileManagerFilter('all')">All</button><button :class="{active:managerKind==='book'}" @click="setMobileManagerFilter('book')">Books</button><button :class="{active:managerKind==='manga'}" @click="setMobileManagerFilter('manga')">Manga</button><button :class="{active:managerKind==='video'}" @click="setMobileManagerFilter('video')">Video</button><button :class="{active:mobileRecentOnly}" @click="setMobileManagerFilter('all',true)">Recent</button></nav>
       <div class="pmMobileAppSheet" :class="{show:mobileAppSwitcherOpen}" @click.self="mobileAppSwitcherOpen=false"><div><header><span><small>Atrium</small><strong>Go somewhere else</strong><p>Open another workspace on your server.</p></span><button @click="mobileAppSwitcherOpen=false">×</button></header><div class="pimediaMobileAppGrid"><template x-for="app in [{id:'activity',n:'Home'},{id:'torrent_cinema',n:'Watch'},{id:'music_cinema',n:'Music'},{id:'books',n:'Books'},{id:'manga_cinema',n:'Manga'},{id:'offline',n:'Offline'},{id:'files',n:'Files'},{id:'workout',n:'Workout'},{id:'settings',n:'Settings'}]" :key="app.id"><button type="button" :class="{active:app.id==='offline'}" @click="mobileVisitApp(app.id)"><span class="pimediaMobileAppIcon"><svg viewBox="0 0 24 24" x-html="$store.app.mobileAppIcon(app.id)"></svg></span><span x-text="app.n"></span><small x-text="app.id==='offline'?'You are here':'Open workspace'"></small></button></template></div></div></div>
     </section>
-    <header class="utilityDesktopV2Top"><div><small>ATRIUM / OFFLINE</small><strong>Offline</strong></div><span><button type="button" @click="PiMediaGlass.openSwitcher($el)" aria-label="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="$store.app.openSettingsOverlay()" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A8 8 0 0 0 15 6l-.3-2.6h-4L10.5 6A8 8 0 0 0 9 7.1l-2.4-1-2 3.4L6.7 11a7 7 0 0 0 0 2l-2.1 1.5 2 3.4 2.4-1A8 8 0 0 0 10.5 18l.2 2.6h4L15 18a8 8 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1Z"/></svg></button></span></header>
-    <main class="offlineDesktopV3Content" x-cloak>
+</template>
+    <template x-if="_panelMounted">
+<header class="utilityDesktopV2Top"><div><small>ATRIUM / OFFLINE</small><strong>Offline</strong></div><span><button type="button" @click="PiMediaGlass.openSwitcher($el)" aria-label="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="$store.app.openSettingsOverlay()" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A8 8 0 0 0 15 6l-.3-2.6h-4L10.5 6A8 8 0 0 0 9 7.1l-2.4-1-2 3.4L6.7 11a7 7 0 0 0 0 2l-2.1 1.5 2 3.4 2.4-1A8 8 0 0 0 10.5 18l.2 2.6h4L15 18a8 8 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1Z"/></svg></button></span></header>
+</template>
+    <template x-if="_panelMounted">
+<main class="offlineDesktopV3Content" x-cloak>
       <!-- Desktop Offline page (library kit): stats, type tabs, saving-now and saved rows -->
       <section class="lk lkOff" aria-label="Offline" x-init="lkCheckStorage()">
         <div class="lkHead"><div><h1>Offline</h1><p>Saved in this browser, ready with no connection</p></div>
@@ -365,11 +372,14 @@
               <button type="button" class="lkMo" @click.stop="requestManagerDelete(row)" aria-label="Remove from this device" title="Remove from this device"><svg viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:1.9"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg></button>
             </div>
           </template></div>
-          <div class="lkEmpty" x-show="!mobileManagerRows().length && !lkTransferRows().length"><b x-text="managerQuery ? 'Nothing matches' : 'Nothing saved yet'"></b>Use Download on a movie, episode, song, audiobook, book or manga chapter to keep it on this device.</div>
+          <div class="atrium-loading rows" x-show="_loadAllPromise && !mobileManagerRows().length && !lkTransferRows().length" x-cloak role="status" aria-label="Loading saved items"><template x-for="n in 4" :key="n"><span aria-hidden="true"><i></i><b></b></span></template></div>
+              <div class="lkEmpty" x-show="!_loadAllPromise && !mobileManagerRows().length && !lkTransferRows().length"><b x-text="managerQuery ? 'Nothing matches' : 'Nothing saved yet'"></b>Use Download on a movie, episode, song, audiobook, book or manga chapter to keep it on this device.</div>
         </div>
       </section>
     </main>
-    <div class="pageHdr offlinePageHdr">
+</template>
+    <template x-if="_panelMounted">
+<div class="pageHdr offlinePageHdr">
       <div>
         <h1 class="pageHdrTitle">Offline</h1>
         <p class="pageHdrSub">Everything saved on this device: movies, TV, books, manga, and active offline downloads.</p>
@@ -379,8 +389,10 @@
         <span x-text="loading ? 'Refreshing...' : 'Refresh'"></span>
       </button>
     </div>
+</template>
 
-    <div class="offlineHeroGrid">
+    <template x-if="_panelMounted">
+<div class="offlineHeroGrid">
       <button class="offlineStatTile" type="button" @click="setTab('manage')" :class="{active:tab==='manage'}">
         <span>Device Library</span>
         <strong x-text="managerKindCount('all')"></strong>
@@ -402,8 +414,10 @@
         <strong x-text="downloadRows().length"></strong>
       </button>
     </div>
+</template>
 
-    <div class="musicPillNav offlinePillNav">
+    <template x-if="_panelMounted">
+<div class="musicPillNav offlinePillNav">
       <div class="segControl"
            :style="'--seg-n:5;--seg-idx:' + ['manage','movies','books','manga','downloads'].indexOf(tab)">
         <div class="segPill"></div>
@@ -414,8 +428,10 @@
         <button class="segBtn" :class="{active:tab==='downloads'}" @click="setTab('downloads')">Downloads</button>
       </div>
     </div>
+</template>
 
-    <div class="offlinePageGrid" x-show="tab==='manage'">
+    <template x-if="_panelMounted">
+<div class="offlinePageGrid" x-show="tab==='manage'">
       <section class="card offlinePanel offlineManagerPanel">
         <div class="offlineManagerHero">
           <div><span class="chip blue">Stored on this device</span><h2>Offline library</h2><p>Everything below is available without Atrium. Open it here or remove the local copy to reclaim space.</p></div>
@@ -427,6 +443,7 @@
             <button type="button" :class="{active:managerKind==='video'}" @click="managerKind='video'" x-text="'Video ' + managerKindCount('video')"></button>
             <button type="button" :class="{active:managerKind==='book'}" @click="managerKind='book'" x-text="'Books ' + managerKindCount('book')"></button>
             <button type="button" :class="{active:managerKind==='manga'}" @click="managerKind='manga'" x-text="'Manga ' + managerKindCount('manga')"></button>
+            <button type="button" :class="{active:managerKind==='podcast'}" @click="managerKind='podcast'" x-text="'Podcasts ' + managerKindCount('podcast')"></button>
           </div>
           <input type="search" x-model="managerQuery" placeholder="Search downloaded items" aria-label="Search downloaded items" />
         </div>
@@ -451,16 +468,20 @@
         </div>
       </section>
     </div>
+</template>
 
-    <div class="modal offlineManagerDeleteModal" :class="{show:managerDeleteOpen}" @click.self="closeManagerDelete()" @keydown.escape.window="managerDeleteOpen && closeManagerDelete()" x-cloak>
+    <template x-if="_panelMounted">
+<div class="modal offlineManagerDeleteModal" :class="{show:managerDeleteOpen}" @click.self="closeManagerDelete()" @keydown.escape.window="managerDeleteOpen && closeManagerDelete()" x-cloak>
       <div class="box sm" role="alertdialog" aria-modal="true">
         <div class="modalHeader"><div><span class="chip red">Delete local copy</span><div class="title" style="margin:8px 0 0;" x-text="managerDeleteRow?.title || 'Offline download'"></div></div><button class="iconBtn" type="button" @click="closeManagerDelete()" aria-label="Close">×</button></div>
         <p class="hint">This removes only the copy stored on this device. The Atrium library or online source is not deleted.</p>
         <div class="musicCancelConfirmActions"><button class="btn" type="button" @click="closeManagerDelete()">Keep download</button><button class="btn musicCancelBtn" type="button" @click="confirmManagerDelete()">Delete from device</button></div>
       </div>
     </div>
+</template>
 
-    <div class="offlinePageGrid" x-show="tab==='movies'">
+    <template x-if="_panelMounted">
+<div class="offlinePageGrid" x-show="tab==='movies'">
       <div class="musicPillNav offlinePillNav offlineSubNav">
         <div class="segControl"
              :style="'--seg-n:2;--seg-idx:' + ['watch','add'].indexOf(mediaView)">
@@ -574,8 +595,10 @@
         </div>
       </section>
     </div>
+</template>
 
-    <div class="offlinePageGrid" x-show="tab==='books'">
+    <template x-if="_panelMounted">
+<div class="offlinePageGrid" x-show="tab==='books'">
       <div class="musicPillNav offlinePillNav offlineSubNav">
         <div class="segControl"
              :style="'--seg-n:3;--seg-idx:' + ['library','reader','add'].indexOf(bookView)">
@@ -802,8 +825,10 @@
         </div>
       </section>
     </div>
+</template>
 
-    <div class="offlinePageGrid" x-show="tab==='manga'">
+    <template x-if="_panelMounted">
+<div class="offlinePageGrid" x-show="tab==='manga'">
       <div class="musicPillNav offlinePillNav offlineSubNav">
         <div class="segControl"
              :style="'--seg-n:3;--seg-idx:' + ['library','reader','add'].indexOf(mangaView)">
@@ -994,8 +1019,10 @@
         </div>
       </section>
     </div>
+</template>
 
-    <div class="offlinePageGrid" x-show="tab==='downloads'">
+    <template x-if="_panelMounted">
+<div class="offlinePageGrid" x-show="tab==='downloads'">
       <section class="card offlinePanel offlineDownloadsPanel">
         <div class="recentCardHeader">
           <div>
@@ -1028,18 +1055,22 @@
         </div>
       </section>
     </div>
+</template>
   </div>
 
   <!-- ════════════════════════════════════════════════════════
        HOME / ACTIVITY TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='activity'" x-data="activityView()" x-init="PiMediaLazyInit($data, 'activity')" class="wrap homePageWrap">
-    <div class="pageHdr">
+  <div x-show="$store.app.activeTab==='activity'" x-data="PiMediaPanel(activityView())" x-effect="if ($store.app.authed &amp;&amp; $store.app.activeTab === 'activity') _panelMounted = true" x-init="PiMediaLazyInit($data, 'activity')" class="wrap homePageWrap">
+    <template x-if="_panelMounted">
+<div class="pageHdr">
       <h1 class="pageHdrTitle">Home</h1>
       <p class="pageHdrSub">Search, recommendations, reviews, and live work</p>
     </div>
+</template>
 
-    <div class="stack homeStack">
+    <template x-if="_panelMounted">
+<div class="stack homeStack">
       <section class="homeMobileV2" :data-mode="homeMode">
         <header class="homeMobileV2Top">
           <button type="button" class="homeMobileV2Brand" @click="PiMediaGlass.openSwitcher($el)">
@@ -1360,516 +1391,14 @@
         <div class="homeDesktopV2Switcher" x-show="homeDesktopAppSwitcherOpen" x-cloak @click.self="homeDesktopAppSwitcherOpen=false"><section><header><span><small>Atrium</small><h2>Go somewhere else</h2><p>Switch apps without losing your place.</p></span><button type="button" @click="homeDesktopAppSwitcherOpen=false">×</button></header><div><template x-for="app in [{tab:'activity',label:'Home'},{tab:'torrent_cinema',label:'Watch'},{tab:'music_cinema',label:'Music'},{tab:'books',label:'Books'},{tab:'manga_cinema',label:'Manga'},{tab:'offline',label:'Offline'},{tab:'files',label:'Files'},{tab:'workout',label:'Workout'},{tab:'settings',label:'Settings'}]" :key="'home-desktop-switch:'+app.tab"><button type="button" :class="{active:app.tab==='activity'}" @click="homeDesktopVisitApp(app.tab)"><span><svg viewBox="0 0 24 24" x-html="$store.app.mobileAppIcon(app.tab)"></svg></span><b><strong x-text="app.label"></strong><small x-text="app.tab==='activity'?'You are here':'Open workspace'"></small></b></button></template></div></section></div>
       </section>
 
-      <section class="homeCinemaShell">
-
-        <div class="homeCinemaGrid" x-show="true" x-cloak>
-          <main class="homeCinemaMain" :style="homeHeroStyle()">
-            <section class="homeCinemaHero"
-                     @touchstart.passive="startHomeHeroSwipe($event)"
-                     @touchend="finishHomeHeroSwipe($event)">
-              <div class="homeCinemaHeroCopy">
-                <span class="pill sm warn" x-text="homeHeroKicker()"></span>
-                <h2 x-text="homeHeroTitle()"></h2>
-                <p x-text="homeHeroSubtitle()"></p>
-              </div>
-              <div class="homeHeroControls" x-show="heroRecommendationItems().length > 1" x-cloak>
-                <button type="button" @click.stop="nextHomeHero(-1, true)" aria-label="Previous recommendation">‹</button>
-                <div class="homeHeroDots" role="tablist" aria-label="Hero recommendations">
-                  <template x-for="(item, idx) in heroRecommendationItems()" :key="'home-hero-dot-' + item.target + ':' + item.id">
-                    <button type="button"
-                            :class="{active: homeHeroIndex === idx}"
-                            :aria-label="'Show ' + item.title"
-                            @click.stop="homeHeroIndex = idx; startHomeHeroTimer()"></button>
-                  </template>
-                </div>
-                <button type="button" @click.stop="nextHomeHero(1, true)" aria-label="Next recommendation">›</button>
-              </div>
-            </section>
-
-            <section class="homeCinemaSearch glassPanel" @click.outside="closeHomeSearchDropdown()">
-              <div class="homeCinemaSearchField" :class="{focused: homeSearchFocused}">
-                <span class="homeCinemaSearchMark" x-text="activeSearchTarget().icon"></span>
-                <input x-model="homeSearchQuery"
-                       :placeholder="homeSearchPlaceholder()"
-                       @focus="openHomeSearchDropdown()"
-                       @input="handleHomeSearchInput()"
-                       @keydown.enter.prevent="runHomeSearch()"
-                       data-main-search />
-                <div class="homeSearchActions">
-                  <button type="button" class="btn primary" @click="runHomeSearch()" :disabled="!homeSearchQuery.trim()">Search</button>
-                  <a class="btn homeWorkoutShortcut" :href="$store.app.workoutAppUrl()" @click.prevent="$store.app.openWorkoutApp()" rel="noopener noreferrer" aria-label="Open Workout application" title="Open Workout application">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9v6M18 9v6M3 10v4M21 10v4M6 12h12"/></svg>
-                    <span>Workout</span>
-                  </a>
-                </div>
-              </div>
-              <div class="homeSearchDropdown" x-show="homeSearchFocused && (homeSearchDropdownItems().length || (homeSearchLoading && homeSearchQuery.trim().length >= 2))" x-cloak>
-                <div class="homeSearchDropdownLoading" x-show="homeSearchLoading && homeSearchQuery.trim().length >= 2">
-                  <span class="homeSearchDropdownCover skel"></span>
-                  <span>
-                    <span class="skel skel-line lg"></span>
-                    <span class="skel skel-line"></span>
-                  </span>
-                  <span class="pill sm info">Searching</span>
-                </div>
-                <template x-for="(item, itemIdx) in homeSearchDropdownItems()" :key="'home-search-dd-' + item.target + ':' + item.id + ':' + itemIdx">
-                  <button type="button" class="homeSearchDropdownRow" @mousedown.prevent @click="openHomeSearchResult(item)">
-                    <span class="homeSearchDropdownCover" :style="coverStyle(item)">
-                      <span x-show="!item.image" x-text="recommendationTargetLabel(item.target).slice(0, 1)"></span>
-                    </span>
-                    <span>
-                      <strong x-text="item.title"></strong>
-                      <small x-text="[recommendationTargetLabel(item.target), item.subtitle || item.meta].filter(Boolean).join(' · ')"></small>
-                      <small class="homeSearchDropdownDesc" x-show="item.overview || item.raw?.overview" x-text="item.overview || item.raw?.overview"></small>
-                    </span>
-                    <span class="pill sm info" x-text="item.sourceLabel || (homeSearchQuery.trim() ? 'Result' : 'Pick')"></span>
-                  </button>
-                </template>
-              </div>
-              <div class="homeCinemaTypeChips">
-                <template x-for="target in searchTargetOptions()" :key="target.id">
-                  <button type="button" :class="{active: homeSearchTarget === target.id}" @click="focusHomeSearch(target.id)">
-                    <span x-text="target.label"></span>
-                  </button>
-                </template>
-              </div>
-            </section>
-
-            <section class="homeInlineResultsPanel glassPanel" x-show="false" x-cloak>
-              <div class="homeCinemaSectionHead">
-                <div>
-                  <h2 class="title">Search Results</h2>
-                  <p class="hint" x-text="homeSearchStatus || 'Results appear here without leaving Home.'"></p>
-                </div>
-                <button class="btn sm" type="button" @click="homeSearchResults=[];homeSearchStatus='';homeSearchQuery='';focusHomeSearch()">Clear</button>
-              </div>
-              <div class="homeInlineResultGrid" x-show="homeSearchResults.length">
-                <template x-for="result in homeSearchResults" :key="result.target + ':' + result.id">
-                  <article class="homeInlineResultCard">
-                    <span class="homeInlineResultCover" :style="coverStyle(result)">
-                      <span x-show="!result.image" x-text="recommendationTargetLabel(result.target).slice(0, 1)"></span>
-                    </span>
-                    <span class="homeInlineResultBody">
-                      <span class="pill sm info" x-text="recommendationTargetLabel(result.target)"></span>
-                      <strong x-text="result.title"></strong>
-                      <small x-text="result.subtitle"></small>
-                    </span>
-                    <button class="btn sm" type="button" @click="openHomeSearchResult(result)">Open</button>
-                  </article>
-                </template>
-              </div>
-              <div class="homeInlineResultGrid" x-show="homeSearchLoading && !homeSearchResults.length">
-                <template x-for="i in [1,2,3,4]" :key="'home-inline-search-skel-' + i">
-                  <article class="homeInlineResultCard">
-                    <span class="homeInlineResultCover skel"></span>
-                    <span class="homeInlineResultBody">
-                      <span class="skel skel-line" style="width:60px;"></span>
-                      <span class="skel skel-line lg" style="width:82%;"></span>
-                      <span class="skel skel-line" style="width:68%;"></span>
-                    </span>
-                  </article>
-                </template>
-              </div>
-            </section>
-
-            <section class="homePrototypePosterRail" aria-label="Home media rail">
-              <template x-for="item in homePrototypePosters()" :key="'prototype-home-poster-' + item.target + ':' + item.id">
-                <button type="button" class="homePrototypePoster" :style="coverStyle(item)" @click="openHomeRecommendation(item)">
-                  <strong x-text="item.title"></strong>
-                  <small x-text="item.subtitle || recommendationTargetLabel(item.target)"></small>
-                </button>
-              </template>
-            </section>
-
-            <section class="homeCinemaShelf glassPanel" x-show="false" x-cloak>
-              <div class="homeCinemaSectionHead">
-                <div>
-                  <h2 class="title">Recommended for you</h2>
-                  <p class="hint" x-text="homeRecommendationsStatus || 'Visual picks across movies, shows, manga, books, audiobooks, and music.'"></p>
-                </div>
-                <button class="btn sm" @click="loadHomeRecommendations(true)" :disabled="homeRecommendationsLoading">Refresh</button>
-              </div>
-              <div class="homeCinemaCoverRail" x-show="homeRecommendations.length">
-                <template x-for="item in homeRecommendations.slice(0, 6)" :key="item.target + ':' + item.id">
-                  <button type="button" class="homeCinemaCoverCard" @click="openHomeRecommendation(item)">
-                    <span class="homeCinemaCoverArt" :style="coverStyle(item)">
-                      <span x-show="!item.image" x-text="recommendationTargetLabel(item.target).slice(0, 1)"></span>
-                    </span>
-                    <strong x-text="item.title"></strong>
-                    <small x-text="recommendationTargetLabel(item.target)"></small>
-                  </button>
-                </template>
-              </div>
-              <div class="homeCinemaCoverRail" x-show="homeRecommendationsLoading && !homeRecommendations.length">
-                <template x-for="i in [1,2,3,4,5,6]" :key="'home-cinema-rec-skel-' + i">
-                  <div class="homeCinemaCoverCard">
-                    <span class="homeCinemaCoverArt skel"></span>
-                    <span class="skel skel-line" style="width:80%;"></span>
-                    <span class="skel skel-line" style="width:52%;"></span>
-                  </div>
-                </template>
-              </div>
-              <div class="homeShortcutRail" x-show="!homeRecommendations.length && !homeRecommendationsLoading">
-                <template x-for="shortcut in recommendationShortcutCards()" :key="shortcut.id">
-                  <button type="button" class="homeShortcutCard" @click="runHomeSearch(shortcut.target, homeSearchQuery)">
-                    <strong x-text="shortcut.title"></strong>
-                    <small x-text="shortcut.message"></small>
-                  </button>
-                </template>
-              </div>
-            </section>
-          </main>
-
-          <aside class="homeCinemaSide">
-            <section class="homeCinemaSidePanel glassPanel">
-              <div class="homeCinemaSectionHead compact">
-                <div>
-                  <h2 class="title">Needs Review</h2>
-                  <p class="hint" x-text="reviewTorrentItems().length ? 'Ready torrents, move or delete before Jellyfin.' : 'No torrents are waiting.'"></p>
-                </div>
-                <span class="pill sm warn" x-show="reviewTorrentItems().length" x-text="reviewTorrentItems().length"></span>
-              </div>
-              <div class="homeCinemaRows" x-show="reviewTorrentItems().length">
-                <template x-for="item in reviewTorrentItems().slice(0, 3)" :key="'home-review-' + item.id">
-                  <button type="button" class="homeCinemaRow" @click="openReviewTorrent(item)">
-                    <span class="homeCinemaRowIcon warn">!</span>
-                    <span>
-                      <strong x-text="item._reviewTitle || item.title || item.name || 'Torrent ready'"></strong>
-                      <small x-text="reviewTorrentMeta(item)"></small>
-                    </span>
-                    <span class="pill sm warn">Review</span>
-                  </button>
-                </template>
-              </div>
-              <div class="homeCinemaRows" x-show="!reviewTorrentItems().length">
-                <button type="button" class="homeCinemaRow" @click="scrollHomeSection('.activityPanel--live')">
-                  <span class="homeCinemaRowIcon ok">✓</span>
-                  <span>
-                    <strong>Review queue clear</strong>
-                    <small>Finished torrents appear here.</small>
-                  </span>
-                </button>
-              </div>
-            </section>
-
-            <section class="homeCinemaSidePanel glassPanel">
-              <div class="homeCinemaSectionHead compact">
-                <div>
-                  <h2 class="title">Server pulse</h2>
-                  <p class="hint">Quiet, high-signal status.</p>
-                </div>
-              </div>
-              <div class="homePrototypeMetricGrid">
-                <button type="button" class="homePrototypeMetric" @click="$store.app.showTab('queue')">
-                  <strong x-text="homeActiveDownloadCount()"></strong>
-                  <span>active downloads</span>
-                </button>
-                <button type="button" class="homePrototypeMetric" @click="$store.app.showTab('files')">
-                  <strong x-text="homeDiskValue()"></strong>
-                  <span>media disk</span>
-                </button>
-                <button type="button" class="homePrototypeMetric" @click="$store.app.showTab('manga_cinema')">
-                  <strong x-text="homeMangaUpdates || dashboard?.summary?.new_chapters || 0"></strong>
-                  <span>new chapters</span>
-                </button>
-                <button type="button" class="homePrototypeMetric" @click="refreshAll()">
-                  <strong x-text="homeJellyfinSessionValue()"></strong>
-                  <span>Jellyfin session</span>
-                </button>
-              </div>
-            </section>
-
-            <section class="homeCinemaSidePanel glassPanel">
-              <div class="homeCinemaSectionHead compact">
-                <div>
-                  <h2 class="title">Quick actions</h2>
-                  <p class="hint">Functional, not just links.</p>
-                </div>
-              </div>
-              <div class="homePrototypeActionGrid">
-                <button type="button" class="btn" @click="focusHomeSearch('torrents')">Find movie</button>
-                <button type="button" class="btn" @click="reviewTorrentItems()[0] ? openReviewTorrent(reviewTorrentItems()[0]) : $store.app.showTab('torrent_cinema')">Review</button>
-                <button type="button" class="btn" @click="focusHomeSearch('manga')">Find manga</button>
-                <button type="button" class="btn" @click="focusHomeSearch('books')">Find book</button>
-              </div>
-            </section>
-          </aside>
-        </div>
-
-        <section class="homeSubpage glassPanel" :class="homeSubpageClass()" x-show="false" x-cloak>
-          <div class="homeSubpageTitle">
-            <div>
-              <span class="pill sm info">Home subpage</span>
-              <h2 x-text="homeModePageTitle() + ' Subpage'"></h2>
-              <p x-text="homeModePageSubtitle()"></p>
-            </div>
-            <button class="btn sm" type="button" @click="homeMode='home'">Back to Home</button>
-          </div>
-
-          <div class="homeSubpageLayout">
-            <main class="homeSubpageMain">
-              <section class="homeSubpageHero" :style="homeSubpageHeroStyle()">
-                <span class="pill sm info" x-text="homeSubpageHero().eyebrow"></span>
-                <h3 x-text="homeSubpageHero().title"></h3>
-                <p x-text="homeSubpageHero().text"></p>
-                <div class="homeCinemaHeroActions">
-                  <button type="button" class="btn primary" @click="runHomeModeCard({action: homeSubpageHero().action})" x-text="homeSubpageHero().primary"></button>
-                  <button type="button" class="btn" @click="runHomeModeCard({action: homeSubpageHero().altAction})" x-text="homeSubpageHero().secondary"></button>
-                  <button type="button" class="btn" @click="runHomeModeCard({action: homeSubpageHero().thirdAction})" x-text="homeSubpageHero().tertiary"></button>
-                </div>
-                <div class="homeSubpageCoverStack" aria-hidden="true">
-                  <template x-for="(item, idx) in homeSubpageHeroItems()" :key="'subpage-hero-cover-' + homeMode + '-' + item.id">
-                    <span class="homeSubpageHeroCover" :class="'homeSubpageHeroCover--' + idx" :style="homeSubpageHeroCoverStyle(item)">
-                      <span x-show="!item.image" x-text="recommendationTargetLabel(item.target).slice(0, 1)"></span>
-                    </span>
-                  </template>
-                </div>
-              </section>
-
-              <section class="homeSubpageSearch">
-                <span class="homeCinemaSearchMark" x-text="activeSearchTarget().icon"></span>
-                <input x-model="homeSearchQuery"
-                       :placeholder="homeSubpageSearchPlaceholder()"
-                       @keydown.enter.prevent="runHomeSearch()"
-                       data-main-search />
-                <button type="button" class="btn primary" @click="runHomeSearch()" :disabled="!homeSearchQuery.trim()">Search</button>
-              </section>
-
-              <section class="homeInlineResultsPanel glassPanel" x-show="homeSearchLoading || homeSearchStatus || homeSearchResults.length" x-cloak>
-                <div class="homeCinemaSectionHead">
-                  <div>
-                    <h2 class="title">Search Results</h2>
-                    <p class="hint" x-text="homeSearchStatus || 'Results appear here without leaving Home.'"></p>
-                  </div>
-                  <button class="btn sm" type="button" @click="homeSearchResults=[];homeSearchStatus='';homeSearchQuery=''">Clear</button>
-                </div>
-                <div class="homeInlineResultGrid" x-show="homeSearchResults.length">
-                  <template x-for="result in homeSearchResults" :key="'subpage-result-' + result.target + ':' + result.id">
-                    <article class="homeInlineResultCard">
-                      <span class="homeInlineResultCover" :style="coverStyle(result)">
-                        <span x-show="!result.image" x-text="recommendationTargetLabel(result.target).slice(0, 1)"></span>
-                      </span>
-                      <span class="homeInlineResultBody">
-                        <span class="pill sm info" x-text="recommendationTargetLabel(result.target)"></span>
-                        <strong x-text="result.title"></strong>
-                        <small x-text="result.subtitle"></small>
-                      </span>
-                      <button class="btn sm" type="button" @click="openHomeSearchResult(result)">Open</button>
-                    </article>
-                  </template>
-                </div>
-              </section>
-
-              <section class="homeSubpageShelf glassPanel">
-                <div class="homeCinemaSectionHead compact">
-                  <div>
-                    <h3 class="title" x-text="homeMode === 'queue' ? 'Pipeline overview' : (homeMode === 'watch' ? 'Movie and TV rails' : (homeMode === 'read' ? 'Reading shelves' : 'Audio rails'))"></h3>
-                    <p class="hint" x-text="homeMode === 'queue' ? 'Small enough for Home, useful enough to act.' : 'Recommendations filtered for this subpage.'"></p>
-                  </div>
-                  <button class="btn sm" type="button" @click="loadHomeRecommendations(true)" :disabled="homeRecommendationsLoading">Refresh</button>
-                </div>
-                <div class="homeCinemaCoverRail" x-show="homeModeRecommendations().length">
-                  <template x-for="item in homeModeRecommendations(6)" :key="'subpage-rec-' + item.target + ':' + item.id">
-                    <button type="button" class="homeCinemaCoverCard" @click="openHomeRecommendation(item)">
-                      <span class="homeCinemaCoverArt" :style="coverStyle(item)">
-                        <span x-show="!item.image" x-text="recommendationTargetLabel(item.target).slice(0, 1)"></span>
-                      </span>
-                      <strong x-text="item.title"></strong>
-                      <small x-text="recommendationTargetLabel(item.target)"></small>
-                    </button>
-                  </template>
-                </div>
-                <div class="homeSubpageMetrics" x-show="homeMode === 'queue' || !homeModeRecommendations().length">
-                  <template x-for="metric in homeSubpageMetrics()" :key="metric.id">
-                    <div class="homeSubpageMetric">
-                      <strong x-text="metric.value"></strong>
-                      <span x-text="metric.label"></span>
-                      <small x-text="metric.text"></small>
-                    </div>
-                  </template>
-                </div>
-              </section>
-            </main>
-
-            <aside class="homeSubpageSide">
-              <section class="homeCinemaSidePanel">
-                <div class="homeCinemaSectionHead compact">
-                  <div>
-                    <h3 class="title" x-text="homeMode === 'queue' ? 'Action list' : (homeMode === 'listen' ? 'Audio queue' : (homeMode === 'read' ? 'New in library' : 'Needs review'))"></h3>
-                    <p class="hint" x-text="homeMode === 'queue' ? 'Only rows that need a decision.' : 'Useful rows for this subpage.'"></p>
-                  </div>
-                  <span class="pill sm" x-text="homeModeRows().length"></span>
-                </div>
-                <div class="homeCinemaRows" x-show="homeModeRows().length">
-                  <template x-for="row in homeModeRows()" :key="'subpage-row-' + row.id">
-                    <button type="button" class="homeCinemaRow" @click="runHomeModeCard(row)">
-                      <span class="homeCinemaRowIcon" :class="row.tone || ''" x-text="row.icon"></span>
-                      <span>
-                        <strong x-text="row.title"></strong>
-                        <small x-text="row.text"></small>
-                      </span>
-                      <span class="pill sm">Open</span>
-                    </button>
-                  </template>
-                </div>
-                <div class="emptyState compact flush" x-show="!homeModeRows().length">
-                  <div class="emptyStateTitle">Nothing waiting here</div>
-                  <div class="emptyStateText">Use the action cards or search above.</div>
-                </div>
-              </section>
-
-              <section class="homeSubpageMetricGrid">
-                <template x-for="metric in homeSubpageMetrics()" :key="'side-metric-' + metric.id">
-                  <div class="homeSubpageMetric">
-                    <strong x-text="metric.value"></strong>
-                    <span x-text="metric.label"></span>
-                    <small x-text="metric.text"></small>
-                  </div>
-                </template>
-              </section>
-            </aside>
-          </div>
-        </section>
-      </section>
-
-      <div class="activityLayout" x-show="false" x-cloak>
-        <section class="activityPanel activityPanel--live">
-          <div class="homeSectionHead compact">
-            <h2 class="title">Live Work</h2>
-            <button class="btn sm" @click="loadQuietPanels()">Refresh</button>
-          </div>
-          <div class="activityWorkList" x-show="activeQueueItems.length">
-            <template x-for="item in activeQueueItems.slice(0, 6)" :key="item.id">
-              <button type="button" class="activityWorkRow" :class="'activityWorkRow--' + (item.status || 'queued')" @click="openQueueItem(item)">
-                <span class="activityWorkProgress"><span :style="'width:' + Math.max(4, Math.min(100, Number(item.progress || 0))) + '%'"></span></span>
-                <span class="activityWorkMain">
-                  <strong x-text="item.title || item.name || 'Download'"></strong>
-                  <small x-text="queueItemSub(item)"></small>
-                </span>
-                <span class="activityWorkStatus" x-text="queueStatusLabel(item.status)"></span>
-              </button>
-            </template>
-          </div>
-          <div class="emptyState compact" x-show="!activeQueueItems.length">
-            <div class="emptyStateTitle">No active work</div>
-            <div class="emptyStateText">Active, stalled, and ready-to-review downloads will show here.</div>
-          </div>
-        </section>
-
-        <section class="activityPanel activityPanel--services">
-          <div class="homeSectionHead compact">
-            <h2 class="title">Service Health</h2>
-            <button class="btn sm" @click="quickAction('settings')">Settings</button>
-          </div>
-          <div class="activityServiceGrid compact" x-show="serviceCards.length">
-            <template x-for="card in serviceCards.slice(0, 6)" :key="card.id">
-              <button type="button" :class="serviceClass(card)" @click="openServiceCard(card)">
-                <span class="activityServiceDot"></span>
-                <span>
-                  <strong x-text="card.name"></strong>
-                  <small x-text="[card.message, card.purpose].filter(Boolean).join(' · ')"></small>
-                </span>
-              </button>
-            </template>
-          </div>
-          <div class="emptyState compact" x-show="!serviceCards.length">
-            <div class="emptyStateTitle">Health checks loading</div>
-            <div class="emptyStateText">Optional services are checked after the page opens.</div>
-          </div>
-        </section>
-      </div>
-
-      <div class="activityLayout" x-show="false" x-cloak>
-        <section class="activityPanel activityPanel--recent">
-          <div class="homeSectionHead compact">
-            <h2 class="title">Recent Activity</h2>
-          </div>
-          <div class="homeRows" x-show="recentActivityItems().length">
-            <template x-for="event in recentActivityItems()" :key="event.id">
-              <button type="button" class="homeRow" @click="openRecentEvent(event)">
-                <span class="homeRowIcon" x-html="eventIconSvg(event.kind)"></span>
-                <span><strong x-text="event.title"></strong><small x-text="[event.message || event.kind, fmtWhen(event.ts)].filter(Boolean).join(' · ')"></small></span>
-              </button>
-            </template>
-          </div>
-          <div class="emptyState compact" x-show="!recentActivityItems().length">
-            <div class="emptyStateTitle">No recent activity</div>
-            <div class="emptyStateText">Completed downloads, e-reader sends, repairs, and changes will appear here.</div>
-          </div>
-        </section>
-
-        <section class="activityPanel activityPanel--requests">
-          <div class="homeSectionHead compact">
-            <div>
-              <h2 class="title">Requests</h2>
-              <p class="hint" x-text="requestCounts().open ? (requestCounts().open + ' open request' + (requestCounts().open === 1 ? '' : 's')) : 'No open requests'"></p>
-            </div>
-          </div>
-          <div class="requestMediaForm compact">
-            <select class="btn" x-model="requestForm.kind">
-              <option value="torrents">Movie / TV</option>
-              <option value="books">Book</option>
-              <option value="audiobooks">Audiobook</option>
-              <option value="music">Music</option>
-            </select>
-            <input x-model="requestForm.title" placeholder="Title" @keydown.enter.prevent="submitMediaRequest()" />
-            <button class="btn primary" @click="submitMediaRequest()" :disabled="requestLoading || !requestForm.title.trim()">
-              <span x-text="requestLoading ? 'Saving…' : 'Save'"></span>
-            </button>
-          </div>
-          <div class="requestStatusTabs" x-show="mediaRequests.length">
-            <template x-for="tab in requestTabs()" :key="tab.id">
-              <button type="button" class="requestStatusTab" :class="{active: requestFilter === tab.id}" @click="requestFilter = tab.id">
-                <span x-text="tab.label"></span>
-                <strong x-text="tab.count"></strong>
-              </button>
-            </template>
-          </div>
-          <div class="homeRows requestMediaList" x-show="filteredRequests().length">
-            <template x-for="req in filteredRequests()" :key="req.id">
-              <div class="homeRow requestMediaRow" :class="'requestMediaRow--' + requestTone(req)" @click="openRequestSheet(req, $event)">
-                <span class="homeRowIcon" x-text="requestIcon(req)"></span>
-                <span>
-                  <strong x-text="req.title"></strong>
-                  <small x-text="requestMeta(req)"></small>
-                </span>
-                <span class="requestMediaActions">
-                  <button type="button" class="btn sm" @click.stop="toggleRequestDetails(req)" x-text="requestDetailsOpen(req) ? 'Less' : 'Details'"></button>
-                  <template x-for="action in requestActions(req).slice(0, 2)" :key="action">
-                    <button type="button" class="btn sm" :class="{primary: action === 'search' || action === 'done'}"
-                            @click.stop="action === 'search' ? openMediaRequest(req) : advanceMediaRequest(req, action)"
-                            x-text="requestActionLabel(action)"></button>
-                  </template>
-                </span>
-                <div class="requestDetailPanel" x-show="requestDetailsOpen(req)" x-cloak>
-                  <div class="requestDetailGrid">
-                    <div><span>Status</span><strong x-text="req.statusLabel || req.status"></strong></div>
-                    <div><span>Requested by</span><strong x-text="req.requestedBy || req.owner || 'Unknown'"></strong></div>
-                    <div x-show="req.queueItemId"><span>Queue</span><strong x-text="[req.queueKind, req.queueItemId].filter(Boolean).join(' · ')"></strong></div>
-                    <div x-show="req.finalTitle || req.finalPath"><span>Completed as</span><strong x-text="req.finalTitle || req.finalPath"></strong></div>
-                  </div>
-                  <p class="requestNotes" x-show="req.notes" x-text="req.notes"></p>
-                  <div class="requestTimeline" x-show="requestTimeline(req).length">
-                    <template x-for="event in requestTimeline(req)" :key="event.ts + event.status">
-                      <div><span x-text="event.label || event.status"></span><small x-text="[event.actor, fmtWhen(event.ts)].filter(Boolean).join(' · ')"></small></div>
-                    </template>
-                  </div>
-                </div>
-              </div>
-            </template>
-          </div>
-          <div class="emptyState compact" x-show="!mediaRequests.length || !filteredRequests().length">
-            <div class="emptyStateTitle">No open requests</div>
-            <div class="emptyStateText">Save a title here when you want to search for it later.</div>
-          </div>
-        </section>
-      </div>
     </div>
+</template>
   </div>
 
-  <div x-show="$store.app.activeTab==='torrent_cinema'" x-data="torrentsView()" @pimedia:auth-changed.window="torrentRecommendations = []; torrentRecommendationsLoading = false" x-init="PiMediaLazyInit($data, 'torrent_cinema'); if (new URLSearchParams(location.search).get('watch') === 'youtube') setTorrentDesktopSection('youtube')"
+  <div x-show="$store.app.activeTab==='torrent_cinema'" x-data="PiMediaPanel(torrentsView())" x-effect="if ($store.app.authed &amp;&amp; $store.app.activeTab === 'torrent_cinema') _panelMounted = true" @pimedia:auth-changed.window="torrentRecommendations = []; torrentRecommendationsLoading = false" x-init="PiMediaLazyInit($data, 'torrent_cinema'); if (new URLSearchParams(location.search).get('watch') === 'youtube') setTorrentDesktopSection('youtube')"
        class="wrap torrentCinemaPage torrentCinemaMobilePage" x-cloak>
-    <section class="torrentCinemaFrame torrent">
+    <template x-if="_panelMounted">
+<section class="torrentCinemaFrame torrent">
       <div class="torrentMobileV2" :data-section="mobileTorrentSection">
         <header class="torrentMobileV2Top">
           <button type="button" class="torrentMobileV2Brand" @click="PiMediaGlass.openSwitcher($el)">
@@ -2100,6 +1629,45 @@
             </template>
             <section class="pmWatch" x-data="pmWatch()" x-init="wInit(); $watch('desktopTorrentSection', v => wSync(v)); $watch('$store.app.offlineMode', offline => { if (!offline) wSync(desktopTorrentSection) }); wSync(desktopTorrentSection)" x-show="!$store.app.offlineMode && (['home','movies','shows'].includes(desktopTorrentSection) && section!=='detail')" x-cloak>
 
+              <dialog class="pmSeriesDialog" x-ref="seriesOptions" aria-labelledby="pmSeriesTitle"
+                      @cancel.prevent="if (!wSeriesBusy) $el.close()" @click.self="if (!wSeriesBusy) $el.close()">
+                <div class="pmSeriesPanel">
+                  <header><h2 id="pmSeriesTitle" x-text="{menu:'Series options',identify:'Re-identify series',confirm:'Use this match?',delete:'Delete this series?'}[wSeriesMode]"></h2>
+                    <button type="button" class="pmWBtn glass" aria-label="Close" :disabled="wSeriesBusy" @click="$refs.seriesOptions.close()">×</button>
+                  </header>
+                  <div class="pmSeriesActions" x-show="wSeriesMode==='menu'">
+                    <button type="button" class="pmWBtn glass" @click="wSeriesMode='identify'">Re-identify series</button>
+                    <button type="button" class="pmWBtn glass pmSeriesDanger" @click="wSeriesMode='delete'">Delete series</button>
+                  </div>
+                  <div x-show="wSeriesMode==='identify'">
+                    <form @submit.prevent="wSeriesSearch()">
+                      <label>Series name<input x-model="wSeriesName" maxlength="200" required></label>
+                      <label>Year (optional)<input x-model="wSeriesYear" maxlength="4" inputmode="numeric"></label>
+                      <button type="submit" class="pmWBtn white" :disabled="wSeriesBusy" x-text="wSeriesBusy ? 'Searching…' : 'Search'"></button>
+                    </form>
+                    <div class="pmSeriesResults">
+                      <template x-for="match in (wSeriesResults || [])" :key="match.id">
+                        <button type="button" class="pmWBtn glass" @click="wSeriesChoice=match; wSeriesMode='confirm'">
+                          <strong x-text="match.name"></strong><small x-text="[match.year, match.provider].filter(Boolean).join(' · ')"></small>
+                          <small x-show="match.overview" x-text="match.overview"></small>
+                        </button>
+                      </template>
+                      <p x-show="wSeriesResults?.length===0">No matching series.</p>
+                    </div>
+                  </div>
+                  <div x-show="wSeriesMode==='confirm'">
+                    <p><strong x-text="wSeriesChoice?.name"></strong> will replace the current title, artwork, and metadata in Jellyfin.</p>
+                    <div class="pmSeriesActions"><button type="button" class="pmWBtn white" @click="wSeriesSubmit()" :disabled="wSeriesBusy" x-text="wSeriesBusy ? 'Updating…' : 'Use this match'"></button>
+                      <button type="button" class="pmWBtn glass" @click="wSeriesError=''; wSeriesMode='identify'" :disabled="wSeriesBusy">Back to matches</button></div>
+                  </div>
+                  <div x-show="wSeriesMode==='delete'">
+                    <p>Delete <strong x-text="wSeriesItem?.title"></strong> and all its episodes from the server for everyone? This can’t be undone.</p>
+                    <div class="pmSeriesActions"><button type="button" class="pmWBtn glass pmSeriesDanger" @click="wSeriesSubmit(true)" :disabled="wSeriesBusy" x-text="wSeriesBusy ? 'Deleting…' : 'Delete series'"></button>
+                      <button type="button" class="pmWBtn glass" @click="$refs.seriesOptions.close()" :disabled="wSeriesBusy">Cancel</button></div>
+                  </div>
+                  <p class="pmSeriesError" role="alert" x-show="wSeriesError" x-text="wSeriesError"></p>
+                </div>
+              </dialog>
               <!-- Title page -->
               <section class="pmWatchTitle" x-show="wTitle" x-cloak>
                 <img class="bd" :src="wTitleItem().backdrop || wTitleItem().poster" alt="" x-show="wTitleItem().backdrop || wTitleItem().poster">
@@ -2120,6 +1688,7 @@
                     <div class="acts">
                       <button type="button" class="pmWBtn white" x-show="wPrimary()" @click="wPlay(wPrimary().item)"><svg viewBox="0 0 24 24" class="fill"><path d="M7 5v14l11-7z"/></svg><span x-text="wPrimary()?.label"></span></button>
                       <button type="button" class="pmWBtn glass" x-show="wTitleItem().type === 'movie' && wTitleItem().position_seconds" @click="wPlay(wTitleItem(), 0)"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"/></svg>From the start</button>
+                      <button type="button" class="pmWBtn glass" x-show="wTitleItem().type === 'series' && $store.app.canManageSeries" @click="wSeriesOpen()" aria-label="Series options">⋯</button>
                       <button type="button" class="pmWBtn glass" @click="wToggleFavorite(wTitleItem())"><svg viewBox="0 0 24 24"><path x-show="!wTitleItem().favorite" d="M12 5v14M5 12h14"/><path x-show="wTitleItem().favorite" d="M5 12l5 5 9-10"/></svg>My list</button>
                       <button type="button" class="pmWBtn glass" x-show="wTitleItem().type === 'movie'" @click="wTogglePlayed(wTitleItem())" x-text="wTitleItem().played ? 'Mark unwatched' : 'Mark watched'"></button>
                       <button type="button" class="pmWBtn glass" x-show="wTitleItem().type === 'movie'" :disabled="!!wOfflineBusy[wTitleItem().id]" @click="wDownload(wTitleItem())" :title="wIsOffline(wTitleItem()) ? 'Saved on this device. Open Offline to watch it.' : 'Save a playable copy on this device'"><svg viewBox="0 0 24 24"><path x-show="!wIsOffline(wTitleItem())" d="M12 4v11m-4-4 4 4 4-4M5 20h14"/><path x-show="wIsOffline(wTitleItem())" d="M5 12l5 5 9-10"/></svg><span x-text="wOfflineLabel(wTitleItem())"></span></button>
@@ -2203,7 +1772,7 @@
                     </section>
                   </template>
                 </div>
-                <div class="pmWState" x-show="wHomeLoading && !wHome"><span class="spinner"></span> Loading your library…</div>
+                <div class="atrium-loading wide" x-show="wHomeLoading && !wHome" x-cloak role="status" aria-label="Loading Watch library"><template x-for="n in 4" :key="n"><span aria-hidden="true"><i></i><b></b></span></template></div>
                 <div class="pmWState" x-show="wHomeError"><b>Your library didn't load</b><p x-text="wHomeError"></p><button type="button" class="pmWBtn glass" @click="wLoadHome(true)">Try again</button></div>
                 <div class="pmWState" x-show="wHome && wHome.configured === false"><b>Jellyfin isn't connected</b><p>Ask an admin to add the Jellyfin address and API key in Settings.</p></div>
                 <div class="pmWState" x-show="wHome && wHome.configured !== false && !wRows().length && !wBillboard()"><b>Nothing here yet</b><p>Find something new and it will appear here once it's downloaded.</p><button type="button" class="pmWBtn glass" @click="setTorrentDesktopSection('discover')">Find something new</button></div>
@@ -2222,7 +1791,7 @@
                     <button type="button" class="pmCard poster" @click="wOpenTitle(it)" :aria-label="it.title"><span class="art"><img :src="it.poster" alt="" loading="lazy"><i class="pb" x-show="it.progress_pct"><b :style="'width:' + it.progress_pct + '%'"></b></i><span class="seen" x-show="it.played"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></span></span><b x-text="it.title"></b><small x-text="[it.year, it.type === 'series' ? (it.unplayed_count ? it.unplayed_count + ' unwatched' : 'Series') : runtimeLabel(it.runtime_seconds)].filter(Boolean).join(' · ')"></small></button>
                   </template>
                 </div>
-                <div class="pmWState" x-show="wGridLoading && !wGrid.length"><span class="spinner"></span> Loading…</div>
+                <div class="atrium-loading posters" x-show="wGridLoading && !wGrid.length" x-cloak role="status" aria-label="Loading titles"><template x-for="n in 6" :key="n"><span aria-hidden="true"><i></i><b></b></span></template></div>
                 <div class="pmWState" x-show="!wGridLoading && !wGrid.length"><b x-text="wGridQuery ? 'No matches' : 'Nothing here yet'"></b><p x-text="wGridQuery ? 'Try a different title.' : 'Titles appear here once they are in Jellyfin.'"></p></div>
                 <button type="button" class="pmWBtn glass pmWMore" x-show="wGrid.length && wGrid.length < wGridTotal" @click="wLoadGrid(true)" :disabled="wGridLoading">Load more</button>
               </div>
@@ -2330,12 +1899,14 @@
       </section>
 
     </section>
+</template>
   </div>
 
 
-  <div x-show="$store.app.activeTab==='music_cinema'" x-data="musicCinemaView()" @pimedia:library-refreshed.window="if ($event.detail==='music' &amp;&amp; $store.app.activeTab==='music_cinema') { loadLibrary(true); loadPlaylists(true) }" x-init="PiMediaLazyInit($data, 'music_cinema')"
+  <div x-show="$store.app.activeTab==='music_cinema'" x-data="PiMediaPanel(musicCinemaView())" x-effect="if ($store.app.authed &amp;&amp; $store.app.activeTab === 'music_cinema') _panelMounted = true" @pimedia:library-refreshed.window="if ($event.detail==='music' &amp;&amp; $store.app.activeTab==='music_cinema') { loadLibrary(true); loadPlaylists(true) }" x-init="PiMediaLazyInit($data, 'music_cinema')"
        class="wrap torrentCinemaPage musicCinemaPage" x-cloak>
-    <section class="torrentCinemaFrame music">
+    <template x-if="_panelMounted">
+<section class="torrentCinemaFrame music">
       <section class="musicMobileV2"
                @pimedia:music-player-open.window="if(window.matchMedia('(max-width:760px)').matches) mobilePlayerOpen=true; else desktopPlayerOpen=true"
                @keydown.escape.window="if(mobileAppSwitcherOpen) mobileAppSwitcherOpen=false; else if(mobileSourceOpen) mobileSourceOpen=false; else if(mobileRepairOpen) mobileRepairOpen=false; else if(mobileQueueSelected) mobileQueueSelected=null; else if(mobilePlayerOpen) mobilePlayerOpen=false">
@@ -2396,7 +1967,7 @@
               <div class="musicMobileV2SectionHead"><div><small>For you</small><h3>Missing from your library</h3></div><button type="button" @click="refreshRecommendations()">Refresh</button></div>
               <div class="musicMobileV2Rail" x-show="recommendationItems().length">
                 <template x-for="(item,index) in recommendationItems().slice(0,8)" :key="'mobile-rec-'+itemKey(item)+'-'+index">
-                  <button type="button" class="musicMobileV2Album" @click="openRecommendation(item)"><span class="musicMobileV2Art musicMobileV2AlbumArt" :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span><strong x-text="itemTitle(item)"></strong><small x-text="itemArtist(item) || recommendationStatusLabel(item)"></small></button>
+                  <button type="button" class="musicMobileV2Album" @click="openRecommendation(item)"><span class="musicMobileV2Art musicMobileV2AlbumArt" :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span><strong x-text="displayItemTitle(item)"></strong><small x-text="itemArtist(item) || recommendationStatusLabel(item)"></small></button>
                 </template>
               </div>
               <div class="musicMobileV2Empty" x-show="recommendationsLoading">Finding recommendations…</div>
@@ -2405,7 +1976,7 @@
               <div class="musicMobileV2SectionHead"><div><small>Discover</small><h3>Listen again</h3></div><button type="button" @click="setSection('library')">Library</button></div>
               <div class="musicMobileV2Rows">
                 <template x-for="(item,index) in defaultSuggestions().slice(0,4)" :key="'mobile-again-'+itemKey(item)+'-'+index">
-                  <button type="button" class="musicMobileV2Track" @contextmenu.prevent="openSongMenu(item,$event,index)" @pointerdown="songMenuHoldStart($event,item,index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()) openRecommendation(item)"><span class="musicMobileV2Art musicMobileV2RowArt" :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span><span class="musicMobileV2RowCopy"><strong x-text="itemTitle(item)"></strong><small x-text="itemSubtitle(item) || 'Music recommendation'"></small></span><span class="musicMobileV2RowAction" role="button" tabindex="0" aria-label="Song options" @pointerdown.stop @click.stop="openSongMenu(item,$event,index)" @keydown.enter.stop.prevent="openSongMenu(item,$event,index)">•••</span></button>
+                  <button type="button" class="musicMobileV2Track" @contextmenu.prevent="openSongMenu(item,$event,index)" @pointerdown="songMenuHoldStart($event,item,index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()) openRecommendation(item)"><span class="musicMobileV2Art musicMobileV2RowArt" :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span><span class="musicMobileV2RowCopy"><strong x-text="displayItemTitle(item)"></strong><small x-text="itemSubtitle(item) || 'Music recommendation'"></small></span><span class="musicMobileV2RowAction" role="button" tabindex="0" aria-label="Song options" @pointerdown.stop @click.stop="openSongMenu(item,$event,index)" @keydown.enter.stop.prevent="openSongMenu(item,$event,index)">•••</span></button>
                 </template>
               </div>
             </section>
@@ -2431,25 +2002,34 @@
                 <div><span class="musicMobileV2Eyebrow">Your collection</span><h2>Ready to play.</h2><p>Browse first. File actions stay inside each song.</p></div>
                 <div class="musicMobileV2LibraryStats"><span><strong x-text="libraryItems.length"></strong><small>Songs</small></span><span><strong x-text="playlistCount ?? playlistItems.length"></strong><small>Lists</small></span></div>
               </div>
+              <button type="button" class="gsBtn" x-show="!$store.app.offlineMode" @click="setSection('repair')">Review library issues</button>
               <div class="musicMobileV2Filters"><template x-for="mode in ['songs','albums','artists','playlists','offline']" :key="mode"><button type="button" :class="{active:mobileLibraryMode===mode}" @click="mobileSetLibraryMode(mode)" x-text="mode.charAt(0).toUpperCase()+mode.slice(1)"></button></template></div>
               <button class="musicMobileV2CollectionBack" type="button" x-show="mobileLibraryHeading" @click="mobileClearLibraryCollection()">← <span x-text="mobileLibraryHeading"></span></button>
               <article class="musicMobileV2PlaylistPrivacy" x-show="mobileLibraryMode==='playlists' && mobileLibraryHeading && playlistSelected?.id"><span><small>Playlist visibility</small><strong x-text="playlistSelected?.public ? 'Public playlist' : 'Private playlist'"></strong><em x-text="playlistSelected?.public ? 'Everyone in Navidrome can find it.' : 'Only you can find and edit it.'"></em></span><button class="musicMobileV2PrivacyToggle" type="button" :class="{active:playlistSelected?.public}" @click="togglePlaylistVisibility()" :disabled="!playlistCanEdit() || playlistSaving" :aria-pressed="!!playlistSelected?.public"><i></i></button></article>
+              <div class="gsTools" x-show="mobileLibraryHeading && playlistSelected?.public && !playlistCanEdit() && !$store.app.offlineMode" x-cloak><p>Keep these songs in your library using the existing audio files.</p><button type="button" class="gsBtn is-lens" @click="saveSharedPlaylistSongs()" :disabled="playlistSaveBusy" x-text="playlistSaveBusy ? 'Adding…' : 'Add songs to my library'"></button><p role="status" x-show="playlistSaveStatus" x-text="playlistSaveStatus"></p></div>
               <label class="musicMobileV2LibrarySearch" x-show="mobileLibraryMode==='songs' && !mobileLibraryHeading"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg><input type="search" x-model="libraryFilter" @input="resetLibraryWindow()" placeholder="Search your songs, artists or albums" autocomplete="off"/><button type="button" x-show="libraryFilter" @click="libraryFilter=''; resetLibraryWindow()" aria-label="Clear library search">×</button></label>
 
+              <button type="button" class="gsBtn" x-show="mobileLibraryMode==='songs'" :aria-pressed="libraryFavoritesOnly" @click="libraryFavoritesOnly=!libraryFavoritesOnly;resetLibraryWindow()" x-text="libraryFavoritesOnly ? '♥ Favourites only' : '♡ Show favourites'"></button>
               <div class="musicMobileV2Rows" x-show="mobileLibraryMode==='songs'">
                 <template x-for="(item,index) in visibleLibraryItems()" :key="'mobile-library-'+itemKey(item)+'-'+index">
-                  <button type="button" class="musicMobileV2Track" @contextmenu.prevent="openSongMenu(item,$event,index)" @pointerdown="warmLibraryTrack(item);songMenuHoldStart($event,item,index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()) selectLibrary(item)"><span class="musicMobileV2Art musicMobileV2RowArt" :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span><span class="musicMobileV2RowCopy"><strong x-text="itemTitle(item)"></strong><small x-text="itemSubtitle(item) || itemPath(item)"></small></span><span class="musicMobileV2RowAction" @pointerdown.stop="warmLibraryTrack(item)" @click.stop="previewLibraryFile(item)" x-text="libraryPreviewState(item)==='playing' ? 'Ⅱ' : '▶'"></span></button>
+                  <button type="button" class="musicMobileV2Track" @contextmenu.prevent="openSongMenu(item,$event,index)" @pointerdown="warmLibraryTrack(item);songMenuHoldStart($event,item,index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()) selectLibrary(item)"><span class="musicMobileV2Art musicMobileV2RowArt" :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span><span class="musicMobileV2RowCopy"><strong x-text="displayItemTitle(item)"></strong><small x-text="itemSubtitle(item) || itemPath(item)"></small></span><span class="musicMobileV2RowAction" @pointerdown.stop="warmLibraryTrack(item)" @click.stop="previewLibraryFile(item)" x-text="libraryPreviewState(item)==='playing' ? 'Ⅱ' : '▶'"></span></button>
                 </template>
               </div>
               <div class="musicMobileV2Rows" x-show="!['songs','offline'].includes(mobileLibraryMode) && !mobileLibraryHeading">
                 <template x-for="row in mobileLibraryCollections()" :key="row.key"><button type="button" class="musicMobileV2Track" @click="mobileOpenLibraryCollection(row)"><span class="musicMobileV2Art musicMobileV2RowArt musicMobileV2CollectionArt" :style="row.kind==='playlist' ? playlistCoverStyle(row.item || {}) : coverStyle(row.item || {})"></span><span class="musicMobileV2RowCopy"><strong x-text="row.label"></strong><small x-text="row.sub"></small></span><span class="musicMobileV2RowAction">›</span></button></template>
               </div>
               <div class="musicMobileV2Rows" x-show="mobileLibraryMode==='offline'">
-                <template x-for="(item,index) in offlineMusicItems" :key="'mobile-offline-music-'+item.id"><button type="button" class="musicMobileV2Track" @click="previewLibraryFile(item)"><span class="musicMobileV2Art musicMobileV2RowArt" :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span><span class="musicMobileV2RowCopy"><strong x-text="itemTitle(item)"></strong><small x-text="itemSubtitle(item) || 'Saved on this device'"></small></span><span class="musicMobileV2Chip is-green" x-text="libraryPreviewState(item)==='playing' ? 'Playing' : 'Offline'"></span></button></template>
+                <template x-for="(item,index) in offlineMusicItems" :key="'mobile-offline-music-'+item.id"><button type="button" class="musicMobileV2Track" @click="previewLibraryFile(item)"><span class="musicMobileV2Art musicMobileV2RowArt" :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span><span class="musicMobileV2RowCopy"><strong x-text="displayItemTitle(item)"></strong><small x-text="itemSubtitle(item) || 'Saved on this device'"></small></span><span class="musicMobileV2Chip is-green" x-text="libraryPreviewState(item)==='playing' ? 'Playing' : 'Offline'"></span></button></template>
               </div>
               <div class="musicMobileV2Rows" x-show="mobileLibraryHeading && playlistSelected?.id">
-                <template x-for="(track,index) in (playlistSelected?.tracks || [])" :key="'mobile-playlist-track-'+index+'-'+itemTitle(track)"><button type="button" class="musicMobileV2Track" @contextmenu.prevent="openSongMenu(track,$event,index)" @pointerdown="warmLibraryTrack(track);songMenuHoldStart($event,track,index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()) playPlaylistTrack(track,index)"><span class="musicMobileV2Art musicMobileV2RowArt" :style="coverStyle(track)" x-effect="observeMusicArtwork($el, track)"></span><span class="musicMobileV2RowCopy"><strong x-text="itemTitle(track)"></strong><small x-text="itemSubtitle(track)"></small></span><span class="musicMobileV2RowAction" x-text="playlistTrackPreviewState(track,index)==='playing' ? 'Ⅱ' : '•••'"></span></button></template>
+                <template x-for="(track,index) in (playlistSelected?.tracks || [])" :key="'mobile-playlist-track-'+index+'-'+itemTitle(track)"><button type="button" class="musicMobileV2Track" @contextmenu.prevent="openSongMenu(track,$event,index)" @pointerdown="warmLibraryTrack(track);songMenuHoldStart($event,track,index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()) playPlaylistTrack(track,index)"><span class="musicMobileV2Art musicMobileV2RowArt" :style="coverStyle(track)" x-effect="observeMusicArtwork($el, track)"></span><span class="musicMobileV2RowCopy"><strong x-text="displayItemTitle(track)"></strong><small x-text="itemSubtitle(track)"></small></span><span class="musicMobileV2RowAction" x-text="playlistTrackPreviewState(track,index)==='playing' ? 'Ⅱ' : '•••'"></span></button></template>
               </div>
+              <section class="gsTools" x-show="mobileLibraryHeading && playlistSelected?.id && !$store.app.offlineMode" x-cloak>
+                <header class="gsToolsHead"><span><strong>Suggested songs</strong><small x-text="playlistRecommendationStatus || 'Pick songs to add, or preview them first'"></small></span><button type="button" class="gsBtn" @click="loadPlaylistRecommendations(true)" :disabled="playlistRecommendationLoading" x-text="playlistRecommendationLoading ? 'Finding…' : 'Refresh'"></button></header>
+                <button type="button" class="gsBtn is-lens" x-show="!(playlistSelected?.tracks || []).length" @click="loadPlaylistRecommendations(true)">Find songs for this playlist</button>
+                <div class="gsPickerList is-static"><template x-for="item in playlistRecommendations" :key="'mobile-rec-' + itemKey(item)"><div class="atriumRecRow"><button type="button" @click="openPlaylistRecommendation(item)"><span :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span><b><strong x-text="displayItemTitle(item)"></strong><small x-text="[itemArtist(item),item.reason].filter(Boolean).join(' · ')"></small></b></button><button type="button" @click="previewPlaylistRecommendation(item)" aria-label="Preview song">▶</button><button type="button" x-show="playlistCanEdit()" @click="togglePlaylistRecommendation(item)" :aria-pressed="!!playlistRecommendationSelected[itemKey(item)]" x-text="playlistRecommendationSelected[itemKey(item)] ? '✓' : '+'"></button><button type="button" x-show="!isInNavidrome(item)" @click="openPlaylistRecommendation(item)">Find</button></div></template></div>
+                <button type="button" class="gsBtn is-lens" x-show="playlistCanEdit() && Object.values(playlistRecommendationSelected).some(Boolean)" @click="addSelectedPlaylistRecommendations()" :disabled="playlistRecommendationBusy" x-text="playlistRecommendationBusy ? 'Adding…' : 'Add selected songs'"></button>
+              </section>
               <div class="musicMobileV2Empty" x-show="(mobileLibraryMode==='songs' && libraryLoading && !visibleLibraryItems().length) || (mobileLibraryMode==='playlists' && playlistLoading && !playlistItems.length)">Loading your private music library…</div>
               <div class="musicMobileV2Empty" x-show="!libraryLoading && mobileLibraryMode==='songs' && !visibleLibraryItems().length">No songs match this view.</div>
               <div class="musicMobileV2Empty" x-show="mobileLibraryMode==='offline' && !offlineMusicItems.length" x-text="offlineMusicStatus || 'No songs downloaded to this device yet.'"></div>
@@ -2468,9 +2048,10 @@
             </section>
 
             <section x-show="section==='repair'" x-cloak>
+              <button type="button" class="musicMobileV2CollectionBack" @click="setSection('library')">← Library</button>
               <div class="musicMobileV2Hero"><span class="musicMobileV2Eyebrow">Exception inbox</span><h2>Fix the uncertain ones.</h2><p>Normal imports stay out of this view. Review duplicates, missing artwork and weak metadata here.</p></div>
               <div class="musicMobileV2SectionHead"><div><small>Needs review</small><h3 x-text="repairItems.length+' library issue'+(repairItems.length===1?'':'s')"></h3></div><button type="button" @click="refreshRepair()">Scan</button></div>
-              <div class="musicMobileV2Issues"><template x-for="(item,index) in repairItems" :key="'mobile-repair-'+(item.id || index)"><article class="musicMobileV2Issue" @click="mobileOpenRepair(item)"><span class="musicMobileV2Art musicMobileV2RowArt" :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span><span class="musicMobileV2RowCopy"><strong x-text="itemTitle(item)"></strong><small x-text="repairMeta(item) || 'Metadata needs review'"></small></span><button type="button">Review</button></article></template></div>
+              <div class="musicMobileV2Issues"><template x-for="(item,index) in repairItems" :key="'mobile-repair-'+(item.id || index)"><article class="musicMobileV2Issue" @click="mobileOpenRepair(item)"><span class="musicMobileV2Art musicMobileV2RowArt" :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span><span class="musicMobileV2RowCopy"><strong x-text="displayItemTitle(item)"></strong><small x-text="repairMeta(item) || 'Metadata needs review'"></small></span><button type="button">Review</button></article></template></div>
               <div class="musicMobileV2Empty" x-show="repairLoading">Scanning music metadata and artwork…</div>
               <div class="musicMobileV2Empty" x-show="!repairLoading && !repairItems.length">Your library looks healthy. Only items needing a decision will appear here.</div>
               <div class="musicMobileV2SectionHead"><div><small>Automatic care</small><h3>Library health</h3></div></div>
@@ -2482,8 +2063,8 @@
         <section class="musicMobileV2Detail" x-show="section==='detail'" x-cloak>
           <header class="musicMobileV2DetailTop"><button type="button" @click="goBackSection() || setSection('discover')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Back</button><button type="button" @click="mobileOpenSources()">Sources</button></header>
           <span class="musicMobileV2Art musicMobileV2DetailArt" :style="coverStyle(selected || {})" x-effect="observeMusicArtwork($el, selected || {})"></span>
-          <div class="musicMobileV2DetailCopy"><span class="musicMobileV2Chip" x-text="selectedKind()"></span><h2 x-text="selectedTitle()"></h2><p x-text="selectedMeta()"></p></div>
-          <template x-if="isArtistDetail()"><div><div class="musicMobileV2SectionHead"><div><small>Track list</small><h3>Choose a song</h3></div></div><div class="musicMobileV2Rows"><template x-for="(track,index) in detailTracks" :key="'mobile-artist-track-'+index"><button type="button" class="musicMobileV2Track" @click="openSongFromArtist(track)"><span class="musicMobileV2Art musicMobileV2RowArt" :style="coverStyle(track)" x-effect="observeMusicArtwork($el, track)"></span><span class="musicMobileV2RowCopy"><strong x-text="itemTitle(track)"></strong><small x-text="itemSubtitle(track)"></small></span><span class="musicMobileV2RowAction">›</span></button></template></div></div></template>
+          <div class="musicMobileV2DetailCopy"><span class="musicMobileV2Chip" x-text="selectedKind()"></span><h2 x-text="displayItemTitle(selected) || selectedTitle()"></h2><p x-text="selectedMeta()"></p></div>
+          <template x-if="isArtistDetail()"><div><div class="musicMobileV2SectionHead"><div><small>Track list</small><h3>Choose a song</h3></div></div><div class="musicMobileV2Rows"><template x-for="(track,index) in detailTracks" :key="'mobile-artist-track-'+index"><button type="button" class="musicMobileV2Track" @click="openSongFromArtist(track)"><span class="musicMobileV2Art musicMobileV2RowArt" :style="coverStyle(track)" x-effect="observeMusicArtwork($el, track)"></span><span class="musicMobileV2RowCopy"><strong x-text="displayItemTitle(track)"></strong><small x-text="itemSubtitle(track)"></small></span><span class="musicMobileV2RowAction">›</span></button></template></div></div></template>
           <template x-if="!isArtistDetail()"><section class="musicMobileV2SourceBox"><header><div><h3 x-text="recommendedSource() ? 'Recommended source' : 'Finding a source'"></h3><p x-text="recommendedSource() ? resultMeta(recommendedSource()) : sourceStatus"></p></div><span class="musicMobileV2Chip is-green" x-show="recommendedSource()">Best</span></header><div class="musicMobileV2Actions"><button type="button" @click="mobileOpenSources()">Change source</button><button type="button" class="primary" :disabled="!recommendedSource()" @click="mobileImportSource(recommendedSource())">Import</button></div></section></template>
           <div class="musicMobileV2Empty" x-show="sourceLoading" x-text="sourceStatus || 'Checking music providers…'"></div>
           <div class="musicMobileV2DetailActions" x-show="!isArtistDetail()"><button type="button" @click="mobileOpenSources()">•••</button><button type="button" class="primary" :disabled="!previewSource()" @click="toggleSourcePreview(previewSource())" x-text="sourcePreviewLabel(previewSource())"></button><button type="button" @click="mobileImportSource(recommendedSource())">＋</button></div>
@@ -2548,13 +2129,14 @@
         </nav>
       </section>
 
-      <section class="musicDesktopV2" @keydown.escape.window="if(desktopAppSwitcherOpen) desktopAppSwitcherOpen=false; else if(desktopPlayerOpen) desktopPlayerOpen=false">
+      <section class="musicDesktopV2" @keydown.escape.window="if(!$store.jam.open) { if(desktopAppSwitcherOpen) desktopAppSwitcherOpen=false; else if(desktopPlayerOpen) desktopPlayerOpen=false; }">
         <aside class="musicDesktopV2Side">
           <button class="musicDesktopV2Brand" type="button" @click="PiMediaGlass.openSwitcher($el)"><span><img src="/img/atrium-logo.png?v=690" alt=""></span><b><strong>Atrium</strong><small>MUSIC</small></b></button>
           <small class="musicDesktopV2SideLabel">Your music</small>
           <nav class="musicDesktopV2Nav">
             <button x-show="!$store.app.offlineMode" type="button" :class="{active:section==='discover'||section==='detail'}" @click="setSection('discover')"><span><svg viewBox="0 0 24 24"><path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7Z"/></svg></span><b><strong>Home</strong><small>Made for you</small></b></button>
             <button type="button" :class="{active:section==='library'||section==='playlists'}" @click="setSection('library')"><span><svg viewBox="0 0 24 24"><path d="M4 5h4v14H4ZM10 5h4v14h-4ZM16 5l3-1 3 14-3 1Z"/></svg></span><b><strong>Library</strong><small>Songs, albums &amp; playlists</small></b></button>
+            <button type="button" :class="{active:section==='podcasts'}" @click="setSection('podcasts')"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></svg></span><b><strong>Podcasts</strong></b></button>
           </nav>
           <footer class="musicDesktopV2SideFoot">
             <section><span><i></i><strong x-text="$store.app.offlineMode ? 'Downloaded music' : 'Navidrome connected'"></strong></span><small x-text="musicLibraryRows().length+' songs ready to play'"></small></section>
@@ -2564,13 +2146,139 @@
 
         <div class="musicDesktopV2Workspace">
           <header class="musicDesktopV2Top">
-            <span><small>Atrium / Music</small><strong x-text="({discover:'Home',detail:'Home',search:'Search',library:'Library',playlists:'Library',repair:'Repair'})[section]||($store.app.offlineMode ? 'Library' : 'Music')"></strong></span>
-            <div class="musicDesktopV2Global" x-show="!$store.app.offlineMode" @click.outside="if(suggestionsOwner==='desktop-top'){suggestionsOpen=false;suggestionsOwner=''}"><form @submit.prevent="mobileSubmitSearch()"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input x-model="query" @focus="focusSearch('desktop-top')" @input="scheduleSuggestions('desktop-top')" placeholder="Search artist, album or song"/><button type="submit" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg></button></form><div x-show="suggestionsOpen && suggestionsOwner==='desktop-top' && query.trim().length>=2" x-cloak><template x-for="(item,index) in suggestions.slice(0,6)" :key="'desktop-suggestion-'+suggestionRowKey(item,index)"><button type="button" @click="openSeed(item); suggestionsOpen=false;suggestionsOwner=''"><span :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span><b><strong x-text="itemTitle(item)"></strong><small x-text="itemSubtitle(item)"></small></b><i x-text="item.type||'music'"></i></button></template><p x-show="suggestionsLoading">Finding music…</p></div></div>
+            <span><small>Atrium / Music</small><strong x-text="({discover:'Home',detail:'Home',search:'Search',library:'Library',playlists:'Library',repair:'Repair',podcasts:'Podcasts'})[section]||($store.app.offlineMode ? 'Library' : 'Music')"></strong></span>
+            <div class="musicDesktopV2Global" x-show="!$store.app.offlineMode" @click.outside="if(suggestionsOwner==='desktop-top'){suggestionsOpen=false;suggestionsOwner=''}"><form @submit.prevent="section==='podcasts' ? podcast.search() : mobileSubmitSearch()"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><template x-if="section==='podcasts'"><input x-model="podcast.query" maxlength="120" placeholder="Search podcasts" aria-label="Search podcasts"/></template><template x-if="section!=='podcasts'"><input x-model="query" @focus="focusSearch('desktop-top')" @input="scheduleSuggestions('desktop-top')" placeholder="Search artist, album or song"/></template><button type="submit" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg></button></form><div x-show="section!=='podcasts' && suggestionsOpen && suggestionsOwner==='desktop-top' && query.trim().length>=2" x-cloak><template x-for="(item,index) in suggestions.slice(0,6)" :key="'desktop-suggestion-'+suggestionRowKey(item,index)"><button type="button" @click="openSeed(item); suggestionsOpen=false;suggestionsOwner=''"><span :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span><b><strong x-text="displayItemTitle(item)"></strong><small x-text="itemSubtitle(item)"></small></b><i x-text="item.type||'music'"></i></button></template><p x-show="suggestionsLoading">Finding music…</p></div></div>
             <nav><button type="button" @click="PiMediaGlass.openSwitcher($el)" title="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="$store.app.showTab('queue')" title="Downloads"><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14"/></svg><i x-show="queueCount()" x-text="queueCount()"></i></button><button type="button" @click="$store.app.openSettingsSection('music')" title="Music settings"><svg viewBox="0 0 24 24"><path d="M9.5 3.8 10 2h4l.5 1.8 1.7.7 1.8-.9 2.8 2.8-.9 1.8.7 1.7 1.9.6v4l-1.9.5-.7 1.7.9 1.8-2.8 2.8-1.8-.9-1.7.7L14 22h-4l-.5-1.9-1.7-.7-1.8.9-2.8-2.8.9-1.8-.7-1.7-1.9-.5v-4l1.9-.6.7-1.7-.9-1.8L6 3.6l1.8.9Z"/><circle cx="12" cy="12" r="3"/></svg></button></nav>
           </header>
 
-          <main class="musicDesktopV2Page" :class="{pmAlbumOpen: !!musicAlbum}">
+          <main class="musicDesktopV2Page">
 
+            <section x-show="section==='podcasts'" x-cloak>
+              <div x-data="{ get p() { return podcast }, init() { const sync = () => { if (this.section === 'podcasts') this.p.mountShows(this.$refs.podcastMore); else this.p.unmountShows() }; this.$watch('section', sync); this.$watch('$store.app.offlineMode', () => { if (this.section === 'podcasts') sync() }); this.$watch('$store.app.user', () => { this.p.resetAccount(); if (this.section === 'podcasts' && this.$store.app.user) sync() }); sync() }, destroy() { this.p.unmountShows(); this.p.resetAccount() } }"
+                   @pimedia:offline-downloads-changed.window="if($event.detail?.kind==='podcast' && section==='podcasts') p.refreshDownloads().catch(() => {})">
+                <nav class="podcastTabs" aria-label="Podcast sections" x-show="!p.show">
+                  <button type="button" x-show="!$store.app.offlineMode" :aria-current="p.tab==='shows' ? 'page' : null" @click="p.search(true)">Top shows</button>
+                  <button type="button" x-show="!$store.app.offlineMode" :aria-current="p.tab==='library' ? 'page' : null" @click="p.openLibrary()">Library</button>
+                  <button type="button" :aria-current="p.tab==='downloads' ? 'page' : null" @click="p.openDownloads()">Downloaded</button>
+                </nav>
+                <h2 class="podcastSearchTitle" x-show="!p.show && p.tab==='shows' && p.lastQuery">Search results</h2>
+                <template x-teleport="body">
+                  <div class="podcastEpisodeMenu" id="podcast-episode-menu" x-show="p.episodeMenu" x-cloak
+                       role="group" aria-label="Episode actions"
+                       @click.window="if(p.episodeMenu && !$event.target.closest('.podcastEpisodeMenu, .podcastEpisodeMore')) p.closeEpisodeMenu()"
+                       @keydown.escape.stop.prevent="p.closeEpisodeMenu(true)" @resize.window="p.closeEpisodeMenu()" @app-tab-change.window="p.closeEpisodeMenu()">
+                    <button type="button" x-show="!$store.app.offlineMode" :disabled="p.saving" @click="p.runEpisodeAction('saved')">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg>
+                      <span x-text="p.library.saved[p.episodeMenu?.key] ? 'Remove from Saved' : 'Save episode'"></span>
+                    </button>
+                    <button type="button" x-show="!$store.app.offlineMode" :disabled="p.saving" @click="p.runEpisodeAction('favorites')">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20 4.8 13A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7.2 6z"/></svg>
+                      <span x-text="p.library.favorites[p.episodeMenu?.key] ? 'Remove from Favorites' : 'Favorite'"></span>
+                    </button>
+                    <button type="button" :disabled="!!p.transfer" @click="p.runEpisodeAction('download')">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4-4 4 4 4-4M5 16v4h14v-4"/></svg>
+                      <span x-text="p.transfer && p.transfer===p.episodeMenu?.key ? 'Downloading…' : p.isDownloaded(p.episodeMenu?.show, p.episodeMenu?.episode) ? 'Remove download' : 'Download episode'"></span>
+                    </button>
+                  </div>
+                </template>
+                <p role="status" x-show="p.loading && (!p.show || !p.episodes.length)">Loading podcasts…</p>
+                <p role="alert" x-show="p.error" x-text="p.error"></p>
+
+                <div x-show="!p.show && !p.showingLibrary && !p.showingDownloads && !$store.app.offlineMode">
+                  <p x-show="!p.loading && !p.error && !p.shows.length">No podcasts found.</p>
+                  <div class="musicDesktopV2AlbumGrid podcastCoverGrid">
+                    <template x-for="show in p.shows.slice(0,p.visibleCount)" :key="show.id">
+                      <button type="button" @click="p.openShow(show)">
+                        <span><img :src="show.artwork || null" loading="lazy" decoding="async" alt=""></span>
+                        <strong x-text="show.title"></strong><small x-text="show.author"></small>
+                      </button>
+                    </template>
+                  </div>
+                  <div x-ref="podcastMore" x-show="p.shows.length > p.visibleCount" class="podcastMoreShows">
+                    <button class="btn" type="button" @click="p.visibleCount+=24">Load more shows</button>
+                  </div>
+                </div>
+
+                <div x-show="p.showingLibrary && !p.show && !$store.app.offlineMode">
+                  <p x-show="!p.loading && !Object.keys(p.library.following).length && !Object.keys(p.library.saved).length && !Object.keys(p.library.favorites).length">Follow shows or save episodes to start your library.</p>
+                  <div x-show="Object.keys(p.library.following).length">
+                    <h2>Following</h2>
+                    <div class="musicDesktopV2AlbumGrid podcastCoverGrid">
+                      <template x-for="entry in Object.values(p.library.following)" :key="entry.show.id">
+                        <button type="button" @click="p.openShow(entry.show)">
+                          <span><img :src="podcastArtwork(entry.show) || null" loading="lazy" decoding="async" alt=""></span>
+                          <strong x-text="entry.show.title"></strong><small x-text="entry.show.author"></small>
+                        </button>
+                      </template>
+                    </div>
+                  </div>
+                  <template x-for="collection in ['saved','favorites']" :key="collection">
+                    <div x-show="Object.keys(p.library[collection]).length">
+                      <h2 x-text="collection === 'saved' ? 'Saved episodes' : 'Favorites'"></h2>
+                      <div class="musicDesktopV2Tracks podcastEpisodeTracks">
+                        <template x-for="(entry, index) in Object.values(p.library[collection])" :key="entry.show.id + ':' + entry.episode.id">
+                          <div class="podcastTrack">
+                            <button class="podcastTrackPlay" type="button" @click="playPodcastEpisode(entry.show, entry.episode, Object.values(p.library[collection]))">
+                              <i x-text="index+1"></i><span><img :src="podcastArtwork(entry.show, entry.episode) || null" loading="lazy" alt=""></span>
+                              <b><strong x-text="entry.episode.title"></strong><small x-text="entry.show.title"></small></b>
+                              <small x-text="podcastEpisodeMeta(entry.episode)"></small>
+                            </button>
+                            <button type="button" class="podcastEpisodeMore" aria-label="Episode options" aria-controls="podcast-episode-menu"
+                                    :aria-expanded="p.episodeMenu?.anchor===$el" @click.stop="p.openEpisodeMenu($el, entry.show, entry.episode)">
+                              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+                            </button>
+                          </div>
+                        </template>
+                      </div>
+                    </div>
+                  </template>
+                </div>
+
+                <div x-show="p.showingDownloads">
+                  <p x-show="!p.downloads.length">Download an episode while online to listen offline on this device.</p>
+                  <div class="musicDesktopV2Tracks podcastEpisodeTracks">
+                    <template x-for="(entry, index) in p.downloads" :key="entry.id">
+                      <div class="podcastTrack">
+                        <button class="podcastTrackPlay" type="button" @click="playPodcastEpisode(entry.show, entry.episode, p.downloads)">
+                          <i x-text="index+1"></i><span><img :src="entry.cover || null" loading="lazy" alt=""></span>
+                          <b><strong x-text="entry.episode.title"></strong><small x-text="entry.show.title"></small></b>
+                          <small x-text="podcastEpisodeMeta(entry.episode)"></small>
+                        </button>
+                        <button type="button" class="podcastEpisodeMore" aria-label="Episode options" aria-controls="podcast-episode-menu"
+                                :aria-expanded="p.episodeMenu?.anchor===$el" @click.stop="p.openEpisodeMenu($el, entry.show, entry.episode)">
+                          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+                        </button>
+                      </div>
+                    </template>
+                  </div>
+                </div>
+
+                <section class="pmAlbum podcastShow" x-show="p.show && !$store.app.offlineMode">
+                  <button class="pmAlbumBack" type="button" @click="p.backToShows()" x-text="p.showingLibrary ? 'Back to library' : 'Back to shows'"></button>
+                  <div class="pmAlbumHead"><span class="cv"><img :src="podcastArtwork(p.show) || null" decoding="async" alt=""></span>
+                    <div><h1 x-text="p.show?.title"></h1><p x-text="p.show?.author"></p>
+                      <button class="btn" type="button" :disabled="p.saving || p.loading" @click="p.updateLibrary('following', p.show)" x-text="p.library.following[p.show?.id] ? 'Unfollow' : 'Follow'"></button>
+                    </div>
+                  </div>
+                  <p x-show="!p.loading && !p.error && !p.episodes.length">No public audio episodes.</p>
+                  <div class="musicDesktopV2Tracks podcastEpisodeTracks">
+                    <template x-for="(episode, index) in p.episodes" :key="episode.id">
+                      <div class="podcastTrack">
+                        <button class="podcastTrackPlay" type="button" @click="playPodcastEpisode(p.show, episode, p.episodes.map(item => ({ show: p.show, episode: item })), p.nextOffset)">
+                          <i x-text="index+1"></i><span><img :src="podcastArtwork(p.show, episode) || null" loading="lazy" alt=""></span>
+                          <b><strong x-text="episode.title"></strong></b><small x-text="podcastEpisodeMeta(episode)"></small>
+                        </button>
+                        <button type="button" class="podcastEpisodeMore" aria-label="Episode options" aria-controls="podcast-episode-menu"
+                                :aria-expanded="p.episodeMenu?.anchor===$el" @click.stop="p.openEpisodeMenu($el, p.show, episode)">
+                          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+                        </button>
+                      </div>
+                    </template>
+                  </div>
+                  <button class="btn" type="button" x-show="p.nextOffset!=null" :disabled="p.loading" @click="p.openShow(p.show, p.nextOffset)" x-text="p.loading ? 'Loading…' : 'Load more episodes'"></button>
+                </section>
+              </div>
+            </section>
             <section class="pmAlbum" x-show="musicAlbum" x-cloak>
               <button type="button" class="pmAlbumBack" @click="musicAlbum=null"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>Back</button>
               <div class="pmAlbumHead"><span class="cv" :class="{round: musicAlbum?.kind==='artist'}" :style="coverStyle(musicAlbum?.item||{})" x-effect="observeMusicArtwork($el, musicAlbum?.item||{})"></span><div><small x-text="musicAlbum?.kind==='artist' ? 'ARTIST' : 'ALBUM'"></small><h1 x-text="musicAlbum?.label"></h1><p x-text="musicAlbumMeta()"></p></div></div>
@@ -2648,13 +2356,40 @@
                   <button type="button" class="gsBtn is-lens" x-show="!csvPreview" @click="uploadCsv()" :disabled="csvLoading || !csvFile" x-text="csvLoading ? 'Matching…' : 'Review import'"></button><button type="button" class="gsBtn is-lens" x-show="csvPreview" x-cloak @click="startCsvImport()" :disabled="csvLoading" x-text="csvLoading ? 'Starting…' : (csvPreviewMissing() ? `Start import (${csvPreviewMissing()} to download)` : 'Start import')"></button>
                 </div>
                 <div class="gsImportOpts"><label><input type="checkbox" x-model="csvMakePlaylist"> Also create the playlist in Navidrome</label><small x-text="csvHint || 'Nothing has changed yet.'"></small><button type="button" class="gsBtn" @click="clearCsvFile()" :disabled="csvLoading || !csvFileName" x-text="csvPreview ? 'Cancel' : 'Clear'"></button></div>
-                <div class="gsPickerList is-static gsCsvReview" x-show="csvPreview" x-cloak><template x-for="(row, index) in (csvPreview?.tracks || [])" :key="'desktop-csv-row-' + index"><div class="gsListRow"><b><strong x-text="row.title || 'Untitled'"></strong><small x-text="[row.artist, row.album].filter(Boolean).join(' · ')"></small></b><i :class="row.inLibrary ? 'is-ok' : ''" x-text="row.inLibrary ? 'In library' : 'Will download'"></i></div></template></div>
+                <div class="gsPickerList is-static gsCsvReview" x-show="csvPreview" x-cloak><template x-for="(row, index) in (csvPreview?.tracks || [])" :key="'desktop-csv-row-' + index"><div class="gsListRow"><b><strong x-text="API.musicSongTitle(row.title) || 'Untitled'"></strong><small x-text="[row.artist, row.album].filter(Boolean).join(' · ')"></small></b><i :class="row.inLibrary ? 'is-ok' : ''" x-text="row.inLibrary ? 'In library' : 'Will download'"></i></div></template></div>
+                <div class="gsPickerList is-static" x-show="csvImports().length" x-cloak>
+                  <h3>Recent imports</h3>
+                  <template x-for="item in csvImports()" :key="item.request_id">
+                    <div class="gsListRow"><b><strong x-text="item.title || 'Imported playlist'"></strong><small x-text="item.message || item.status"></small></b>
+                      <button class="gsBtn" type="button" x-show="['DONE','IMPORTED','FAILED'].includes(item.status)" @click="openCsvRecovery(item.request_id)" x-text="item.csvReviewCount ? 'Review missing songs' : 'Import results'"></button>
+                    </div>
+                  </template>
+                </div>
+                <section x-show="csvRecoveryId" x-cloak aria-label="Playlist import results">
+                  <h3 x-text="csvRecovery?.title || 'Import results'"></h3>
+                  <p role="status" x-show="csvRecoveryLoading">Loading import results…</p><p role="alert" x-show="csvRecoveryError" x-text="csvRecoveryError"></p>
+                  <p x-show="csvRecovery && !csvRecovery.items.length">No songs need review.</p>
+                  <div class="gsPickerList is-static gsCsvReview">
+                    <template x-for="track in (csvRecovery?.items || [])" :key="track.index">
+                      <div class="gsListRow"><b><strong x-text="track.title"></strong><small x-text="[track.artist, track.resolved ? 'Matched' : track.reason].filter(Boolean).join(' · ')"></small></b>
+                        <button class="gsBtn" type="button" x-show="!track.resolved" @click="searchCsvRecovery(track)">Find in library</button>
+                        <button class="gsBtn" type="button" x-show="!track.resolved" @click="openSeed({ ...track, type: 'track' })">Choose source</button>
+                      </div>
+                    </template>
+                    <template x-for="song in csvRecoveryMatches" :key="song.id">
+                      <div class="gsListRow"><b><strong x-text="song.title"></strong><small x-text="[song.artist, song.album].filter(Boolean).join(' · ')"></small></b>
+                        <button class="gsBtn" type="button" :disabled="csvRecoveryLoading" @click="resolveCsvRecovery(song)" x-text="csvRecovery?.playlist_id ? 'Add to playlist' : 'Use this song'"></button>
+                      </div>
+                    </template>
+                  </div>
+                  <p x-show="csvRecoveryTrack && !csvRecoveryMatches.length && !csvRecoveryError">No matches yet. Choose a source, then look in your library again after the download finishes.</p>
+                </section>
               </section>
             </section>
 
-            <section x-show="!$store.app.offlineMode && (section==='repair')" x-cloak><header class="musicDesktopV2Title"><span><small>Exception inbox</small><h1>Repair</h1><p>Only uncertain duplicates, metadata, and artwork appear here.</p></span><span class="gsTitleActions"><button type="button" @click="loadRepair(true)">Scan library</button><button type="button" class="is-lens" @click="repairAll()" :disabled="repairAllLoading || !repairItems.length" x-text="repairAllLoading ? 'Repairing…' : 'Repair all'"></button></span></header>
+            <section x-show.important="!musicAlbum && (!$store.app.offlineMode && (section==='repair'))" x-cloak><header class="musicDesktopV2Title"><span><small>Exception inbox</small><h1>Repair</h1><p>Only uncertain duplicates, metadata, and artwork appear here.</p></span><span class="gsTitleActions"><button type="button" @click="loadRepair(true)">Scan library</button><button type="button" class="is-lens" @click="repairAll()" :disabled="repairAllLoading || !repairItems.length" x-text="repairAllLoading ? 'Repairing…' : 'Repair all'"></button></span></header>
               <div class="gsRepair">
-                <div class="musicDesktopV2Tracks"><template x-for="(item,index) in repairItems" :key="'desktop-repair-'+repairKey(item,index)"><button type="button" :class="{active: repairSelected && repairKey(repairSelected) === repairKey(item,index)}" @click="selectRepair(item)"><i>!</i><span :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span><b><strong x-text="itemTitle(item)"></strong><small x-text="repairMeta(item)"></small></b><em x-text="item.issue || item.kind || 'Needs review'"></em><small></small><i>Open</i></button></template><p x-show="!repairItems.length">Nothing needs repair.</p></div>
+                <div class="musicDesktopV2Tracks"><template x-for="(item,index) in repairItems" :key="'desktop-repair-'+repairKey(item,index)"><button type="button" :class="{active: repairSelected && repairKey(repairSelected) === repairKey(item,index)}" @click="selectRepair(item)"><i>!</i><span :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span><b><strong x-text="displayItemTitle(item)"></strong><small x-text="repairMeta(item)"></small></b><em x-text="item.issue || item.kind || 'Needs review'"></em><small></small><i>Open</i></button></template><p x-show="!repairItems.length">Nothing needs repair.</p></div>
                 <aside class="gsTools gsRepairInspector">
                   <header class="gsToolsHead"><span><strong x-text="repairSelected ? itemTitle(repairSelected) : 'Repair preview'"></strong><small x-text="repairSelected ? repairMeta(repairSelected) : 'Pick an item to check its tags and artwork.'"></small></span></header>
                   <div class="gsFormGrid" x-show="repairSelected">
@@ -2751,19 +2486,22 @@
       </section>
 
     </section>
-    <div class="modal musicCancelConfirmModal" :class="{show: musicLibraryConfirmOpen}" @click.self="closeMusicLibraryConfirm()" @keydown.escape.window="musicLibraryConfirmOpen && closeMusicLibraryConfirm()">
+</template>
+    <template x-if="_panelMounted">
+<div class="modal musicCancelConfirmModal" :class="{show: musicLibraryConfirmOpen}" @click.self="closeMusicLibraryConfirm()" @keydown.escape.window="musicLibraryConfirmOpen && closeMusicLibraryConfirm()">
       <div class="box sm" role="alertdialog" aria-modal="true" aria-labelledby="music-library-remove-title">
         <div class="modalHeader">
-          <div><span class="chip red">Music library</span><div class="title" id="music-library-remove-title" style="margin:8px 0 0;">Move this song to quarantine?</div></div>
+          <div><span class="chip red">Music library</span><div class="title" id="music-library-remove-title" style="margin:8px 0 0;">Delete this song from the library?</div></div>
           <button class="iconBtn" type="button" @click="closeMusicLibraryConfirm()" aria-label="Close"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
         </div>
-        <p class="hint" x-text="'“' + (itemTitle(musicLibraryConfirmItem) || 'This song') + '” will leave the library and move to quarantine, where an administrator can review it before permanent deletion.'"></p>
+        <p class="hint" x-text="'“' + (itemTitle(musicLibraryConfirmItem) || 'This song') + '” will be removed from Navidrome and the library will rescan. The server keeps a recovery copy in quarantine. In a shared library, this removes it for everyone.'"></p>
         <div class="musicCancelConfirmActions">
           <button class="btn" type="button" @click="closeMusicLibraryConfirm()">Keep song</button>
-          <button class="btn musicCancelBtn" type="button" @click="confirmMusicLibraryDelete()" :disabled="libraryDeleteLoading">Move to quarantine</button>
+          <button class="btn musicCancelBtn" type="button" @click="confirmMusicLibraryDelete()" :disabled="libraryDeleteLoading">Delete from library</button>
         </div>
       </div>
     </div>
+</template>
   </div>
 
   <!-- ════════════════════════════════════════════════════════
@@ -2773,10 +2511,15 @@
   <!-- ════════════════════════════════════════════════════════
        QUEUE TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='queue'" x-data="queueView()" x-init="PiMediaLazyInit($data, 'queue')" class="wrap queueV2">
-    <nav class="pmMobileNav gsQueuePhoneNav" aria-label="Downloads sections"><button type="button" @click="$store.app.showTab('activity')"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Home</span></button><button type="button" :class="{active:filterStatus==='all'}" @click="setDownloadCenterSection('all')"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>All</span></button><button type="button" :class="{active:filterStatus==='failed'}" @click="setDownloadCenterSection('action')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span>Needs you</span></button><button type="button" :class="{active:filterStatus==='active'}" @click="setDownloadCenterSection('downloading')"><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14"/></svg><span>Moving</span></button><button type="button" :class="{active:filterStatus==='done'}" @click="setDownloadCenterSection('history')"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Done</span></button></nav>
-    <header class="pmMobileTop gsQueuePhoneTop"><button class="pmMobileBrand" type="button" @click="PiMediaGlass.openSwitcher($el)"><small x-text="queueStats.active ? queueStats.active + ' moving · ' + (queueStats.needsAction || 0) + ' need you' : 'Transfers & imports'"></small><strong>Downloads</strong></button><span><button type="button" @click="refreshQueueAndActivity()" aria-label="Refresh downloads"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5"/><path d="M19 12a7 7 0 1 1-2-5"/></svg></button><button type="button" @click="PiMediaGlass.openSwitcher($el)" aria-label="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.5"/></svg></button><button type="button" @click="$store.app.openSettingsOverlay()" aria-label="Open settings"><svg viewBox="0 0 24 24"><path d="M9.5 3.8 10 2h4l.5 1.8a8.5 8.5 0 0 1 1.7.7L18 3.6l2.8 2.8-.9 1.8c.3.5.5 1.1.7 1.7l1.9.6v4l-1.9.5a8.5 8.5 0 0 1-.7 1.7l.9 1.8-2.8 2.8-1.8-.9a8.5 8.5 0 0 1-1.7.7L14 22h-4l-.5-1.9a8.5 8.5 0 0 1-1.7-.7l-1.8.9-2.8-2.8.9-1.8a8.5 8.5 0 0 1-.7-1.7l-1.9-.5v-4l1.9-.6c.2-.6.4-1.2.7-1.7l-.9-1.8L6 3.6l1.8.9a8.5 8.5 0 0 1 1.7-.7Z"/><circle cx="12" cy="12" r="3"/></svg></button></span></header>
-    <aside class="utilityDesktopV2Side queueDesktopV3Side" aria-label="Atrium navigation">
+  <div x-show="$store.app.activeTab==='queue'" x-data="PiMediaPanel(queueView())" x-effect="if ($store.app.authed &amp;&amp; $store.app.activeTab === 'queue') _panelMounted = true" x-init="PiMediaLazyInit($data, 'queue')" class="wrap queueV2">
+    <template x-if="_panelMounted">
+<nav class="pmMobileNav gsQueuePhoneNav" aria-label="Downloads sections"><button type="button" @click="$store.app.showTab('activity')"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Home</span></button><button type="button" :class="{active:filterStatus==='all'}" @click="setDownloadCenterSection('all')"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>All</span></button><button type="button" :class="{active:filterStatus==='failed'}" @click="setDownloadCenterSection('action')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span>Needs you</span></button><button type="button" :class="{active:filterStatus==='active'}" @click="setDownloadCenterSection('downloading')"><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14"/></svg><span>Moving</span></button><button type="button" :class="{active:filterStatus==='done'}" @click="setDownloadCenterSection('history')"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Done</span></button></nav>
+</template>
+    <template x-if="_panelMounted">
+<header class="pmMobileTop gsQueuePhoneTop"><button class="pmMobileBrand" type="button" @click="PiMediaGlass.openSwitcher($el)"><small x-text="queueStats.active ? queueStats.active + ' moving · ' + (queueStats.needsAction || 0) + ' need you' : 'Transfers & imports'"></small><strong>Downloads</strong></button><span><button type="button" @click="refreshQueueAndActivity()" aria-label="Refresh downloads"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5"/><path d="M19 12a7 7 0 1 1-2-5"/></svg></button><button type="button" @click="PiMediaGlass.openSwitcher($el)" aria-label="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.5"/></svg></button><button type="button" @click="$store.app.openSettingsOverlay()" aria-label="Open settings"><svg viewBox="0 0 24 24"><path d="M9.5 3.8 10 2h4l.5 1.8a8.5 8.5 0 0 1 1.7.7L18 3.6l2.8 2.8-.9 1.8c.3.5.5 1.1.7 1.7l1.9.6v4l-1.9.5a8.5 8.5 0 0 1-.7 1.7l.9 1.8-2.8 2.8-1.8-.9a8.5 8.5 0 0 1-1.7.7L14 22h-4l-.5-1.9a8.5 8.5 0 0 1-1.7-.7l-1.8.9-2.8-2.8.9-1.8a8.5 8.5 0 0 1-.7-1.7l-1.9-.5v-4l1.9-.6c.2-.6.4-1.2.7-1.7l-.9-1.8L6 3.6l1.8.9a8.5 8.5 0 0 1 1.7-.7Z"/><circle cx="12" cy="12" r="3"/></svg></button></span></header>
+</template>
+    <template x-if="_panelMounted">
+<aside class="utilityDesktopV2Side queueDesktopV3Side" aria-label="Atrium navigation">
       <button class="utilityDesktopV2Brand" type="button" @click="PiMediaGlass.openSwitcher($el)" aria-label="Open Atrium apps"><span><img src="/img/atrium-logo.png?v=690" alt="" /></span><b><strong>Atrium</strong><small>Download Center</small></b></button>
       <small class="utilityDesktopV2Label">Media</small>
       <nav>
@@ -2792,13 +2535,17 @@
       </nav>
       <div class="utilityDesktopV2Bottom"><button type="button" @click="$store.app.showTab('offline')"><span><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14"/></svg></span><b><strong>Offline media</strong><small>Ready on this device</small></b></button><button type="button" @click="$store.app.showTab('files')"><span><svg viewBox="0 0 24 24"><path d="M3 7h7l2-3h9v16H3Z"/></svg></span><b><strong>Files</strong><small>Browse server storage</small></b></button><button type="button" @click="$store.app.openSettingsSection('account')"><span><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><b><strong x-text="$store.app.user?.username || 'Account'"></strong><small>Account &amp; settings</small></b></button></div>
     </aside>
-    <header class="utilityDesktopV2Top queueDesktopV3Top">
+</template>
+    <template x-if="_panelMounted">
+<header class="utilityDesktopV2Top queueDesktopV3Top">
       <div><small>ATRIUM / DOWNLOAD CENTER</small><strong>Transfers &amp; imports</strong></div>
       <form @submit.prevent><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input x-model="filterText" type="search" placeholder="Search every download and import" data-main-search/><button type="button" @click="filterText=''" x-text="filterText ? 'Clear' : 'Search'"></button></form>
-      <span><button type="button" @click="refreshQueueAndActivity()" aria-label="Refresh downloads"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5"/><path d="M19 12a7 7 0 1 1-2-5"/></svg></button><button type="button" @click="$store.palette.toggle()" aria-label="Open apps"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="$store.app.openSettingsSection('health')" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A8 8 0 0 0 15 6l-.3-2.6h-4L10.5 6A8 8 0 0 0 9 7.1l-2.4-1-2 3.4L6.7 11a7 7 0 0 0 0 2l-2.1 1.5 2 3.4 2.4-1A8 8 0 0 0 10.5 18l.2 2.6h4L15 18a8 8 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1Z"/></svg></button></span>
+      <span><button type="button" @click="refreshQueueAndActivity()" aria-label="Refresh downloads"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5"/><path d="M19 12a7 7 0 1 1-2-5"/></svg></button><button type="button" @click="PiMediaGlass.openSwitcher($el)" aria-label="Open apps"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="$store.app.openSettingsSection('health')" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A8 8 0 0 0 15 6l-.3-2.6h-4L10.5 6A8 8 0 0 0 9 7.1l-2.4-1-2 3.4L6.7 11a7 7 0 0 0 0 2l-2.1 1.5 2 3.4 2.4-1A8 8 0 0 0 10.5 18l.2 2.6h4L15 18a8 8 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1Z"/></svg></button></span>
     </header>
+</template>
     <!-- Desktop Downloads page (library kit): tabs, one list grouped by what needs you, detail panel -->
-    <section class="lk lkSplit lkDl" aria-label="Downloads">
+    <template x-if="_panelMounted">
+<section class="lk lkSplit lkDl" aria-label="Downloads">
       <div class="lkMain">
         <div class="lkHead"><div><h1>Downloads</h1><p x-text="lkSummary()"></p></div>
           <div class="lkActs">
@@ -2839,7 +2586,8 @@
               </div>
             </div>
           </template>
-          <div class="lkEmpty" x-show="!unifiedItems.length"><b>Nothing here</b>New downloads, imports and anything stuck will show up here.</div>
+          <div class="atrium-loading rows" x-show="$store.queue._polling && !$store.queue._lastPollAt && !unifiedItems.length" x-cloak role="status" aria-label="Loading downloads"><template x-for="n in 4" :key="n"><span aria-hidden="true"><i></i><b></b></span></template></div>
+              <div class="lkEmpty" x-show="!($store.queue._polling && !$store.queue._lastPollAt) && !unifiedItems.length"><b>Nothing here</b>New downloads, imports and anything stuck will show up here.</div>
         </div>
       </div>
       <aside class="lkInsp" aria-label="Download details">
@@ -2860,7 +2608,9 @@
         <div class="lkEmpty" x-show="!lkSelected" style="padding:60px 10px"><b>Pick a download</b>Its details and actions show up here.</div>
       </aside>
     </section>
-    <section class="queueV2Hero">
+</template>
+    <template x-if="_panelMounted">
+<section class="queueV2Hero">
       <div class="queueV2HeroCopy">
         <span>Download centre · live</span>
         <h1>Everything moving,<br/>in one clear view.</h1>
@@ -2874,9 +2624,11 @@
         <button type="button" @click="setDownloadCenterSection('history')"><small>Recent</small><strong x-text="queueStats.history"></strong><span>Finished requests</span></button>
       </div>
     </section>
+</template>
 
     <!-- Filter bar -->
-    <div id="queueFilterBar" class="queueFilterBar">
+    <template x-if="_panelMounted">
+<div id="queueFilterBar" class="queueFilterBar">
       <div class="queueFilterControls">
         <div class="segControl"
              :style="'--seg-n:4;--seg-idx:' + ['all','torrent','music','video'].indexOf(filterType)">
@@ -2905,8 +2657,10 @@
         <button type="button" class="btn sm" @click="openLibraryRepair()">Library Repair</button>
       </div>
     </div>
+</template>
 
-    <section class="queueOpsGrid">
+    <template x-if="_panelMounted">
+<section class="queueOpsGrid">
       <article class="queueHealthCard" :class="healthToneClass(torrentHealth.tone)">
         <div class="queueOpsHead">
           <div>
@@ -3033,8 +2787,10 @@
         </div>
       </article>
     </section>
+</template>
 
-    <section class="card offlineDownloadsPanel" x-show="$store.offlineDownloads.items.length">
+    <template x-if="_panelMounted">
+<section class="card offlineDownloadsPanel" x-show="$store.offlineDownloads.items.length">
       <div class="recentCardHeader">
         <div>
           <h2 class="title">Offline Downloads</h2>
@@ -3063,8 +2819,10 @@
         </template>
       </div>
     </section>
+</template>
 
-    <section class="card unifiedQueuePanel">
+    <template x-if="_panelMounted">
+<section class="card unifiedQueuePanel">
       <div class="unifiedQueueHead">
         <div>
           <h2 class="title">Your transfers</h2>
@@ -3170,8 +2928,10 @@
         <div class="emptyStateText">New downloads, imports, completed moves, and stuck items will appear here.</div>
       </div>
     </section>
+</template>
 
-    <section class="homePanel queueStuckPanel" x-show="stuckItems.length">
+    <template x-if="_panelMounted">
+<section class="homePanel queueStuckPanel" x-show="stuckItems.length">
       <div class="homeSectionHead compact">
         <h2 class="title">Stuck Resolver</h2>
         <button class="btn sm" @click="loadStuckItems()" :disabled="stuckLoading" x-text="stuckLoading ? 'Checking…' : 'Check'"></button>
@@ -3193,8 +2953,10 @@
         </template>
       </div>
     </section>
+</template>
 
-    <div class="stack detailedQueueStack" x-show="detailsOpen" x-cloak>
+    <template x-if="_panelMounted">
+<div class="stack detailedQueueStack" x-show="detailsOpen" x-cloak>
 
       <section class="card queueArchiveManager" x-show="archiveOpen || filterStatus === 'archived'" x-cloak>
         <div class="queueCardHeader">
@@ -4078,29 +3840,39 @@
         </div>
       </div>
     </div>
+</template>
   </div>
 
   <!-- ════════════════════════════════════════════════════════
        FILES TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='files'" x-data="filesView()" x-init="PiMediaLazyInit($data, 'files')" class="wrap filesPage" :class="{'pmFilePlayerActive':offlinePlayer.open,'pmReadOnlyRoot':!canWriteRoot()}"
+  <div x-show="$store.app.activeTab==='files' && $store.app.canAccessFiles" x-data="PiMediaPanel(filesView())" x-effect="if ($store.app.authed &amp;&amp; $store.app.activeTab === 'files') _panelMounted = true" x-init="PiMediaLazyInit($data, 'files')" class="wrap filesPage" :class="{'pmFilePlayerActive':offlinePlayer.open,'pmReadOnlyRoot':!canWriteRoot()}"
        @keydown.window="$store.app.activeTab==='files' && handleKeyDown($event)"
        @click.window="$store.app.activeTab==='files' && ctxMenu.open && closeCtxMenu()">
-    <section class="pmMobileUtility pmFilesMobile" x-cloak>
+    <template x-if="_panelMounted">
+<section class="pmMobileUtility pmFilesMobile" x-cloak>
       <header class="pmMobileTop pmFilesMobileTop"><button class="pmMobileFolderBack" type="button" x-show="path || searchResults.length" @click="mobileGoBack()" aria-label="Go back one folder"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><button class="pmMobileBrand" type="button" @click="PiMediaGlass.openSwitcher($el)"><small x-text="(root || 'PiNAS') + ' · ' + (path ? '/' + path : 'root')"></small><strong>Files</strong></button><span><button type="button" @click="PiMediaGlass.openSwitcher($el)" aria-label="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.5"/></svg></button><button type="button" @click="$store.app.openSettingsOverlay()" aria-label="Open settings"><svg viewBox="0 0 24 24"><path d="M9.5 3.8 10 2h4l.5 1.8a8.5 8.5 0 0 1 1.7.7L18 3.6l2.8 2.8-.9 1.8c.3.5.5 1.1.7 1.7l1.9.6v4l-1.9.5a8.5 8.5 0 0 1-.7 1.7l.9 1.8-2.8 2.8-1.8-.9a8.5 8.5 0 0 1-1.7.7L14 22h-4l-.5-1.9a8.5 8.5 0 0 1-1.7-.7l-1.8.9-2.8-2.8.9-1.8a8.5 8.5 0 0 1-.7-1.7l-1.9-.5v-4l1.9-.6c.2-.6.4-1.2.7-1.7l-.9-1.8L6 3.6l1.8.9a8.5 8.5 0 0 1 1.7-.7Z"/><circle cx="12" cy="12" r="3"/></svg></button></span></header>
       <main class="pmMobileBody"><section class="pmMobileHero"><span>PiNAS</span><h2>Your server files, comfortable on a phone.</h2><p>Search, upload and browse without the desktop file table.</p><form class="pmMobileSearch" @submit.prevent="doSearch()"><input x-model="searchQ" data-main-search type="search" placeholder="Search PiNAS"/><button :disabled="searching" aria-label="Search"><span class="spinner sm" x-show="searching"></span><svg x-show="!searching" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg></button></form></section><div class="pmMobileQuickGrid"><button type="button" data-pm-write @click="triggerUpload()"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4M5 19h14"/></svg><strong x-text="uploading?'Uploading…':'Upload'"></strong><small>Add from this device</small></button><button type="button" data-pm-write @click="openMkdir()"><svg viewBox="0 0 24 24"><path d="M3 7h7l2-3h9v16H3Z"/><path d="M12 10v6M9 13h6"/></svg><strong>New folder</strong><small x-text="path ? 'Inside /'+path : 'Inside '+(root||'root')"></small></button></div><input type="file" x-ref="mobileUploadInput" hidden @change="handleUpload($event)"/><div class="pmMobileSectionTitle"><div><small x-text="searchResults.length ? 'Search results' : (path || root || 'Server files')"></small><h3 x-text="searchResults.length ? searchResults.length + ' matches' : 'Files and folders'"></h3></div><button x-show="searchResults.length" @click="clearSearch()">Clear</button><button x-show="!searchResults.length" @click="refreshCurrentDir()">Refresh</button></div><p class="pmMobileHoldHint" x-show="mobileFileRows().length">Hold a file or folder for more actions.</p><div class="pmMobileSkeleton" x-show="loading || searching"><template x-for="i in 4"><i></i></template></div><div class="pmMobileRows" x-show="!loading&&!searching"><template x-for="item in mobileFileRows()" :key="'mobile-file:'+(item.rel||item.name)"><button class="pmMobileRow single" type="button" @pointerdown="mobileHoldStart(item,$event)" @pointerup="mobileHoldCancel()" @pointercancel="mobileHoldCancel()" @pointerleave="mobileHoldCancel()" @contextmenu.prevent.stop="mobileOpenItemActions(item)" @click="mobileFileTap(item)"><span class="pmMobileRowIcon file"><svg x-show="item.is_dir" viewBox="0 0 24 24"><path d="M3 7h7l2-3h9v16H3Z"/></svg><svg x-show="!item.is_dir" viewBox="0 0 24 24"><path d="M6 2h8l4 4v16H6Z"/><path d="M14 2v5h5M9 12h6M9 16h6"/></svg></span><span><strong x-text="item.name"></strong><small x-text="item.is_dir ? 'Folder' : [fileTypeLabel(item),fmtSize(item.size||0),item.mtime?fmtDate(item.mtime):''].filter(Boolean).join(' · ')"></small></span><i>Open</i></button></template><div class="pmMobileEmpty" x-show="!mobileFileRows().length">This folder is empty.</div></div></main>
       <nav class="pmMobileNav pmFilesMobileNav"><button class="active" @click="clearSearch();loadDir('')"><svg viewBox="0 0 24 24"><path d="M3 7h7l2-3h9v13H3Z"/><path d="M3 8h18"/></svg><span>Browse</span></button><button :class="{active:uploading}" data-pm-write @click="triggerUpload()"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4M5 19h14"/></svg><span x-text="uploading?'Uploading…':'Upload'"></span></button><button data-pm-write @click="openMkdir()"><svg viewBox="0 0 24 24"><path d="M3 7h7l2-3h9v13H3Z"/><path d="M12 10v6M9 13h6"/></svg><span>New folder</span></button><button @click="$store.app.showTab('offline')"><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14"/></svg><span>Offline</span></button></nav>
       <div class="pmMobileAppSheet" :class="{show:mobileAppSwitcherOpen}" @click.self="mobileAppSwitcherOpen=false"><div><header><span><small>Atrium</small><strong>Go somewhere else</strong><p>Open another workspace on your server.</p></span><button @click="mobileAppSwitcherOpen=false">×</button></header><div class="pimediaMobileAppGrid"><template x-for="app in [{id:'activity',n:'Home'},{id:'torrent_cinema',n:'Watch'},{id:'music_cinema',n:'Music'},{id:'books',n:'Books'},{id:'manga_cinema',n:'Manga'},{id:'offline',n:'Offline'},{id:'files',n:'Files'},{id:'workout',n:'Workout'},{id:'settings',n:'Settings'}]" :key="app.id"><button type="button" :class="{active:app.id==='files'}" @click="mobileVisitApp(app.id)"><span class="pimediaMobileAppIcon"><svg viewBox="0 0 24 24" x-html="$store.app.mobileAppIcon(app.id)"></svg></span><span x-text="app.n"></span><small x-text="app.id==='files'?'You are here':'Open workspace'"></small></button></template></div></div></div>
     </section>
-    <aside class="utilityDesktopV2Side">
+</template>
+    <template x-if="_panelMounted">
+<aside class="utilityDesktopV2Side">
       <button class="utilityDesktopV2Brand" type="button" @click="PiMediaGlass.openSwitcher($el)"><span><img src="/img/atrium-logo.png?v=690" alt="" /></span><b><strong>Atrium</strong><small>Files</small></b></button>
       <small class="utilityDesktopV2Label">PiNAS</small>
       <nav></nav>
       <div class="utilityDesktopV2Bottom"><button type="button" @click="mobileVisitApp('offline')"><span><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14"/></svg></span><b><strong>Offline media</strong><small>Ready on this device</small></b></button><button type="button" @click="$store.app.openSettingsSection('account')"><span><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><b><strong x-text="$store.app.user?.username || 'Account'"></strong><small>Account &amp; settings</small></b></button></div>
     </aside>
-    <header class="utilityDesktopV2Top"><div><small>ATRIUM / FILES</small><strong x-text="path ? path.split('/').pop() : (root || 'Browse')"></strong></div><form @submit.prevent="doSearch()"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input x-model="searchQ" placeholder="Search every file and folder" data-main-search/><button type="submit" :disabled="searching" x-text="searching?'Searching…':'Search'"></button></form><span><button type="button" @click="PiMediaGlass.openSwitcher($el)" aria-label="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="$store.app.openSettingsOverlay()" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A8 8 0 0 0 15 6l-.3-2.6h-4L10.5 6A8 8 0 0 0 9 7.1l-2.4-1-2 3.4L6.7 11a7 7 0 0 0 0 2l-2.1 1.5 2 3.4 2.4-1A8 8 0 0 0 10.5 18l.2 2.6h4L15 18a8 8 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1Z"/></svg></button></span></header>
-    <div class="utilityDesktopV2Switcher" x-show="mobileAppSwitcherOpen" x-cloak @click.self="mobileAppSwitcherOpen=false"><section><header><span><small>Atrium</small><h2>Go somewhere else</h2><p>Switch apps without losing your folder.</p></span><button type="button" @click="mobileAppSwitcherOpen=false">×</button></header><div><template x-for="app in [{id:'activity',n:'Home'},{id:'torrent_cinema',n:'Watch'},{id:'music_cinema',n:'Music'},{id:'books',n:'Books'},{id:'manga_cinema',n:'Manga'},{id:'offline',n:'Offline'},{id:'files',n:'Files'},{id:'workout',n:'Workout'},{id:'settings',n:'Settings'}]" :key="'files-desktop-switch:'+app.id"><button type="button" :class="{active:app.id==='files'}" @click="mobileVisitApp(app.id)"><span><svg viewBox="0 0 24 24" x-html="$store.app.mobileAppIcon(app.id)"></svg></span><b><strong x-text="app.n"></strong><small x-text="app.id==='files'?'You are here':'Open workspace'"></small></b></button></template></div></section></div>
-    <main class="filesDesktopV3Content" x-show="!offlinePlayer.open" x-cloak>
+</template>
+    <template x-if="_panelMounted">
+<header class="utilityDesktopV2Top"><div><small>ATRIUM / FILES</small><strong x-text="path ? path.split('/').pop() : (root || 'Browse')"></strong></div><form @submit.prevent="doSearch()"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input x-model="searchQ" placeholder="Search every file and folder" data-main-search/><button type="submit" :disabled="searching" x-text="searching?'Searching…':'Search'"></button></form><span><button type="button" @click="PiMediaGlass.openSwitcher($el)" aria-label="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="$store.app.openSettingsOverlay()" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A8 8 0 0 0 15 6l-.3-2.6h-4L10.5 6A8 8 0 0 0 9 7.1l-2.4-1-2 3.4L6.7 11a7 7 0 0 0 0 2l-2.1 1.5 2 3.4 2.4-1A8 8 0 0 0 10.5 18l.2 2.6h4L15 18a8 8 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1Z"/></svg></button></span></header>
+</template>
+    <template x-if="_panelMounted">
+<div class="utilityDesktopV2Switcher" x-show="mobileAppSwitcherOpen" x-cloak @click.self="mobileAppSwitcherOpen=false"><section><header><span><small>Atrium</small><h2>Go somewhere else</h2><p>Switch apps without losing your folder.</p></span><button type="button" @click="mobileAppSwitcherOpen=false">×</button></header><div><template x-for="app in [{id:'activity',n:'Home'},{id:'torrent_cinema',n:'Watch'},{id:'music_cinema',n:'Music'},{id:'books',n:'Books'},{id:'manga_cinema',n:'Manga'},{id:'offline',n:'Offline'},{id:'files',n:'Files'},{id:'workout',n:'Workout'},{id:'settings',n:'Settings'}]" :key="'files-desktop-switch:'+app.id"><button type="button" :class="{active:app.id==='files'}" @click="mobileVisitApp(app.id)"><span><svg viewBox="0 0 24 24" x-html="$store.app.mobileAppIcon(app.id)"></svg></span><b><strong x-text="app.n"></strong><small x-text="app.id==='files'?'You are here':'Open workspace'"></small></b></button></template></div></section></div>
+</template>
+    <template x-if="_panelMounted">
+<main class="filesDesktopV3Content" x-show="!offlinePlayer.open" x-cloak>
       <!-- Desktop Files page (library kit): roots as tabs, breadcrumb, one row style, floating selection bar -->
       <section class="lk lkFiles" aria-label="Files">
         <div class="lkHead"><div><h1 x-text="searchResults.length ? 'Search results' : (path ? path.split('/').pop() : 'Files')"></h1><p x-text="searchResults.length ? searchResults.length + ' matches in ' + (root || 'this storage') : lkSummary()"></p></div>
@@ -4119,7 +3891,7 @@
           <div class="lkVt"><button type="button" :class="{on: viewMode==='grid'}" @click="viewMode='grid'" aria-label="Grid view"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button type="button" :class="{on: viewMode!=='grid'}" @click="viewMode='list'" aria-label="List view"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></button></div>
         </div>
         <div class="lkBody">
-          <div class="lkEmpty" x-show="loading||searching"><b x-text="searching ? 'Searching…' : 'Opening folder…'"></b></div>
+          <div class="atrium-loading rows" x-show="(rootsLoading || loading || searching) && !desktopFileRows().length" x-cloak role="status" aria-label="Loading files"><template x-for="n in 4" :key="n"><span aria-hidden="true"><i></i><b></b></span></template></div>
           <div x-show="!loading && !searching && viewMode!=='grid' && desktopFileRows().length">
             <div class="lkRh" style="grid-template-columns:18px 40px minmax(0,1fr) 100px 130px 30px"><span></span><span></span><button type="button" class="lkSortH" @click="lkSort('name')">NAME</button><button type="button" class="lkSortH" style="text-align:right" @click="lkSort('size')">SIZE</button><button type="button" class="lkSortH" @click="lkSort('modified')">MODIFIED</button><span></span></div>
             <div class="lkRows"><template x-for="(item,index) in desktopFileRows()" :key="'lk-file:'+(item.rel||item.name)">
@@ -4153,11 +3925,15 @@
       <section class="utilityV3Hero files"><div><small>PINAS / <span x-text="(root||'FILES').toUpperCase()"></span></small><h1 x-text="path ? path.split('/').pop() : 'Your server files'"></h1><p>Browse, search, upload and manage every connected storage root without leaving Atrium.</p></div><div class="utilityV3HeroStats"><span><strong x-text="folderCount"></strong><small>folders here</small></span><span><strong x-text="fileCount"></strong><small>files here</small></span><button class="primary" data-pm-write @click="triggerUpload()" :disabled="uploading" x-text="uploading?'Uploading…':'Upload files'"></button></div></section>
       <section class="filesDesktopV3Layout"><div class="utilityV3Panel filesBrowser"><header class="utilityV3PanelHead"><span><small>FILE MANAGER</small><h2 x-text="searchResults.length ? searchResults.length+' search results' : (path ? '/'+path : '/')"></h2><p x-text="searchResults.length ? 'Results across '+(root||'this storage root') : folderCount+' folders · '+fileCount+' files · '+totalSize"></p></span><div class="filesV3Actions"><button @click="refreshCurrentDir()" :disabled="refreshing||loading">↻ Refresh</button><button data-pm-write @click="triggerUpload()" :disabled="uploading" x-text="uploading ? 'Uploading…' : '↑ Upload'"></button><button data-pm-write @click="openMkdir()">＋ Folder</button><button :class="{active:selectionMode}" @click="selectionMode=!selectionMode;selected=new Set()">✓ Select</button><button :class="{active:viewMode==='list'}" @click="viewMode='list'">List</button><button :class="{active:viewMode==='grid'}" @click="viewMode='grid'">Grid</button></div></header><div class="filesV3Roots"><template x-for="r in rootOptions" :key="'v3-root:'+r._key"><button :class="{active:root===r.name}" @click="switchRoot(r.name)"><svg viewBox="0 0 24 24"><path d="M3 7h7l2-3h9v16H3Z"/></svg><span x-text="r.name.charAt(0).toUpperCase()+r.name.slice(1)"></span></button></template></div><div class="filesV3Path"><button @click="loadDir('')">Root</button><template x-for="crumb in breadcrumbs" :key="'v3-crumb:'+crumb.path"><span>› <button @click="loadDir(crumb.path)" x-text="crumb.name"></button></span></template><button x-show="searchResults.length" class="clear" @click="clearSearch()">Clear search</button></div><div class="filesV3Toolbar"><label class="utilityV3Search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input x-model="filterText" placeholder="Filter this folder"/></label><div><button :class="{active:sortBy==='name'}" @click="sortBy='name';sortAsc=!sortAsc">Name <span x-show="sortBy==='name'" x-text="sortAsc?'↑':'↓'"></span></button><button :class="{active:sortBy==='modified'}" @click="sortBy='modified';sortAsc=!sortAsc">Modified <span x-show="sortBy==='modified'" x-text="sortAsc?'↑':'↓'"></span></button><button :class="{active:sortBy==='size'}" @click="sortBy='size';sortAsc=!sortAsc">Size <span x-show="sortBy==='size'" x-text="sortAsc?'↑':'↓'"></span></button></div></div><div class="filesV3Loading" x-show="loading||searching"><span class="spinner"></span><strong x-text="searching?'Searching PiNAS…':'Opening folder…'"></strong></div><div class="filesV3Rows" :class="viewMode" x-show="!loading &amp;&amp; !searching"><template x-for="(item,index) in desktopFileRows()" :key="'v3-file:'+(item.rel||item.name)"><article :class="{selected:selected.has(item.rel),folder:item.is_dir}" @click="clickEntryAdvanced(item,index,$event)" @dblclick="dblClickEntry(item,$event)" @contextmenu="openCtxMenu(item,index,$event)"><span class="filesV3Icon" :class="desktopFileIcon(item)"><svg viewBox="0 0 24 24"><path x-show="item.is_dir" d="M3 7h7l2-3h9v16H3Z"/><path x-show="!item.is_dir" d="M6 2h8l4 4v16H6Z M14 2v5h5"/><path x-show="desktopFileIcon(item)==='video'" d="m10 10 5 3-5 3Z"/><path x-show="desktopFileIcon(item)==='audio'" d="M10 17V8l8-2v9"/></svg><i x-show="selectionMode" x-text="selected.has(item.rel)?'✓':''"></i></span><div><strong x-text="item.name"></strong><small x-text="item.is_dir?'Folder':[fileTypeLabel(item),item.size?fmtSize(item.size):'',item.mtime?fmtDate(item.mtime):''].filter(Boolean).join(' · ')"></small></div><span class="filesV3Status" x-show="!item.is_dir &amp;&amp; isFileOffline(item)">Offline</span><button @click.stop="openFileSheet(item,$event)" aria-label="More file actions">•••</button></article></template><button class="utilityV3Empty" x-show="!desktopFileRows().length" data-pm-write @click="openMkdir()"><span>＋</span><strong x-text="searchResults.length?'No matching files':'This folder is empty'"></strong><small>Upload a file, create a folder or switch storage roots.</small></button></div></div><aside><section class="utilityV3Panel filesQuick"><header><small>QUICK ACTIONS</small><h3>Work here</h3></header><button data-pm-write @click="triggerUpload()"><span><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4M5 19h14"/></svg></span><b><strong>Upload files</strong><small>Add from this computer</small></b></button><button data-pm-write @click="openMkdir()"><span><svg viewBox="0 0 24 24"><path d="M3 7h7l2-3h9v16H3Z M12 10v6M9 13h6"/></svg></span><b><strong>New folder</strong><small x-text="path?'Inside /'+path:'At this root'"></small></b></button><button @click="mobileVisitApp('offline')"><span><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14"/></svg></span><b><strong>Offline media</strong><small x-text="offlineItems.length+' local items'"></small></b></button></section><section class="utilityV3Panel filesOffline"><header><small>ON THIS DEVICE</small><h3>Recent offline files</h3></header><template x-for="item in offlineItems.slice(0,5)" :key="'v3-offline-file:'+item.id"><button @click="openOfflineItem(item)"><span x-text="offlineFileIcon(item).slice(0,2).toUpperCase()"></span><b><strong x-text="item.label"></strong><small x-text="offlineFileMeta(item)"></small></b><i>›</i></button></template><button class="empty" x-show="!offlineItems.length" @click="mobileVisitApp('offline')"><b><strong>No offline files yet</strong><small>Save one for travel or poor reception.</small></b></button></section></aside></section><input type="file" x-ref="desktopV3UploadInput" hidden @change="handleUpload($event)"/>
     </main>
-    <div class="pageHdr">
+</template>
+    <template x-if="_panelMounted">
+<div class="pageHdr">
       <h1 class="pageHdrTitle">Files</h1>
       <p class="pageHdrSub">Browse, manage and transfer media files</p>
     </div>
-    <div class="card offlineFilesCard">
+</template>
+    <template x-if="_panelMounted">
+<div class="card offlineFilesCard">
       <div class="recentCardHeader">
         <div>
           <h2 class="title">Offline Movies, TV & Files</h2>
@@ -4186,7 +3962,9 @@
         <div class="emptyStateText">Save movies, audio, books, or manga while you have reception, then they appear here.</div>
       </div>
     </div>
-    <div class="card offlineFilesCard offlineFilePlayerCard" x-show="offlinePlayer.open" x-cloak>
+</template>
+    <template x-if="_panelMounted">
+<div class="card offlineFilesCard offlineFilePlayerCard" x-show="offlinePlayer.open" x-cloak>
       <div class="recentCardHeader">
         <div>
           <h2 class="title" x-text="offlinePlayer.item?.title || offlinePlayer.item?.filename || 'Offline file'"></h2>
@@ -4208,7 +3986,9 @@
         </div>
       </div>
     </div>
-    <div class="card" x-show="!$store.app.offlineMode">
+</template>
+    <template x-if="_panelMounted">
+<div class="card" x-show="!$store.app.offlineMode">
       <!-- Sticky toolbar -->
       <div class="fmToolbar">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
@@ -4544,9 +4324,11 @@
         </div>
       </div>
     </div>
+</template>
 
     <!-- Files context menu -->
-    <div class="fmContextMenu"
+    <template x-if="_panelMounted">
+<div class="fmContextMenu"
          x-show="ctxMenu.open"
          x-cloak
          @click.stop
@@ -4590,9 +4372,11 @@
         <span x-text="_kindleSending[sendKindleKey(ctxMenu.item)] ? 'Sending…' : 'Send to Kindle'"></span>
       </button>
     </div>
+</template>
 
     <!-- Quick preview modal -->
-    <div class="modal fmPreviewModal" :class="{show: preview.open}" @click.self="closePreview()">
+    <template x-if="_panelMounted">
+<div class="modal fmPreviewModal" :class="{show: preview.open}" @click.self="closePreview()">
       <div class="box sm" @click.stop>
         <div class="modalHeader">
           <div>
@@ -4650,9 +4434,11 @@
         </div>
       </div>
     </div>
+</template>
 
     <!-- Multi-select toolbar -->
-    <div class="fmSelectionToolbar" x-show="selectionMode">
+    <template x-if="_panelMounted">
+<div class="fmSelectionToolbar" x-show="selectionMode">
       <div class="fmSelectionToolbarInner">
         <span class="mini" style="font-weight:600;color:var(--text);" x-text="selectedCount + ' selected'"></span>
         <button class="btn sm" @click="selectAll()">Select All</button>
@@ -4665,9 +4451,11 @@
         <button class="btn sm" @click="clearSelection()">Cancel</button>
       </div>
     </div>
+</template>
 
     <!-- Rename modal -->
-    <div class="modal" :class="{show: renameOpen}" @click.self="renameOpen=false" @keydown.escape.window="renameOpen && (renameOpen=false)">
+    <template x-if="_panelMounted">
+<div class="modal" :class="{show: renameOpen}" @click.self="renameOpen=false" @keydown.escape.window="renameOpen && (renameOpen=false)">
       <div class="box sm" role="dialog" aria-modal="true" aria-labelledby="fmRenameTitle" style="max-width:440px;">
         <div class="fbDlgIcon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></div>
         <h3 class="fbDlgTitle" id="fmRenameTitle">Rename</h3>
@@ -4686,8 +4474,10 @@
         </div>
       </div>
     </div>
+</template>
 
-    <div class="modal fmPreviewModal kindleChoiceModal" :class="{show: kindleChoice.open}" @click.self="closeKindleChoice()">
+    <template x-if="_panelMounted">
+<div class="modal fmPreviewModal kindleChoiceModal" :class="{show: kindleChoice.open}" @click.self="closeKindleChoice()">
       <div class="box sm kindleChoiceBox" @click.stop>
         <div class="modalHeader">
           <div class="kindleChoiceTitleWrap">
@@ -4711,10 +4501,12 @@
         </div>
       </div>
     </div>
+</template>
 
     <!-- Delete modal -->
     <!-- Mkdir modal -->
-    <div class="modal" :class="{show: mkdirOpen}" @click.self="mkdirOpen=false" @keydown.escape.window="mkdirOpen && (mkdirOpen=false)">
+    <template x-if="_panelMounted">
+<div class="modal" :class="{show: mkdirOpen}" @click.self="mkdirOpen=false" @keydown.escape.window="mkdirOpen && (mkdirOpen=false)">
       <div class="box sm" role="dialog" aria-modal="true" aria-labelledby="fmMkdirTitle" style="max-width:440px;">
         <div class="fbDlgIcon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
         <h3 class="fbDlgTitle" id="fmMkdirTitle">New folder</h3>
@@ -4733,25 +4525,33 @@
         </div>
       </div>
     </div>
+</template>
   </div>
 
   <!-- ════════════════════════════════════════════════════════
        SETTINGS TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='settings'" x-data="servicesView()" x-init="PiMediaLazyInit($data, 'settings')" class="wrap settingsPageOverlay" :class="{'pmSettingsDetail':mobileSettingsDetail}" @click.self="$store.app.closeSettingsPage()" @keydown.escape.window="$store.app.activeTab==='settings' && !settingsActionDialog.open && $store.app.closeSettingsPage()" x-cloak>
-    <section class="pmMobileUtility pmSettingsMobile" x-show="!mobileSettingsDetail" x-cloak>
+  <div x-show="$store.app.activeTab==='settings'" x-data="PiMediaPanel(servicesView())" x-effect="if ($store.app.authed &amp;&amp; $store.app.activeTab === 'settings') _panelMounted = true" x-init="PiMediaLazyInit($data, 'settings')" class="wrap settingsPageOverlay" :class="{'pmSettingsDetail':mobileSettingsDetail}" @click.self="$store.app.closeSettingsPage()" @keydown.escape.window="$store.app.activeTab==='settings' && !settingsActionDialog.open && $store.app.closeSettingsPage()" x-cloak>
+    <template x-if="_panelMounted">
+<section class="pmMobileUtility pmSettingsMobile" x-show="!mobileSettingsDetail" x-cloak>
       <header class="pmMobileTop"><button class="pmMobileBrand" type="button" @click="PiMediaGlass.openSwitcher($el)"><small x-text="username + ' · ' + (role||'user')"></small><strong>Settings</strong></button><span><button type="button" @click="PiMediaGlass.openSwitcher($el)" aria-label="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.5"/></svg></button><button type="button" @click="$store.app.closeSettingsPage()" aria-label="Close settings">×</button></span></header><main class="pmMobileBody"><section class="pmMobileHero violet"><span>Your Atrium</span><h2>One place for your account and devices.</h2><p>Personal delivery devices stay private to your signed-in account.</p></section><template x-for="group in [{label:'Account',rows:[['account','Profile & session','Username, role and sign out'],['ereaders','Linked e-readers','Kindle and Kobo delivery'],['apps','Phone & tablet apps','Android app and iPhone home screen'],['playback','Playback','Crossfade between songs']]},{label:'Atrium',rows:[['health','Service health','Status and uptime'],['storage','Storage','NAS capacity and cleanup'],['library','Library','Scans and duplicate cleanup']]},{label:'Preferences',rows:[['manga','Manga sources','Search source settings'],['navidrome','Music services','Navidrome library repairs'],['help','Help & addresses','LAN and Tailscale links']]}]" :key="group.label"><section class="pmMobileSettingsGroup"><header><small x-text="group.label"></small></header><template x-for="row in group.rows" :key="row[0]"><button type="button" @click="openMobileSettingsSection(row[0])"><span class="pmMobileRowIcon setting" x-html="pmSettingIcon(row[0])"></span><span><strong x-text="row[1]"></strong><small x-text="row[2]"></small></span><i>›</i></button></template></section></template><section class="pmMobileSettingsGroup" x-show="isAdmin"><header><small>Administration</small></header><button @click="openMobileSettingsSection('users')"><span class="pmMobileRowIcon setting"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg></span><span><strong>Users</strong><small>Accounts and access</small></span><i>›</i></button><button @click="openMobileSettingsSection('updates')"><span class="pmMobileRowIcon setting"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 4-4 4 4M12 8v8"/></svg></span><span><strong>Updates</strong><small>Version and deployment status</small></span><i>›</i></button></section></main>
       <div class="pmMobileAppSheet" :class="{show:mobileAppSwitcherOpen}" @click.self="mobileAppSwitcherOpen=false"><div><header><span><small>Atrium</small><strong>Go somewhere else</strong><p>Open another workspace on your server.</p></span><button @click="mobileAppSwitcherOpen=false">×</button></header><div class="pimediaMobileAppGrid"><template x-for="app in [{id:'activity',n:'Home'},{id:'torrent_cinema',n:'Watch'},{id:'music_cinema',n:'Music'},{id:'books',n:'Books'},{id:'manga_cinema',n:'Manga'},{id:'offline',n:'Offline'},{id:'files',n:'Files'},{id:'workout',n:'Workout'},{id:'settings',n:'Settings'}]" :key="app.id"><button type="button" :class="{active:app.id==='settings'}" @click="mobileVisitApp(app.id)"><span class="pimediaMobileAppIcon"><svg viewBox="0 0 24 24" x-html="$store.app.mobileAppIcon(app.id)"></svg></span><span x-text="app.n"></span><small x-text="app.id==='settings'?'You are here':'Open workspace'"></small></button></template></div></div></div>
     </section>
-    <header class="pmMobileSettingsDetailTop" x-show="mobileSettingsDetail" x-cloak><button type="button" @click="mobileSettingsDetail=false" aria-label="Back to all settings">‹</button><span><small>Settings</small><strong x-text="mobileSettingsTitle()"></strong></span><button type="button" @click="$store.app.closeSettingsPage()" aria-label="Close settings">×</button></header>
-    <div class="pageHdr">
+</template>
+    <template x-if="_panelMounted">
+<header class="pmMobileSettingsDetailTop" x-show="mobileSettingsDetail" x-cloak><button type="button" @click="mobileSettingsDetail=false" aria-label="Back to all settings">‹</button><span><small>Settings</small><strong x-text="mobileSettingsTitle()"></strong></span><button type="button" @click="$store.app.closeSettingsPage()" aria-label="Close settings">×</button></header>
+</template>
+    <template x-if="_panelMounted">
+<div class="pageHdr">
       <div class="settingsDesktopCrumb"><small>Atrium · Settings</small><strong>Settings</strong></div>
       <p class="pageHdrSub">Accounts, services, storage and connected devices</p>
       <button type="button" class="settingsOverlayClose iconBtn" @click="$store.app.closeSettingsPage()" aria-label="Close settings">
         <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
       </button>
     </div>
-    <div class="card">
+</template>
+    <template x-if="_panelMounted">
+<div class="card">
       <div class="settingsLayout">
         <div class="settingsSidebar">
           <button class="settingsDesktopBrand" type="button" @click="$store.app.showTab('activity')"><span><img src="/img/atrium-logo.png?v=690" alt=""></span><strong>Atrium<small>Settings</small></strong></button>
@@ -6231,11 +6031,11 @@
                 </label>
                 <label class="optRow toggleRow" :class="{'opt-off': !adminUsers?.capabilities?.navidrome?.supported}">
                   <span class="toggle">
-                    <input type="checkbox" x-model="adminUserForm.services.navidrome" :disabled="!adminUsers?.capabilities?.navidrome?.supported" />
+                    <input type="checkbox" x-model="adminUserForm.services.navidrome" :disabled="!adminUsers?.capabilities?.navidrome?.supported || adminUsers?.capabilities?.navidrome?.personal_libraries" />
                     <span class="knob"></span>
                   </span>
                   <span class="mini" style="font-weight:600;flex:1 1 auto;">Navidrome</span>
-                  <span class="pill" :class="adminUsers?.capabilities?.navidrome?.supported ? 'info' : ''" x-text="navidromeMode"></span>
+                  <span class="pill" :class="adminUsers?.capabilities?.navidrome?.supported ? 'info' : ''" x-text="adminUsers?.capabilities?.navidrome?.personal_libraries ? 'Automatic private library' : navidromeMode"></span>
                 </label>
                 <label class="optRow toggleRow" :class="{'opt-off': !adminUsers?.capabilities?.workout?.supported}">
                   <span class="toggle">
@@ -6283,6 +6083,7 @@
                       <span class="pill sm" :class="{ok: row.preferences?.files_media_root_enabled}" x-text="row.preferences?.files_media_root_enabled ? 'Media root' : 'No media root'"></span>
                     </div>
                     <div class="userHandle" x-text="'@' + row.username"></div>
+                    <div class="hint" x-show="API.adminUserImmichOnly(row)">Immich account only. Manage account removal in Immich.</div>
                     <div class="userBadges">
                       <span class="pill sm" :class="svcBadge(row,'jellyfin','Jellyfin').cls" x-text="svcBadge(row,'jellyfin','Jellyfin').label"></span>
                       <span class="pill sm" :class="svcBadge(row,'audiobookshelf','ABS').cls" x-text="svcBadge(row,'audiobookshelf','ABS').label"></span>
@@ -6296,10 +6097,14 @@
                     <div class="userMenuPop" x-show="isMenuOpen(row)" x-cloak>
                       <button @click="changeAdminPassword(row)">Change password</button>
                       <button @click="setAdminUserEnabled(row, !row.enabled)" x-text="row.enabled ? 'Disable user' : 'Enable user'"></button>
-                      <button x-show="!row.is_admin"
-                              @click="setUserMediaRoot(row, !row.preferences?.files_media_root_enabled)"
-                              x-text="row.preferences?.files_media_root_enabled ? 'Hide Media tab' : 'Show Media tab'"></button>
-                      <button class="danger" @click="deleteAdminUser(row)" :disabled="row.username===username" x-text="row.username===username ? 'Delete (you)' : 'Delete'"></button>
+                      <button x-show="!row.is_admin" @click="setUserAccess(row, 'files_access_enabled', row.preferences?.files_access_enabled === false)"
+                              x-text="row.preferences?.files_access_enabled === false ? 'Enable My Files' : 'Disable My Files'"></button>
+                      <button x-show="!row.is_admin && row.preferences?.files_access_enabled !== false"
+                              @click="setUserAccess(row, 'files_media_root_enabled', !row.preferences?.files_media_root_enabled)"
+                              x-text="row.preferences?.files_media_root_enabled ? 'Hide Media folder' : 'Show Media folder'"></button>
+                      <button x-show="!row.is_admin" @click="setUserAccess(row, 'manage_series_enabled', !row.preferences?.manage_series_enabled)"
+                              x-text="row.preferences?.manage_series_enabled ? 'Revoke TV series management' : 'Allow TV series management'"></button>
+                      <button class="danger" x-show="!API.adminUserImmichOnly(row)" @click="deleteAdminUser(row)" :disabled="row.username===username" x-text="row.username===username ? 'Delete (you)' : 'Delete'"></button>
                     </div>
                   </div>
                 </div>
@@ -6376,14 +6181,16 @@
         </div>
       </div>
     </div>
+</template>
   </div>
 
   <!-- ════════════════════════════════════════════════════════
        NEW MANGA TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='manga_cinema'" x-data="mangaCinemaView()" @pimedia:auth-changed.window="recommendations = []; discoverRows = []; _recommendationsLoaded = false; _discoverLoaded = false; recommendationsLoading = false; discoverLoading = false" x-init="PiMediaLazyInit($data, 'manga_cinema')"
+  <div x-show="$store.app.activeTab==='manga_cinema'" x-data="PiMediaPanel(mangaCinemaView())" x-effect="if ($store.app.authed &amp;&amp; $store.app.activeTab === 'manga_cinema') _panelMounted = true" @pimedia:auth-changed.window="recommendations = []; discoverRows = []; _recommendationsLoaded = false; _discoverLoaded = false; recommendationsLoading = false; discoverLoading = false" x-init="PiMediaLazyInit($data, 'manga_cinema')"
        class="wrap torrentCinemaPage mangaCinemaPage" :class="{'mangaMobileReaderActive':section==='reader'}" x-cloak>
-    <section class="torrentCinemaFrame manga">
+    <template x-if="_panelMounted">
+<section class="torrentCinemaFrame manga">
       <section class="mangaMobileV2" x-show="section!=='reader'">
         <header class="mangaMobileV2Top">
           <button class="mangaMobileV2Brand" type="button" @click="mangaMobileOpenAppSwitcher($el)"><small x-text="['library','updates'].includes(section) ? (library.length + ' followed · ' + library.filter(item => hasUpdate(item)).length + ' unread') : (section==='offline' ? (offlineItems.length + ' chapters on this device') : 'Atrium · manga, manhwa + webtoons')"></small><strong x-text="['library','updates'].includes(section) ? 'Library' : (section==='offline' ? 'Offline' : (section==='detail' ? (selected?.title || 'Manga') : 'Manga'))"></strong></button>
@@ -7133,6 +6940,7 @@
         </main>
       </div>
     </section>
+</template>
   </div>
 
   <!-- ════════════════════════════════════════════════════════
@@ -7142,8 +6950,9 @@
   <!-- ════════════════════════════════════════════════════════
        BOOKS TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='books'" x-data="booksView()" @pimedia:library-refreshed.window="if ($store.app.activeTab==='books') { if ($event.detail==='books') refreshMixedLibrary(); if ($event.detail==='audiobooks') loadAudioTab(true) }" @pimedia:auth-changed.window="bookRecommendations = []; audioRecommendations = []; bookRecommendationsLoading = false; audioRecommendationsLoading = false" x-init="bindBookQueueAutomation(); PiMediaLazyInit($data, 'books')" class="wrap torrentCinemaPage booksCinemaPage" :data-books-section="section" :class="{'booksCinemaLibraryMode': section === 'library', 'booksMobileDiscoverSelected': section === 'search' && bookMobileDiscoverPane === 'selected', 'booksMobileReaderActive': section === 'reader' && !!bookReaderItem, 'booksDesktopReaderOpen': section === 'reader' && !!bookReaderItem}">
-    <div class="booksAddScrim" x-show="bookAddOpen" x-transition.opacity x-cloak @click.self="closeBookAdd()" @keydown.escape.window="bookAddOpen && closeBookAdd()">
+  <div x-show="$store.app.activeTab==='books'" x-data="PiMediaPanel(booksView())" x-effect="if ($store.app.authed &amp;&amp; $store.app.activeTab === 'books') _panelMounted = true" @pimedia:library-refreshed.window="if ($store.app.activeTab==='books') { if ($event.detail==='books') refreshMixedLibrary(); if ($event.detail==='audiobooks') loadAudioTab(true) }" @pimedia:auth-changed.window="bookRecommendations = []; audioRecommendations = []; bookRecommendationsLoading = false; audioRecommendationsLoading = false" x-init="bindBookQueueAutomation(); PiMediaLazyInit($data, 'books')" class="wrap torrentCinemaPage booksCinemaPage" :data-books-section="section" :class="{'booksCinemaLibraryMode': section === 'library', 'booksMobileDiscoverSelected': section === 'search' && bookMobileDiscoverPane === 'selected', 'booksMobileReaderActive': section === 'reader' && !!bookReaderItem, 'booksDesktopReaderOpen': section === 'reader' && !!bookReaderItem}">
+    <template x-if="_panelMounted">
+<div class="booksAddScrim" x-show="bookAddOpen" x-transition.opacity x-cloak @click.self="closeBookAdd()" @keydown.escape.window="bookAddOpen && closeBookAdd()">
       <section class="booksAddSheet" role="dialog" aria-modal="true" :aria-label="bookAddKind === 'audiobook' ? 'Add an audiobook' : 'Add a book'" x-transition.scale.origin.center>
         <nav class="booksAddWays">
           <div class="booksAddKind" role="tablist" aria-label="What are you adding?">
@@ -7200,7 +7009,9 @@
         </div>
       </section>
     </div>
-    <div class="torrentCinemaFrame">
+</template>
+    <template x-if="_panelMounted">
+<div class="torrentCinemaFrame">
       <section class="booksMobileV2" aria-label="Books mobile workspace">
         <header class="booksMobileV2Top">
           <button class="booksMobileV2Brand" type="button" @click="bookMobileOpenAppSwitcher($el)" aria-label="Open Atrium apps">
@@ -7464,6 +7275,7 @@
               </section></template>
 
               <header class="booksDesktopV2SectionHead pmShelfHead"><div><small>ON YOUR SHELF</small><h2>Recently added</h2></div><div class="booksAddHeadActions"><button type="button" class="booksAddButton" @click="openBookAdd('book')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a book</button><button type="button" @click="setSection('library')">View library →</button></div></header>
+              <div class="atrium-loading posters" x-show="recentLoading && !combinedLibraryItems().length" x-cloak role="status" aria-label="Loading books"><template x-for="n in 6" :key="n"><span aria-hidden="true"><i></i><b></b></span></template></div>
               <div class="booksDesktopV2BookGrid pmBookShelf"><template x-for="item in combinedLibraryItems().slice(0,16)" :key="'desktop-recent:' + bookLibraryItemKey(item)"><button type="button" @click="booksDesktopOpenDetail(item,item._kind)"><span class="booksDesktopV2Cover" :style="'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)'"><b x-show="item._kind === 'audiobook'">AUDIO</b></span><strong x-text="bookTitle(item)"></strong><small x-text="bookAuthor(item) || bookFormat(item)"></small></button></template></div>
 
               <template x-if="audioLibraryItems.length"><div class="pmAbHomeRow">
@@ -7472,6 +7284,7 @@
               </div></template>
 
               <header class="booksDesktopV2SectionHead"><div><small>CURATED FOR YOU</small><h2>Want something new?</h2></div><button type="button" @click="_loadRecommendations(true)">Refresh suggestions</button></header>
+              <div class="atrium-loading posters" x-show="bookRecommendationsLoading && !bookRecommendationItems().length" x-cloak role="status" aria-label="Loading book recommendations"><template x-for="n in 6" :key="n"><span aria-hidden="true"><i></i><b></b></span></template></div>
               <div class="booksDesktopV2BookGrid pmBookShelf" x-show="bookRecommendationItems().length"><template x-for="(item,index) in bookRecommendationItems().slice(0,14)" :key="'desktop-rec:' + bookSuggestionKey(item,index)"><button type="button" @click="booksDesktopOpenDetail(item,'book')"><span class="booksDesktopV2Cover" :style="bookCoverUrl(item) ? 'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)' : ''"><i x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></i><b x-show="index<3" x-text="index===0 ? 'TRENDING' : 'FOR YOU'"></b></span><strong x-text="bookTitle(item)"></strong><small x-text="bookAuthor(item) || 'Unknown author'"></small></button></template></div>
               <div class="booksDesktopV2Empty" x-show="!bookRecommendationsLoading && !bookRecommendationItems().length">No recommendations are ready yet. Search above or refresh the catalog.</div>
 
@@ -8588,9 +8401,9 @@
                   <div class="booksReaderInvalid" x-show="bookReaderInvalid" x-cloak @click.stop role="alert"><span>!</span><h3>This copy has no readable pages</h3><p x-text="bookReaderStatus"></p><div><button type="button" @click="removeCurrentReaderBook()" x-text="bookReaderRemoveConfirm ? 'Confirm remove copy' : 'Remove downloaded copy'"></button><button type="button" @click="openBookFallback()">Try outside Atrium</button></div></div>
                 </div>
 
-                <footer class="booksReaderChrome booksReaderDock" x-show="bookReaderItem" :class="{'is-hidden': !bookReaderChromeVisible}" :aria-hidden="!bookReaderChromeVisible">
-                  <input class="booksReaderScrub" type="range" min="0" max="100" step="1" :value="bookReaderProgress" :style="'--p:' + Math.max(0, Math.min(100, bookReaderProgress)) + '%'" @pointerdown.stop.prevent="startBookReaderScrub($event)" @pointermove.stop="moveBookReaderScrub($event)" @pointerup.stop="endBookReaderScrub($event)" @pointercancel.stop="endBookReaderScrub($event, true)" @touchstart.stop @touchend.stop @click.stop @input="previewBookReaderScrub($event.target.value)" @change="commitBookReaderScrub($event.target.value)" :disabled="bookReaderRenderer !== 'zip' || bookReaderBusy" aria-label="Position in book">
-                  <div class="booksReaderProgress" aria-live="polite">
+                <footer class="booksReaderChrome booksReaderDock" x-show.important="bookReaderItem && bookReaderKind === 'epub'" :class="{'is-hidden': !bookReaderChromeVisible}" :inert="!bookReaderChromeVisible" :aria-hidden="!bookReaderChromeVisible">
+                  <input class="booksReaderScrub" type="range" min="0" max="100" step="1" :value="bookReaderScrubPreview ?? bookReaderProgress" :style="'--p:' + (bookReaderScrubPreview ?? bookReaderProgress) + '%'" @pointerdown.stop.prevent="startBookReaderScrub($event)" @pointermove.stop="moveBookReaderScrub($event)" @pointerup.stop="endBookReaderScrub($event)" @pointercancel.stop="endBookReaderScrub($event, true)" @lostpointercapture.stop="endBookReaderScrub($event, true)" @touchstart.stop @touchend.stop @click.stop @input="previewBookReaderScrub($event.target.value)" @change="commitBookReaderScrub($event.target.value)" :disabled="bookReaderRenderer !== 'zip' || bookReaderBusy" aria-label="Position in book">
+                  <div class="booksReaderProgress">
                     <small x-text="bookReaderProgressLabel()"></small>
                     <small x-text="(bookReaderScrubPreview ?? bookReaderProgress) + '%'"></small>
                   </div>
@@ -8774,7 +8587,9 @@
         </main>
       </div>
     </div>
-    <div class="modal musicCancelConfirmModal booksCancelConfirmModal" :class="{show: !!bookCancelConfirmItem}" @click.self="closeBookCancelConfirm()" @keydown.escape.window="bookCancelConfirmItem && closeBookCancelConfirm()" x-cloak>
+</template>
+    <template x-if="_panelMounted">
+<div class="modal musicCancelConfirmModal booksCancelConfirmModal" :class="{show: !!bookCancelConfirmItem}" @click.self="closeBookCancelConfirm()" @keydown.escape.window="bookCancelConfirmItem && closeBookCancelConfirm()" x-cloak>
       <div class="box" role="alertdialog" aria-modal="true" aria-labelledby="booksCancelConfirmTitle">
         <div class="musicCancelConfirmHeader">
           <div>
@@ -8793,6 +8608,7 @@
         </div>
       </div>
     </div>
+</template>
   </div>
 
 
@@ -9071,7 +8887,7 @@
     </svg>
   </button>
   <button class="dockItem" :class="{active: $store.app.activeTab==='files'}"
-          @click="$store.app.showTab('files')" title="Files">
+          x-show="$store.app.canAccessFiles" @click="$store.app.showTab('files')" title="Files">
     <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
       <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
     </svg>
@@ -9594,10 +9410,10 @@
 <!-- In-app player (Watch). Opened from anywhere with $store.player.play(id). -->
 <div id="pmPlayer" class="pmPlayer" x-data="{ get p() { return $store.player } }" x-show="p.open" x-cloak
      :data-mini-corner="p.minimized ? p.miniCorner : null"
-     :class="{ idle: !p.controls && !p.notice && !p.closing, paused: p.paused, local: p.local, 'in-fullscreen': p.fullscreen, pmPAppFullscreen: p.appFullscreen, pmPMinimized: p.minimized, noticing: !!p.notice, ['sub-'+p.subSize]: true }"
-     @mousemove="p.poke()" @touchstart.passive="p.poke()"
-     @pointerdown="p.startMobileVideoSwipe($event)" @pointerup="p.endMobileVideoSwipe($event)" @pointercancel="p.endMobileVideoSwipe($event)" :role="(p.inline || p.minimized) && !p.fullscreen ? 'region' : 'dialog'" :aria-modal="(p.inline || p.minimized) && !p.fullscreen ? null : 'true'" :aria-label="'Playing ' + p.title()">
-  <video id="pmPlayerVideo" playsinline preload="auto" x-webkit-airplay="allow" @click="p.menu ? (p.menu='') : p.toggle()" @dblclick="p.toggleFullscreen()"
+     :class="{ idle: !p.controls && !p.notice && !p.closing, paused: p.paused, local: p.local, 'in-fullscreen': p.fullscreen, pmPAppFullscreen: p.appFullscreen, pmPMinimized: p.minimized, pmPDetached: p.external?.inlineSlot && !p.inline && !p.minimized && !p.fullscreen && !p.appFullscreen, noticing: !!p.notice, ['sub-'+p.subSize]: true }"
+     @mousemove="p.poke()" @pointerleave="p.leavePlayer($event)" @touchstart.passive="p.poke()"
+     @pointerdown="p.startMobileVideoSwipe($event)" @pointermove="p.moveMobileVideoSwipe($event)" @pointerup="p.endMobileVideoSwipe($event)" @pointercancel="p.endMobileVideoSwipe($event)" :role="(p.inline || p.minimized) && !p.fullscreen ? 'region' : 'dialog'" :aria-modal="(p.inline || p.minimized) && !p.fullscreen ? null : 'true'" :aria-label="'Playing ' + p.title()">
+  <video id="pmPlayerVideo" playsinline preload="auto" x-webkit-airplay="allow" @click="if (!p._videoSwipeSettling) { p.menu ? (p.menu='') : p.toggle() }" @dblclick="p.toggleFullscreen()"
          @webkitbeginfullscreen="p.enterNativeFullscreen()" @webkitendfullscreen="p.leaveNativeFullscreen()"
          @timeupdate="p.onTime(true)" @progress="p.onTime()" @seeked="p.onSeeked()" @play="p.onPlay()" @pause="p.onPause()" @waiting="p.onWaiting()"
          @playing="p.onPlaying()" @ended="p.onEnded()" @error="p.onError()" @loadedmetadata="p.onTime(); p.syncVideoAspect()" @resize="p.syncVideoAspect()"></video>
@@ -9605,7 +9421,7 @@
        @pointerdown="p.startMiniDrag($event)" @pointermove="p.moveMiniDrag($event)"
        @pointerup="p.endMiniDrag($event)" @pointercancel="p.endMiniDrag($event)" @lostpointercapture="p.endMiniDrag($event)"
        @pointerenter="if ($event.pointerType === 'mouse' && !p.miniClosing) p.miniControls=true"
-       @pointerleave="if ($event.pointerType === 'mouse' && !$el.contains(document.activeElement)) p.miniControls=false"
+       @pointerleave="if ($event.pointerType === 'mouse' && !$el.querySelector(':focus-visible')) p.miniControls=false"
        @keydown.escape.stop="p.miniControls=false; $refs.miniReveal.focus()">
     <button type="button" class="watch-mini-reveal" x-ref="miniReveal" :aria-expanded="p.miniControls"
             :aria-label="p.miniControls ? 'Hide mini player controls' : 'Show mini player controls'"
@@ -9703,7 +9519,6 @@
       <button type="button" class="pmPIcon" x-show="p.audio.length > 1" @click="p.openMenu('audio')" aria-label="Audio track"><svg viewBox="0 0 24 24"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="3" y="13" width="4" height="7" rx="1.5"/><rect x="17" y="13" width="4" height="7" rx="1.5"/></svg></button>
       <button type="button" class="pmPIcon" @click="p.openMenu('settings')" aria-label="Playback settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A8 8 0 0 0 15 6l-.3-2.6h-4L10.5 6A8 8 0 0 0 9 7.1l-2.4-1-2 3.4L6.7 11a7 7 0 0 0 0 2l-2.1 1.5 2 3.4 2.4-1A8 8 0 0 0 10.5 18l.2 2.6h4L15 18a8 8 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1Z"/></svg></button>
       <button type="button" class="pmPIcon pmCastBtn" x-show="$store.remote?.available.video || $store.remote?.active.video" :class="{'is-active': $store.remote?.active.video}" @click="$store.remote.prompt('video')" :aria-label="$store.remote?.label('video')" :title="$store.remote?.label('video')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><path d="m12 15 5 6H7Z"/></svg></button><button type="button" class="pmPIcon" x-show="p.canPip()" @click="p.pip()" aria-label="Picture in picture"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1" class="fillr"/></svg></button>
-      <button type="button" class="pmPIcon" @click="p.openMenu('help')" aria-label="Keyboard shortcuts"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h1M9.5 10h1M13 10h1M16.5 10h1M7 14h10"/></svg></button>
       <button type="button" class="pmPIcon pmPTheater" x-show="p.external?.setTheater && !p.fullscreen" @click="p.toggleTheater()" :aria-pressed="!!p.external?.theater" :aria-label="p.external?.theater ? 'Default view' : 'Theater mode'"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 15h18"/></svg></button>
       <button type="button" class="pmPIcon" @click="p.toggleFullscreen()" :aria-label="p.fullscreen ? 'Exit full screen' : 'Full screen'"><svg viewBox="0 0 24 24"><path x-show="!p.fullscreen" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path x-show="p.fullscreen" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
     </div>
@@ -9824,20 +9639,20 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script defer src="/js/shader.js?v=327"></script>
 <script defer src="/js/api.js?v=763"></script>
 <script defer src="/js/music-lyrics.js?v=763"></script>
 <script defer src="/js/offline.js?v=736"></script>
-<script defer src="/js/app.js?v=763"></script>
+<script defer src="/js/app.js?v=764"></script>
 <script defer src="/js/nav-history.js?v=716"></script>
-<script defer src="/js/views/activity.js?v=711"></script>
+<script defer src="/js/views/activity.js?v=764"></script>
 <script defer src="/js/views/torrents.js?v=737"></script>
 <script defer src="/js/views/watch.js?v=736"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=711"></script>
+<script defer src="/js/views/podcasts.js?v=732"></script>
 <script defer src="/js/views/music-cinema.js?v=763"></script>
 <script defer src="/js/views/setup.js?v=689"></script>
-<script defer src="/js/views/files.js?v=736"></script>
+<script defer src="/js/views/files.js?v=764"></script>
 <script defer src="/js/views/env-settings.js?v=689"></script>
 <script defer src="/js/views/services.js?v=736"></script>
 <script defer src="/js/views/manga.js?v=723"></script>
@@ -9854,7 +9669,7 @@
 <script defer src="/js/youtube-profile.js?v=5"></script>
 <script defer src="/js/watch-youtube.js?v=736"></script>
 <script defer src="/js/music-player-motion.js?v=763"></script>
-<script defer src="/js/phone/pm3.js?v=763"></script>
+<script defer src="/js/phone/pm3.js?v=764"></script>
 <script defer src="/js/page-motion.js?v=716"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>

@@ -19,6 +19,7 @@ from app.services.media import jellyfin, navidrome
 from app.services.media import audiobookshelf
 from app.services.music import duplicates as music_duplicates
 from app.services.music import queue as music_queue
+from app.services.music import personal_library
 from app.services.torrent import queue as torrent_queue
 
 router = APIRouter()
@@ -101,7 +102,7 @@ def _timeline_from_queues() -> list[dict[str, Any]]:
     return out
 
 
-def _needs_review_items(owner: str | None = None) -> list[dict[str, Any]]:
+def _needs_review_items(owner: str | None = None, nav_user: str | None = None) -> list[dict[str, Any]]:
     """One row per thing a person has to act on; the badges count these."""
     from app.routers import torrents as torrents_router  # torrents imports this module
 
@@ -123,6 +124,9 @@ def _needs_review_items(owner: str | None = None) -> list[dict[str, Any]]:
         })
     show_music = not owner or activity.notification_preferences(owner).get("failed_imports", True)
     for item in (_queue_music_items() if show_music else []):
+        if item.get("archived") or (nav_user is not None and personal_library.enabled() and
+                                     str(item.get("nav_user") or "").casefold() != nav_user.casefold()):
+            continue
         status = str(item.get("status") or "").upper()
         if status in {"FAILED", "RETRY_LATER"} or str(item.get("beetsStatus") or "").lower() in {"failed", "repairing"}:
             items.append({
@@ -247,7 +251,7 @@ async def _dashboard(claims: dict[str, Any]) -> dict[str, Any]:
     timeline = (_timeline_from_queues() + activity.recent_events(owner, 40))[:80]
     timeline.sort(key=lambda event: float(event.get("ts") or 0), reverse=True)
     alerts = _filter_alerts_for_user(await _alerts(), owner)
-    needs_review = _needs_review_items(owner)
+    needs_review = _needs_review_items(owner, str(claims.get("sub") or ""))
     try:
         continue_watching = await asyncio.wait_for(
             jellyfin.resume_items(str(claims.get("jellyfin_id") or ""), 6),
@@ -261,6 +265,8 @@ async def _dashboard(claims: dict[str, Any]) -> dict[str, Any]:
         "summary": {
             "alerts": len(alerts),
             "needs_review": len(needs_review),
+            "ready_to_move": sum(item["source"] == "torrent" for item in needs_review),
+            "music_attention": sum(item["source"] == "music" for item in needs_review),
             "active_downloads": len(torrent_queue.all_items("active")),
             "recent_downloads": len(recent_downloads),
         },
@@ -285,8 +291,10 @@ async def _summary(claims: dict[str, Any]) -> dict[str, Any]:
     """Fast navigation badge payload; intentionally avoids provider I/O."""
     owner = _owner(claims)
     alerts = _filter_alerts_for_user(await _alerts(), owner)
-    needs_review = _needs_review_items(owner)
-    return {"alerts": len(alerts), "alert_items": alerts, "needs_review": len(needs_review)}
+    needs_review = _needs_review_items(owner, str(claims.get("sub") or ""))
+    return {"alerts": len(alerts), "alert_items": alerts, "needs_review": len(needs_review),
+            "ready_to_move": sum(item["source"] == "torrent" for item in needs_review),
+            "music_attention": sum(item["source"] == "music" for item in needs_review)}
 
 
 def _list_summaries(owner: str) -> list[dict[str, Any]]:
@@ -607,7 +615,7 @@ async def alerts(claims: dict = Depends(require_auth)):
 
 @router.get("/needs-review")
 async def needs_review(claims: dict = Depends(require_auth)):
-    return JSONResponse({"items": _needs_review_items(_owner(claims))})
+    return JSONResponse({"items": _needs_review_items(_owner(claims), str(claims.get("sub") or ""))})
 
 
 @router.get("/notifications")

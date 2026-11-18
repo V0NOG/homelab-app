@@ -107,11 +107,25 @@
   // when it arrives. A failed load is shown as an error with Try again.
   let musicDone = null;
   const SOURCES = {
-    watchHome: () => API.watchHome(),
+    watchHome: fresh => API.watchHome(fresh),
     dash: () => API.activityDashboard(),
     naviAlbums: () => API.naviRecentlyAdded(),
     naviSongs: () => API.naviSongs(1000),
-    naviPlaylists: () => API.naviPlaylists(),
+    naviPlaylists: async () => {
+      const owner = API.cacheIdentity();
+      const data = await API.naviPlaylists();
+      if (owner && owner === API.cacheIdentity() && Array.isArray(data?.items)) {
+        const key = 'pimedia.saved-playlists:' + owner;
+        try {
+          const previous = new Map(JSON.parse(localStorage.getItem(key) || '[]').map(pl => [String(pl.id), pl.tracks]));
+          localStorage.setItem(key, JSON.stringify(data.items.map(pl => ({ id: pl.id, name: pl.name,
+            tracks: pl.tracksLoaded ? (pl.tracks || []).map(track => String(track.id)) : previous.get(String(pl.id)) || [],
+          }))));
+        } catch { /* cache unavailable */ }
+      }
+      return data;
+    },
+    offline: () => loadOffline(),
     // When a request finishes, reload the library so the new song shows up
     // without waiting for the one-minute refresh.
     musicQueue: () => API.musicQueue().then(q => {
@@ -119,15 +133,13 @@
       const before = musicDone;
       musicDone = done;
       if (before && [...done].some(k => !before.has(k))) {
-        refresh('naviSongs', 'naviAlbums');
-        // Navidrome indexes the file a few seconds after the import.
-        setTimeout(() => { refresh('naviSongs', 'naviAlbums'); if (S.on) render(true); }, 12000);
+        API.musicLibraryChanged();
       }
       return q;
     }),
     books: () => API.booksRecentlyAdded(),
-    audio: () => API.audiobooksLibrary(),
-    manga: () => API.mangaLibrary(),
+    audio: fresh => API.audiobooksLibrary(fresh),
+    manga: fresh => API.mangaLibrary(fresh),
     torrents: () => API.torrentQueue(),
     notes: () => API.activityNotifications(40),
     recs: () => API.torrentRecommendations(),
@@ -140,16 +152,23 @@
       e = D[key] = { status: prev ? 'ok' : 'loading', v: prev, t: Date.now(), p: null };
       const fn = loader || SOURCES[key];
       e.p = Promise.resolve().then(fn).then(v => {
+        e.refreshSucceeded = true;
+        if ((key.startsWith('podcast') || key === 'offline') && D[key] !== e) return;
         D[key] = { status: 'ok', v, t: Date.now() };
         if (S.on) render(true);
       }).catch(err => {
+        e.refreshSucceeded = false;
+        if ((key.startsWith('podcast') || key === 'offline') && D[key] !== e) return;
         D[key] = prev ? { status: 'ok', v: prev, t: Date.now() } : { status: 'error', err, t: Date.now() };
         if (S.on) render(true);
       });
     }
     return D[key];
   }
-  const val = key => (D[key] && D[key].status === 'ok' ? D[key].v : null);
+  const val = key => {
+    const value = D[key] && D[key].status === 'ok' ? D[key].v : null;
+    return key.startsWith('navi') || key.startsWith('pl:') || key.startsWith('album:') ? (API.musicLibraryVisible?.(value) ?? value) : value;
+  };
   const items = v => (Array.isArray(v) ? v : (v && (v.items || v.results || v.queue)) || []);
   function state(...keys) {
     const es = keys.map(k => need(k));
@@ -616,13 +635,25 @@
     const album = API.musicAlbumName(s.album);
     return {
       key: 'pm3:' + s.id, id: s.id, title: s.title || 'Song', sub: [s.artist, album].filter(Boolean).join(' · '),
-      artist: s.artist || '', album, streamUrl: API.naviTrackStreamUrl(s.id), provider: 'navidrome',
+      artist: s.artist || '', album, streamUrl: API.naviTrackStreamUrl(s.id, s.sharedPlaylistId), provider: 'navidrome',
       artworkUrl: cover, coverUrl: cover, duration: s.duration || 0, sourceResult: { ...s },
     };
   }
   function playSongs(list, i, shuffle) {
     const pp = store('previewPlayer');
     if (!pp || !list || !list.length) return;
+    if (list[0].offline) {
+      const saved = list.map(song => song.offline);
+      if (shuffle) {
+        for (let j = saved.length - 1; j > 0; j--) {
+          const k = Math.floor(Math.random() * (j + 1));
+          [saved[j], saved[k]] = [saved[k], saved[j]];
+        }
+      }
+      const index = shuffle ? 0 : i || 0;
+      view('.offlinePage')?.playOfflineMusic(saved[index], saved);
+      return;
+    }
     const q = list.map(trackTarget);
     let start = q[i || 0] || q[0];
     if (shuffle) { start = q[Math.floor(Math.random() * q.length)]; if (!pp.shuffle) pp.toggleShuffle?.(); }
@@ -768,7 +799,7 @@
   /* ---------- chrome ---------- */
   const recentlyQueued = new Set();
   function downloadsBadge() {
-    const device = (store('offlineDownloads')?.items || []).filter(item => ['active', 'queued'].includes(item.status)).length;
+    const device = deviceDownloadJobs().filter(item => ['active', 'queued'].includes(item.status)).length;
     if (app()?.offlineMode) return device ? String(device) : '';
     const queue = store('queue');
     const torrents = queue?.torrentItems || [];
@@ -800,18 +831,21 @@
   }
   function rootActs(r, p = {}) {
     const a = [];
-    if (r === 'home') a.push({ ic: 'bell', go: 'bell', l: 'Notifications', badge: app()?.notifUnreadCount?.() || 0 });
+    if (r === 'home') {
+      const unread = app()?.notifUnreadCount?.() || 0;
+      a.push({ ic: 'bell', go: 'bell', l: unread ? `Notifications, ${unread} unread` : 'Notifications', dot: !!unread });
+    }
     if (r === 'read') a.push(readAddAction(p));
     if (r === 'watch') a.push({ ic: 'plus', go: 'find', l: 'Find movies and TV shows' });
     if (r === 'music') a.push({ ic: 'plus', act: 'musicreq', l: 'Request music' });
-    a.push({ ic: 'dl', go: 'dl', l: 'Downloads', badge: downloadsBadge() });
+    a.push(downloadsAction());
     return a;
   }
   function iosNav(r, p, d, root) {
     const left = root ? '' : `<button class="gbtn glass"${act('back')} aria-label="Back">${ic('back')}</button>`;
     const acts = d.acts ? d.acts(p) : root ? rootActs(r, p) : [];
-    const grp = acts.length ? `<div class="ggrp glass">${acts.map(a => `<button class="gi${a.txt ? ' txt' : ''}"${tap(a)}${r === 'read' && a.ic === 'plus' ? ' data-read-add' : ''} aria-label="${esc(a.l || a.txt || a.ic)}">${a.ic ? ic(a.ic) : ''}${a.txt ? `<span>${esc(a.txt)}</span>` : ''}${a.badge ? `<span class="nb">${esc(a.badge)}</span>` : ''}</button>`).join('')}</div>` : '';
-    const av = root ? `<button class="gbtn avb"${go('account')} aria-label="Account">${avatar()}</button>` : '';
+    const grp = acts.length ? `<div class="ggrp glass">${acts.map(a => `<button class="gi${a.txt ? ' txt' : ''}"${tap(a)}${r === 'read' && a.ic === 'plus' ? ' data-read-add' : ''} aria-label="${esc(a.l || a.txt || a.ic)}">${a.ic ? ic(a.ic) : ''}${a.txt ? `<span>${esc(a.txt)}</span>` : ''}${a.dot ? '<span class="nb dot" aria-hidden="true"></span>' : a.badge ? `<span class="nb">${esc(a.badge)}</span>` : ''}</button>`).join('')}</div>` : '';
+    const av = root ? `<button class="gbtn glass avb"${go('account')} aria-label="Account">${avatar()}</button>` : '';
     const title = typeof d.title === 'function' ? d.title(p) : (d.title || '');
     return `<div class="pwaStatus" aria-hidden="true"></div><header class="nav${d.large || d.hideTitleAtTop ? ' haslt' : ''}"><div class="nl">${left}</div><div class="nt">${esc(title)}</div><div class="nr">${grp}${av}</div></header>`;
   }
@@ -1230,32 +1264,43 @@
   }
 
   const PAGE_TABS = {
+    podcasts: { param: 'section', options: [['discover', 'Discover'], ['library', 'Library'], ['downloads', 'Downloaded']] },
     dl: { param: 'segment', options: [['server', 'Server'], ['phone', 'This ' + phoneName()]] },
     watchlib: { param: 'kind', options: [['movie', 'Movies'], ['series', 'TV shows']] },
     read: { param: 'seg', options: [['books', 'Books'], ['manga', 'Manga'], ['audio', 'Audiobooks']] },
+    activity: { param: 'activityTab', options: [['all', 'Everything'], ['req', 'Requests'], ['audit', 'Audit']] },
+    history: { param: 'hist', options: [['done', 'Finished'], ['arch', 'Archived']] },
   };
+  function pageTabOptions(r) {
+    const options = PAGE_TABS[r].options;
+    return r === 'activity' && !admin() ? options.filter(([key]) => key !== 'audit') : options;
+  }
   function selectedPageTab(r, p) {
-    const { param, options } = PAGE_TABS[r];
-    return options.some(([key]) => key === p?.[param]) ? p[param] : options[0][0];
+    const { param } = PAGE_TABS[r];
+    const options = pageTabOptions(r);
+    const selected = p?.[param] || '';
+    return options.some(([key]) => key === selected) ? selected : options[0][0];
   }
   function pageTabs(r, p) {
-    const { options } = PAGE_TABS[r];
+    const options = pageTabOptions(r);
     const active = r === 'dl' && app()?.offlineMode ? 'phone' : selectedPageTab(r, p);
     const index = options.findIndex(([key]) => key === active);
-    return `<div class="pageTabs" role="group" aria-label="${r === 'read' ? 'Read collections' : r === 'dl' ? 'Download location' : 'Watch library'}"><div class="${ios() ? 'seg' : 'cbg'}" style="--tab-count:${options.length};--tab-index:${index}">${ios() ? '<i class="pageTabMarker" aria-hidden="true"></i>' : ''}${options.map(([key, label]) =>
+    const label = { podcasts: 'Podcast tabs', read: 'Read collections', dl: 'Download location', watchlib: 'Watch library', activity: 'Activity tabs', history: 'Download history tabs', jam: 'Jam tabs' }[r];
+    return `<div class="pageTabs" role="group" aria-label="${label}"><div class="${ios() ? 'seg' : 'cbg'}" style="--tab-count:${options.length};--tab-index:${index}">${ios() ? '<i class="pageTabMarker" aria-hidden="true"></i>' : ''}${options.map(([key, label]) =>
       `<button type="button" class="${key === active ? 'on' : ''}" aria-pressed="${key === active}"${act('pagetab:' + key)}>${label}</button>`).join('')}</div></div>`;
   }
 
   // Move only the collection content. The tabs and navigation stay in place
   // during a horizontal gesture, and the tabs travel with vertical scrolling.
-  function pageStart(s, target) {
+  function pageStart(s, target, touchScrollTop) {
     const ph = shadow && shadow.getElementById('phone');
     const c = cur();
     const config = PAGE_TABS[c.r];
     if (!ph || !config || S.sheet || (c.r === 'dl' && app()?.offlineMode)) return false;
-    const index = config.options.findIndex(([key]) => key === selectedPageTab(c.r, c.p));
-    const nextIndex = target ? config.options.findIndex(([key]) => key === target) : index + s;
-    const k = config.options[nextIndex]?.[0];
+    const options = pageTabOptions(c.r);
+    const index = options.findIndex(([key]) => key === selectedPageTab(c.r, c.p));
+    const nextIndex = target ? options.findIndex(([key]) => key === target) : index + s;
+    const k = options[nextIndex]?.[0];
     if (!k) return false;
     settleMotion();
     const sc = ph.querySelector('.app:not(.txo) > .scroll');
@@ -1263,6 +1308,7 @@
     const track = stage?.querySelector('.pageTrack');
     const pane = track?.querySelector('.pagePane:not([inert])');
     if (!pane) return false;
+    if (touchScrollTop != null) sc.scrollTop = touchScrollTop;
     const np = { ...c.p, [config.param]: k };
     const tabs = sc.querySelector('.pageTabs');
     const header = sc.parentElement.querySelector('.nav, .atb, .asb');
@@ -1270,7 +1316,7 @@
     let nextScroll = Math.min(sc.scrollTop, Math.max(0, Math.round(tabScroll)));
     const size = stage.clientWidth || window.innerWidth;
     const minHeight = Math.max(160, sc.scrollTop + sc.clientHeight - stage.offsetTop);
-    const keepPanes = c.r === 'read';
+    const keepPanes = ['read', 'dl', 'podcasts'].includes(c.r);
     const incoming = keepPanes ? track.querySelector(`[data-shelf="${k}"]`) : document.createElement('div');
     if (!incoming) return false;
     if (keepPanes) {
@@ -1287,6 +1333,7 @@
     incoming.inert = true;
     stage.style.minHeight = `${minHeight}px`;
     track.classList.add('moving');
+    if (touchScrollTop != null) sc.classList.add('pageSwipeLocked');
     drag = {
       axis: 'page', entry: c, keepPanes, s, np, sc, tabs, stage, track, pane, incoming, size, nextScroll,
       marker: tabs.querySelector('.pageTabMarker'), index, nextIndex,
@@ -1343,13 +1390,14 @@
         if (g.keepPanes) {
           g.pane.inert = true;
           g.sc.parentElement._pk = pageKey(g.entry);
-          updateReadAdd(g.sc, g.np);
+          if (g.entry.r === 'read') updateReadAdd(g.sc, g.np);
         } else g.pane.remove();
       } else if (!g.keepPanes) g.incoming.remove();
       g.incoming.classList.remove('incoming');
       g.incoming.removeAttribute('style');
       g.stage.style.minHeight = '';
       g.track.classList.remove('moving');
+      g.sc.classList.remove('pageSwipeLocked');
       g.track.style.removeProperty('transform');
       g.marker?.style.removeProperty('transform');
       animations.forEach(animation => animation.cancel());
@@ -1376,8 +1424,9 @@
     const c = cur();
     const config = PAGE_TABS[c.r];
     if (drag || !config || (c.r === 'dl' && app()?.offlineMode)) return;
-    const next = config.options.findIndex(([key]) => key === k);
-    const current = config.options.findIndex(([key]) => key === selectedPageTab(c.r, c.p));
+    const options = pageTabOptions(c.r);
+    const next = options.findIndex(([key]) => key === k);
+    const current = options.findIndex(([key]) => key === selectedPageTab(c.r, c.p));
     if (next < 0 || next === current) return;
     if ((c.r === 'read' || canAnimate()) && pageStart(Math.sign(next - current), k)) { pageEnd(false, true); return; }
     c.p = { ...c.p, [config.param]: k };
@@ -1393,8 +1442,8 @@
     const hero = typeof d.hero === 'function' ? d.hero(p) : d.hero;
     const root = !!d.root;
     let main;
-    const downloadedMusic = r === 'musiclib' && p.kind === 'downloaded';
-    const localKind = app()?.offlineMode && !downloadedMusic && !d.imm && !['youtube', 'offline', 'dl', 'bell'].includes(r) ? ({
+    const musicLibrary = ['music', 'musiclib', 'album', 'playlist', 'podcasts', 'podcastshow'].includes(r);
+    const localKind = app()?.offlineMode && !musicLibrary && !d.imm && !['home', 'settings', 'account', 'youtube', 'offline', 'dl', 'bell'].includes(r) ? ({
       watch: 'video', music: 'music', read: 'read', search: 'all',
     })[S.tab] : '';
     try {
@@ -1405,13 +1454,17 @@
       } else if (localKind) {
         main = savedWorkspaceRows(r === 'watchlib' ? selectedPageTab(r, p) : localKind === 'read' ? 'all' : localKind);
         if (PAGE_TABS[r]) main = `<div class="pagePane">${main}</div>`;
-      } else if (r === 'read') {
+      } else if (r === 'dl' && !app()?.offlineMode) {
+        const active = selectedPageTab(r, p);
+        main = PAGE_TABS.dl.options.map(([key]) =>
+          `<div class="pagePane" data-shelf="${key}"${key === active ? '' : ' inert'}>${d.body({ ...p, segment: key })}</div>`).join('');
+      } else if (r === 'read' || r === 'podcasts') {
         const active = selectedPageTab(r, p);
         // Keep the shelves mounted so the first move doesn't build and lay
         // out another library, and settling doesn't replace the artwork.
-        main = PAGE_TABS.read.options.map(([key]) => {
+        main = PAGE_TABS[r].options.map(([key]) => {
           let content;
-          try { content = d.body({ ...p, seg: key }); }
+          try { content = d.body({ ...p, [PAGE_TABS[r].param]: key }); }
           catch (e) { console.error('[pm3]', r, key, e); content = errState(); }
           return `<div class="pagePane" data-shelf="${key}"${key === active ? '' : ' inert'}>${content}</div>`;
         }).join('');
@@ -1438,7 +1491,7 @@
       ? `<button class="fab${m ? ' up' : ''}"${go('dl')}>${ic('dl')}<span>Downloads</span>${downloadsBadge() ? `<span class="nb">${downloadsBadge()}</span>` : ''}</button>` : '';
     const cls = ['app', S.plat, theme(), 'g-' + S.glass, nativePad ? 'native-pad' : '', imm ? 'imm' : '', d.dark ? 'darkpage' : '', hero ? 'hero' : '', hideTabs ? 'notabs' : '', m ? 'hasmini' : '', ios() && standalone() ? 'pwa' : '', ios() && inAtriumIOS ? 'native-ios' : '', 'bare', d.cls || ''].filter(Boolean).join(' ');
     return `<div class="${cls}" data-r="${r}">` +
-      `<div class="scroll"><div class="content">${lt}${main}</div></div>` +
+      `<div class="scroll"><div class="content">${pull}${update}${lt}${main}</div></div>` +
       (imm ? '' : ios() ? iosNav(r, p, d, root) : andHeader(r, p, d, root)) +
       m + fab + (hideTabs ? '' : tabbar()) +
       (S.sheet ? sheetHTML(S.sheet.n, S.sheet.p) : '') +
@@ -1504,7 +1557,15 @@
     if (reuse) { adoptPage(ph, reuse, html); kept = true; }
     if (!kept) ph.innerHTML = html;
     const live = ph.querySelector('.app:not(.txo)');
-    if (live) live._pk = pageKey(c);
+    if (live) {
+      const mini = live.querySelector(':scope > [data-mini-key]');
+      if (mini && oldMini && mini !== oldMini && mini.dataset.miniKey === oldMini.dataset.miniKey) {
+        morph(oldMini, mini);
+        mini.replaceWith(oldMini);
+      }
+      live._pk = pageKey(c);
+      observeBookResultArt(live);
+    }
     window.AtriumMusicMotion?.sync(ph, musicPlayer()?.openKey, c.r === 'nowplaying' && !!musicPlayer()?.active);
     shownSheet = S.sheet;
     shownToast = S.toast;
@@ -1514,6 +1575,17 @@
     const sc = scroller();
     if (sc) {
       sc.scrollTop = y;
+      const located = c.p.located && sc.querySelector('[data-located-song]');
+      if (located && !c.locatedUntil) {
+        sc.scrollTop += located.getBoundingClientRect().top - sc.getBoundingClientRect().top -
+          (sc.clientHeight - located.offsetHeight) / 2;
+        c.y = sc.scrollTop;
+        c.locatedUntil = Date.now() + 1600;
+        setTimeout(() => {
+          if (cur() === c) scroller()?.querySelector('[data-located-song]')?.classList.remove('located-song');
+        }, 1600);
+      }
+      if (located && c.locatedUntil > Date.now()) located.classList.add('located-song');
       const watchHero = live.matches('.native-ios.hero[data-r="watch"]');
       let lastFade;
       const syncScroll = () => {
@@ -1632,7 +1704,7 @@
     const d = val('dash');
     const list = (d && d.needs_review) || [];
     const alerts = (d && d.alerts) || [];
-    const rows = [...alerts.slice(0, 3).map(a => row({ tile: ['warn', '#ff8d28'], t: a.title || 'Something needs a look', s: a.message || '', chev: 1, go: 'dl' })),
+    const rows = [...alerts.slice(0, 3).map(a => row({ tile: ['warn', '#ff8d28'], t: a.title || 'Something needs a look', s: a.message || '', chev: 1, ...(a.target === 'storage' ? { act: 'nasreview', p: { message: a.message || '', id: a.id || '' } } : { go: 'dl' }) })),
       ...list.slice(0, 4).map(n => row({ tile: ['link', '#6155f5'], t: n.title || 'Download', s: n.message || 'Needs a quick check', chev: 1, ...(n.item && n.item.id ? { go: 'dlx', p: { id: n.item.id } } : { go: 'dl' }) }))];
     return group(rows, { h: 'Needs you', cls: 'needs' });
   }
@@ -2008,6 +2080,7 @@
     searchTimer = setTimeout(() => {
       need('wsearch:' + q, () => API.watchLibrary({ type: 'all', q, limit: 12 }));
       need('naviSongs');
+      if (API.naviSearch) need('nav-search:' + q.trim(), () => API.naviSearch(q.trim()));
       need('books');
       need('audio');
       need('manga');
@@ -2050,7 +2123,10 @@
       const wkey = 'wsearch:' + q;
       const w = D[wkey];
       const watch = (w && w.status === 'ok' && w.v && w.v.items) || [];
-      const songs = items(val('naviSongs')).filter(s => has(s.title, lq) || has(s.artist, lq) || has(s.album, lq)).slice(0, 6);
+      const localSongs = items(val('naviSongs')).filter(s => has(s.title, lq) || has(s.artist, lq) || has(s.album, lq));
+      const remoteSongs = items(val('nav-search:' + q));
+      const songs = [...new Map([...remoteSongs, ...localSongs].filter(s => s.id).map(s => [String(s.id), s])).values()].slice(0, 6);
+      LISTS.search = songs;
       const books = items(val('books')).map((b, i) => [b, i]).filter(([b]) => has(b.title, lq) || has(b.author, lq)).slice(0, 4);
       const audio = items(val('audio')).map((b, i) => [b, i]).filter(([b]) => has(audioTitle(b), lq) || has(audioAuthor(b), lq)).slice(0, 4);
       const manga = items(val('manga')).map((m, i) => [m, i]).filter(([m]) => has(m.title, lq)).slice(0, 4);
@@ -2062,7 +2138,11 @@
       ];
       if (w && w.status === 'loading' && !lib.length) h += skel('list');
       else h += group(lib, { h: 'In your library' });
-      if (songs.length) h += group(songs.map((s, i) => row({ img: naviCover(s), imgc: 'sq', t: s.title, s: [s.artist, API.musicAlbumName(s.album)].filter(Boolean).join(' · '), act: 'playsearch', p: { i } })), { h: 'Songs' });
+      if (songs.length) h += group(songs.map(s => {
+        const key = 'search-song:' + s.id;
+        LISTS[key] = [s];
+        return songRow(s, 0, key, { action: 'playsearch' });
+      }), { h: 'Songs' });
       h += group([
         row({ tile: ['film', '#ff8d28'], t: `Movies & TV: “${q}”`, s: 'Search downloads from PirateBay, 1337x and Nyaa', chev: 1, act: 'findtorrent', p: { q } }),
         row({ tile: ['note', '#ff2d55'], t: `Music: “${q}”`, s: 'Request songs or albums', chev: 1, act: 'findmusic', p: { q } }),
@@ -2137,16 +2217,31 @@
   const mreqFailed = x => /FAILED|RETRY_LATER/.test(mreqSt(x));
   const mreqActive = x => ['PROCESSING', 'QUEUED', 'PAUSED'].includes(mreqSt(x));
   const mreqTs = x => Number(x.updated_at || x.created_at || 0);
+  const isCsvImport = x => x?.sourceType === 'csv' || String(mreqId(x || {})).startsWith('csv_');
+  function musicDownloadStatus(x) {
+    const count = x.csvTrackTotal > 0 && x.csvTrackIndex > 0 ? 'Track ' + x.csvTrackIndex + ' of ' + x.csvTrackTotal : '';
+    const phase = ({ matching: 'Finding a match', downloading: 'Downloading', converting: 'Converting audio', importing: 'Finishing playlist' })[x.downloadStatus];
+    return [count, x.downloadStatus === 'cancelled' ? 'Cancelled' : mreqSt(x) === 'PAUSED' ? 'Paused' : mreqSt(x) === 'QUEUED' ? 'Waiting to start' :
+      mreqDone(x) ? (isCsvImport(x) ? 'Import finished' : 'Added to Music') : mreqFailed(x) ? 'Needs attention' : phase || 'Preparing download'].filter(Boolean).join(' · ');
+  }
   function mreqArt(x) {
+    if (isCsvImport(x)) return x.csvTrackArtwork
+      ? { img: x.csvTrackArtwork, imgc: 'sq', alt: x.csvTrack || '' }
+      : { tile: ['queue', '#ff2d55'] };
     const yt = x.youtube_id ? `https://i.ytimg.com/vi/${encodeURIComponent(x.youtube_id)}/mqdefault.jpg` : '';
-    return songImg({ ...x, provider: x.provider || 'youtube', clean_title: x.track || x.title || x.requested_name || '', artist: x.artist || '', thumbnail: yt });
+    const title = x.track || x.title || x.requested_name || '';
+    if (mreqDone(x) && mreqId(x)) {
+      return { img: API.downloadCoverUrl({ kind: 'music', id: mreqId(x), title,
+        artist: x.artist || '', url: x.url || x.sourceUrl || '' }), imgc: 'sq', alt: songTitle(title) };
+    }
+    return songImg({ ...x, provider: x.provider || 'youtube', clean_title: title, artist: x.artist || '', thumbnail: yt });
   }
   function mreqRow(x) {
     const st = mreqSt(x), id = mreqId(x);
     const pct = Math.max(0, Math.min(100, Math.round(Number(x.downloadPercent || 0))));
-    const title = x.track || x.title || x.requested_name || 'Song';
+    const title = songTitle(x.track || x.title || x.requested_name) || 'Song';
     const by = x.artist && !String(title).toLowerCase().includes(String(x.artist).toLowerCase()) ? x.artist : '';
-    const s = st === 'PROCESSING' ? [by, x.downloadStatus === 'converting' ? 'Adding to Music' : pct ? `${pct}%` : 'Starting'].filter(Boolean).join(' · ')
+    const s = isCsvImport(x) ? [musicDownloadStatus(x), x.csvReviewCount ? x.csvReviewCount + ' to review' : ''].filter(Boolean).join(' · ') : st === 'PROCESSING' ? [by, x.downloadStatus === 'converting' ? 'Adding to Music' : pct ? `${pct}%` : 'Starting'].filter(Boolean).join(' · ')
       : st === 'QUEUED' ? [by, 'Waiting'].filter(Boolean).join(' · ')
       : st === 'PAUSED' ? [by, 'Paused'].filter(Boolean).join(' · ')
       : mreqDone(x) ? [by, 'Added to Music', ago(mreqTs(x))].filter(Boolean).join(' · ')
@@ -2160,13 +2255,19 @@
       right = `<span class="mreqacts">${btn('Retry', { sm: 1, k: softK(), act: 'mretry', p: { id } })}${xBtn('Remove this request', 'mremove')}</span>`;
     } else if (mreqDone(x)) right = pill('Added', 'ok');
     const bar$ = st === 'PROCESSING' ? bar(pct || 3, { wavy: 1 }) : st === 'PAUSED' ? bar(pct) : '';
-    return row({ ...mreqArt(x), t: title, s, x: bar$, right, go: 'musicreqs' });
+    return row({ ...mreqArt(x), t: title, s, x: bar$, right: isCsvImport(x) && !mreqActive(x) && x.csvReviewCount
+      ? pill('Review', 'warn') : right, sheet: 'musicdownload', p: { id } });
   }
   // Everything in the music queue that hasn't been archived, newest first.
   function mreqAll() {
     const q = val('musicQueue') || {};
     const list = [...(q.processing ? [q.processing] : []), ...(q.queued || []), ...(q.history || [])];
-    return list.filter(x => !x.archived);
+    const byId = new Map();
+    for (const item of [...(store('queue')?.musicItems || []), ...list]) {
+      const id = mreqId(item);
+      if (id && (!byId.has(id) || mreqTs(item) >= mreqTs(byId.get(id)))) byId.set(id, item);
+    }
+    return [...byId.values()].filter(x => !x.archived);
   }
   function musicRequests(limit = 4) {
     const all = mreqAll();
@@ -2177,12 +2278,23 @@
   R.music = {
     tab: 'music', root: true, large: 'Music', title: 'Music',
     body() {
-      need('musicQueue', null, 15000);
+      const offline = app()?.offlineMode;
       const actions = group([row({ tile: ['plus', '#ff2d55'], t: 'Request music', s: 'Find a song or album and add it to your library', chev: 1, act: 'musicreq' }), row({ tile: ['sparkle', '#6155f5'], t: 'Discover', s: 'Recommendations made from what you play', chev: 1, go: 'discover' })]);
-      const lib = [['queue', 'Playlists', 'playlists'], ['grid', 'Albums', 'albums'], ['note', 'Songs', 'songs'], ['get', 'Downloaded', 'downloaded']];
+      const lib = [['queue', 'Playlists', 'playlists'], ['grid', 'Albums', 'albums'], ['note', 'Songs', 'songs'], ['heart', 'Favourites', 'favorites'], ['get', 'Downloaded', 'downloaded']];
+      lib.push(['mic', 'Podcasts', 'podcasts']);
+      const shortcut = k => k === 'podcasts' ? { go: 'podcasts', p: offline ? { section: 'downloads' } : {} } : { go: 'musiclib', p: { kind: k } };
       const shortcuts = ios()
-        ? group(lib.map(([i, t, k]) => row({ icon: i, t, chev: 1, go: 'musiclib', p: { kind: k } })), { cls: 'tintic' })
-        : chips(lib.map(([, t, k]) => ({ l: t, go: 'musiclib', p: { kind: k } })), { cls: 'pad' });
+        ? group(lib.map(([i, t, k]) => row({ icon: i, t, chev: 1, ...shortcut(k) })), { cls: 'tintic' })
+        : chips(lib.map(([, t, k]) => ({ l: t, ...shortcut(k) })), { cls: 'pad' });
+      if (offline) {
+        need('offline');
+        return shortcuts + gate(['offline'], 'feed', 'downloaded music', () => {
+          const albums = [...songsByAlbum(offlineSongs()).values()].slice(0, 8);
+          return albums.length ? H('Downloaded albums') + `<div class="grid2">${albums.map(albumCard).join('')}</div>` : '';
+        });
+      }
+      need('musicQueue', null, 15000);
+      need('naviPlaylists');
       return shortcuts + gate(['naviAlbums'], 'feed', 'Music', () => {
         const albums = items(val('naviAlbums'));
         const recent = albums.length
@@ -2193,51 +2305,97 @@
       }) + actions;
     },
   };
+  const playlistCanEdit = playlist => playlist?.can_edit === true || playlist?.is_owner === true;
+  const playlistArt = new Map();
+  function phonePlaylistArtwork(item) {
+    const artist = String(item.artist?.name || '').trim();
+    const title = String(item.track?.name || '').trim();
+    const album = String(item.album?.name || '').trim();
+    if (!artist || !title) return '';
+    const key = `${artist.toLowerCase()}|${(album || title).toLowerCase()}`;
+    if (playlistArt.has(key)) return playlistArt.get(key) || '';
+    playlistArt.set(key, '');
+    API.musicArtworkSearch(`${artist} ${album || title}`, 5).then(data => {
+      const match = (data.items || []).find(row => row.artist?.toLowerCase() === artist.toLowerCase() &&
+        (row.album || row.title || '').toLowerCase() === (album || title).toLowerCase());
+      playlistArt.set(key, match?.imageUrl || match?.thumbUrl || '');
+      if (S.on && cur().r === 'playlist') render(true);
+    }).catch(() => {});
+    return '';
+  }
+  function playlistCoverTiles(playlist) {
+    return playlist.sharedPlaylistId
+      ? (playlist.coverArts || []).map(id => API.naviCoverUrl(id, playlist.sharedPlaylistId))
+      : playlist.coverUrls || [];
+  }
   R.musiclib = {
     tab: 'music', kind: 'list',
-    large: p => ({ playlists: 'Playlists', albums: 'Albums', songs: 'Songs', downloaded: 'Downloaded' })[p.kind || 'albums'],
-    title: p => ({ playlists: 'Playlists', albums: 'Albums', songs: 'Songs', downloaded: 'Downloaded' })[p.kind || 'albums'],
+    large: p => ({ playlists: 'Playlists', albums: 'Albums', songs: 'Songs', favorites: 'Favourites', downloaded: 'Downloaded' })[p.kind || 'albums'],
+    title: p => ({ playlists: 'Playlists', albums: 'Albums', songs: 'Songs', favorites: 'Favourites', downloaded: 'Downloaded' })[p.kind || 'albums'],
     body(p) {
       const k = p.kind || 'albums';
       if (k === 'downloaded') return savedWorkspaceRows('music', { removable: true });
+      const offline = app()?.offlineMode;
+      need('offline');
       if (k === 'playlists') {
-        return gate(['naviPlaylists'], 'list', 'playlists', () => {
-          const list = items(val('naviPlaylists'));
-          const rows = list.map(pl => row({ lead: `<span class="mosaic">${mosaicArt(pl.coverUrls || [])}</span>`, t: pl.name, s: `${pl.songCount || 0} songs${pl.duration ? ' · ' + fmtDur(pl.duration) : ''}`, chev: 1, go: 'playlist', p: { id: pl.id, name: pl.name } }));
-          rows.push(row({ lead: `<span class="ntile big">${ic('plus')}</span>`, t: 'New or imported playlist', s: 'Start one, or import from Spotify or a CSV file', chev: 1, sheet: 'plnew' }));
-          return group(rows, { cls: 'flushl' });
+        return gate([offline ? 'offline' : 'naviPlaylists'], 'list', 'playlists', () => {
+          const list = offline ? offlinePlaylists() : items(val('naviPlaylists'));
+          if (offline && !list.length) return empty({ ic: 'queue', t: 'No downloaded playlists', s: 'Save songs from a playlist while connected.' });
+          const playlistRow = pl => {
+            const editable = !offline && playlistCanEdit(pl);
+            const params = { id: pl.id, name: pl.name, public: !!pl.public };
+            return row({ lead: `<span class="mosaic">${mosaicArt(playlistCoverTiles(pl))}</span>`, t: pl.name,
+              s: [`${pl.songCount || 0} songs`, editable ? (pl.public ? 'Public' : 'Private') : pl.owner].filter(Boolean).join(' · '),
+              chev: 1, go: 'playlist', p: params, hold: editable ? 'plmore' : '', hp: params });
+          };
+          if (offline) return group(list.map(playlistRow), { cls: 'flushl' });
+          const own = list.filter(playlistCanEdit).map(playlistRow);
+          own.push(row({ lead: `<span class="ntile big">${ic('plus')}</span>`, t: 'New or imported playlist', s: 'Start one, or import from Spotify or a CSV file', chev: 1, sheet: 'plnew' }));
+          const shared = list.filter(pl => pl.public && !playlistCanEdit(pl)).map(playlistRow);
+          return group(own, { h: 'Your playlists', cls: 'flushl' }) + group(shared, { h: 'Shared playlists', cls: 'flushl' });
         });
       }
-      return gate(['naviSongs'], k === 'albums' ? 'grid' : 'list', 'your music', () => {
+      return gate([offline ? 'offline' : 'naviSongs'], k === 'albums' ? 'grid' : 'list', 'your music', () => {
+        const library = offline ? offlineSongs() : items(val('naviSongs'));
         if (k === 'albums') {
-          const albums = [...songsByAlbum().values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+          const albums = [...songsByAlbum(library).values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
           if (!albums.length) return empty({ ic: 'note', t: 'No albums yet', s: 'Music you add shows up here.' });
           return `<div class="count">${albums.length} albums</div><div class="grid2">${albums.map(albumCard).join('')}</div>`;
         }
-        const songs = items(val('naviSongs')).slice().sort((a, b) => String(a.title).localeCompare(String(b.title)));
+        const located = p.located;
+        const songs = k === 'favorites' ? library.filter(song => !!song.starred) : library.slice();
+        if (located && !offline && !songs.some(song => String(song.id) === String(located.id))) songs.push(located);
+        songs.sort((a, b) => String(a.title).localeCompare(String(b.title)));
         LISTS.all = songs;
-        if (!songs.length) return empty({ ic: 'note', t: 'No songs yet', s: 'Music you add shows up here.' });
-        return `<div class="pad songs-actions">${btn('Shuffle all', { k: softK(), ic: 'shuffle', act: 'shuffle', p: { k: 'all' } })}${btn('Save all', { k: softK(), ic: 'dl', aria: 'Save all songs offline', act: 'songsaveall', p: { k: 'all', title: 'Music library' } })}</div>` +
-          group(songs.slice(0, ui('songsMore', 0) ? songs.length : 200).map((s, i) => songRow(s, i, 'all')), { cls: 'flushl' }) +
-          (songs.length > 200 && !ui('songsMore', 0) ? `<div class="pad">${btn(`Show all ${songs.length} songs`, { k: softK(), full: 1, act: 'ui:songsMore:1' })}</div>` : '');
+        if (!songs.length) return empty({ ic: 'note', t: k === 'favorites' ? 'No favourites yet' : 'No songs yet', s: k === 'favorites' ? 'Open a song menu and tap Add to favourites.' : 'Music you add shows up here.' });
+        const catalog = val('naviSongs');
+        const partial = Boolean(catalog?.partial || catalog?.total > songs.length);
+        const locatedIndex = located ? songs.findIndex(song => String(song.id) === String(located.id)) : -1;
+        const shown = ui('songsMore', 0) ? songs.length : Math.max(200, locatedIndex + 5);
+        return `<div class="pad songs-actions">${btn('Shuffle all', { k: softK(), ic: 'shuffle', act: 'shuffle', p: { k: 'all' } })}${saveCollectionButton(songs, 'all', 'Music library', { partial, all: true })}</div>` +
+          group(songs.slice(0, shown).map((s, i) => songRow(s, i, 'all', { located: i === locatedIndex })), { cls: 'flushl' }) +
+          (songs.length > shown ? `<div class="pad">${btn(`Show all ${songs.length} songs`, { k: softK(), full: 1, act: 'ui:songsMore:1' })}</div>` : '');
       });
     },
   };
   R.album = {
     tab: 'music', kind: 'detail', title: p => p.name || 'Album',
     body(p) {
-      return gate(['naviSongs'], 'detail', 'this album', () => {
-        const a = songsByAlbum().get(p.id) || [...songsByAlbum().values()].find(x => x.name === p.name);
+      const offline = app()?.offlineMode;
+      need('offline');
+      return gate([offline ? 'offline' : 'naviSongs'], 'detail', 'this album', () => {
+        const albums = offline ? songsByAlbum(offlineSongs()) : songsByAlbum();
+        const a = albums.get(p.id) || [...albums.values()].find(x => x.name === p.name && (!p.artist || x.artist === p.artist));
         if (!a) return empty({ ic: 'note', t: 'Album not found', s: 'It may still be importing. Try again in a minute.' });
         const key = 'album:' + a.id;
         LISTS[key] = a.songs;
         const cover = naviCover(a);
         const total = a.songs.reduce((n, s) => n + (Number(s.duration) || 0), 0);
-        const list = a.songs.map((s, i) => `<div class="trk"${B + act('playlist', { k: key, i }) + hold('trackmore', { k: key, i })}><span class="tn">${esc(s.track || i + 1)}</span><span class="tt">${esc(s.title)}</span><span class="td">${esc(s.duration ? `${Math.floor(s.duration / 60)}:${String(s.duration % 60).padStart(2, '0')}` : '')}</span><button class="ib sm"${sh('trackmore', { k: key, i })} aria-label="More">${ic(ios() ? 'more' : 'morev')}</button></div>`).join('');
-        return `<div class="alh">${cover ? `<div class="alg" style="background-image:url('${esc(cover)}')"></div>` : ''}${img(cover, 'ali', a.name)}<h1>${esc(a.name)}</h1><div class="ala">${esc(a.artist || '')}</div><div class="alm">${esc([a.year, `${a.songs.length} songs`, fmtDur(total)].filter(Boolean).join(' · '))}</div>` +
-          `<div class="albtn">${btn('Play', { k: ios() ? 'gray' : 'fill', ic: 'play', act: 'playlist', p: { k: key, i: 0 } })}${btn('Shuffle', { k: softK(), ic: 'shuffle', act: 'shuffle', p: { k: key } })}</div></div>` +
-          `<div class="trks">${list}</div>` +
-          `<div class="pad">${btn('Request the rest of this album', { k: softK(), full: 1, ic: 'get', act: 'findmusic', p: { q: [a.name, a.artist].filter(Boolean).join(' ') } })}</div>`;
+        const list = a.songs.map((s, i) => songRow(s, i, key));
+        return `<div class="alh">${cover ? `<div class="alg" style="background-image:url('${esc(cover)}')"></div>` : ''}${img(cover, 'ali', a.name)}<h1>${esc(a.name)}</h1><div class="ala">${esc(a.artist || '')}</div><div class="alm">${esc([a.year, `${a.songs.length} ${a.songs.length === 1 ? 'song' : 'songs'}`, fmtDur(total)].filter(Boolean).join(' · '))}</div>` +
+          `<div class="albtn">${btn('Play', { k: ios() ? 'gray' : 'fill', ic: 'play', act: 'playlist', p: { k: key, i: 0 } })}${btn('Shuffle', { k: softK(), ic: 'shuffle', act: 'shuffle', p: { k: key } })}${saveCollectionButton(a.songs, key, a.name)}</div></div>` +
+          group(list, { cls: 'flushl' }) +
+          (offline ? '' : `<div class="pad">${btn('Request the rest of this album', { k: softK(), full: 1, ic: 'get', act: 'findmusic', p: { q: [a.name, a.artist].filter(Boolean).join(' ') } })}</div>`);
       });
     },
   };
@@ -2245,17 +2403,54 @@
     tab: 'music', kind: 'detail', title: p => p.name || 'Playlist',
     body(p) {
       const key = 'pl:' + p.id;
-      need(key, () => API.naviPlaylist(p.id));
-      return gate([key], 'detail', 'this playlist', () => {
-        const v = val(key) || {};
-        const pl = v.item || v;
+      const offline = app()?.offlineMode;
+      need('offline');
+      if (!offline) need(key, async () => {
+        const owner = API.cacheIdentity();
+        const data = await API.naviPlaylist(p.id);
+        const playlist = data?.item || data;
+        if (owner && owner === API.cacheIdentity() && Array.isArray(playlist?.tracks)) {
+          const storageKey = 'pimedia.saved-playlists:' + owner;
+          try {
+            const index = JSON.parse(localStorage.getItem(storageKey) || '[]');
+            const next = { id: p.id, name: playlist.name || p.name, tracks: playlist.tracks.map(song => String(song.id)) };
+            localStorage.setItem(storageKey, JSON.stringify([...index.filter(item => String(item.id) !== String(p.id)), next]));
+          } catch { /* cache unavailable */ }
+        }
+        return data;
+      });
+      if (!offline) need('plrec:' + p.id, () => API.musicRecommendationsFromPlaylist(p.id), 300000);
+      return gate(offline ? ['offline'] : [key], 'detail', 'this playlist', () => {
+        const v = offline ? offlinePlaylists().find(pl => String(pl.id) === String(p.id)) : val(key);
+        const pl = v?.item || v || {};
         const tracks = pl.tracks || [];
         LISTS[key] = tracks;
         const covers = [...new Set(tracks.map(naviCover).filter(Boolean))];
-        return `<div class="alh"><span class="mosaic hero">${mosaicArt(covers)}</span><h1>${esc(pl.name || p.name)}</h1><div class="alm">${esc(`${tracks.length} songs`)}</div>` +
-          `<div class="albtn">${btn('Play', { k: ios() ? 'gray' : 'fill', ic: 'play', act: 'playlist', p: { k: key, i: 0 }, dis: !tracks.length })}${btn('Shuffle', { k: softK(), ic: 'shuffle', act: 'shuffle', p: { k: key }, dis: !tracks.length })}${btn('Save offline', { k: softK(), ic: 'dl', act: 'songsaveall', p: { k: key, title: pl.name || p.name }, dis: !tracks.length })}</div></div>` +
-          (tracks.length ? group(tracks.map((s, i) => songRow(s, i, key)), { cls: 'flushl' }) : empty({ ic: 'note', t: 'This playlist is empty', s: 'Add songs to it from the Music page.' })) +
-          group([row({ icon: 'edit', t: 'Rename or delete playlist', chev: 1, sheet: 'plmore', p: { id: p.id, name: pl.name || p.name } })]);
+        const editable = !offline && playlistCanEdit(pl);
+        const visibility = offline ? '' : editable ? (pl.public ? 'Public' : 'Private') : pl.owner ? `Shared by ${pl.owner}` : '';
+        const options = editable ? `<button type="button" class="ib playlist-options"${sh('plmore', { id: p.id, name: pl.name || p.name, public: !!pl.public })} aria-label="Playlist options">${ic(ios() ? 'more' : 'morev')}</button>` : '';
+        return `<div class="alh">${options}<span class="mosaic hero">${mosaicArt(covers)}</span><h1>${esc(pl.name || p.name)}</h1><div class="alm">${esc([`${tracks.length} songs`, visibility].filter(Boolean).join(' · '))}</div>` +
+          `<div class="albtn">${btn('Play', { k: ios() ? 'gray' : 'fill', ic: 'play', act: 'playlist', p: { k: key, i: 0 }, dis: !tracks.length })}${btn('Shuffle', { k: softK(), ic: 'shuffle', act: 'shuffle', p: { k: key }, dis: !tracks.length })}${saveCollectionButton(tracks, key, pl.name || p.name)}</div></div>` +
+          (!offline && pl.public && !editable ? `<div class="pad jam-cta">${btn(ui('plsaveBusy', '') ? 'Adding…' : 'Add songs to my library', { act: 'plsave', p: { id: p.id }, full: 1, ic: 'plus', dis: !!ui('plsaveBusy', '') })}<p class="jam-hint">Uses the existing audio files. No second NAS copy.</p>${ui('plsaveId', '') === p.id && ui('plsaveStatus', '') ? `<p role="status" class="jam-hint">${esc(ui('plsaveStatus', ''))}</p>` : ''}</div>` : '') +
+          (tracks.length ? group(tracks.map((s, i) => songRow(s, i, key)), { cls: 'flushl' }) : empty({ ic: 'note', t: offline ? 'No songs saved from this playlist' : 'This playlist is empty' })) +
+          (offline ? '' : (() => {
+            const recKey = 'plrec:' + p.id;
+            const rec = val(recKey) || {};
+            const songs = (rec.sections || []).flatMap(section => section.items || []);
+            LISTS[recKey] = songs;
+            const selected = S.ui['plrecsel:' + p.id] || {};
+            const heading = `<div class="pad"><h2>Suggested songs</h2><p>${tracks.length ? 'Preview and choose songs for this playlist.' : 'Start this playlist with music based on your listening, or discover popular songs.'}</p>${btn('Find songs', { act: 'plrecrefresh', p: { id: p.id } })}</div>`;
+            const songRows = songs.map((item, i) => {
+              const local = item.libraryStatus === 'in_library' && item.track?.id;
+              const title = item.track?.name || 'Song', artist = item.artist?.name || '';
+              return row({ img: item.artworkUrl || phonePlaylistArtwork(item), imgc: 'sq', t: title, s: [artist, item.reason].filter(Boolean).join(' · '),
+                act: 'plrecpreview', p: { id: p.id, i }, right: editable
+                  ? btn(selected[item.id] ? '✓' : 'Add', { sm: 1, act: 'plrectoggle', p: { id: p.id, i } })
+                  : btn('Find', { sm: 1, act: 'plrecfind', p: { id: p.id, i } }) });
+            });
+            return heading + (songRows.length ? group(songRows, { cls: 'flushl' }) : '<p class="pad">Finding suggestions…</p>') +
+              (editable && Object.values(selected).some(Boolean) ? `<div class="pad">${btn('Add selected songs', { full: 1, act: 'plrecadd', p: { id: p.id } })}</div>` : '');
+          })());
       });
     },
   };
@@ -2336,7 +2531,7 @@
           else b += empty({ ic: 'book', t: 'Your shelf is empty', s: 'Search for a book, or add files to the Books folder on the server.', b: btn('Find books', { k: softK(), act: 'findbooks', p: { q: '' } }) });
           b += group([
             row({ tile: ['search', '#34c759'], t: 'Find books', s: 'Download ebooks or send them to your e-reader', chev: 1, act: 'findbooks', p: { q: '' } }),
-            row({ tile: ['folder', '#0088ff'], t: 'Browse book files', chev: 1, go: 'files' }),
+            app()?.canAccessFiles ? row({ tile: ['folder', '#0088ff'], t: 'Browse book files', chev: 1, go: 'files' }) : '',
             row({ tile: ['tablet', '#ff8d28'], t: 'Kindle & Kobo', s: 'Send books to your e-readers', chev: 1, go: 'ereaders' }),
           ]);
           return b;
@@ -2443,7 +2638,14 @@
     const p = pct(t.progress);
     const speed = t.download_rate ? `${(t.download_rate / 1048576).toFixed(1)} MB/s` : '';
     const eta = t.eta > 0 ? `about ${fmtDur(t.eta)} left` : '';
-    const s = st === 'active' ? [`${p}%`, speed, eta].filter(Boolean).join(' · ') : st === 'paused' ? `Paused · ${p}%` : st === 'review' ? 'Finished. Confirm where it goes' : st === 'failed' ? (t.error || 'Failed') : ago(t.updated_at);
+    const importing = t.status === 'moving' || t.auto_move_pending;
+    const checking = t.status === 'finalising';
+    const transfer = `${Math.min(Number(t.progress) < 100 ? 99 : 100, p)}%`;
+    const s = importing ? 'Importing into your library' : checking ? 'Checking downloaded files'
+      : st === 'active' ? [transfer, speed, eta].filter(Boolean).join(' · ')
+      : st === 'paused' ? `Paused · ${p}%`
+      : st === 'review' ? (t.review_reason || 'Downloaded · ready for review')
+      : st === 'failed' ? (t.error || 'Failed') : ago(t.updated_at);
     const tile = st === 'review' ? ['link', '#6155f5'] : st === 'failed' ? ['warn', '#ff383c'] : st === 'active' ? ['dl', '#0088ff'] : st === 'paused' ? ['pause', '#8e8e93'] : ['ccheck', '#34c759'];
     const cat = String(t.category || '').toLowerCase();
     const art = t.id ? { img: API.downloadCoverUrl({ kind: 'torrent', id: t.id }), imgc: /audio/.test(cat) ? 'sq' : 'po', alt: t.title || 'Download' } : { tile };
@@ -2452,7 +2654,6 @@
   R.dl = {
     tab: 'any', large: 'Downloads', title: 'Downloads',
     body(p) {
-      need('musicQueue', null, 10000);
       const offline = app()?.offlineMode;
       const k = offline ? 'phone' : selectedPageTab('dl', p);
       let h = '';
@@ -2475,7 +2676,7 @@
           return totals;
         }, {});
         const categories = [
-          ['video', 'Movies & TV'], ['youtube', 'YouTube'], ['music', 'Music'],
+          ['video', 'Movies & TV'], ['youtube', 'YouTube'], ['music', 'Music'], ['podcast', 'Podcasts'],
           ['book', 'Books'], ['audio', 'Audiobooks'], ['manga', 'Manga'],
         ];
         return h + group(categories.map(([kind, title]) => row({
@@ -2483,6 +2684,7 @@
           chev: 1, go: 'offline', p: { k: kind },
         })), { f: 'To save something, open its menu and look for Save offline or Download.' });
       }
+      need('musicQueue', null, 10000);
       return h + gate(['torrents'], 'list', 'downloads', () => {
         const q = items(val('torrents'));
         const by = s => q.filter(t => String(t.ui_state || '') === s);
@@ -2499,7 +2701,7 @@
         let b = group([...needs.map(torrentRow), ...mNeeds.map(mreqRow)], { h: 'Needs you' });
         b += group([...active.map(torrentRow), ...mActive.map(mreqRow)], { h: 'Downloading' });
         b += group(done, { h: 'Finished' });
-        b += group([row({ icon: 'list', t: 'Full history and recovery', s: 'Older downloads and advanced repair', chev: 1, act: 'classic:queue' })]);
+        b += group([row({ icon: 'list', t: 'Full history and recovery', s: 'Older downloads and advanced repair', chev: 1, go: 'history' })]);
         if (!needs.length && !active.length && !done.length && !mNeeds.length && !mActive.length) b += empty({ ic: 'dl', t: 'Nothing downloading', s: 'Things you get show up here until they are ready.' });
         return b;
       });
@@ -2523,7 +2725,7 @@
         row({ tile: ['help', '#8e8e93'], t: 'Help', chev: 1, go: 'help' }),
       ]);
       h += group([
-        row({ tile: ['folder', '#0088ff'], t: admin() ? 'Files' : 'My files', chev: 1, go: 'files' }),
+        app()?.canAccessFiles ? row({ tile: ['folder', '#0088ff'], t: admin() ? 'Files' : 'My files', chev: 1, go: 'files' }) : '',
         row({ tile: ['dl', '#34c759'], t: 'Downloads', chev: 1, go: 'dl' }),
         row({ tile: ['bell', '#ff8d28'], t: 'Activity', s: 'Requests, alerts and recommendations', chev: 1, go: 'activity' }),
       ]);
@@ -2551,8 +2753,21 @@
       ], { h: 'Style', f: 'Picked automatically from your phone. Change it if you prefer the other look.' });
       if (ios()) h += group([row({ t: 'Clear', s: 'More see-through. Looks best over artwork.', right: S.glass === 'clear' ? ic('check', 'tick') : '', act: 'glass:clear' }), row({ t: 'Tinted', s: 'More solid. Easier to read.', right: S.glass === 'tinted' ? ic('check', 'tick') : '', act: 'glass:tinted' })], { h: 'Liquid Glass' });
       h += group([row({ t: 'Big artwork at the top', s: 'On Home and Watch', toggle: S.homeV === 'billboard', act: 'homev' })]);
-      h += group([row({ t: 'Dock shortcuts', chev: 1, act: 'phone-setup' })]);
+      h += group([row({ t: 'Dock shortcuts', chev: 1, go: 'dockshortcuts' })]);
       return h;
+    },
+  };
+  R.dockshortcuts = {
+    tab: 'any', large: 'Dock shortcuts', title: 'Dock shortcuts',
+    body() {
+      const choices = app()?.mobileDockChoices || {};
+      const shortcuts = [['watch', 'Watch', 'Movies, TV shows and anime', 'film'],
+        ['music', 'Music', 'Your music and requests', 'note'],
+        ['books', 'Books', 'Ebooks and audiobooks', 'book'],
+        ['manga', 'Manga', 'Series and saved chapters', 'manga']];
+      return group(shortcuts.map(([key, title, description, icon]) =>
+        row({ icon, t: title, s: description, toggle: choices[key] !== false, act: 'dock-shortcut', p: { key } })),
+      { h: 'Mobile dock', f: 'These switches change the shortcuts in your dock.' });
     },
   };
 
@@ -2595,7 +2810,7 @@
     return 'Episode coverage is unclear from the release name';
   }
   function releaseRows(list, meta, limit) {
-    LISTS.rel = list;
+    LISTS[meta.k] = list;
     return list.slice(0, limit || 30).map((r, i) => row({
       lead: qBadge(r._q), raw: true,
       t: `<span class="releaseName">${esc(r.title || 'Unnamed release')}</span>`,
@@ -2604,12 +2819,15 @@
       right: btn('Get', { sm: 1, k: softK(), sheet: 'getrel', p: Object.assign({ i }, meta) }),
     }));
   }
+  function findReleases(q, category) {
+    return need('relq:' + category + ':' + q, () => API.torrentSearch(q, 'all', category, 1), 300000);
+  }
   R.find = {
-    tab: 'watch', large: 'Find new', title: 'Find new',
+    tab: 'watch', large: 'Find new', title: 'Find new', acts: () => [downloadsAction()],
     body(p) {
-      if (p.q && S.ui.fq === undefined) S.ui.fq = p.q;
+      if (p.q && S.ui.fq === undefined) { S.ui.fq = p.q; S.ui.fqRun = p.q; }
       const q = (S.ui.fqRun || '').trim();
-      let h = field('fq', 'Movies and shows to get', 'findq');
+      let h = field('fq', 'Movies and shows to get', 'findq', null, 550);
       if (!q) {
         return h + gate(['recs'], 'feed', 'suggestions', () => {
           const secs = (val('recs') || {}).sections || [];
@@ -2617,19 +2835,21 @@
           return secs.map(sec => H(sec.title, { go: 'browse', p: browseTarget(sec) }) + rail((sec.items || []).map(it => tmdbPoster(it)).join(''), 'posters')).join('');
         });
       }
-      const tk = 'tmdbq:' + q, rk = 'relq:' + q;
-      need(tk, () => API.torrentRecommendationSeeds(q, 12));
-      const titles = D[tk] && D[tk].status === 'ok' ? items(D[tk].v) : [];
+      const category = p.cat === 'ebooks' ? 'ebooks' : 'all';
+      const tk = 'tmdbq:' + q, rk = 'relq:' + category + ':' + q;
+      if (category !== 'ebooks') need(tk, () => API.torrentRecommendationSeeds(q, 12));
+      const titles = category !== 'ebooks' && D[tk]?.status === 'ok' ? items(D[tk].v) : [];
       if (titles.length) h += H('Titles') + rail(titles.map(it => tmdbPoster(it)).join(''), 'posters');
       else if (D[tk] && D[tk].status === 'loading') h += skel('grid');
-      const rel = D[rk];
+      else if (D[tk]?.status === 'error') h += errState('title search');
+      const rel = D[rk]?.status === 'retry' ? findReleases(q, category) : D[rk];
       h += H('Releases for “' + q + '”');
       if (!rel) h += `<div class="pad">${btn('Search releases', { full: 1, k: softK(), ic: 'search', act: 'relq' })}</div>`;
       else if (rel.status === 'loading') h += skel('list');
       else if (rel.status === 'error') h += errState('releases');
       else {
         const list = rankReleases(items(rel.v));
-        h += list.length ? group(releaseRows(list, { mt: q, mk: 'movie', cat: 'all' })) : empty({ ic: 'search', t: 'No releases found', s: 'Try fewer words, or add the year.' });
+        h += list.length ? group(releaseRows(list, { k: rk, mt: q, mk: category === 'ebooks' ? 'book' : '', cat: category })) : empty({ ic: 'search', t: 'No releases found', s: 'Try fewer words, or add the year.' });
       }
       return h;
     },
@@ -2704,7 +2924,7 @@
     return `<div class="pc"${i != null ? ` style="--d:${Math.min(i % 20, 14) * 24}ms"` : ''}${B + go('get', { tmdb: it.tmdbId || it.tmdb_id || '', kind, t: it.title || '', y: it.year || '', img: it.posterUrl || '', ov: (it.overview || '').slice(0, 240), ...(own ? { lib: 1 } : {}) })}><div class="pw">${img(it.posterUrl, 'po', it.title)}${own ? `<span class="badge own">${ic('check')}</span>` : ''}</div><div class="pt">${esc(it.title)}</div><div class="ps">${esc([kind === 'movie' ? 'Movie' : kind === 'anime' ? 'Anime' : 'TV show', it.year].filter(Boolean).join(' · '))}</div></div>`;
   }
   R.get = {
-    tab: 'watch', hero: true, kind: 'detail', title: p => p.t || 'Get',
+    tab: 'watch', hero: true, kind: 'detail', title: p => p.t || 'Get', acts: () => [downloadsAction()],
     body(p) {
       const kind = p.kind || 'movie';
       const series = kind !== 'movie';
@@ -2743,7 +2963,7 @@
       else {
         const list = rankReleases(items(rel.v));
         h += H(series ? (ep ? `Releases for S${season} E${ep}` : `Releases for season ${season}`) : 'Releases');
-        h += list.length ? group(releaseRows(list, { mt: p.t, my: p.y || '', mk: kind, cat: kindCat(kind), se: series ? season : '', ep: ep || '' }), { f: 'Atrium downloads on the server and adds it to Watch when it is done.' })
+        h += list.length ? group(releaseRows(list, { k: rk, mt: p.t, my: p.y || '', mk: kind, cat: kindCat(kind), se: series ? season : '', ep: ep || '' }), { f: 'Atrium downloads on the server and adds it to Watch when it is done.' })
           : empty({ ic: 'search', t: 'No releases found', s: 'Nobody is sharing this right now. Try again later, or search by name.', b: btn('Search by name', { k: softK(), go: 'find', p: { q: p.t } }) });
       }
       return h;
@@ -2766,29 +2986,72 @@
     S.ui['gep_' + tmdb] = p.n && p.e ? `${p.n}:${p.e}` : '';
     navTo('get', { tmdb, kind: 'tv', lib: 1, t: name, y: t.year || '', img: t.backdrop || t.poster || '', ov: (t.overview || '').slice(0, 240) });
   }
-  SH.getrel = p => {
-    const r = (LISTS.rel || [])[+p.i] || {};
-    const what = p.se ? `${p.mt} · Season ${p.se}${p.ep ? ' · Episode ' + p.ep : ''}` : p.mt;
+  const submittingReleases = new Set();
+  function requestSheet(title, details, confirm, busy, error) {
     return {
-      title: 'Get this release?', size: 'alert',
-      body: `<p class="altx"><b>${esc(what)}</b><br>${esc(r.title || '')}<br>${esc(releaseCoverage(r.title, p))}<br>${esc([r._q, fmtBytes(r.size_bytes), `${r.seeders || 0} sharing`, srcName(r.source)].filter(Boolean).join(' · '))}</p>` +
-        `<div class="pad stack">${btn('Get', { full: 1, ic: 'get', act: 'getrel', p })}${btn('Cancel', { full: 1, k: softK(), act: 'close' })}</div>`,
+      title,
+      body: group([row(details)]) + `<div class="pad stack">` +
+        (error ? `<p class="altx" role="alert">${esc(error)}</p>` : '') +
+        btn(busy ? 'Adding to Downloads…' : error && confirm.enabled ? 'Try again' : confirm.label, {
+          full: 1, ic: busy ? '' : 'get', act: confirm.action, dis: busy || !confirm.enabled, busy,
+        }) + '</div>',
     };
+  }
+
+  function releaseCategory(release, request) {
+    const category = String(request.cat === 'all' ? release.category || '' : request.cat || '').toLowerCase();
+    const type = { movie: 'movies', movies: 'movies', tv: 'tv', anime: 'anime', ebook: 'ebooks', ebooks: 'ebooks', books: 'ebooks' }[category];
+    if (type) return type;
+    if (request.mk) return request.mk === 'book' ? 'ebooks' : kindCat(request.mk);
+    return /\bS\d{1,2}([ ._-]*E\d{1,3}|\b)|\b\d{1,2}x\d{1,3}\b/i.test(release.title || '') ? 'tv' : 'movies';
+  }
+
+  SH.getrel = p => {
+    const r = S.sheet?.item || {};
+    const busy = submittingReleases.has(r.magnet);
+    const what = p.se ? `${p.mt} · Season ${p.se}${p.ep ? ' · Episode ' + p.ep : ''}` : p.mt;
+    const meta = [r._q, fmtBytes(r.size_bytes), `${r.seeders || 0} sharing`, srcName(r.source)].filter(Boolean).join(' · ');
+    return requestSheet('Get this release', { icon: 'get', t: what, s: r.title || '', x: `<div class="r3">${esc([meta, releaseCoverage(r.title, p)].filter(Boolean).join(' · '))}</div>` },
+      { label: 'Get', action: 'getrel', enabled: r.magnet && !S.sheet?.blocked }, busy, S.sheet?.error);
   };
-  async function getRelease(p) {
-    const r = (LISTS.rel || [])[+p.i];
-    if (!r) return;
-    closeSheet();
+  async function getRelease() {
+    const sheet = S.sheet;
+    if (sheet?.n !== 'getrel') return;
+    const { p, item: r } = sheet;
+    if (!r?.magnet || submittingReleases.has(r.magnet)) return;
+    submittingReleases.add(r.magnet);
+    sheet.error = '';
+    render(true);
     const season = p.se ? +p.se : null;
     const episode = season && p.ep ? +p.ep : null;
     const title = season ? `${p.mt} S${String(season).padStart(2, '0')}${episode ? 'E' + String(episode).padStart(2, '0') : ''}` : (p.my ? `${p.mt} (${p.my})` : p.mt);
     try {
-      await API.torrentDownload(r.magnet, title, p.cat && p.cat !== 'all' ? p.cat : (r.category || 'movies'), {
-        media_title: p.mt, media_year: p.my || '', media_type: p.mk === 'movie' ? 'movie' : p.mk, season, episode,
+      const category = releaseCategory(r, p);
+      const mediaType = { movies: 'movie', tv: 'tv', anime: 'anime', ebooks: 'book' }[category];
+      const result = await API.torrentDownload(r.magnet, title, category, {
+        media_title: p.mt, media_year: p.my || '', media_type: mediaType, season, episode,
+        ...(category === 'ebooks' ? { book_auto_import: true } : {}),
       });
+      if (!result?.id || result.success === false) throw new Error(result?.detail || "Atrium did not confirm the download.");
+      if (S.sheet === sheet) closeSheet();
+      if (result?.id && ['queued', 'downloading', 'processing'].includes(result.status)) {
+        const id = String(result.id);
+        recentlyQueued.add(id);
+        setTimeout(() => { recentlyQueued.delete(id); render(true); }, 12000);
+      }
       refresh('torrents', 'dash');
-      toast('Downloading. Follow it in Downloads');
-    } catch (e) { toast(e.message || "Couldn't start the download"); }
+      store('queue')?.poll?.();
+      toast('Added to Downloads', { detail: title, ic: 'dl', btn: 'View downloads', run: () => navTo('dl'), long: true });
+    } catch (e) {
+      sheet.error = e.status === 503 && (!e.data?.detail || e.message === "Response")
+        ? "The server didn’t answer. Check Downloads before trying again."
+        : e.message || "Couldn’t start the download";
+      if (e.status === 409) sheet.blocked = true;
+      if (S.sheet !== sheet) toast('Couldn’t start the download', { detail: sheet.error, ic: 'warn', long: true });
+    } finally {
+      submittingReleases.delete(r.magnet);
+      render(true);
+    }
   }
 
   /* ---------- Music requests ---------- */
@@ -2843,6 +3106,241 @@
       chev: 1, ...(r.type === 'artist' ? { go: 'musicsources' } : { sheet: 'musicchoices', hold: 'musicchoices' }), p: { k: key, i },
     })));
   }
+  function podcastShowCard(show, detailed = false) {
+    return `<div class="ac"${B + go('podcastshow', { id: show.id })}>${img(detailed ? podcastArtwork(show) : show.artwork, 'aci', show.title)}<div class="pt">${esc(show.title)}</div><div class="ps">${esc(show.author)}</div></div>`;
+  }
+  function podcastEpisodeRows(key, entries, nextOffset = null) {
+    LISTS[key] = entries;
+    return entries.map(({ show, episode, cover, id }, i) => {
+      const p = { k: key, i, id: show.id, nextOffset: nextOffset ?? '' };
+      const more = `<button type="button" class="ib sm" data-sheet="podcastepisode" data-p="${esc(enc(p))}" aria-label="Episode options">${ic('more')}</button>`;
+      return row({ img: (id ? cover : podcastArtwork(show, episode)), imgc: 'sq', icon: 'play', t: episode.title,
+        s: [show.title, podcastEpisodeMeta(episode), podcastSaves.has(podcastTransferKey(show, episode)) ? 'Downloading…' : ''].filter(Boolean).join(' · '), act: 'podcastplay', p, right: more });
+    });
+  }
+  function podcastLibraryPage() {
+    need('podcast-library', API.podcastLibrary, 30000);
+    return gate(['podcast-library'], 'list', 'your podcast library', () => {
+      const library = val('podcast-library');
+      const following = Object.values(library.following);
+      const saved = Object.values(library.saved);
+      const favorites = Object.values(library.favorites);
+      if (!(following.length || saved.length || favorites.length)) return empty({ ic: 'mic', t: 'Your podcast library is empty', s: 'Follow shows or save episodes from Discover.' });
+      return (following.length ? H('Following') + `<div class="grid2">${following.map(({show}) => podcastShowCard(show, true)).join('')}</div>` : '') +
+        group(podcastEpisodeRows('podcast-saved', saved), { h: 'Saved episodes' }) +
+        group(podcastEpisodeRows('podcast-favorites', favorites), { h: 'Favorites' });
+    });
+  }
+  async function updatePodcastLibrary(collection, showId, episodeId = '') {
+    if (S.ui.podcastSaving) return;
+    const current = val('podcast-library');
+    const key = episodeId ? showId + ':' + episodeId : showId;
+    if (!current) return;
+    S.ui.podcastSaving = true;
+    const identity = API.cacheIdentity(true);
+    try {
+      const library = await API.podcastLibrarySet(collection, showId, !current[collection][key], episodeId);
+      if (identity !== API.cacheIdentity(true)) return;
+      D['podcast-library'] = { status: 'ok', v: library, t: Date.now() };
+      if (S.sheet?.n === 'podcastepisode') closeSheet();
+    } catch (error) {
+      toast(error.message || 'Could not update your podcast library');
+    } finally {
+      S.ui.podcastSaving = false;
+      render(true);
+    }
+  }
+  let podcastDownloadCovers = [];
+  const podcastDownloadKey = () => 'podcast-downloads:' + API.cacheIdentity(true);
+  const podcastTransferKey = (show, episode) => JSON.stringify([API.cacheIdentity(true), show.id, episode.id]);
+  const podcastSaves = new Set();
+
+  async function changePodcastDownload(show, episode, remove) {
+    const owner = API.cacheIdentity(true);
+    const key = podcastTransferKey(show, episode);
+    if (podcastSaves.has(key)) return;
+    podcastSaves.add(key);
+    render(true);
+    try {
+      if (remove) await PiMediaOffline.removePodcast(show, episode);
+      else await queuePodcastDownload(show, episode);
+    } catch (error) {
+      if (owner === API.cacheIdentity(true) && remove) toast(error.message || 'Could not remove the download');
+    } finally {
+      podcastSaves.delete(key);
+      render(true);
+    }
+  }
+  async function loadPodcastDownloads() {
+    const owner = API.cacheIdentity(true);
+    const entries = await PiMediaOffline.listPodcasts();
+    if (owner !== API.cacheIdentity(true)) {
+      releasePodcastCovers(entries);
+      return [];
+    }
+    releasePodcastCovers(podcastDownloadCovers);
+    podcastDownloadCovers = entries;
+    return entries;
+  }
+
+  function downloadedPodcastsPage(showId) {
+    const key = podcastDownloadKey();
+    need(key, loadPodcastDownloads, 30000);
+    return gate([key], 'list', 'downloaded episodes', () => {
+      const entries = items(val(key)).filter(({ show }) => !showId || show.id === showId);
+      return entries.length
+        ? group(podcastEpisodeRows('podcast-downloaded', entries), { h: 'Downloaded episodes' })
+        : empty({ ic: 'get', t: 'No downloaded episodes', s: 'Choose Download episode from any episode’s options while online.' });
+    });
+  }
+
+  SH.podcastepisode = () => {
+    const { show, episode, cover } = S.sheet?.item || {};
+    if (!episode) return { title: 'Episode options', body: '' };
+    const offline = podcastIsOffline();
+    const downloadsKey = podcastDownloadKey();
+    need(downloadsKey, loadPodcastDownloads, 30000);
+    const downloads = val(downloadsKey);
+    const downloaded = downloads?.find(row => row.show.id === show.id && row.episode.id === episode.id);
+    const busy = podcastSaves.has(podcastTransferKey(show, episode));
+    const download = downloads && (downloaded || !offline)
+      ? group([row({ icon: downloaded ? 'trash' : 'get', t: busy ? 'Downloading…' : downloaded ? 'Remove download' : 'Download episode',
+        act: busy ? '' : 'podcastdownload', p: { remove: downloaded ? '1' : '0' } })])
+      : '';
+    let actions = '';
+    if (!offline) {
+      need('podcast-library', API.podcastLibrary, 30000);
+      const library = val('podcast-library');
+      const key = show.id + ':' + episode.id;
+      const options = [['saved', 'bookmark', 'Save episode', 'Remove from Saved'], ['favorites', 'heart', 'Favorite', 'Remove from Favorites']];
+      if (library) actions = group(options.map(([collection, icon, add, remove]) => row({
+        icon, t: library[collection][key] ? remove : add, act: 'podcastlibrary', p: { collection, id: show.id, episode: episode.id },
+      })));
+    }
+    return { title: 'Episode options', body: group([row({
+      img: cover || downloaded?.cover || (offline ? '' : podcastArtwork(show, episode)),
+      imgc: 'sq', t: episode.title, s: show.title,
+    })]) + download + actions };
+  };
+  const podcastQuery = () => String(S.ui.podcastQueryRun || '').trim();
+  function podcastRetry(message) {
+    return group([row({
+      icon: 'retry', t: S.ui.podcastSyncing ? 'Reconnecting…' : 'Try again', s: message,
+      act: S.ui.podcastSyncing ? '' : 'podcastrefresh',
+    })]);
+  }
+
+  async function refreshPodcastPage(checkConnection = true) {
+    if (S.ui.podcastSyncing) return;
+    const { r, p } = cur();
+    const owner = API.cacheIdentity(true);
+    const query = podcastQuery();
+    const section = r === 'podcasts' ? selectedPageTab(r, p) : '';
+    const [key, load] = r === 'podcastshow'
+      ? [`podcast:${p.id}:0`, () => API.podcastEpisodes(p.id, 0, true)]
+      : section === 'library'
+        ? ['podcast-library', API.podcastLibrary]
+        : ['podcasts:' + query, () => API.podcastSearch(query, true)];
+    S.ui.podcastSyncing = true;
+    S.ui.podcastRefreshError = '';
+    render(true);
+    try {
+      if (checkConnection && !await app()?.syncServer()) throw new Error('Can’t reach Atrium.');
+      await D[key]?.p;
+      if (owner !== API.cacheIdentity(true)) return;
+      if (D[key]) D[key].status = 'retry';
+      const data = need(key, load);
+      await data.p;
+      if (!data.refreshSucceeded) throw new Error('Couldn’t refresh podcasts.');
+    } catch (error) {
+      if (owner === API.cacheIdentity(true)) S.ui.podcastRefreshError = error.message;
+    } finally {
+      S.ui.podcastSyncing = false;
+      render(true);
+    }
+  }
+  R.podcasts = {
+    tab: 'music', title: 'Podcasts', large: 'Podcasts',
+    body(p) {
+      const tab = selectedPageTab('podcasts', p);
+      if (tab === 'downloads') return downloadedPodcastsPage();
+      if (tab === 'library') {
+        const offline = podcastIsOffline();
+        const data = offline ? D['podcast-library'] : need('podcast-library', API.podcastLibrary, 30000);
+        const issue = S.ui.podcastRefreshError || (offline ? 'The podcast library is offline.' : data?.status === 'error' ? 'Couldn’t load your podcast library.' : '');
+        return (issue ? podcastRetry(issue) : '') + (data?.v || data?.status === 'loading' ? podcastLibraryPage() : '');
+
+      }
+      const query = podcastQuery();
+      const key = 'podcasts:' + query;
+      const data = need(key, () => API.podcastSearch(query), 300000);
+      const search = field('podcastQuery', 'Search podcasts', 'podcastsearch', null, 550);
+      const issue = !S.ui.podcastSyncing && (S.ui.podcastRefreshError ||
+        (podcastIsOffline() ? 'You’re offline.' : data.status === 'error' ? 'Couldn’t load podcasts.' : ''));
+      const status = issue ? podcastRetry(issue) : '';
+      const shows = items(val(key));
+      const content = shows.length
+        ? H(query ? 'Search results' : 'Top shows') + `<div class="grid2">${shows.map(show => podcastShowCard(show)).join('')}</div>`
+        : (data.status === 'loading' && !issue ? skel('list') : !issue ? empty({ ic: 'mic', t: 'No podcasts found' }) : '');
+      return search + status + content;
+    },
+  };
+  R.podcastshow = {
+    tab: 'music', title: 'Podcast',
+    body(p) {
+      if (podcastIsOffline()) return podcastRetry(S.ui.podcastRefreshError || 'This show is offline.') + downloadedPodcastsPage(p.id);
+      need('podcast-library', API.podcastLibrary, 30000);
+      const pages = [];
+      let offset = 0;
+      while (offset != null) {
+        const key = 'podcast:' + p.id + ':' + offset;
+        const pageOffset = offset;
+        need(key, () => API.podcastEpisodes(p.id, pageOffset), 300000);
+        pages.push(key);
+        const data = val(key);
+        offset = data?.next_offset;
+        if (offset == null || offset > (p.offset || 0)) break;
+      }
+      if (D[pages[0]]?.status === 'error') return podcastRetry(S.ui.podcastRefreshError || 'Couldn’t load episodes.');
+      return gate([pages[0]], 'list', 'episodes', () => {
+        const first = val(pages[0]);
+        const loaded = pages.map(val).filter(Boolean);
+        const last = loaded.at(-1);
+        const pending = D[pages.at(-1)];
+        const listKey = 'podcast-episodes:' + p.id;
+        const entries = pages.flatMap(key => (val(key)?.episodes || []).map(episode => ({show: first.show, episode})));
+        const library = val('podcast-library');
+        const followed = !!library?.following[first.show.id];
+        const follow = library ? `<button type="button" class="ib" aria-label="${followed ? 'Unfollow show' : 'Follow show'}" aria-pressed="${followed}"${act('podcastlibrary', { collection: 'following', id: first.show.id })}>${ic(followed ? 'check' : 'plus')}</button>` : '';
+        return group([row({ img: podcastArtwork(first.show), imgc: 'sq', t: first.show.title, s: first.show.author, right: follow })]) +
+          (entries.length ? group(podcastEpisodeRows(listKey, entries, last.next_offset), { h: 'Episodes' }) : empty({ ic: 'mic', t: 'No public audio episodes' })) +
+          (last.next_offset != null ? group([row({
+            icon: pending?.status === 'error' ? 'retry' : 'plus',
+            t: pending?.status === 'loading' ? 'Loading episodes…' : pending?.status === 'error' ? 'Retry loading episodes' : 'Load more episodes',
+            act: pending?.status !== 'loading' ? 'podcastmore' : '', p: { id: p.id, offset: last.next_offset },
+          })]) : '');
+      });
+    },
+  };
+  R.musicfind = {
+    tab: 'music', large: 'Request music', title: 'Request music',
+    body(p) {
+      if (p.q && S.ui.mq === undefined) { S.ui.mq = p.q; S.ui.mqRun = p.q; }
+      const q = (S.ui.mqRun || '').trim();
+      let h = field('mq', 'Song, artist or album', 'musicq', null, 550);
+      if (!q) return h + group([row({ icon: 'info', t: 'Find a song', s: 'Choose a song from the catalogue, then review the recommended source. Atrium reuses matching music already on the server.' })]) +
+        (musicRequests().length ? H('Your requests', { go: 'musicreqs' }) + group(musicRequests().slice(0, 4)) : '');
+      const key = 'mcatalog:' + q;
+      const e = need(key, () => API.musicCatalogSearch(q, 25), 120000);
+      if (e.status === 'loading') return h + skel('list');
+      if (e.status === 'error') h += group([row({ icon: 'warn', t: 'Catalogue unavailable', s: 'Try again or search download sources directly.', right: btn('Retry', { sm: 1, act: 'retry' }) })]);
+      else {
+        const rows = items(e.v);
+        h += rows.length ? musicCatalogList(rows, key) : empty({ ic: 'note', t: `Nothing found for “${q}”`, s: 'Try the artist and song name together.' });
+      }
+      return h + group([row({ icon: 'search', t: 'Search download sources', s: q, chev: 1, go: 'musicsources', p: { q } })]);
+    },
+  };
   function musicSources(selected) {
     const q = [selected.artist, selected.track || selected.title].filter(Boolean).join(' ');
     need('mprov', () => API.musicProviders(), 600000);
@@ -2974,11 +3472,104 @@
   /* ---------- Books ---------- */
   const bookDirect = b => !!(b && b.direct_download !== false && b.download_url && ['oceanofpdf', 'gutenberg'].includes(b._src || b.source));
   const bookSourceName = b => ({ oceanofpdf: 'OceanofPDF', gutenberg: 'Project Gutenberg', piratebay: 'Torrent' })[(b && (b._src || b.source)) || ''] || '';
+  const bookDownloadKey = b => 'book-download:' + JSON.stringify([b._src || b.source, b.id || b.download_url || b.title, b.extension || b.format]);
+  function bookResultCover(book) {
+    const viewCover = view('.booksCinemaPage')?.bookCatalogCoverUrl?.(book);
+    if (viewCover) {
+      API.primeBookCoverAuth?.();
+      return viewCover + '&search_result=true';
+    }
+    const title = String(book.title || book.name || '').trim();
+    const isbn = String(book.isbn || book.isbn13 || book.isbn_13 || '').replace(/[^0-9Xx]/g, '');
+    if (!title && !isbn) return bookCover(book);
+    const params = new URLSearchParams({ search_result: 'true', title: title.slice(0, 200), author: String(book.author || '').slice(0, 120) });
+    if (isbn.length === 10 || isbn.length === 13) params.set('isbn', isbn);
+    const hint = [book.coverUrl, book.cover_url, book.thumbnail, book.image].find(url => /^https?:\/\//i.test(url || ''));
+    if (hint) params.set('hint', hint.slice(0, 1500));
+    API.primeBookCoverAuth?.();
+    return '/api/v1/books/catalog-cover?' + params.toString();
+  }
+  function bookResultArt(book) {
+    const url = bookResultCover(book);
+    return `<span class="rimg po book-result-art" aria-hidden="true">${ic('book')}` +
+      (url ? `<img data-book-result-art="${esc(url + '&art_only=true')}" alt="">` : '') + '</span>';
+  }
+
+  const bookArtQueue = new Set();
+  const observedBookArt = new WeakSet();
+  const pendingBookArt = new Set();
+  let bookArtObserver;
+  let activeBookArt = 0;
+  function observeBookResultArt(view) {
+    for (const image of pendingBookArt) {
+      if (!image.isConnected) {
+        bookArtObserver?.unobserve(image);
+        pendingBookArt.delete(image);
+      }
+    }
+    const images = view.querySelectorAll('img[data-book-result-art]');
+    if (!images.length) return;
+    if (!bookArtObserver && typeof IntersectionObserver === 'function') {
+      bookArtObserver = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) queueBookResultArt(entry.target);
+        }
+      }, { rootMargin: '96px' });
+    }
+    images.forEach(image => {
+      if (observedBookArt.has(image)) return;
+      observedBookArt.add(image);
+      if (bookArtObserver) {
+        pendingBookArt.add(image);
+        bookArtObserver.observe(image);
+      } else queueBookResultArt(image);
+    });
+  }
+
+  function queueBookResultArt(target) {
+    bookArtObserver?.unobserve(target);
+    pendingBookArt.delete(target);
+    bookArtQueue.add(target);
+    pumpBookResultArt();
+  }
+
+  function pumpBookResultArt() {
+    while (activeBookArt < 4 && bookArtQueue.size) {
+      const image = bookArtQueue.values().next().value;
+      bookArtQueue.delete(image);
+      if (!image.isConnected) continue;
+      activeBookArt++;
+      loadBookResultArt(image).catch(() => {}).finally(() => {
+        activeBookArt--;
+        pumpBookResultArt();
+      });
+    }
+  }
+
+  async function loadBookResultArt(image) {
+    const url = image.dataset.bookResultArt;
+    for (let attempt = 0; attempt < 4 && image.isConnected; attempt++) {
+      const response = await fetch(url);
+      if (response.status === 202) {
+        await new Promise(resolve => setTimeout(resolve, 1800));
+        continue;
+      }
+      if (!response.ok || !/^image\/(?:jpeg|png|webp|gif|avif)\b/i.test(response.headers.get('content-type') || '')) return;
+      const art = await response.blob();
+      if (!image.isConnected || image.dataset.bookResultArt !== url) return;
+      const object = URL.createObjectURL(art);
+      image.onload = () => { image.classList.add('has-art'); URL.revokeObjectURL(object); };
+      image.onerror = () => URL.revokeObjectURL(object);
+      image.src = object;
+      return;
+    }
+  }
+
   R.bookfind = {
     tab: 'read', large: 'Find books', title: 'Find books',
     body(p) {
       if (p.q && S.ui.bq === undefined) { S.ui.bq = p.q; S.ui.bqRun = p.q; }
-      const q = (S.ui.bqRun || '').trim();
+      const q = String(p.q ?? S.ui.bqRun ?? '').trim();
       let h = field('bq', 'Title or author', 'bookq', null, 650);
       if (!q) return h + group([row({ icon: 'info', t: 'Find an ebook', s: 'Search by title or author. Get saves it to your library on the server; then read it here or send it to your Kindle or Kobo.' })]);
       const k = 'bsearch:' + q;
@@ -2992,22 +3583,77 @@
       if (lk !== k) h += `<div class="pad"><div class="fhint">Searching for “${esc(q)}”…</div></div>`;
       return h + gate([lk], 'list', 'book search', () => {
         const list = items(val(lk));
-        LISTS.bsearch = list;
+        LISTS[lk] = list;
         const res = val(lk) || {};
         // Say why when the direct source is down, instead of a bare "no results".
         const why = String(res.message || (res.provider && res.provider.message) || '').trim();
-        const torrents = btn('Search torrents instead', { k: softK(), act: 'findtorrent', p: { q: q + ' epub' } });
+        const torrents = btn('Search torrents instead', { k: softK(), act: 'findtorrent', p: { q, cat: 'ebooks' } });
         if (!list.length) return empty({ ic: 'book', t: `No ebooks for “${q}”`, s: why || 'Try the title only, or check the spelling.', b: torrents });
-        const note = why ? banner({ k: 'info', ic: 'info', t: 'Only some editions are available', s: why, b: btn('Torrents', { sm: 1, k: softK(), act: 'findtorrent', p: { q: q + ' epub' } }) }) : '';
+        const note = why ? banner({ k: 'info', ic: 'info', t: 'Only some editions are available', s: why, b: btn('Torrents', { sm: 1, k: softK(), act: 'findtorrent', p: { q, cat: 'ebooks' } }) }) : '';
         return note + group(list.map((b, i) => {
-          const st = ui('bgot_' + i);
-          const label = st === 'busy' ? 'Getting…' : st ? 'Saved' : (bookDirect(b) ? 'Get' : 'Find');
-          return row({ img: bookCover(b), imgc: 'po', t: b.title || 'Book', s: [b.author, b.year, (b.extension || b.format || '').toUpperCase(), bookSourceName(b)].filter(Boolean).join(' · '),
-            right: btn(label, { sm: 1, k: softK(), act: 'bookget', p: { i }, dis: !!st }) });
+          const st = ui(bookDownloadKey(b));
+          const label = st === 'busy' ? 'Getting…' : st === 'done' ? 'Downloaded' : (bookDirect(b) ? 'Get' : 'Find');
+          return row({ lead: bookResultArt(b), t: b.title || 'Book', s: [b.author, b.year, (b.extension || b.format || '').toUpperCase(), bookSourceName(b)].filter(Boolean).join(' · '),
+            right: btn(label, { sm: 1, k: softK(), sheet: 'getbook', p: { k: lk, i }, dis: !!st }) });
         }));
       });
     },
   };
+  SH.getbook = () => {
+    const b = S.sheet?.item || {};
+    const direct = bookDirect(b);
+    return requestSheet(direct ? 'Get this book' : 'Find this book', {
+      lead: b.title ? bookResultArt(b) : '', t: b.title || 'Book',
+      s: [b.author, (b.extension || b.format || '').toUpperCase(), bookSourceName(b)].filter(Boolean).join(' · '),
+    }, { label: direct ? 'Get' : 'Search ebook releases', action: 'bookget', enabled: Boolean(b.title) },
+    S.sheet?.busy, S.sheet?.error);
+  };
+  function musicPreviewItem(result) {
+    const url = result.url || result.webpage_url;
+    return { key: 'pm3prev:' + url, id: url, url, title: result.clean_title || result.title,
+      sub: result.uploader || 'Preview', provider: 'youtube', previewOnly: true,
+      duration: result.duration || 0, artworkUrl: songArt(result, false) };
+  }
+  SH.musicchoices = p => {
+    const sheet = S.sheet;
+    const song = sheet?.item;
+    if (!song) return { title: 'Song unavailable', body: '' };
+    const query = [song.artist, song.track || song.title].filter(Boolean).join(' ');
+    const libraryKey = 'nav-search:' + query;
+    const simplify = text => String(text || '').trim().toLowerCase();
+    if (API.naviSearch && query && !app()?.offlineMode) need(libraryKey, () => API.naviSearch(query));
+    const local = [...items(val(libraryKey)), ...items(val('naviSongs'))].find(track =>
+      simplify(song.track || song.title) === simplify(track.title) && simplify(song.artist) === simplify(track.artist));
+    if (local) LISTS[libraryKey] = [local];
+    const existing = local ? { k: libraryKey, i: 0 } : null;
+    const { pending, sources } = musicSources(song);
+    const recommended = sources[0];
+    const preview = sources.find(row => row.provider === 'youtube' && row.url);
+    if (!pending && preview && sheet.warmedPreview !== preview.url) {
+      sheet.warmedPreview = preview.url;
+      store('previewPlayer')?.warm?.(musicPreviewItem(preview));
+    }
+    const state = recommended && musicRequestState(recommended);
+    const body = group([row({ ...songImg(song, false), t: song.track || song.title, s: [song.artist, song.album].filter(Boolean).join(' · ') })]) +
+      group([
+        existing ? row({ icon: 'search', t: 'Locate song', act: 'locatesong', p: existing }) : '',
+        existing ? row({ icon: 'play', t: 'Play song', act: 'playlist', p: existing }) : '',
+        existing ? row({ icon: 'edit', t: 'Add to a playlist', sheet: 'addpl', p: existing }) : '',
+        existing ? '' : row({ icon: 'plus', t: sheet.busy ? 'Adding…' : state === 'in_library' ? 'In your library' : state === 'requested' ? 'Requested' : 'Add to Library',
+          s: pending ? 'Finding the recommended source…' : recommended ? srcName(recommended.provider) : 'No source found',
+          act: !pending && recommended && !state && !sheet.busy ? 'mreq' : '' }),
+        row({ icon: 'play', t: 'Preview', s: !preview && !pending ? 'Preview unavailable' : '', act: preview ? 'musicchoices-preview' : '' }),
+        row({ icon: 'list', t: 'Choose Source', chev: 1, go: 'musicsources', p }),
+      ]) + (sheet.error ? `<p class="pad" role="alert">${esc(sheet.error)}</p>` : '');
+    return { title: 'Song options', body };
+  };
+  SH.getmusic = () => {
+    const r = S.sheet?.item || {};
+    return requestSheet('Request this song', {
+      ...songImg(r.catalogSong || r, false), t: r.catalogSong?.track || r.clean_title || r.title || 'Song', s: [r.catalogSong?.artist || r.uploader, r.catalogSong?.album || srcName(r.provider)].filter(Boolean).join(' · '),
+    }, { label: 'Add to library', action: 'mreq', enabled: !!S.sheet?.item }, S.sheet?.busy, S.sheet?.error);
+  };
+
   function kindleSentToMe(book) {
     const username = String(app()?.user?.username || '').trim().toLowerCase();
     return !!username && (book?.book_activity?.kindle_users || []).some(user =>
@@ -3148,13 +3794,58 @@
         const svc = Object.entries(v.services || {});
         const bad = svc.filter(([, x]) => !x.ok);
         let h = bad.length ? banner({ k: 'warn', ic: 'warn', t: `${bad.length} service${bad.length === 1 ? ' needs' : 's need'} a look`, s: bad.map(([k]) => SVC[k] || k).join(', ') })
-          : banner({ k: 'ok', ic: 'ccheck', t: 'Everything is running', s: v.checked_at ? 'Checked ' + ago(v.checked_at).toLowerCase() : '' });
-        h += group(svc.map(([k, x]) => row({ tile: [x.ok ? 'ccheck' : 'warn', x.ok ? '#34c759' : '#ff383c'], t: SVC[k] || k, s: x.ok ? (x.latency_ms != null ? `${x.latency_ms} ms` : 'Online') : (x.message || 'Not responding') })), { h: 'Services' });
-        h += group([row({ icon: 'sliders', t: 'More server settings', chev: 1, act: 'settings:health' })]);
+          : banner({ ic: 'ccheck', t: 'Everything is running', s: v.checked_at ? 'Checked ' + ago(v.checked_at).toLowerCase() : '' });
+        h += group(svc.map(([k, x]) => row({ tile: [x.ok ? 'ccheck' : 'warn', x.ok ? 'var(--tint)' : 'var(--red)'], t: SVC[k] || k, s: x.ok ? (x.latency_ms != null ? `${x.latency_ms} ms` : 'Online') : (x.message || 'Not responding') })), { h: 'Services' });
+        if (admin()) h += group([row({ icon: 'sliders', t: 'More server settings', chev: 1, go: 'setadmin' })]);
         return h;
       });
     },
   };
+  SH.nasreview = p => {
+    const e = need('storcat', () => API.storageCategories(), 300000);
+    const value = e.v || {};
+    const disk = value.disk || {};
+    const categories = (value.categories || []).filter(r => r.exists && r.size_bytes > 0).sort((a, b) => b.size_bytes - a.size_bytes);
+    let body = group([row({ icon: 'disk', t: disk.free_bytes != null ? `${fmtBytes(disk.free_bytes)} available` : 'NAS storage',
+      s: disk.used_pct != null ? `${Math.round(disk.used_pct)}% used` : p.message || 'Check what is using your space.' })]);
+    if (e.status === 'loading' || S.ui.nasRefreshing) body += skel('list');
+    else if (e.status === 'error') body += group([row({ icon: 'warn', t: 'Storage information unavailable', s: 'Try rescanning in a moment.' })]);
+    else body += group(categories.slice(0, 6).map(r => row({ icon: 'folder', t: r.name, s: fmtBytes(r.size_bytes) })), { h: 'Space by category' });
+    body += group([
+      app()?.canAccessFiles ? row({ icon: 'folder', t: 'Browse files', chev: 1, go: 'files' }) : '',
+      row({ icon: 'dl', t: 'Review downloads', chev: 1, go: 'dl' }),
+      row({ icon: 'retry', t: S.ui.nasRefreshing ? 'Rescanning…' : 'Rescan sizes', act: 'nasrescan' }),
+      row({ icon: 'x', t: S.sheet?.busy ? 'Clearing…' : 'Clear from Home', act: 'nasdismiss', p: { id: p.id || '' } }),
+    ], { f: 'Clears this warning for your account for 7 days. Your files stay in place.' });
+    if (S.sheet?.error) body += `<p class="pad" role="alert">${esc(S.sheet.error)}</p>`;
+    return { title: 'NAS storage', body };
+  };
+  async function dismissNasAlert(p) {
+    const sheet = S.sheet;
+    if (!sheet || sheet.busy) return;
+    const a = app();
+    const alerts = [...(val('dash')?.alerts || []), ...(a?.activitySummary?.alertItems || [])];
+    const ids = p.id ? [p.id] : [...new Set(alerts.filter(r => r.target === 'storage').map(r => r.id))];
+    if (!ids.length) { sheet.error = 'Refresh Home and try again.'; render(true); return; }
+    sheet.busy = true; sheet.error = ''; render(true);
+    try {
+      await Promise.all(ids.map(id => API.activityDismissAttention('alert:' + id)));
+      if (D.dash?.v) D.dash.v.alerts = (D.dash.v.alerts || []).filter(r => !ids.includes(r.id));
+      if (a?.activitySummary) {
+        const remaining = (a.activitySummary.alertItems || []).filter(r => !ids.includes(r.id));
+        a.activitySummary = { ...a.activitySummary, alerts: remaining.length, alertItems: remaining };
+      }
+      if (a?.notifications) {
+        a.notifications = a.notifications.filter(n => typeof n.route?.nasStorage !== 'string' && !ids.includes(n.route?.alertId));
+        a._saveNotifications?.();
+      }
+      if (S.sheet === sheet) closeSheet();
+      refresh('dash');
+      a?._loadActivityAlerts?.(true);
+      toast('Cleared from Home');
+    } catch (error) { sheet.error = error.message || 'Could not clear this warning.'; }
+    finally { sheet.busy = false; render(true); }
+  }
   R.storage = {
     tab: 'any', large: 'Storage', title: 'Storage',
     body() {
@@ -3433,15 +4124,17 @@
     const O = window.PiMediaOffline;
     if (!O) return { rows: [] };
     await O.init?.();
-    const [files, music, audio, books, manga, est] = await Promise.all([
+    const [files, music, audio, books, manga, est, podcastEntries] = await Promise.all([
       O.listFiles?.().catch(() => []) || [], O.listMusic?.().catch(() => []) || [], O.listAudiobooks?.().catch(() => []) || [],
       O.listBooks?.().catch(() => []) || [], O.listMangaChapters?.().catch(() => []) || [], O.estimate?.().catch(() => null),
+      O.listPodcasts?.().catch(() => []) || [],
     ]);
     const rows = [];
     files.filter(f => /\.(mkv|mp4|m4v|mov|webm|avi)$/i.test(f.filename || f.name || f.path || '') || f.kind === 'video').forEach(f => rows.push({ k: f.youtube_id ? 'youtube' : 'video', t: f.title || f.filename || 'Video', s: fmtBytes(f.size), at: f.saved_at, item: f }));
-    music.forEach(m => rows.push({ k: 'music', t: m.title || 'Song', s: [m.artist, m.album].filter(Boolean).join(' · '), at: m.saved_at, item: m }));
+    music.forEach(m => rows.push({ k: 'music', t: songTitle(m.title) || 'Song', s: [m.artist, m.album].filter(Boolean).join(' · '), at: m.saved_at, item: m }));
     audio.forEach(a => rows.push({ k: 'audio', t: a.title || 'Audiobook', s: [a.author, `${(a.tracks || []).length} parts`].filter(Boolean).join(' · '), at: a.saved_at, item: a }));
     books.forEach(b => rows.push({ k: 'book', t: b.title || b.filename || 'Book', s: [b.author, fmtBytes(b.size)].filter(Boolean).join(' · '), at: b.saved_at, item: b }));
+    podcastEntries.forEach(item => rows.push({ k: 'podcast', t: item.episode.title, s: item.show.title, at: item.saved_at, art: item.cover, item }));
     const groups = new Map();
     manga.forEach(r => {
       const key = `${r.series?.source || r.source}:${r.series?.source_id || r.series_source_id || r.series?.title}`;
@@ -3460,16 +4153,19 @@
       if (r.k === 'book') return O.bookCoverObjectUrl?.(it).catch(() => '') || '';
       if (r.k === 'manga') return O.mangaCoverObjectUrl?.(it).catch(() => '') || '';
       if (r.k === 'audio') return O.audiobookCoverObjectUrl?.(it).catch(() => '') || '';
-      if (r.k === 'music' && it.cover_url) return O.mediaObjectUrl?.(it.cover_url).catch(() => '') || '';
+      if (r.k === 'music') return O.musicCoverObjectUrl?.(it).catch(() => '') || '';
       return '';
     }));
     rows.forEach((r, i) => { if (arts[i]) r.art = arts[i]; });
     const old = offArtUrls;
     offArtUrls = arts.filter(Boolean);
+    releasePodcastCovers(offlinePodcastCovers);
+    offlinePodcastCovers = podcastEntries;
     setTimeout(() => old.forEach(u => { try { URL.revokeObjectURL(u); } catch { /* already gone */ } }), 4000);
     return { rows, est };
   }
   let offArtUrls = [];
+  let offlinePodcastCovers = [];
   // Opening a saved item reads it out of device storage first, which can
   // take a few seconds. The tapped row shows a spinner until it is open.
   const SPIN = '<span class="spin sm">' + '<i></i>'.repeat(8) + '</span>';
@@ -3503,10 +4199,8 @@
     try {
       await run(upd);
       dl?.complete(id, { title, subtitle: 'Ready offline' });
-      toast(`${title} is saved on this ${phoneName()}`);
     } catch (e) {
       dl?.fail(id, (e && e.message) || "Couldn't save it", { title });
-      toast((e && e.message) || "Couldn't save it", { ic: 'warn', long: 1 });
     } finally {
       delete offBusyIds[key];
       refresh('offline');
@@ -3539,14 +4233,14 @@
       await O.saveLibraryVideo({
         root: src.root, rel: src.path, filename: src.filename, size: src.size, title,
         jellyfin_id: it.id, series_title: it.series_title || '', poster_url: it.poster || it.thumb || it.backdrop || '',
-      }, pr => upd(Math.max(1, Math.min(99, Number(pr.progress) || 1)), pr.phase === 'save' ? `Saving to this ${phoneName()}` : 'Making a playable copy on the server'));
+      }, pr => upd(Math.max(1, Math.min(99, Number(pr.progress) || 1)), pr.phase === 'save' ? `Saving to this ${phoneName()}` : 'Making a playable copy on the server'), { jobId: 'pm3-offline:video:' + it.id });
     });
   }
-  const OFF_K = { youtube: ['film', '#ff453a', 'YouTube'], video: ['film', '#0088ff', 'Videos'], music: ['note', '#ff2d55', 'Songs'], audio: ['lyrics', '#ff8d28', 'Audiobooks'], book: ['book', '#34c759', 'Books'], manga: ['manga', '#6155f5', 'Manga'] };
+  const OFF_K = { youtube: ['film', '#ff453a', 'YouTube'], video: ['film', '#0088ff', 'Videos'], music: ['note', '#ff2d55', 'Songs'], podcast: ['mic', '#e2557a', 'Podcasts'], audio: ['lyrics', '#ff8d28', 'Audiobooks'], book: ['book', '#34c759', 'Books'], manga: ['manga', '#6155f5', 'Manga'] };
   function savedMediaList(matching) {
     const busy = ui('offbusy', '');
     return group(matching.map(([r, i]) => row({
-      ...(r.art ? { img: r.art, imgc: (r.k === 'music' || r.k === 'audio' || r.k === 'youtube') ? 'sq' : 'po', alt: r.t } : { tile: OFF_K[r.k].slice(0, 2) }),
+      ...(r.art ? { img: r.art, imgc: ['music', 'podcast', 'audio', 'youtube'].includes(r.k) ? 'sq' : 'po', alt: r.t } : { tile: OFF_K[r.k].slice(0, 2) }),
       t: r.t, s: busy === String(i) ? 'Opening…' : r.s, act: 'offopen', p: { i }, cls: busy === String(i) ? 'offbusy' : '',
       right: busy === String(i) ? SPIN : `<button class="ib sm"${sh('offdel', { i })} aria-label="Remove">${ic('trash')}</button>`,
     })), { cls: 'flushl' });
@@ -3595,8 +4289,10 @@
     },
   };
   function deviceDownloadJobs() {
+    const jobs = store('offlineDownloads')?.items || [];
+    if (!jobs.length) return [];
     const youtubePrefix = 'youtube-offline:' + API.cacheIdentity() + ':';
-    return (store('offlineDownloads')?.items || []).filter(item =>
+    return jobs.filter(item =>
       item?.id && (isFailedDownload(item) || ['active', 'queued', 'paused'].includes(item.status)) &&
       (!item.id.startsWith('youtube-offline:') || item.id.startsWith(youtubePrefix)));
   }
@@ -3616,7 +4312,9 @@
   async function retryOfflineDownload(job) {
     const data = job.retry || {};
     const books = view('.booksCinemaPage');
-    if (job.id.startsWith('youtube-offline:')) {
+    if (job.kind === 'podcast' && data.show && data.episode) {
+      await queuePodcastDownload(data.show, data.episode);
+    } else if (job.id.startsWith('youtube-offline:')) {
       window.PiMediaYouTubeOffline?.act(job.id, 'retry', job.title);
     } else if (job.id.startsWith('pm3-offline:video:')) {
       const id = job.id.slice('pm3-offline:video:'.length);
@@ -3630,7 +4328,10 @@
     } else if (job.id.startsWith('offline-music-batch:')) {
       const playlist = data.playlist;
       await window.PiMediaOffline.saveMusicBatch(job.title, async () => {
-        if (!playlist) return items(await API.naviSongs(5000));
+        if (!playlist) {
+          const songs = items(await API.naviSongs(5000));
+          return data.album ? songsByAlbum(songs).get(data.album)?.songs || [] : songs;
+        }
         const result = await API.naviPlaylist(playlist);
         return (result.item || result).tracks || [];
       }, data);
@@ -3713,6 +4414,10 @@
     if (!r) return;
     const vw = view('.offlinePage');
     if (r.k === 'manga') { openSheet('offmanga', p); return; }
+    if (r.k === 'podcast') {
+      const entries = offRows().filter(row => row.k === 'podcast').map(row => row.item);
+      return playPodcastEpisode(r.item.show, r.item.episode, entries);
+    }
     if (!vw) { toast("Couldn't open it here"); return; }
     if (ui('offbusy', '') === String(p.i)) return;
     offBusy(p.i);
@@ -3738,9 +4443,10 @@
 
   /* ---------- Files ---------- */
   const isAdminRoot = r => r && r.name === 'media';
+  const canWriteFiles = root => app()?.canAccessFiles && (admin() || root === 'my-files');
   R.files = {
     tab: 'any', kind: 'list', large: p => p.t || (admin() ? 'Files' : 'My files'), title: p => p.t || (admin() ? 'Files' : 'My files'),
-    acts: p => (p.root ? [{ ic: 'plus', sheet: 'fnew', p, l: 'New folder or upload' }] : []),
+    acts: p => (p.root && canWriteFiles(p.root) ? [{ ic: 'plus', sheet: 'fnew', p, l: 'New folder or upload' }] : []),
     body(p) {
       if (!p.root) {
         need('froots', () => API.filesRoots(), 300000);
@@ -3755,9 +4461,9 @@
       return gate([k], 'list', 'this folder', () => {
         const list = items(val(k)).slice().sort((a, b) => (b.is_dir - a.is_dir) || String(a.name).localeCompare(String(b.name)));
         LISTS['f:' + k] = list;
-        if (!list.length) return empty({ ic: 'folder', t: 'This folder is empty', s: 'Tap + to add a folder or upload a file.' });
+        if (!list.length) return empty({ ic: 'folder', t: 'This folder is empty', s: canWriteFiles(p.root) ? 'Tap + to add a folder or upload a file.' : '' });
         return `<div class="count">${list.length} item${list.length === 1 ? '' : 's'}</div>` + group(list.map((f, i) => f.is_dir
-          ? row({ tile: ['folder-f', '#0088ff'], t: f.name, chev: 1, go: 'files', p: { root: p.root, path: f.rel, t: f.name }, right: `<button class="ib sm"${sh('fmore', { k, i, root: p.root })} aria-label="More">${ic(ios() ? 'more' : 'morev')}</button>` })
+          ? row({ tile: ['folder-f', '#0088ff'], t: f.name, chev: 1, go: 'files', p: { root: p.root, path: f.rel, t: f.name }, right: canWriteFiles(p.root) ? `<button class="ib sm"${sh('fmore', { k, i, root: p.root })} aria-label="More">${ic(ios() ? 'more' : 'morev')}</button>` : '' })
           : row({ tile: [/\.(mkv|mp4|avi|mov|m4v)$/i.test(f.name) ? 'film' : /\.(mp3|flac|m4a|ogg|wav|m4b)$/i.test(f.name) ? 'note' : /\.(epub|pdf|mobi|azw3?)$/i.test(f.name) ? 'book' : 'doc', '#8e8e93'], t: f.name, s: [fmtBytes(f.size), f.modified ? ago(f.modified) : ''].filter(Boolean).join(' · '), sheet: 'fmore', p: { k, i, root: p.root } })), { cls: 'flushl' });
       });
     },
@@ -3768,8 +4474,8 @@
       title: f.name || 'File',
       body: group([
         f.is_dir ? '' : row({ icon: 'get', t: 'Download to this phone', act: 'fdl', p }),
-        row({ icon: 'edit', t: 'Rename', sheet: 'fren', p }),
-        row({ icon: 'trash', t: 'Delete', danger: 1, sheet: 'fdel', p }),
+        canWriteFiles(p.root) ? row({ icon: 'edit', t: 'Rename', sheet: 'fren', p }) : '',
+        canWriteFiles(p.root) ? row({ icon: 'trash', t: 'Delete', danger: 1, sheet: 'fdel', p }) : '',
       ]),
     };
   };
@@ -3790,16 +4496,14 @@
   const curFolderKey = p => 'fl:' + p.root + ':' + (p.path || '');
 
   /* ---------- Activity ---------- */
-  const SEV = { ok: ['ccheck', '#34c759'], warn: ['warn', '#ff8d28'], bad: ['warn', '#ff383c'], info: ['info', '#0088ff'] };
+  const SEV = { ok: ['ccheck', 'var(--tint)'], warn: ['warn', 'var(--orange)'], bad: ['warn', 'var(--red)'], info: ['info', 'var(--tint)'] };
   R.activity = {
     tab: 'home', large: 'Activity', title: 'Activity',
-    body() {
-      const s = ui('acts', 'all');
-      need('timeline', () => API.activityTimeline(80), 20000);
-      let h = `<div class="pad">${seg('acts', [['all', 'Everything'], ['req', 'Requests']].concat(admin() ? [['audit', 'Audit']] : []), s)}</div>`;
+    body(p) {
+      const s = selectedPageTab('activity', p);
       if (s === 'req') {
         need('reqs', () => API.activityRequestList(true), 20000);
-        return h + gate(['reqs'], 'list', 'requests', () => {
+        return gate(['reqs'], 'list', 'requests', () => {
           const list = items(val('reqs'));
           if (!list.length) return empty({ ic: 'tray', t: 'No requests', s: 'When someone asks for a movie, show or book, it shows up here.' });
           return group(list.map(r => row({ tile: [r.kind === 'book' ? 'book' : r.kind === 'music' ? 'note' : 'film', '#6155f5'], t: r.title, s: [r.owner, r.status, ago(r.created_at)].filter(Boolean).join(' · '),
@@ -3808,9 +4512,10 @@
       }
       if (s === 'audit') {
         need('audit', () => API.activityAudit(120), 30000);
-        return h + gate(['audit'], 'list', 'the audit log', () => group(items(val('audit')).map(e => row({ tile: SEV[e.severity] || SEV.info, t: e.title, s: [e.owner, ago(e.ts)].filter(Boolean).join(' · ') })), { cls: 'flushl' }) || empty({ ic: 'tray', t: 'Nothing logged yet' }));
+        return gate(['audit'], 'list', 'the audit log', () => group(items(val('audit')).map(e => row({ tile: SEV[e.severity] || SEV.info, t: e.title, s: [e.owner, ago(e.ts)].filter(Boolean).join(' · ') })), { cls: 'flushl' }) || empty({ ic: 'tray', t: 'Nothing logged yet' }));
       }
-      return h + gate(['timeline'], 'list', 'activity', () => {
+      need('timeline', () => API.activityTimeline(80), 20000);
+      return gate(['timeline'], 'list', 'activity', () => {
         const ev = ((val('timeline') || {}).events || []);
         if (!ev.length) return empty({ ic: 'tray', t: 'Nothing yet', s: 'Downloads, requests and library changes show up here.' });
         return group(ev.map(e => row({ tile: SEV[e.severity] || SEV.info, t: e.title, s: [e.message, ago(e.ts)].filter(Boolean).join(' · ') })), { cls: 'flushl' });
@@ -3845,20 +4550,35 @@
   };
 
   /* ---------- Playlists ---------- */
+  function playlistNameField(key, action, name, params) {
+    return `<label class="playlist-name-field"><span>Playlist name</span><input class="sinput rowin" data-k="${key}" data-enter="${action}"${params ? ` data-p="${esc(enc(params))}"` : ''} autocomplete="off" enterkeyhint="done" placeholder="Enter a name" value="${esc(name)}"></label>`;
+  }
   SH.plnew = () => ({
     title: 'New playlist',
-    body: `<div class="pad stack"><input class="sinput rowin" data-k="plname" data-enter="plcreate" autocomplete="off" placeholder="Playlist name" value="${esc(ui('plname', ''))}">${btn('Create', { full: 1, act: 'plcreate' })}</div>` +
+    body: `<div class="pad stack">${playlistNameField('plname', 'plcreate', ui('plname', ''))}${btn('Create', { full: 1, act: 'plcreate' })}</div>` +
       group([row({ icon: 'upload', t: 'Import from Spotify or a CSV file', chev: 1, act: 'classic:music_cinema' })]),
   });
-  SH.plmore = p => ({
-    title: p.name || 'Playlist',
-    body: `<div class="pad stack"><input class="sinput rowin" data-k="plren" data-enter="plrename" data-p="${esc(enc(p))}" autocomplete="off" placeholder="Playlist name" value="${esc(ui('plren', p.name || ''))}">${btn('Rename', { full: 1, k: softK(), act: 'plrename', p })}</div>` +
-      group([row({ icon: 'trash', t: 'Delete playlist', danger: 1, sheet: 'pldel', p })]),
-  });
+  SH.plmore = p => {
+    const busy = S.ui.playlistVisibilityBusy === p.id;
+    const visibility = ['Private', 'Public'].map(label => {
+      const isPublic = label === 'Public';
+      const selected = String(p.public) === String(isPublic);
+      return row({ icon: isPublic ? 'link' : 'lock', t: label,
+        right: selected ? ic('check', 'tick') : '',
+        act: !busy && !selected ? 'plvisibility' : '', p: { id: p.id, public: isPublic },
+      });
+    });
+    return {
+      title: p.name || 'Playlist',
+      body: `<div class="pad stack">${playlistNameField('plren', 'plrename', ui('plren', p.name || ''), p)}${btn('Rename', { full: 1, k: softK(), act: 'plrename', p })}</div>` +
+        group(visibility, { h: 'Visibility', f: 'Public playlists can be opened and saved offline by other Atrium users.' }) +
+        `<div class="pad">${btn('Delete playlist', { full: 1, k: softK(), cls: 'danger', ic: 'trash', sheet: 'pldel', p })}</div>`,
+    };
+  };
   SH.pldel = p => ({ title: 'Delete this playlist?', size: 'alert', body: `<p class="altx">The songs stay in your library. Only the playlist is removed.</p><div class="pad stack">${btn('Delete', { full: 1, cls: 'danger', act: 'pldel', p })}${btn('Cancel', { full: 1, k: softK(), act: 'close' })}</div>` });
   SH.addpl = p => {
     need('naviPlaylists');
-    const pls = items(val('naviPlaylists'));
+    const pls = items(val('naviPlaylists')).filter(playlistCanEdit);
     return { title: 'Add to a playlist', body: group([...pls.map(pl => row({ lead: `<span class="mosaic">${mosaicArt(pl.coverUrls || [])}</span>`, t: pl.name, s: `${pl.songCount || 0} songs`, act: 'pladd', p: { ...p, pl: pl.id, pn: pl.name } })), row({ lead: `<span class="ntile">${ic('plus')}</span>`, t: 'New playlist', sheet: 'plnew' })], { cls: 'flushl' }) };
   };
 
@@ -3875,7 +4595,10 @@
         const sug = v.suggested || {};
         const R0 = S.ui['rv_' + p.id] || (S.ui['rv_' + p.id] = (() => {
           const files = (v.files || []).map(f => ({ rel: f.rel, name: f.name || String(f.rel || '').split('/').pop(), size: f.size, keep: f.default_action === 'keep' && !/(^|[._\-\s/])sample([._\-\s/]|$)/i.test(f.rel || '') }));
-          const m = (v.tmdb_matches || v.candidates || [])[0] || null;
+          const candidates = v.tmdb_matches || v.candidates || [];
+          const m = (normDest(v.suggested_dest || sug.kind || v.category) === 'tv'
+            ? candidates.find(candidate => sug.tmdb_id && String(candidate.tmdb_id) === String(sug.tmdb_id))
+            : candidates[0]) || null;
           return { dest: normDest(m ? (m.kind || m.type) : (v.suggested_dest || sug.kind || v.category)), title: (m && (m.title || m.show || m.name)) || v.suggested_title || sug.title || sug.show || p.t || '', year: String((m && (m.year || String(m.release_date || m.first_air_date || '').slice(0, 4))) || v.suggested_year || sug.year || ''),
             season: String(sug.season || (v.seasons || [])[0] || 1), author: v.suggested_author || sug.author || '', sub: '', split: (v.seasons || []).length > 1, files, tmdb: m };
         })());
@@ -3900,7 +4623,7 @@
       need('navlink', () => API.navLinkGet(), 30000);
       return gate(['navlink'], 'list', 'Navidrome', () => {
         const v = val('navlink') || {};
-        if (v.linked) return group([row({ tile: ['ccheck', '#34c759'], t: 'Connected', s: v.nav_user ? `Signed in as ${v.nav_user}` : '' })], { f: 'Your music, playlists and play counts come from this Navidrome account.' }) +
+        if (v.linked) return group([row({ tile: ['ccheck', 'var(--tint)'], t: 'Connected', s: v.nav_user ? `Signed in as ${v.nav_user}` : '' })], { f: 'Your music, playlists and play counts come from this Navidrome account.' }) +
           group([row({ icon: 'out', t: 'Disconnect', danger: 1, act: 'navunlink' })]);
         return group([
           `<div class="row"><input class="sinput rowin" data-k="nvu" autocomplete="username" autocapitalize="none" placeholder="Navidrome username" value="${esc(ui('nvu', ''))}"></div>`,
@@ -3918,15 +4641,69 @@
         group([row({ icon: 'get', t: 'Download Homeport for Android', act: 'apk' }), row({ t: 'Open the file, allow installs from Chrome once, then scan the code on the desktop Settings → Apps page.' })], { h: 'Android' });
     },
   };
+  function setupAddress(raw) {
+    const value = String(raw || '').trim();
+    if (!value) return '';
+    try {
+      const url = new URL(value.includes('://') ? value : 'http://' + value);
+      if (!['http:', 'https:'].includes(url.protocol) || !url.hostname) return '';
+      return url.origin + url.pathname.replace(/\/$/, '');
+    } catch { return ''; }
+  }
+
+  async function copyPhoneText(value) {
+    const text = String(value || '').trim();
+    if (!text) return;
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        toast('Copied');
+        return;
+      } catch { /* Try browser selection below. */ }
+    }
+    const field = document.createElement('textarea');
+    field.value = text;
+    field.readOnly = true;
+    field.style.cssText = 'position:fixed;left:-9999px;top:0';
+    document.body.appendChild(field);
+    try {
+      field.select();
+      field.setSelectionRange(0, text.length);
+      if (document.execCommand?.('copy')) {
+        toast('Copied');
+        return;
+      }
+    } catch { /* Leave the text selectable in the sheet below. */ }
+    finally { field.remove(); }
+    openSheet('copytext', { text });
+  }
+
+  SH.copytext = ({ text }) => ({
+    title: 'Copy text',
+    body: `<div class="pad"><input class="sinput rowin setup-address" readonly value="${esc(text)}" aria-label="Text to copy"><p class="cnt">Touch and hold the text to copy it.</p></div>`,
+  });
+
   R.help = {
     tab: 'any', large: 'Setup help', title: 'Setup help',
     body() {
       need('setup', () => API.servicesSetupInfo(), 300000);
-      return gate(['setup'], 'list', 'setup help', () => {
+      const nativeSettings = !!window.webkit?.messageHandlers?.atriumServerSettings;
+      const current = setupAddress(location.origin);
+      const connection = nativeSettings
+        ? row({ icon: 'link', t: 'Atrium server address', s: 'View your connection in Server Connection.', chev: 1, act: 'native-server-settings' })
+        : row({ icon: 'link', t: 'Atrium server address', s: current || 'Address unavailable', act: current ? 'copy' : '',
+          p: current ? { v: current } : null, cls: 'setup-help-service' });
+      return group([connection], { h: 'This connection' }) + gate(['setup'], 'list', 'setup help', () => {
         const v = val('setup') || {};
-        let h = group((v.services || []).map(s => row({ tile: ['server', '#8e8e93'], t: s.name, s: [s.purpose, s.url].filter(Boolean).join(' · '), act: s.url ? 'copy' : '', p: s.url ? { v: s.url } : null })), { h: 'Apps on your server', f: 'Tap an address to copy it into another app.' });
+        const services = items(v.services).map(service => {
+          const address = setupAddress(service.configured_url || service.url);
+          return row({ tile: ['server', '#8e8e93'], t: service.name, s: address || 'Address not configured',
+            act: address ? 'copy' : '', p: address ? { v: address } : null, cls: 'setup-help-service' });
+        });
+        let h = services.length ? group(services, { h: 'Service addresses', f: 'Tap an address to copy it. Some addresses are only reachable from the server network.' }) : '';
         const ts = v.tailscale || {};
-        if (ts.enabled) h += group([row({ icon: 'link', t: 'Away from home', s: ts.url || ts.hostname || '', act: 'copy', p: { v: ts.url || ts.hostname || '' } })], { f: 'Use the Tailscale name with the same port when you are not on home Wi-Fi.' });
+        const tailscale = setupAddress(ts.url || ts.hostname);
+        if (tailscale) h += group([row({ icon: 'link', t: 'Tailscale', s: tailscale, act: 'copy', p: { v: tailscale }, cls: 'setup-help-service' })]);
         h += group([row({ icon: 'tablet', t: 'Kindle & Kobo', chev: 1, go: 'ereaders' }), row({ icon: 'phone', t: 'Phone apps', chev: 1, go: 'apps' })]);
         return h;
       });
@@ -3941,9 +4718,9 @@
         const list = v.users || v.items || [];
         const me = String(app()?.user?.username || '').toLowerCase();
         return group(list.map(u => row({ lead: `<span class="avt">${esc(String(u.display_name || u.username || '?').charAt(0).toUpperCase())}</span>`, t: u.display_name || u.username,
-          s: [u.is_admin ? 'Admin' : 'Member', Object.entries(u.services || {}).filter(([, on]) => on).map(([k]) => SVC[k] || k).join(', ')].filter(Boolean).join(' · '),
+          s: API.adminUserImmichOnly(u) ? 'Immich account only · Manage in Immich' : [u.is_admin ? 'Admin' : 'Member', Object.entries(u.services || {}).filter(([, service]) => service?.id || service?.linked).map(([k]) => SVC[k] || k).join(', ')].filter(Boolean).join(' · '),
           right: u.username.toLowerCase() === me ? '' : `<button class="ib sm"${act('openusr', { u: u.username })} aria-label="More">${ic('more')}</button>`,
-          toggle: u.username.toLowerCase() === me ? null : !!u.enabled, act: u.username.toLowerCase() === me ? '' : 'userena', p: { u: u.username, on: u.enabled ? 0 : 1 } })), { h: 'People on this server', f: 'Turn someone off to stop them signing in. Tap ⋯ to change a password or remove someone.' }) +
+          toggle: u.username.toLowerCase() === me || API.adminUserImmichOnly(u) ? null : !!u.enabled, act: u.username.toLowerCase() === me || API.adminUserImmichOnly(u) ? '' : 'userena', p: { u: u.username, on: u.enabled ? 0 : 1 } })), { h: 'People on this server', f: 'Turn someone off to stop them signing in. Tap ⋯ to change a password or remove someone. Immich account removal is managed in Immich.' }) +
           group([row({ icon: 'plus', t: 'Add a user', chev: 1, go: 'useradd' })]);
       });
     },
@@ -3957,8 +4734,12 @@
   R.settings = {
     tab: 'any', large: 'Settings', title: 'Settings',
     body() {
-      let h = group([
+      let h = window.webkit?.messageHandlers?.atriumServerSettings
+        ? group([row({ tile: ['server', '#6155f5'], t: 'Server Connection', s: 'Change the Atrium server address', chev: 1, act: 'native-server-settings' })])
+        : '';
+      h += group([
         row({ tile: ['person', '#0088ff'], t: 'Account', chev: 1, go: 'account' }),
+        app()?.canAccessFiles ? row({ tile: ['folder', '#0088ff'], t: admin() ? 'Files' : 'My files', chev: 1, go: 'files' }) : '',
         row({ tile: ['half', '#0088ff'], t: 'Appearance', chev: 1, go: 'appearance' }),
         row({ tile: ['tablet', '#ff8d28'], t: 'Kindle & Kobo', chev: 1, go: 'ereaders' }),
         row({ tile: ['note', '#ff2d55'], t: 'Navidrome account', chev: 1, go: 'navlink' }),
@@ -3981,9 +4762,6 @@
           row({ tile: ['list', '#0088ff'], t: 'Download history', s: 'Older downloads and recovery', chev: 1, go: 'history' }),
         ], { h: 'Advanced' });
       }
-      if (window.webkit?.messageHandlers?.atriumServerSettings) {
-        h += group([row({ icon: 'server', t: 'Change server', chev: 1, act: 'native-server-settings' })]);
-      }
       h += group([row({ tile: ['sparkle', '#ff2d55'], t: 'What’s new', v: 'v' + (window.PIMEDIA_ASSET_VERSION || ''), chev: 1, go: 'setupdates' })]);
       return h;
     },
@@ -3991,6 +4769,24 @@
   // Crossfade lives on the shared music player store, so the setting is the
   // same one the desktop and tablet Settings → Playback pane changes.
   const xfSecs = n => `${n} ${n === 1 ? 'second' : 'seconds'}`;
+  function xfFill(value, max) {
+    const ratio = max > 1 ? Math.max(0, Math.min(1, (value - 1) / (max - 1))) : 1;
+    const correction = 12 * (1 - 2 * ratio);
+    return ratio === 0 || ratio === 1 ? `${ratio * 100}%`
+      : `calc(${ratio * 100}% ${correction < 0 ? '-' : '+'} ${Math.abs(correction)}px)`;
+  }
+  const qualityLabel = height => height === 2160 ? '4K' : height + 'p';
+  SH.youtubequality = () => {
+    const quality = PiMediaYouTubeDownloadQuality;
+    const selected = quality.get();
+    return {
+      title: 'YouTube offline quality',
+      body: group(quality.options.map(height => row({
+        t: qualityLabel(height), act: 'youtube-quality', p: { height },
+        right: height === selected ? ic('check', 'qualityCheck') + '<span class="qualitySelected">Selected</span>' : '',
+      }))),
+    };
+  };
   R.setplay = {
     tab: 'any', large: 'Playback', title: 'Playback',
     body() {
@@ -3999,18 +4795,19 @@
       const on = ok && !!pp.crossfade;
       const secs = Number(pp.crossfadeSeconds) || 6;
       const fade = typeof pp.crossfadeFadeLength === 'function' ? pp.crossfadeFadeLength() : secs;
-      const slider = (k, label, sub, v, max) => `<label class="row xfrow${on ? '' : ' xfoff'}"><div class="rt"><div class="r1">${esc(label)}</div><div class="r2" data-xflabel="${k}">${esc(sub)}</div></div>` +
-        `<input class="xfr" type="range" min="1" max="${max}" step="1" value="${v}" data-xf="${k}"${on ? '' : ' disabled'} aria-label="${esc(label)} in seconds"></label>`;
+      const slider = (k, label, sub, v, max) => `<div class="row xfrow${on ? '' : ' xfoff'}"><div class="xfHead"><label for="xf-${k}">${label}</label><output for="xf-${k}" data-xfvalue="${k}" aria-live="off">${v} s</output></div><span class="xfDetail" id="xf-detail-${k}">${sub}</span>` +
+        `<input id="xf-${k}" class="xfr" type="range" min="1" max="${max}" step="1" value="${v}" style="--xf-fill:${xfFill(v, max)}" data-xf="${k}"${on && max > 1 ? '' : ' disabled'} aria-describedby="xf-detail-${k}" aria-valuetext="${xfSecs(v)}"></div>`;
       const ios = ok && !pp.crossfadeVolume;
       const foot = [!ok ? 'This browser can’t fade songs, so they play straight after each other.'
         : ios ? 'On iPhone and iPad the old song fades out under the new one while Atrium is on screen. iOS doesn’t let web apps fade the new song in, so it starts at full volume. With the screen locked, songs play straight after each other.' : 'Saved on this device.',
         on && pp.crossfadeStatus ? pp.crossfadeStatus : ''].filter(Boolean).join(' ');
       return group([
-        row({ t: 'Crossfade', s: 'Start the next song early and blend it into the one that’s ending', toggle: on, act: ok ? 'xftog' : '', cls: ok ? 'xfsw' : 'xfsw xfoff' }),
-        slider('overlap', 'Overlap', `Both songs play together for ${xfSecs(secs)}`, secs, 12),
-        slider('fade', 'Fade', `Volume changes over ${xfSecs(fade)}`, fade, secs),
+        row({ t: 'Crossfade', toggle: on, act: ok ? 'xftog' : '', cls: ok ? 'xfsw' : 'xfsw xfoff' }),
+        slider('overlap', 'Overlap', 'How long both songs play together', secs, 12),
+        slider('fade', 'Fade', 'How long the volume takes to change', fade, secs),
       ], { h: 'Music', f: foot }) + group([
-        `<label class="row"><span class="rt"><strong>YouTube offline quality</strong><small class="r2">Highest available resolution up to this limit</small></span><select data-youtube-quality aria-label="YouTube offline quality">${PiMediaYouTubeDownloadQuality.options.map(height => `<option value="${height}"${height === PiMediaYouTubeDownloadQuality.get() ? ' selected' : ''}>${height}p</option>`).join('')}</select></label>`,
+        row({ t: 'YouTube offline quality', s: 'Highest available resolution up to this limit',
+          v: qualityLabel(PiMediaYouTubeDownloadQuality.get()), chev: 1, sheet: 'youtubequality' }),
       ], { h: 'YouTube' });
     },
   };
@@ -4175,11 +4972,11 @@
   // Download history: everything finished or archived, with restore.
   R.history = {
     tab: 'any', large: 'Download history', title: 'Download history',
-    body() {
+    acts: () => [{ ic: 'sliders', act: 'classic:queue', l: 'Advanced recovery' }],
+    body(p) {
       need('torrents', null, 15000);
-      const k = ui('hist', 'done');
-      let h = `<div class="pad">${seg('hist', [['done', 'Finished'], ['arch', 'Archived']], k)}</div>`;
-      return h + gate(['torrents'], 'list', 'download history', () => {
+      const k = selectedPageTab('history', p);
+      return gate(['torrents'], 'list', 'download history', () => {
         const q = val('torrents') || {};
         if (k === 'arch') {
           const list = q.archived || [];
@@ -4207,6 +5004,9 @@
       let h = group([
         `<label class="row tap"><span class="ricon">${ic('upload')}</span><div class="rt"><div class="r1">${esc(csvFile ? csvFile.name : 'Choose a CSV file')}</div><div class="r2">Spotify (export it with Exportify), Apple Music or any CSV with title and artist</div></div><input type="file" accept=".csv,text/csv" data-csv hidden></label>`,
       ], { f: 'Atrium checks which songs you already have before downloading anything.' });
+      need('musicQueue', null, 15000);
+      const imports = mreqAll().filter(isCsvImport).sort((a, b) => mreqTs(b) - mreqTs(a));
+      h += group(imports.slice(0, 8).map(mreqRow), { h: 'Recent imports' });
       if (S.ui.csvBusy) h += `<div class="pad">${skel('list')}</div>`;
       if (pv) {
         const tracks = pv.tracks || [];
@@ -4233,24 +5033,30 @@
 
   SH.usermore = p => {
     const u = (((val('users') || {}).users) || ((val('users') || {}).items) || []).find(x => x.username === p.u) || { username: p.u };
+    const prefs = u.preferences || {};
+    const accessRow = (key, label, on, detail = '') => row({ icon: 'lock', t: label, s: detail, toggle: on,
+      act: 'usermedia', p: { u: u.username, key, on: on ? 0 : 1 },
+    });
     return {
       title: u.display_name || u.username,
       body: group([
         row({ icon: 'lock', t: 'Change password', sheet: 'userpw', p }),
-        row({ icon: 'folder', t: 'Can browse all media files', toggle: !!(u.files_media_root_enabled || (u.preferences || {}).files_media_root_enabled), act: 'usermedia', p: { u: u.username, on: (u.files_media_root_enabled || (u.preferences || {}).files_media_root_enabled) ? 0 : 1 } }),
-        row({ icon: 'trash', t: 'Delete user', danger: 1, sheet: 'userdel', p }),
+        !u.is_admin ? accessRow('files_access_enabled', 'My Files access', prefs.files_access_enabled !== false) : '',
+        !u.is_admin && prefs.files_access_enabled !== false ? accessRow('files_media_root_enabled', 'Browse the Media folder', !!prefs.files_media_root_enabled) : '',
+        !u.is_admin ? accessRow('manage_series_enabled', 'Manage TV series', !!prefs.manage_series_enabled, 'Can re-identify and delete TV series they can access.') : '',
+        API.adminUserImmichOnly(u) ? row({ icon: 'info', t: 'Immich account retained', s: 'Manage account removal in Immich to review what happens to their photos.' }) : row({ icon: 'trash', t: 'Delete user', danger: 1, sheet: 'userdel', p }),
       ]),
     };
   };
   SH.userpw = p => ({ title: 'New password', body: group([inRow('upw', 'New password', { type: 'password' })], { f: `Changes ${p.u}’s password in Jellyfin and the other apps.` }) + `<div class="pad">${btn('Save', { full: 1, act: 'userpw', p })}</div>` });
-  SH.userdel = p => ({ title: `Delete ${p.u}?`, body: `<p class="altx">This removes them from Jellyfin and the other apps. Type their user name to confirm.</p>` + group([inRow('udel', p.u)]) + `<div class="pad">${btn('Delete', { full: 1, cls: 'danger', act: 'userdel', p })}</div>` });
+  SH.userdel = p => ({ title: `Delete ${p.u}?`, body: `<p class="altx">This removes their supported media accounts. Their Immich account and photos are retained and will still appear in Users. Type their user name to confirm.</p>` + group([inRow('udel', p.u)]) + `<div class="pad">${btn('Delete', { full: 1, cls: 'danger', act: 'userdel', p, dis: !!S.ui.userDeleteBusy })}</div>` });
   R.useradd = {
     tab: 'any', large: 'Add a user', title: 'Add a user',
     body() {
-      const sv = draft('useradd', { admin: false, services: { jellyfin: true, audiobookshelf: true, navidrome: false, workout: true, immich: false } });
+      const sv = draft('useradd', { admin: false, services: { jellyfin: true, audiobookshelf: true, navidrome: true, workout: true, immich: false } });
       return group([inRow('nuName', 'User name'), inRow('nuPass', 'Password', { type: 'password' }), sv.services.immich ? inRow('nuMail', 'Email for Immich', { type: 'email' }) : ''], { h: 'Sign in' }) +
         group([row({ t: 'Admin', s: 'Can change settings and manage people', toggle: !!sv.admin, act: 'drtog', p: { k: 'useradd', f: 'admin' } })]) +
-        group(Object.keys(sv.services).map(s => row({ t: SVC[s] || s, toggle: !!sv.services[s], act: 'drtog', p: { k: 'useradd', f: 'services.' + s } })), { h: 'Apps they can use' }) +
+        group(Object.keys(sv.services).map(s => s === 'navidrome' && val('users')?.capabilities?.navidrome?.personal_libraries ? row({ t: 'Music', s: 'Private library created and linked automatically', right: ic('check') }) : row({ t: SVC[s] || s, toggle: !!sv.services[s], act: 'drtog', p: { k: 'useradd', f: 'services.' + s } })), { h: 'Apps they can use' }) +
         `<div class="pad">${btn('Create user', { full: 1, act: 'useradd' })}</div>`;
     },
   };
@@ -4338,24 +5144,35 @@
     hrestore(p) { API.torrentRestore(p.id).then(() => { refresh('torrents'); render(true); toast('Restored'); }).catch(e => toast(e.message || "Couldn't restore it")); },
     harchive() { closeSheet(); API.torrentArchiveAll().then(r => { refresh('torrents'); render(true); toast(`Archived ${(r && r.archived) || 0}`); }).catch(e => toast(e.message || "Couldn't archive")); },
     csvgo() {
-      const pv = S.ui.csvPreview; if (!pv || !csvFile) return;
+      const pv = S.ui.csvPreview; if (!pv || !csvFile || S.ui.csvSubmitting) return;
+      S.ui.csvSubmitting = true;
       const fd = new FormData();
       fd.append('file', csvFile);
       fd.append('playlist_name', String(ui('csvName', csvFile.name.replace(/\.csv$/i, '')) || 'Imported playlist').trim() || 'Imported playlist');
       fd.append('make_navidrome_playlist', ui('csvPl', '1') === '1' ? 'true' : 'false');
       const ex = pv.tracks.filter(t => t.matchedHere).map(t => ({ artist: t.artist, title: t.title }));
       if (ex.length) fd.append('exclude', JSON.stringify(ex));
-      API.musicCsvUpload(fd).then(r => { const n = (r && r.queued) || 0; S.ui.csvPreview = null; csvFile = null; refresh('musicQueue'); back(); toast(n ? `Downloading ${n} songs` : 'Nothing new to download'); })
-        .catch(e => toast(e.message || 'Import failed'));
+      API.musicCsvUpload(fd).then(r => {
+        S.ui.csvPreview = null; csvFile = null;
+        refresh('musicQueue');
+        need('musicQueue');
+        if (r?.request_id) openSheet('musicdownload', { id: r.request_id });
+      }).catch(error => toast(error.message || 'Import failed')).finally(() => { S.ui.csvSubmitting = false; render(true); });
     },
-    usermedia(p) { API.adminUserPreferences(p.u, { files_media_root_enabled: !!+p.on }).then(() => { refresh('users'); closeSheet(); render(true); toast('Saved'); }).catch(e => toast(e.message || "Couldn't change it")); },
+    usermedia(p) { API.adminUserPreferences(p.u, { [p.key]: !!+p.on }).then(() => { refresh('users'); closeSheet(); render(true); toast('Saved'); }).catch(e => toast(e.message || "Couldn't change it")); },
     userpw(p) {
       const pw = String(S.ui.upw || ''); if (pw.length < 4) { toast('Use at least 4 characters'); return; }
       API.adminUserPassword(p.u, pw).then(r => { S.ui.upw = ''; closeSheet(); toast(r && r.success === false ? 'Changed, with warnings from some apps' : 'Password changed'); }).catch(e => toast(e.message || "Couldn't change it"));
     },
     userdel(p) {
+      if (S.ui.userDeleteBusy) return;
       if (String(S.ui.udel || '') !== p.u) { toast('Type the user name exactly'); return; }
-      API.adminUserDelete(p.u, p.u).then(() => { S.ui.udel = ''; closeSheet(); refresh('users'); render(true); toast('User deleted'); }).catch(e => toast(e.message || "Couldn't delete"));
+      S.ui.userDeleteBusy = true; render(true);
+      API.adminUserDelete(p.u, p.u).then(result => {
+        const feedback = API.adminUserDeleteFeedback(result);
+        S.ui.udel = ''; closeSheet(); refresh('users'); render(true);
+        toast(feedback.message, { detail: feedback.detail, ic: feedback.warning ? 'warn' : 'check', long: true });
+      }).catch(e => toast(e.message || "Couldn't delete")).finally(() => { S.ui.userDeleteBusy = false; render(true); });
     },
     useradd() {
       const d = S.ui.dr_useradd || {};
@@ -4379,6 +5196,7 @@
   // the matching page here instead of the old design behind the phone layout.
   function routeToNative(route) {
     if (!route) return false;
+    if (route.musicImport) { openSheet('musicdownload', { id: route.musicImport }); return true; }
     if (route.section !== undefined && route.section !== null) { navTo(SET_MAP[route.section] || 'settings'); return true; }
     const t = route.tab;
     if (!t) return false;
@@ -4418,9 +5236,33 @@
         t.type === 'series'
           ? row({ icon: 'phone', t: `Save on this ${phoneName()}`, s: 'Tap the download button on any episode, or press and hold it' })
           : row({ icon: 'phone', t: offVideoSaved(t.id) ? `Saved on this ${phoneName()}` : `Download to this ${phoneName()}`, act: 'vsave', p: { id: t.id } }),
+        t.type === 'series' && app()?.canManageSeries
+          ? row({ icon: 'search', t: 'Re-identify series', chev: 1, act: 'seriesidentify', p: { id: t.id, name: t.title, year: t.year || '' } }) : '',
+        t.type === 'series' && app()?.canManageSeries
+          ? row({ icon: 'trash', t: 'Delete series', danger: 1, sheet: 'seriesdelete', p: { id: t.id, name: t.title } }) : '',
       ]),
     };
   };
+  SH.seriesidentify = p => {
+    const form = S.ui.seriesForm;
+    if (!form || form.id !== p.id) return { title: 'Re-identify series', body: '' };
+    const input = (key, label, type) => `<label class="playlist-name-field"><span>${label}</span><input class="sinput rowin" type="${type}" data-k="${key}" data-enter="seriessearch" data-p="${esc(enc(p))}" value="${esc(ui(key, ''))}"></label>`;
+    return {
+      title: 'Re-identify series',
+      body: `<div class="pad stack">${input('seriesName', 'Series name', 'text')}${input('seriesYear', 'Year (optional)', 'number')}${btn(form.busy ? 'Searching…' : 'Search', { act: 'seriessearch', p, full: 1, dis: form.busy })}</div>` +
+        (form.error ? banner({ k: 'bad', ic: 'warn', t: form.error }) : '') +
+        (form.matches?.length ? group(form.matches.map(match => row({ icon: 'film', t: match.name,
+          s: [match.year, match.provider, match.overview].filter(Boolean).join(' · '), chev: 1,
+          sheet: 'seriesconfirm', p: { ...p, choice: match.id, match: match.name, year: match.year || '' },
+        })), { h: 'Matches' }) : form.matches && !form.error ? empty({ t: 'No matching series', ic: 'search' }) : ''),
+    };
+  };
+  SH.seriesconfirm = p => ({ title: 'Use this match?',
+    body: `<p class="altx">${esc(p.match)}${p.year ? ' (' + esc(p.year) + ')' : ''} will replace the current title, artwork, and metadata in Jellyfin.</p><div class="pad stack">${btn('Use this match', { act: 'seriesapply', p, full: 1, dis: !!S.ui.seriesBusy })}${btn('Back to matches', { sheet: 'seriesidentify', p, full: 1, k: softK(), dis: !!S.ui.seriesBusy })}</div>`,
+  });
+  SH.seriesdelete = p => ({ title: 'Delete this series?',
+    body: `<p class="altx">Delete ${esc(p.name)} and all its episodes from the server for everyone? This can’t be undone.</p><div class="pad stack">${btn('Delete series', { act: 'seriesdelete', p, full: 1, cls: 'danger', dis: !!S.ui.seriesBusy })}${btn('Cancel', { act: 'close', full: 1, k: softK(), dis: !!S.ui.seriesBusy })}</div>`,
+  });
   SH.bookmore = p => {
     const it = items(val('books'))[+p.i] || {};
     return { title: it.title || it.name || 'Book', body: group([
@@ -4470,6 +5312,7 @@
         row({ icon: 'queue', t: inJam && S.ui.jamSongFeedbackId === `${p.k}:${p.i}` && S.ui.jamBusy === 'add' ? 'Adding to Jam…' : inJam ? 'Add to Jam queue' : 'Add to queue',
           s: inJam ? (S.ui.jamSongFeedbackId === `${p.k}:${p.i}` && S.ui.jamSongFeedback ? S.ui.jamSongFeedback : `Shared with ${jam.session.hostName}'s Jam`) : '',
           act: inJam ? 'jamfromsong' : 'enqueue', p: inJam ? p : Object.assign({ pos: 'end' }, p) }),
+        !shared && !s.offline ? row({ icon: 'heart', t: s.starred ? 'Remove from favourites' : 'Add to favourites', act: 'songfavorite', p }) : '',
         s.albumId && !shared ? row({ icon: 'grid', t: 'Go to album', go: 'album', p: { id: s.albumId, name: s.album || '' } }) : '',
         !shared ? row({ icon: 'edit', t: 'Add to a playlist', sheet: 'addpl', p }) : '',
         offSongSaved(s)
@@ -4945,14 +5788,40 @@
       case 'offopen': offlineOpen(p); break;
       case 'songsaveall': {
         const tracks = LISTS[p.k] || [];
-        window.PiMediaOffline?.saveMusicBatch(p.title, async () => p.k === 'all' ? (await API.naviSongs(5000)).items || [] : tracks, { playlist: p.k.startsWith('pl:') ? p.k.slice(3) : '' });
+        window.PiMediaOffline?.saveMusicBatch(p.title, async () => p.k === 'all' ? (await API.naviSongs(5000)).items || [] : tracks, {
+          playlist: p.k.startsWith('pl:') ? p.k.slice(3) : '', album: p.k.startsWith('album:') ? p.k.slice(6) : '',
+        });
+        break;
+      }
+      case 'songdeleteask': {
+        songDeleteTarget = (LISTS[p.k] || [])[+p.i];
+        if (songDeleteTarget?.id) openSheet('songdelete', {});
+        break;
+      }
+      case 'songdelete': {
+        if (!songDeleteTarget || songDeleteBusy) break;
+        const song = { ...songDeleteTarget, source: 'navidrome' };
+        songDeleteBusy = true;
+        render(true);
+        API.musicLibraryRemove(song).then(result => {
+          closeSheet();
+          toast('Song deleted', { detail: result.scan_started ? 'Navidrome rescan started' : 'Navidrome could not rescan. Retry a library rescan when it reconnects.', ic: result.scan_started ? 'check' : 'warn', long: true });
+        }).catch(error => toast(error.message || 'Could not delete this song', { ic: 'warn', long: true }))
+          .finally(() => { songDeleteBusy = false; render(true); });
         break;
       }
       case 'songsave': { closeSheet(); saveSongOffline((LISTS[p.k] || [])[+p.i]); break; }
+      case 'locatesong': {
+        const track = LISTS[p.k]?.[+p.i];
+        if (track?.id && !track.sharedPlaylistId) {
+          navTo('musiclib', { kind: 'songs', located: track }, 'music');
+        }
+        break;
+      }
       case 'songunsave': {
         closeSheet();
         const s = (LISTS[p.k] || [])[+p.i];
-        if (s && window.PiMediaOffline) Promise.resolve(window.PiMediaOffline.removeMusic(s.id)).then(() => { refresh('offline'); need('offline', loadOffline, 15000); toast(`Removed from this ${phoneName()}`); render(true); }).catch(e => toast(e.message || "Couldn't remove it"));
+        if (s && window.PiMediaOffline) Promise.resolve(window.PiMediaOffline.removeMusic(s.id)).then(() => { refresh('offline'); need('offline', loadOffline, 15000); toast(s.title || 'Song', { detail: `Removed from this ${phoneName()}`, art: naviCover(s) }); }).catch(e => toast(e.message || "Couldn't remove it", { ic: 'warn', long: true }));
         break;
       }
       case 'vsave': {
@@ -4984,8 +5853,9 @@
         if (!r || !O) break;
         const it = r.item;
         const run = r.k === 'music' ? O.removeMusic(it) : r.k === 'audio' ? O.removeAudiobook(it.id) : r.k === 'book' ? O.removeBook(it.id || it.path)
+          : r.k === 'podcast' ? O.removePodcast(it.show, it.episode)
           : r.k === 'manga' ? Promise.all(r.recs.map(x => O.removeMangaChapter(x.chapter?.source || x.source, x.chapter?.source_id || x.chapter_id))) : O.removeFile(it.id || it.root, it.rel || it.path || '');
-        Promise.resolve(run).then(() => { refresh('offline'); render(true); a$?._refreshOfflineCounts?.(); toast('Removed from this phone'); }).catch(e => toast(e.message || "Couldn't remove it"));
+        Promise.resolve(run).then(() => { refresh('offline'); a$?._refreshOfflineCounts?.(); toast(r.t || 'Download', { detail: `Removed from this ${phoneName()}` }); }).catch(e => toast(e.message || "Couldn't remove it", { ic: 'warn', long: true }));
         break;
       }
       case 'fdl': {
@@ -5031,11 +5901,102 @@
         API.naviPlaylistUpdate(p.id, { name }).then(() => { S.ui.plren = undefined; closeSheet(); refresh('naviPlaylists', 'pl:' + p.id); const c = cur(); if (c && c.p) c.p.name = name; render(true); toast('Renamed'); }).catch(e => toast(e.message || "Couldn't rename it"));
         break;
       }
+      case 'plvisibility': {
+        if (S.ui.playlistVisibilityBusy) break;
+        const isPublic = p.public === 'true';
+        S.ui.playlistVisibilityBusy = p.id;
+        render(true);
+        API.naviPlaylistUpdate(p.id, { public: isPublic }).then(result => {
+          if (S.sheet?.n === 'plmore' && S.sheet.p.id === p.id) S.sheet.p.public = result.item?.public ?? isPublic;
+          refresh('naviPlaylists', 'pl:' + p.id);
+        }).catch(error => toast(error.message || 'Could not update playlist visibility'))
+          .finally(() => { S.ui.playlistVisibilityBusy = ''; render(true); });
+        break;
+      }
+      case 'plsave': {
+        if (S.ui.plsaveBusy || app()?.offlineMode) break;
+        S.ui.plsaveBusy = true;
+        S.ui.plsaveId = p.id;
+        S.ui.plsaveStatus = 'Adding existing recordings…';
+        render(true);
+        API.naviPlaylistSaveToLibrary(p.id).then(result => {
+          S.ui.plsaveStatus = `${result.linked} song${result.linked === 1 ? '' : 's'} added without copying audio` +
+            (result.already ? ` · ${result.already} already there` : '') +
+            (result.unavailable ? ` · ${result.unavailable} unavailable` : '') +
+            (result.linked && !result.scanQueued ? ' · Navidrome scan still needed' : '');
+          if (result.linked) API.musicLibraryChanged();
+        }).catch(error => { S.ui.plsaveStatus = error.message || 'Could not add songs'; })
+          .finally(() => { S.ui.plsaveBusy = false; render(true); });
+        break;
+      }
       case 'pldel': API.naviPlaylistDelete(p.id).then(() => { closeSheet(); refresh('naviPlaylists'); back(); toast('Playlist deleted'); }).catch(e => toast(e.message || "Couldn't delete it")); break;
       case 'pladd': {
         const s = (LISTS[p.k] || [])[+p.i];
         closeSheet();
         if (s) API.naviPlaylistUpdate(p.pl, { add_track_ids: [String(s.id)] }).then(() => { refresh('naviPlaylists', 'pl:' + p.pl); toast(`Added to ${p.pn}`); }).catch(e => toast(e.message || "Couldn't add it"));
+        break;
+      }
+      case 'songfavorite': {
+        const song = (LISTS[p.k] || [])[+p.i];
+        if (!song?.id || song.sharedPlaylistId) break;
+        const favorite = !Boolean(song.starred);
+        API.naviSongFavorite(song.id, favorite).then(() => {
+          song.starred = favorite ? new Date().toISOString() : '';
+          refresh('naviSongs', p.k); closeSheet(); render(true);
+          toast(favorite ? 'Added to favourites' : 'Removed from favourites');
+        }).catch(error => toast(error.message || 'Could not update favourite'));
+        break;
+      }
+      case 'plrecrefresh': refresh('plrec:' + p.id); need('plrec:' + p.id, () => API.musicRecommendationsFromPlaylist(p.id, true), 300000); render(true); break;
+      case 'plrectoggle': {
+        const song = (LISTS['plrec:' + p.id] || [])[+p.i];
+        if (!song?.id) break;
+        const key = 'plrecsel:' + p.id;
+        S.ui[key] = { ...(S.ui[key] || {}), [song.id]: !(S.ui[key] || {})[song.id] };
+        render(true);
+        break;
+      }
+      case 'plrecpreview': {
+        const song = (LISTS['plrec:' + p.id] || [])[+p.i];
+        if (!song) break;
+        if (song.track?.id && song.libraryStatus === 'in_library') {
+          store('previewPlayer')?.play(trackTarget({ id: song.track.id, title: song.track.name, artist: song.artist?.name, album: song.album?.name }));
+          break;
+        }
+        API.musicRecommendationPreviewSearch(song.id).then(data => {
+          const preview = data.preview || {};
+          if (preview.status !== 'available' || !preview.url) { toast('Preview unavailable'); return; }
+          store('previewPlayer')?.play(musicPreviewItem({ url: preview.url, provider: preview.provider || 'youtube', title: song.track?.name, artist: song.artist?.name, artworkUrl: song.artworkUrl }));
+        }).catch(error => toast(error.message || 'Preview unavailable'));
+        break;
+      }
+      case 'plrecfind': {
+        const song = (LISTS['plrec:' + p.id] || [])[+p.i];
+        if (song) { S.ui.mq = S.ui.mqRun = [song.artist?.name, song.track?.name].filter(Boolean).join(' '); navTo('musicfind'); }
+        break;
+      }
+      case 'plrecadd': {
+        const key = 'plrec:' + p.id;
+        const selected = S.ui['plrecsel:' + p.id] || {};
+        const songs = (LISTS[key] || []).filter(song => selected[song.id]);
+        const tracks = songs.map(song => song.track?.id).filter(Boolean);
+        if (!songs.length || S.ui.plrecBusy) break;
+        S.ui.plrecBusy = true;
+        const external = songs.some(song => song.libraryStatus !== 'in_library' || !song.track?.id);
+        const quoted = value => `"${String(value || '').replaceAll('"', '""')}"`;
+        const form = new FormData();
+        if (external) {
+          const csv = ['artist,title,album', ...songs.map(song => [song.artist?.name, song.track?.name, song.album?.name].map(quoted).join(','))].join('\r\n');
+          form.append('file', new Blob([csv], { type: 'text/csv' }), 'playlist-suggestions.csv');
+          form.append('playlist_name', cur()?.p?.name || 'Playlist');
+          form.append('existing_playlist_id', p.id);
+        }
+        (external ? API.musicCsvUpload(form) : API.naviPlaylistUpdate(p.id, { add_track_ids: [...new Set(tracks)] })).then(() => {
+          S.ui['plrecsel:' + p.id] = {};
+          refresh('pl:' + p.id, key, 'naviPlaylists'); render(true);
+          toast(external ? `${songs.length} songs queued for your playlist · follow in Downloads` : `${tracks.length} song${tracks.length === 1 ? '' : 's'} added`);
+        }).catch(error => toast(error.message || 'Could not add songs'))
+          .finally(() => { S.ui.plrecBusy = false; });
         break;
       }
       case 'plrm': {
@@ -5099,10 +6060,20 @@
       }
       case 'kobotest': API.koboDeviceTest(p.id).then(() => toast('Test sent')).catch(er => toast(er.message || "Couldn't reach it")); break;
       case 'kobodel': API.koboDeviceRemove(p.id).then(() => { refresh('kobo'); render(true); toast('Unpaired'); }).catch(er => toast(er.message || "Couldn't unpair")); break;
-      case 'copy': try { navigator.clipboard.writeText(p.v); toast('Copied'); } catch { toast(p.v); } break;
+      case 'copy': copyPhoneText(p.v); break;
 
+      case 'nasreview': openSheet('nasreview', p); break;
+      case 'nasdismiss': return dismissNasAlert(p);
+      case 'nasrescan':
+        if (S.ui.nasRefreshing) break;
+        S.ui.nasRefreshing = true; render(true);
+        API.storageCategoriesRefresh().then(v => { D.storcat = { status: 'ok', t: Date.now(), v }; })
+          .catch(e => { if (S.sheet?.n === 'nasreview') S.sheet.error = e.message || 'Rescan failed'; })
+          .finally(() => { S.ui.nasRefreshing = false; render(true); });
+        break;
       case 'pagetab': pageTabGo(v); break;
       case 'ui': { const [key, ...val2] = v.split(':'); S.ui[key] = val2.join(':'); closeSheet(); render(true); break; }
+      case 'appupdate': a$?.reloadForUpdate?.(); break;
       case 'tab': switchTab(v, el?.dataset.p ? p : undefined); break;
       case 'q': S.q = v; if (v) { runSearch(v); } render(true); focusSearch(); break;
       case 'theme': a$?.setTheme?.(v); render(true); break;
@@ -5147,7 +6118,44 @@
         }).catch(() => toast("Couldn't save that. Try again."));
         break;
       }
-      case 'findtorrent': S.ui.fq = S.ui.fqRun = p.q || ''; closeSheet(); navTo('find'); break;
+      case 'seriesidentify': {
+        if (!app()?.canManageSeries) break;
+        S.ui.seriesForm = { id: p.id };
+        S.ui.seriesName = p.name || '';
+        S.ui.seriesYear = '';
+        openSheet('seriesidentify', { id: p.id });
+        break;
+      }
+      case 'seriessearch': {
+        const form = S.ui.seriesForm;
+        const name = String(S.ui.seriesName || '').trim();
+        if (!form || form.id !== p.id || !app()?.canManageSeries || form.busy || !name) break;
+        form.busy = true;
+        form.error = '';
+        form.matches = null;
+        render(true);
+        API.watchSeriesMatches(p.id, name, String(S.ui.seriesYear || '').trim())
+          .then(data => { form.matches = data.items || []; })
+          .catch(error => { form.error = error.message; })
+          .finally(() => { form.busy = false; render(true); });
+        break;
+      }
+      case 'seriesdelete':
+      case 'seriesapply': {
+        if (!app()?.canManageSeries || S.ui.seriesBusy) break;
+        const deleting = a === 'seriesdelete';
+        S.ui.seriesBusy = true;
+        render(true);
+        const request = deleting ? API.watchDeleteSeries(p.id) : API.watchReidentify(p.id, p.choice);
+        request.then(() => {
+          if (S.sheet?.p.id === p.id) closeSheet();
+          API.watchChanged({ id: p.id, action: deleting ? 'delete' : 'reidentify' });
+          toast(deleting ? 'Series deleted' : 'Series updated');
+        }).catch(error => toast(error.message, { ic: 'warn', long: 1 }))
+          .finally(() => { S.ui.seriesBusy = false; render(true); });
+        break;
+      }
+      case 'findtorrent': S.ui.fq = S.ui.fqRun = p.q || ''; closeSheet(); navTo('find', { cat: p.cat }); break;
       case 'gettitle': {
         const v = val('witem:' + p.id + ':' + ui('season_' + p.id, '')) || {};
         const t = v.item || {};
@@ -5436,12 +6444,13 @@
       npTick();
     }
     if (e.key === 'Escape' && S.sheet) back();
-    if (e.key === 'Enter' && e.target.dataset && e.target.dataset.enter) {
+    if (e.key === 'Enter' && !e.isComposing && e.target.dataset && e.target.dataset.enter) {
       e.preventDefault();
+      e.stopPropagation();
       clearTimeout(liveTimer);
       S.ui[e.target.dataset.k] = e.target.value;
-      e.target.blur();
       handleAct(e.target.dataset.enter, dec(e.target.dataset.p || ''), e.target);
+      e.target.blur();
       return;
     }
     if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-search]')) {
@@ -5466,7 +6475,7 @@
     clearTimeout(liveTimer);
     const go = () => {
       const k = t.dataset.k, run = String(t.value || '').trim();
-      if (run === String(S.ui[k + 'Run'] || '').trim()) return;
+      if (!t.isConnected || run === String(S.ui[k + 'Run'] || '').trim()) return;
       if (run && run.length < 2) return;
       S.ui[k] = t.value;
       handleAct(t.dataset.enter, dec(t.dataset.p || ''), t);
@@ -5474,7 +6483,6 @@
     if (now) go(); else liveTimer = setTimeout(go, +t.dataset.live || 500);
   }
   function onInput(e) {
-    if (e.target.hasAttribute('data-youtube-quality')) PiMediaYouTubeDownloadQuality.set(e.target.value);
     if (e.target.dataset && e.target.dataset.xf !== undefined) {
       const pp = store('previewPlayer');
       if (e.target.dataset.xf === 'fade') pp?.setCrossfadeFade?.(e.target.value);
@@ -5482,16 +6490,23 @@
       const secs = Number(pp?.crossfadeSeconds) || 6;
       const fade = pp?.crossfadeFadeLength?.() || secs;
       const root = e.target.getRootNode();
-      const ol = root.querySelector?.('[data-xflabel="overlap"]'), fl = root.querySelector?.('[data-xflabel="fade"]');
-      if (ol) ol.textContent = `Both songs play together for ${xfSecs(secs)}`;
-      if (fl) fl.textContent = `Volume changes over ${xfSecs(fade)}`;
-      const fr = root.querySelector?.('input[data-xf="fade"]');
-      if (fr) { fr.max = String(secs); fr.value = String(fade); }
+      const group = e.target.closest('.gl') || root;
+      for (const [key, value, max] of [['overlap', secs, 12], ['fade', fade, secs]]) {
+        const input = group.querySelector(`input[data-xf="${key}"]`);
+        if (!input) continue;
+        input.max = String(max);
+        input.value = String(value);
+        input.disabled = !pp?.crossfade || max <= 1;
+        input.style.setProperty('--xf-fill', xfFill(value, max));
+        input.setAttribute('aria-valuetext', xfSecs(value));
+        const output = group.querySelector(`[data-xfvalue="${key}"]`);
+        if (output) output.textContent = `${value} s`;
+      }
       return;
     }
     if (e.target.dataset && e.target.dataset.k) {
       S.ui[e.target.dataset.k] = e.target.value;
-      if (e.target.dataset.live) runLive(e.target, false);
+      if (e.target.dataset.live && !e.isComposing) runLive(e.target, false);
       return;
     }
     if (e.target.matches && e.target.matches('[data-search]')) runSearch(e.target.value);
@@ -5960,7 +6975,11 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     host.hidden = !on && !S.hold;
     root.classList.toggle('pm3-on', on);
     root.classList.toggle('pm3-classic', !on && !!classicMode && !!S.classic);
-    if (on) render(); else root.style.backgroundColor = '';
+    if (on) render();
+    else {
+      recentlyQueued.clear();
+      root.style.backgroundColor = '';
+    }
   }
   function wanted() {
     const a = app();
@@ -5987,7 +7006,8 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     try { deep = new URLSearchParams(location.search).get('tab') || ''; } catch { /* old browser */ }
     if (a.authed) { try { API.watchArtCookie(); } catch { /* old api */ } }
     sync();
-    if (S.on && (deep === 'queue' || deep === 'torrents')) navTo('dl');
+    if (S.on && new URLSearchParams(location.search).has('jam')) openSheet('jammenu');
+    else if (S.on && (deep === 'queue' || deep === 'torrents')) navTo('dl');
     else if (S.on && deep === 'settings') navTo('settings');
     else if (S.on && deep === 'torrent_cinema' && new URLSearchParams(location.search).get('watch') === 'youtube') {
       switchTab('watch');
@@ -6038,6 +7058,27 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
       if (detail === 'audiobooks') refresh('audio');
       if (S.on) render(true);
     });
+    const refreshPublicPlaylists = () => {
+      if (!S.on || document.hidden || app()?.offlineMode) return;
+      const page = cur();
+      if (!(page.r === 'playlist' || page.r === 'musiclib' && page.p?.kind === 'playlists')) return;
+      refresh('naviPlaylists');
+      need('naviPlaylists');
+      if (page.r === 'playlist') { refresh('pl:' + page.p.id); render(true); }
+    };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshPublicPlaylists(); });
+    setInterval(refreshPublicPlaylists, 20000);
+    setInterval(() => {
+      if (!S.on || document.hidden || app()?.offlineMode ||
+          !mreqAll().some(item => ['QUEUED', 'PROCESSING'].includes(mreqSt(item))) ||
+          D.musicQueue?.p) return;
+      refresh('musicQueue');
+      need('musicQueue');
+    }, 1700);
+    window.addEventListener('pimedia:queue-updated', () => {
+      for (const item of store('queue')?.torrentItems || []) recentlyQueued.delete(String(item.id));
+      if (S.on) render(true);
+    });
     window.addEventListener('pimedia:offline-downloads-changed', event => {
       if (!S.on) return;
       if (!event.detail) {
@@ -6047,29 +7088,61 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
           offlineJobStates.set(job.id, job.status);
           if (!['active', 'queued'].includes(job.status)) dismissedDownloadNotices.delete(job.id);
           if (previous === job.status) continue;
-          if (previous && ['done', 'failed'].includes(job.status)) {
-            app()?.notify?.({ type: job.status === 'failed' ? 'bad' : 'ok', title: job.title,
-              detail: job.error || job.subtitle, thumb: job.artwork, route: { tab: 'queue', deviceLocal: true } });
-          }
-          if (/^(youtube-offline:|pm3-offline:)/.test(job.id || '')) continue;
-          if (previous && job.status === 'done') toast('Saved ' + job.title);
-          if (previous && job.status === 'failed') toast(job.error || "Couldn't save " + job.title, { ic: 'warn', long: 1 });
+          // Completion/failure notices come from the shared queue summary.
         }
         queueMicrotask(() => { if (S.on && !drag) render(true); });
         return;
       }
       if (!event.detail.kind) return;
+      if (event.detail.kind === 'podcast') {
+        delete D[podcastDownloadKey()];
+        refresh('offline');
+        if (['podcasts', 'podcastshow', 'dl', 'offline'].includes(cur().r)) render(true);
+        return;
+      }
+      if (event.detail.kind === 'music' && event.detail.id) {
+        const id = offlineSongId(event.detail.trackId || event.detail.id);
+        const removed = Boolean(event.detail.removed);
+        offSongChanges.set(id, !removed);
+        if (removed) offSongExits.delete(id);
+        else if (offBusyIds['music:' + id] && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+          offSongExits.add(id);
+          setTimeout(() => {
+            offSongExits.delete(id);
+            if (S.on && !drag) render(true);
+          }, 180);
+        }
+      }
       refresh('offline');
-      const { r, p } = cur();
-      if (r === 'dl' || r === 'offline' || (r === 'musiclib' && p.kind === 'downloaded' && event.detail.kind === 'music')) {
+      const { r } = cur();
+      if (r === 'dl' || r === 'offline' || (['music', 'musiclib', 'album', 'playlist'].includes(r) && event.detail.kind === 'music')) {
         need('offline', loadOffline, 15000);
         render(true);
       }
     });
-    window.addEventListener('pimedia:auth-ready', () => { Object.keys(D).forEach(k => delete D[k]); S.stacks = {}; S.trail = []; S.tab = 'home'; sync(); });
+    window.addEventListener('pimedia:offline-mode-change', event => {
+      const { r, p } = cur();
+      if (!event.detail?.offline && S.on && (r === 'podcastshow' ||
+          (r === 'podcasts' && selectedPageTab(r, p) !== 'downloads'))) refreshPodcastPage(false);
+    });
+    window.addEventListener('pimedia:auth-changed', () => {
+      S.ui.podcastQuery = '';
+      S.ui.podcastQueryRun = '';
+      S.ui.podcastRefreshError = '';
+      releasePodcastCovers(podcastDownloadCovers);
+      podcastDownloadCovers = [];
+      releasePodcastCovers(offlinePodcastCovers);
+      offlinePodcastCovers = [];
+      delete D.offline;
+      for (const key of Object.keys(D).filter(key => key.startsWith('podcast-'))) delete D[key];
+    });
+    window.addEventListener('pimedia:auth-ready', () => {
+      Object.keys(D).forEach(k => delete D[k]); S.stacks = {}; S.trail = []; S.tab = 'home'; sync();
+      queueMicrotask(() => { if (S.on && (store('jam')?.open || new URLSearchParams(location.search).has('jam'))) openSheet('jammenu'); });
+    });
   }
   if (window.Alpine && window.Alpine.store && window.Alpine.store('app')) start();
   else document.addEventListener('alpine:initialized', start);
 
-  window.PiMediaPhone = { sync, classic, offlineBookReader, toast, exitClassic, open: navTo, tab: switchTab, back, render, get state() { return S; } };
+  window.PiMediaPhone = { openNasStorageReview(message, id) { if (!S.on) return false; openSheet('nasreview', { message, id }); return true; }, sync, classic, offlineBookReader, toast, exitClassic, open: navTo, tab: switchTab, back, render, get state() { return S; } };
 })();

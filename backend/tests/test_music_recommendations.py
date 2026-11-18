@@ -9,6 +9,7 @@ from app.services.music import duplicates
 from app.services.music import recommendations as recs
 from app.services.music.track_identity import clean_youtube_title
 from app.routers import music as music_router
+from app.services.music import worker as music_worker
 
 
 def repo_root() -> Path:
@@ -198,6 +199,58 @@ def test_playlist_recommendations_follow_dominant_theme(isolated_recommendations
     assert "matched 2 playlist seeds" in consensus["reason"]
     bridge = next(item for item in items if item["artist"]["name"] == "Bridge Artist")
     assert "connects 2 playlist songs" in bridge["reason"]
+
+
+def test_empty_playlist_discovers_external_songs_without_favourites(isolated_recommendations, monkeypatch):
+    isolated_recommendations.music_preview_auto_search_enabled = False
+
+    class Catalogue(recs.DeezerRecommendationProvider):
+        async def get_trending_tracks(self, limit=20):
+            return [{"artist": "New Artist", "track": "New Song"}]
+
+    async def credentials(claims): return "listener", "password"
+    async def no_songs(*args, **kwargs): return []
+    async def missing(item, **kwargs): return {"status": "missing"}
+    monkeypatch.setattr(recs, "provider", lambda: Catalogue())
+    monkeypatch.setattr(recs.nav, "viewer_credentials", credentials)
+    monkeypatch.setattr(recs.nav, "starred_tracks", no_songs)
+    monkeypatch.setattr(recs.nav, "random_songs", no_songs)
+    monkeypatch.setattr(recs, "library_match", missing)
+
+    result = asyncio.run(recs.generate_from_playlist({"sub": "listener"}, {"id": "empty", "name": "New mix", "tracks": []}))
+    assert result["playlist"]["trackCount"] == 0
+    assert any(item["track"]["name"] == "New Song" and item["libraryStatus"] != "in_library"
+               for section in result["sections"] for item in section["items"])
+
+
+def test_csv_import_adds_to_owned_playlist_without_creating_or_duplicating(monkeypatch):
+    async def resolve(tracks, user, password): return ["owned", "new"], []
+    async def detail(pid, **kwargs): return {"id": pid, "owner": "alice", "tracks": [{"id": "owned"}]}
+    async def add(pid, **kwargs):
+        assert pid == "existing"
+        assert kwargs["add_track_ids"] == ["new"]
+        return True
+    async def no_create(*args, **kwargs): raise AssertionError("must not create another playlist")
+    monkeypatch.setattr(music_worker, "_resolve_navidrome_playlist_ids", resolve)
+    monkeypatch.setattr(recs.nav, "playlist_detail", detail)
+    monkeypatch.setattr(recs.nav, "update_playlist", add)
+    monkeypatch.setattr(recs.nav, "create_playlist", no_create)
+    result = asyncio.run(music_worker._create_csv_playlist("Mix", [{}, {}], "alice", "pass", scan=False, existing_playlist_id="existing"))
+    assert result["playlistId"] == "existing"
+    assert result["trackCount"] == 1
+
+
+def test_csv_import_rechecks_playlist_ownership_before_writing(monkeypatch):
+    async def resolve(tracks, user, password): return ["new"], []
+    async def detail(pid, **kwargs): return {"id": pid, "owner": "someone-else", "tracks": []}
+    async def no_write(*args, **kwargs): raise AssertionError("must not write to someone else's playlist")
+    monkeypatch.setattr(music_worker, "_resolve_navidrome_playlist_ids", resolve)
+    monkeypatch.setattr(recs.nav, "playlist_detail", detail)
+    monkeypatch.setattr(recs.nav, "update_playlist", no_write)
+    monkeypatch.setattr(recs.nav, "create_playlist", no_write)
+    result = asyncio.run(music_worker._create_csv_playlist("Mix", [{}], "alice", "pass", scan=False, existing_playlist_id="existing"))
+    assert result["created"] is False
+    assert result["error"] == "Playlist ownership changed"
 
 
 def test_feedback_and_hidden_recommendations_are_per_user():

@@ -1999,7 +1999,7 @@ function servicesView() {
         'rename-kobo': { title: 'Rename Kobo', message: 'Choose the name shown throughout Atrium.', label: 'Device name', value: row.label || 'Kobo' },
         'remove-kobo': { title: 'Remove Kobo?', message: `${row.label || 'This Kobo'} can be paired again later. Pending book files are not deleted.`, label: '', value: '' },
         'change-password': { title: `Change ${row.username}'s password`, message: 'Use at least 10 characters with mixed case and a number.', label: 'New password', value: '' },
-        'delete-user': { title: `Delete ${row.username}?`, message: 'Their linked service accounts will be removed. Media files are never deleted.', label: `Type ${row.username} to confirm`, value: '', expected: row.username },
+        'delete-user': { title: `Delete ${row.username}?`, message: 'Their supported media accounts will be removed. Their Immich account and photos are retained and will still appear in Users. Media files are never deleted.', label: `Type ${row.username} to confirm`, value: '', expected: row.username },
       };
       this.settingsActionDialog = { open: true, kind, row, busy: false, error: '', expected: '', ...(configs[kind] || {}) };
       Alpine.nextTick(() => document.querySelector('.settingsActionDialog input')?.focus());
@@ -2039,7 +2039,9 @@ function servicesView() {
           await this.loadAdminUsers();
         } else if (dialog.kind === 'delete-user') {
           const res = await API.adminUserDelete(row.username, value);
-          Alpine.store('app').toast(res.success ? 'User deleted' : 'Deleted with service warnings', res.success ? 'ok' : 'warn');
+          const feedback = API.adminUserDeleteFeedback(res);
+          this.adminUserHint = [feedback.message, feedback.detail].filter(Boolean).join('. ');
+          Alpine.store('app').toast(this.adminUserHint, feedback.warning ? 'warn' : 'ok', 9000);
           await this.loadAdminUsers();
         }
         this.settingsActionDialog = { open: false, kind: '', title: '', message: '', label: '', value: '', expected: '', row: null, busy: false, error: '' };
@@ -2176,11 +2178,11 @@ function servicesView() {
         await this.loadAdminUsers();
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
     },
-    async setUserMediaRoot(row, enabled) {
+    async setUserAccess(row, key, enabled) {
       this.closeMenus();
       try {
-        await API.adminUserPreferences(row.username, { files_media_root_enabled: !!enabled });
-        Alpine.store('app').toast(enabled ? 'Media tab enabled for user' : 'Media tab hidden for user', 'ok');
+        await API.adminUserPreferences(row.username, { [key]: enabled });
+        Alpine.store('app').toast('Permissions updated', 'ok');
         await this.loadAdminUsers();
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
     },

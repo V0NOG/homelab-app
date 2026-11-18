@@ -19,6 +19,7 @@
 
   const appleMobile = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const androidMobile = /Android/i.test(navigator.userAgent);
   window.PiMediaWarmVideoEngine = () => appleMobile ? Promise.resolve() : loadHls().catch(() => {});
   let hlsLoading = null;
   function loadHls() {
@@ -157,16 +158,55 @@
         });
       },
       startMobileVideoSwipe(event) {
-        if (event.pointerType !== 'touch' || !event.isPrimary || this.inline || this.minimized ||
+        if (event.pointerType !== 'touch' || !event.isPrimary || this.inline || this.minimized || this.fullscreen || this._videoSwipeSettling ||
             this.menu || this.notice || !event.target.matches('video, .pmPShade')) return;
-        this._mobileVideoSwipe = { id: event.pointerId, x: event.clientX, y: event.clientY };
+        this._mobileVideoSwipe = { id: event.pointerId, x: event.clientX, y: event.clientY, distance: 0, frame: 0 };
       },
-      endMobileVideoSwipe(event) {
+      moveMobileVideoSwipe(event) {
         const swipe = this._mobileVideoSwipe;
-        this._mobileVideoSwipe = null;
-        if (!swipe || swipe.id !== event.pointerId || event.type === 'pointercancel') return;
+        if (!swipe || swipe.id !== event.pointerId) return;
         const down = event.clientY - swipe.y;
-        if (down > 65 && down > Math.abs(event.clientX - swipe.x)) this.backFromVideo();
+        if (!swipe.distance && (down < -8 || Math.abs(event.clientX - swipe.x) > Math.max(10, down))) {
+          this._mobileVideoSwipe = null;
+          return;
+        }
+        swipe.distance = Math.max(0, down - 8);
+        if (swipe.frame || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        swipe.frame = requestAnimationFrame(() => {
+          swipe.frame = 0;
+          const root = this.root();
+          if (root) root.style.translate = swipe.distance ? `0 ${swipe.distance}px` : '';
+        });
+      },
+      async endMobileVideoSwipe(event) {
+        const swipe = this._mobileVideoSwipe;
+        if (!swipe || swipe.id !== event.pointerId) return;
+        this._mobileVideoSwipe = null;
+        if (swipe.frame) cancelAnimationFrame(swipe.frame);
+        const down = event.clientY - swipe.y;
+        const close = event.type === 'pointerup' && down > 65 && down > Math.abs(event.clientX - swipe.x);
+        const root = this.root();
+        if (!root?.style.translate && !swipe.distance) { if (close) this.backFromVideo(); return; }
+        this._videoSwipeSettling = true;
+        let animation;
+        try {
+          if (!matchMedia('(prefers-reduced-motion: reduce)').matches && root?.animate) {
+            animation = root.animate([
+              { translate: `0 ${swipe.distance}px`, opacity: 1 },
+              { translate: close ? `0 ${Math.max(window.innerHeight * .38, swipe.distance + 80)}px` : '0 0', opacity: close ? 0 : 1 },
+            ], { duration: close ? 240 : 200, easing: 'cubic-bezier(.22,.75,.22,1)', fill: 'forwards' });
+            await animation.finished;
+          }
+          if (close && this.open && !this.closing && !this.minimized) {
+            await this.backFromVideo();
+            await Alpine.nextTick();
+          }
+        } catch { /* Player closed while the gesture settled. */ }
+        finally {
+          if (root) root.style.translate = '';
+          animation?.cancel();
+          this._videoSwipeSettling = false;
+        }
       },
       miniControls: false,
       miniClosing: false,
@@ -251,20 +291,30 @@
         const from = root.getBoundingClientRect();
         const external = this.external;
         let slot = external?.inlineSlot;
-        if (external?.restoreInline && !slot?.getRootNode().host?.getClientRects().length) {
+        const slotAvailable = () => slot?.isConnected &&
+          (external?.inlineReady?.() ?? !!slot.getRootNode().host?.getClientRects().length);
+        if (document.documentElement.classList.contains('pm3-on') && external?.restoreInline && !slotAvailable()) {
           if (this.restoringInline) return;
           this.restoringInline = true;
           try { await external.restoreInline(); }
+          catch {
+            Alpine.store('app')?.toast?.('Couldn’t reopen the YouTube video. Try expanding it again.', 'bad', { record: false });
+            return;
+          }
           finally { this.restoringInline = false; }
-          if (this.external !== external || !this.open || this.closing || this.miniClosing) return;
-          slot = external.inlineSlot;
-          if (!slot?.getRootNode().host?.getClientRects().length) return;
+          if (this.external?.resolve !== external.resolve || !this.minimized ||
+              !this.open || this.closing || this.miniClosing) return;
+          slot = this.external.inlineSlot;
+          if (!slotAvailable()) {
+            Alpine.store('app')?.toast?.('Couldn’t reopen the YouTube video. Try expanding it again.', 'bad', { record: false });
+            return;
+          }
         }
         this.miniAnimation?.cancel();
         this.minimized = false;
         this.miniControls = false;
         this.miniLayer(false);
-        if (slot?.isConnected && slot.getRootNode().host?.getClientRects().length) {
+        if (slotAvailable()) {
           external.onExpand?.();
           this.presentExternal(slot);
           this.syncVideoAspect();
@@ -432,7 +482,10 @@
           this.next = data.next || null;
           await this._attach(data.url, data.kind, Number(data.start_seconds || 0));
           if (!this.open || this.closing || load !== this._loadSerial) return;
-          if (appleMobile && data.background_audio_url) this.prepareBackgroundAudio(data.background_audio_url);
+          if ((appleMobile || androidMobile) && this.item?.type === 'youtube') {
+            const audioUrl = data.background_audio_url || data.url;
+            if (audioUrl) this.prepareBackgroundAudio(audioUrl);
+          }
           if (opts.keepSub != null) this.setSub(opts.keepSub, false);
           else this._autoSub(opts.subLanguage);
           if (!this.subtitles.length && data.can_fetch_subtitles) this._fetchMissingSubs(data.token);
@@ -591,37 +644,77 @@
 
       prepareBackgroundAudio(url) {
         const video = this.video();
-        if (!video?.canPlayType('application/vnd.apple.mpegurl')) return;
+        if (!video) return;
         const audio = document.createElement('audio');
+        audio.hidden = true;
         audio.preload = 'metadata';
-        audio.src = url;
+        document.body.append(audio);
         this._backgroundAudio = audio;
-        this._backgroundVisibility = async () => {
-          if (document.hidden) {
-            if (video.paused || video.muted || !video.volume || video.ended) return;
-            if (Number.isFinite(video.currentTime)) audio.currentTime = video.currentTime;
-            audio.playbackRate = video.playbackRate;
-            audio.volume = video.volume;
+        const hls = url.includes('.m3u8') && !audio.canPlayType('application/vnd.apple.mpegurl');
+        const ready = hls ? loadHls().then(Hls => {
+          if (this._backgroundAudio !== audio || !Hls?.isSupported()) return false;
+          const engine = new Hls({ maxBufferLength: 12 });
+          this._backgroundHls = engine;
+          engine.loadSource(url);
+          engine.attachMedia(audio);
+          return true;
+        }).catch(() => false) : Promise.resolve(true);
+        if (!hls) audio.src = url;
+
+        const events = new AbortController();
+        this._backgroundEvents = events;
+        let transition = 0;
+        const sync = async inBackground => {
+          if (inBackground) {
+            if (this._backgroundActive || this.paused || video.muted || !video.volume || video.ended) return;
+            const turn = ++transition;
+            const position = video.currentTime;
             this._backgroundActive = true;
+            const canPlay = await ready;
+            if (events.signal.aborted || transition !== turn) return;
+            if (!canPlay || this.paused) {
+              this._backgroundActive = false;
+              if (video.paused && !this.paused) this.onPause(false);
+              return;
+            }
             try {
+              if (Number.isFinite(position)) audio.currentTime = position;
+              audio.playbackRate = video.playbackRate;
+              audio.volume = video.volume;
               await audio.play();
-              if (this._backgroundAudio === audio && this._backgroundActive) video.pause();
+              if (!events.signal.aborted && transition === turn) video.pause();
             } catch {
-              if (this._backgroundAudio === audio) this._backgroundActive = false;
+              if (!events.signal.aborted && transition === turn) {
+                this._backgroundActive = false;
+                if (video.paused) this.onPause(false);
+              }
             }
           } else if (this._backgroundActive) {
-            const resume = !audio.paused && !audio.ended;
+            transition++;
+            const resume = !this.paused && !audio.ended;
             this._backgroundActive = false;
-            video.currentTime = audio.currentTime;
+            if (audio.readyState > 0) video.currentTime = audio.currentTime;
             audio.pause();
-            if (resume) video.play().catch(() => {});
-            else this.onPause();
+            if (resume) video.play().catch(() => this.onPause(false));
+            else this.onPause(false);
           }
         };
-        audio.addEventListener('ended', () => {
-          if (this._backgroundActive) this.onEnded();
-        });
-        document.addEventListener('visibilitychange', this._backgroundVisibility);
+        this._syncBackgroundAudio = sync;
+        const opts = { signal: events.signal };
+        document.addEventListener('visibilitychange', () => sync(document.hidden), opts);
+        window.addEventListener('atrium:will-background', () => sync(true), opts);
+        window.addEventListener('atrium:did-foreground', () => sync(false), opts);
+        audio.addEventListener('ended', () => { if (this._backgroundActive) this.onEnded(); }, opts);
+        audio.addEventListener('play', () => {
+          if (!this._backgroundActive) return;
+          this.paused = false;
+          this._setSessionState('playing');
+        }, opts);
+        audio.addEventListener('pause', () => {
+          if (this._backgroundActive && !audio.ended) this.onPause(false);
+        }, opts);
+        audio.addEventListener('timeupdate', () => { if (this._backgroundActive) this.onTime(); }, opts);
+        if (document.hidden) sync(true);
       },
 
       activeMedia() {
@@ -632,11 +725,16 @@
         this._subtitleRequest = (this._subtitleRequest || 0) + 1;
         this.clearSkip();
         if (this._backgroundAudio) {
-          document.removeEventListener('visibilitychange', this._backgroundVisibility);
+          this._backgroundEvents?.abort();
+          this._backgroundEvents = null;
+          this._syncBackgroundAudio = null;
           this._backgroundActive = false;
+          this._backgroundHls?.destroy();
+          this._backgroundHls = null;
           this._backgroundAudio.pause();
           this._backgroundAudio.removeAttribute('src');
           this._backgroundAudio.load();
+          this._backgroundAudio.remove();
           this._backgroundAudio = null;
         }
         this.cancelPlaybackFrame();
@@ -764,9 +862,10 @@
       nudgeSubDelay(d) { this.subDelay = Math.round((this.subDelay + d) * 10) / 10; this._tickCaption(); },
 
       toggle() {
-        const v = this.video(); if (!v) return;
+        const v = this.activeMedia(); if (!v) return;
         if (this.ended) { this.ended = false; v.currentTime = 0; }
-        if (v.paused) v.play().catch(() => {}); else v.pause();
+        if (v.paused) v.play().catch(() => {});
+        else { this.paused = true; v.pause(); }
         this.poke();
       },
       seekBy(d) {
@@ -1075,12 +1174,19 @@
         }, 3200);
       },
 
+      leavePlayer(event) {
+        if (event.pointerType !== 'mouse' || this.paused || this.menu || this.loading || this.scrubbing ||
+            event.currentTarget.querySelector(':focus-visible')) return;
+        clearTimeout(this._hideTimer);
+        this.controls = false;
+      },
+
       // video element events
       resetPlaybackClock() {
         this._playbackClock = this.video()?.currentTime;
       },
       onTime(fromPlayback = false) {
-        const v = this.video(); if (!v) return;
+        const v = this.activeMedia(); if (!v) return;
         if (fromPlayback && !v.seeking) {
           const previous = this._playbackClock;
           this._playbackClock = v.currentTime;
@@ -1104,7 +1210,18 @@
         this._report('progress');
         this._syncMediaSession();
       },
-      onPause() { if (this._backgroundActive) return; if (!this.loading) { this.clearYoutubeStall(); this.waiting = false; } this.paused = true; this.controls = true; this._report('pause'); this._setSessionState('paused'); },
+      onPause(fromVideo = true) {
+        if (fromVideo && this._backgroundActive) return;
+        if (fromVideo && document.hidden && this._syncBackgroundAudio && !this.paused) {
+          this._syncBackgroundAudio(true);
+          if (this._backgroundActive) return;
+        }
+        if (!this.loading) { this.clearYoutubeStall(); this.waiting = false; }
+        this.paused = true;
+        this.controls = true;
+        this._report('pause');
+        this._setSessionState('paused');
+      },
 
       // Lock screen, Control Center, keyboard media keys, AirPods and car
       // controls: the music player already had this; videos now do too.
@@ -1130,7 +1247,10 @@
           if (this._mediaSig !== sig || !ms.metadata) { ms.metadata = new MediaMetadata(meta); this._mediaSig = sig; }
           const set = (action, fn) => { try { ms.setActionHandler(action, fn); } catch {} };
           set('play', () => this.activeMedia()?.play?.().catch(() => {}));
-          set('pause', () => this.activeMedia()?.pause?.());
+          set('pause', () => {
+            this.paused = true;
+            this.activeMedia()?.pause?.();
+          });
           set('stop', () => this.close());
           set('seekbackward', d => { const media = this.activeMedia(); if (media) media.currentTime = Math.max(0, media.currentTime - (d?.seekOffset || 10)); });
           set('seekforward', d => { const media = this.activeMedia(); if (media) media.currentTime = Math.min(media.duration || this.duration, media.currentTime + (d?.seekOffset || 10)); });
@@ -1407,6 +1527,14 @@
       wTitle: null,
       wTitleLoading: false,
       wSeasonOpen: false,
+      wSeriesMode: '',
+      wSeriesItem: null,
+      wSeriesName: '',
+      wSeriesYear: '',
+      wSeriesResults: null,
+      wSeriesChoice: null,
+      wSeriesBusy: false,
+      wSeriesError: '',
       wBill: 0,
       // What TMDB says the show has, so seasons and episodes that are not
       // downloaded yet still show up (greyed out, with a Download button).
@@ -1434,7 +1562,16 @@
           if (typeof this.setTorrentDesktopSection === 'function' && !['home', 'movies', 'shows'].includes(this.desktopTorrentSection)) this.setTorrentDesktopSection('home');
           setTimeout(() => this.wOpenTitle(it), 30);
         });
-        window.addEventListener('pimedia:watch-changed', () => { this.wLoadHome(true); if (this.wTitle) this.wOpenTitle(this.wTitle.item, this.wTitle.season_id, true); });
+        window.addEventListener('pimedia:watch-changed', ({ detail } = {}) => {
+          if (Alpine.store('app')?.activeTab !== 'torrent_cinema' || Alpine.store('app')?.offlineMode) return;
+          this.wLoadHome(true);
+          if (['movies', 'shows'].includes(this.wSection())) this.wLoadGrid();
+          if (this.wTitle && detail?.action === 'delete' && detail.id === this.wTitle.item.id) this.wCloseTitle();
+          else if (this.wTitle) this.wOpenTitle(this.wTitle.item, this.wTitle.season_id, true);
+        });
+        window.addEventListener('pimedia:access-changed', ({ detail }) => {
+          if (!detail.manage_series && this.$refs.seriesOptions?.open) this.$refs.seriesOptions.close();
+        });
         window.addEventListener('pimedia:library-refreshed', ({ detail }) => {
           if (detail === 'watch' && this.wGridType) this.wLoadGrid();
         });
@@ -1444,7 +1581,7 @@
       },
       wSync(section) {
         if (Alpine.store('app')?.offlineMode) return;
-        if (this.wTitle) this.wTitle = null;
+        if (this.wTitle) this.wCloseTitle();
         if (section === 'home' && !this.wHome && !this.wHomeLoading) this.wLoadHome();
         if (section === 'movies' || section === 'shows') {
           const type = section === 'movies' ? 'movie' : 'series';
@@ -1513,19 +1650,73 @@
           setTimeout(() => window.dispatchEvent(new CustomEvent('pimedia:watch-open', { detail: it })), 60);
           return;
         }
+        const run = this.wTitleRun = (this.wTitleRun || 0) + 1;
         if (!quiet) { this.wTitleLoading = true; this.wTitle = { item: it, episodes: [], seasons: [] }; this.wCatalog = null; this.wSeasonEpisodes = {}; }
         this.wMissingSeason = 0;
         try {
           const id = it.type === 'episode' && it.series_id ? it.series_id : it.id;
           const data = await API.watchItem(id, season);
+          if (run !== this.wTitleRun) return;
+          if (this.wTitle?.item?.tmdb_id !== data.item?.tmdb_id) {
+            this.wCatalog = null;
+            this.wSeasonEpisodes = {};
+          }
           this.wTitle = data;
           if (data?.item?.type === 'series') this.wLoadCatalog(data);
           if (!quiet) Alpine.nextTick(() => document.querySelector('.pmWatchTitle')?.scrollTo?.({ top: 0 }));
         } catch (e) {
-          if (!quiet) { this.wTitle = null; Alpine.store('app')?.toast?.(e?.message || 'That title could not be opened.', 'error'); }
-        } finally { this.wTitleLoading = false; }
+          if (run === this.wTitleRun && (!quiet || e.status === 404)) {
+            this.wTitle = null;
+            if (!quiet) Alpine.store('app')?.toast?.(e?.message || 'That title could not be opened.', 'error');
+          }
+        } finally { if (run === this.wTitleRun) this.wTitleLoading = false; }
       },
-      wCloseTitle() { this.wTitle = null; },
+      wCloseTitle() {
+        this.wTitleRun = (this.wTitleRun || 0) + 1;
+        this.wTitleLoading = false;
+        this.wTitle = null;
+        if (this.$refs.seriesOptions?.open) this.$refs.seriesOptions.close();
+      },
+      wSeriesOpen() {
+        const item = this.wTitleItem();
+        if (item.type !== 'series' || !Alpine.store('app')?.canManageSeries) return;
+        this.wSeriesItem = item;
+        this.wSeriesName = item.title || '';
+        this.wSeriesYear = '';
+        this.wSeriesResults = this.wSeriesChoice = null;
+        this.wSeriesError = '';
+        this.wSeriesMode = 'menu';
+        this.$refs.seriesOptions.showModal();
+      },
+      async wSeriesSearch() {
+        const item = this.wSeriesItem;
+        const name = this.wSeriesName.trim();
+        if (!item || this.wSeriesBusy || !name) return;
+        this.wSeriesBusy = true;
+        this.wSeriesError = '';
+        this.wSeriesResults = null;
+        try {
+          const data = await API.watchSeriesMatches(item.id, name, this.wSeriesYear.trim());
+          if (this.wSeriesItem?.id === item.id) this.wSeriesResults = data.items || [];
+        } catch (error) {
+          this.wSeriesError = error.message;
+        } finally { this.wSeriesBusy = false; }
+      },
+      async wSeriesSubmit(deleting = false) {
+        const item = this.wSeriesItem;
+        if (!item || this.wSeriesBusy || !Alpine.store('app')?.canManageSeries) return;
+        this.wSeriesBusy = true;
+        this.wSeriesError = '';
+        try {
+          if (deleting) await API.watchDeleteSeries(item.id);
+          else await API.watchReidentify(item.id, this.wSeriesChoice.id);
+          this.$refs.seriesOptions.close();
+          API.watchChanged({ id: item.id, action: deleting ? 'delete' : 'reidentify' });
+          Alpine.store('app').toast(deleting ? 'Series deleted' : 'Series updated', 'ok');
+        } catch (error) {
+          this.wSeriesError = error.message;
+        } finally { this.wSeriesBusy = false; }
+      },
       wTitleItem() { return this.wTitle?.item || {}; },
       wPrimary() {
         const t = this.wTitle; if (!t) return null;
@@ -1702,7 +1893,7 @@
             downloads?.upsert({
               id: jobId, kind: 'video', title: label, status: 'active',
               subtitle: saving ? 'Saving to this device' : 'Making a playable copy on the server',
-              done: p.progress, total: 100, progress: p.progress, root: src.root, rel: src.path, cancelable: !saving,
+              done: p.progress, total: 100, progress: p.progress, root: src.root, rel: src.path, watch_id: it.id, cancelable: !saving,
             });
           });
           downloads?.complete(jobId, { title: label, subtitle: 'Ready offline', cancelable: false });

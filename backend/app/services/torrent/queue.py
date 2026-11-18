@@ -127,6 +127,16 @@ _history: dict[str, dict[str, Any]] = {}
 _history_order: list[str] = []
 _btih_index: dict[str, str] = {}   # info_hash -> queue id
 _lock = asyncio.Lock()
+_import_ready = asyncio.Event()
+
+
+async def wait_for_import_ready(timeout: float) -> None:
+    try:
+        await asyncio.wait_for(_import_ready.wait(), timeout)
+    except asyncio.TimeoutError:
+        pass
+    finally:
+        _import_ready.clear()
 # ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -1376,6 +1386,31 @@ def _all_ebook_files(staging_dir: Path) -> list[Path]:
     return files or text_files
 
 
+def _reuse_completed_audiobook(info_hash: str, requester: str) -> dict[str, Any] | None:
+    if not info_hash or not requester.strip():
+        return None
+    from app.services.books import audiobook_access
+
+    root = get_settings().final_audiobooks_dir.resolve()
+    for entry in list(_queue.values()) + list(_history.values()):
+        if entry.get("info_hash") != info_hash or entry.get("status") != "moved" or entry.get("move_errors"):
+            continue
+        paths = [Path(path) for path in entry.get("moved_paths", ())]
+        if not paths or not all(path.is_file() and path.resolve().is_relative_to(root) for path in paths):
+            continue
+        users = _requester_list(entry)
+        if requester.casefold() not in {user.casefold() for user in users}:
+            users.append(requester)
+        entry["requested_by_users"] = users
+        entry["requested_by"] = users[0]
+        audiobook_access.record(paths, users)
+        _remember_history_sync(entry)
+        _save_sync()
+        events.publish("files.changed", {"source": "torrent", "path": str(root)})
+        return {**entry, "reused": True}
+    return None
+
+
 async def add(title: str, magnet: str, info_hash: str, category: str, requested_by: str = "",
               kindle_user_id: str = "", kindle_email: str = "",
               kindle_requested: bool = False, kobo_device_ids: str = "",
@@ -1434,6 +1469,9 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
                     return existing
                 # Stale entry — remove it so we can create a fresh one
                 _btih_index.pop(info_hash, None)
+
+        if category == "audiobooks" and (existing := _reuse_completed_audiobook(info_hash, requested_by)):
+            return existing
 
         qid = secrets.token_hex(8)
         staging_dir = settings.staging_base_dir / f"{qid}_{_safe_title(title)}"
@@ -1874,6 +1912,8 @@ async def _update(qid: str, status: str, progress: Optional[float] = None,
             "progress": entry.get("progress"),
             "ui_state": _display_state(entry).get("ui_state"),
         }
+    if status in _READY_STATUSES and old_status not in _READY_STATUSES and old_status != "moving":
+        _import_ready.set()
     if should_publish:
         events.publish("queue.changed", event_payload)
 
@@ -2323,7 +2363,7 @@ async def mark_moving(qid: str) -> None:
         if entry:
             _append_timeline_event(entry, "moving", "Moving", "Atrium is moving files into the library.", "info")
             _save_sync()
-    await _update(qid, "moving")
+    await _update(qid, "moving", extra={"status_message": "Moving files into your library"})
 
 
 async def mark_move_failed(qid: str, errors: list[str]) -> None:
@@ -3233,7 +3273,8 @@ async def _auto_book_dispatch(qid: str) -> None:
         from app.services.books import activity as book_activity
         initial_user = entry.get("requested_by") or "unknown"
         for path in moved_paths:
-            book_activity.record(path.name, path.stem, "library_download", initial_user, initial_user)
+            for user in _requester_list(entry) or [initial_user]:
+                book_activity.record(path.name, path.stem, "library_download", user, user)
 
         # ── Kindle delivery ──────────────────────────────────────────────
         if kindle_requested and jellyfin_id:

@@ -23,8 +23,11 @@ const API = (() => {
     }).sort((a, b) => b.score - a.score).map(item => item.row);
   }
 
-
   function token() { return localStorage.getItem('hl_token') || ''; }
+  function refreshImageCookie() {
+    const t = token();
+    if (t) document.cookie = `hl_image_token=${encodeURIComponent(t)}; Max-Age=86400; SameSite=Lax; Path=/api/v1/navidrome/cover`;
+  }
   let _metadataRefreshTimers = [];
   function musicMetadataChanged() {
     const currentToken = token();
@@ -39,14 +42,92 @@ const API = (() => {
   }
   const _cache = new Map();
   const _inflight = new Map();
+  const _removedMusic = new Map();
+  let _musicRefreshTimers = [];
 
-  function cacheIdentity() {
+  function musicLibraryChanged() {
+    const identity = cacheIdentity();
+    _musicRefreshTimers.forEach(clearTimeout);
+    const refresh = () => {
+      if (identity !== cacheIdentity()) return;
+      _removedMusic.delete(identity);
+      invalidateCache('/api/v1/navidrome/', '/api/v1/music/library/');
+      window.dispatchEvent(new CustomEvent('pimedia:music-changed', { detail: {} }));
+    };
+    refresh();
+    // Import completion precedes Navidrome's asynchronous scan.
+    _musicRefreshTimers = [3000, 12000].map(delay => setTimeout(refresh, delay));
+  }
+
+  function adminUserImmichOnly(row) {
+    const services = row?.services || {};
+    return !!services.immich?.id && !['jellyfin', 'navidrome', 'audiobookshelf', 'workout'].some(key => services[key]?.id || services[key]?.linked);
+  }
+
+  function adminUserDeleteFeedback(result) {
+    const names = { jellyfin: 'Jellyfin', navidrome: 'Navidrome', audiobookshelf: 'Audiobookshelf', workout: 'Workout', immich: 'Immich' };
+    const failures = Object.entries(result?.results || {}).filter(([, value]) => value.ok === false && !value.skipped);
+    const retained = result?.results?.immich?.retained || result?.results?.immich?.message === 'retained to protect photos';
+    const detail = failures.map(([key, value]) => `${names[key] || key}: ${value.message || 'deletion failed'}`);
+    if (retained) detail.push('Immich account and photos retained. Manage that account in Immich.');
+    const warning = failures.length > 0 || result?.success === false || retained;
+    return { message: failures.length || result?.success === false ? 'User deletion incomplete' : retained ? 'Media accounts deleted; Immich retained' : 'User deleted', detail: detail.join(' '), warning: !!warning };
+  }
+
+  function musicLibraryVisible(value) {
+    const removed = _removedMusic.get(cacheIdentity()) || [];
+    const matches = row => row && !row.offline && removed.some(item => item.until > Date.now() && (
+      (item.id && String(row.id || row.sourceResult?.id || '') === item.id) ||
+      (item.fileId && String(row.file_id || row.id || '') === item.fileId) ||
+      (item.path && row.path === item.path)));
+    const filter = data => {
+      if (Array.isArray(data)) return data.filter(row => !matches(row)).map(filter);
+      if (!data || typeof data !== 'object') return data;
+      return Object.fromEntries(Object.entries(data).map(([key, val]) => [key, val && typeof val === 'object' ? filter(val) : val]));
+    };
+    return removed.some(item => item.until > Date.now()) ? filter(value) : value;
+  }
+
+  async function musicLibraryRemove(item) {
+    const identity = cacheIdentity();
+    const navSong = item.source === 'navidrome' || item.provider === 'navidrome';
+    const fileId = item.file_id || (!navSong ? item.id : '');
+    const path = navSong && item.id
+      ? `/api/v1/music/library/navidrome/${encodeURIComponent(item.id)}`
+      : fileId ? `/api/v1/music/library/${encodeURIComponent(fileId)}`
+      : `/api/v1/music/library/by-path?path=${encodeURIComponent(item.path || '')}`;
+    const result = await del(path);
+    if (identity !== cacheIdentity()) return result;
+    const removed = (_removedMusic.get(identity) || []).filter(row => row.until > Date.now());
+    removed.push({ id: navSong ? String(item.id || '') : '', fileId: result.file_id || fileId,
+      path: item.path, until: Date.now() + 120000 });
+    _removedMusic.set(identity, removed);
+    if (navSong && item.id && window.PiMediaOffline?.removeMusic) {
+      try { await window.PiMediaOffline.removeMusic(String(item.id)); }
+      catch { result.offline_cleanup_pending = true; }
+    }
+    invalidateCache('/api/v1/navidrome/', '/api/v1/music/library/');
+    const player = window.Alpine?.store('previewPlayer');
+    if (player) {
+      const deleted = row => navSong && String(row?.track_id || row?.sourceResult?.id || row?.id || '').replace(/^music:/, '') === String(item.id);
+      const keep = musicLibraryVisible(player.queue || []).filter(row => !deleted(row));
+      if (player.item && (deleted(player.item) || !musicLibraryVisible([player.item]).length)) player.close();
+      player.queue = keep;
+      player._prebufferedNext = null;
+      player._nextPreloadKey = '';
+    }
+    window.dispatchEvent(new CustomEvent('pimedia:music-removed', { detail: { item, result } }));
+    return result;
+  }
+
+  function cacheIdentity(accountId = false) {
     const raw = token();
     if (!raw) return '';
     try {
       const part = raw.split('.')[1] || '';
       const normalized = part.replace(/-/g, '+').replace(/_/g, '/');
       const claims = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')));
+      if (accountId && claims.jellyfin_id) return String(claims.jellyfin_id);
       return String(claims.sub || claims.username || claims.preferred_username || '').trim().toLowerCase();
     } catch {
       return raw.slice(-18);
@@ -54,7 +135,7 @@ const API = (() => {
   }
 
   function persistentCacheKey(path, identity = cacheIdentity()) {
-    return identity ? `pimedia_api_cache_v2:${identity}:${path}` : '';
+    return identity ? `pimedia_api_cache_v3:${identity}:${path}` : '';
   }
 
   function readPersistent(path) {
@@ -71,7 +152,7 @@ const API = (() => {
       const key = persistentCacheKey(path, identity);
       if (!key) return;
       localStorage.setItem(key, JSON.stringify({ ts: Date.now(), value }));
-      const prefix = `pimedia_api_cache_v2:${identity}:`;
+      const prefix = `pimedia_api_cache_v3:${identity}:`;
       const keys = Object.keys(localStorage).filter(item => item.startsWith(prefix));
       if (keys.length > 42) {
         keys.map(item => {
@@ -91,7 +172,7 @@ const API = (() => {
       if (wanted.some(prefix => path.startsWith(prefix))) _cache.delete(key);
     }
     try {
-      const storagePrefix = `pimedia_api_cache_v2:${cacheIdentity()}:`;
+      const storagePrefix = `pimedia_api_cache_v3:${cacheIdentity()}:`;
       Object.keys(localStorage).forEach(key => {
         if (!key.startsWith(storagePrefix)) return;
         const path = key.slice(storagePrefix.length);
@@ -121,6 +202,14 @@ const API = (() => {
     const safe = { ...data };
     delete safe.token; delete safe.password; delete safe.body;
     console.info('[Atrium API]', event, safe);
+  }
+
+  function trackNativeDownload(kind, id, title) {
+    if (!window.webkit?.messageHandlers?.atriumServerSettings || !id) return;
+    fetch('/__atrium-progress/' + kind + '?' + qs({ id, title: String(title || '').slice(0, 180) }), {
+      method: 'POST',
+      headers: { 'X-Atrium-Transfer': '1', Authorization: `Bearer ${token()}` },
+    }).catch(() => {});
   }
 
   function normalizeError(status, statusText, data) {
@@ -186,7 +275,8 @@ const API = (() => {
       throw normalizeError(res.status, res.statusText, data);
     }
     try {
-      return await res.json();
+      const data = await res.json();
+      return data;
     } catch (e) {
       throw Object.assign(new Error('Invalid response from Atrium.'), { code: 'INVALID_RESPONSE', cause: e });
     }
@@ -224,8 +314,8 @@ const API = (() => {
       return persistent.value;
     }
     if (_inflight.has(key)) return _inflight.get(key);
-    const pending = get(p, options).then(value => {
-      if (!options.fresh && cacheMs > 0) {
+    const pending = get(p, options.fresh ? { ...options, cache: 'no-store' } : options).then(value => {
+      if (cacheMs > 0) {
         _cache.set(key, { ts: Date.now(), value });
         if (options.persistent && (!options.persistIf || options.persistIf(value))) writePersistent(p, value, identity);
         if (_cache.size > 180) {
@@ -240,13 +330,18 @@ const API = (() => {
     return value;
   }
   const post = (p, b, options) => req('POST', p, b, options);
-  const del  = (p, b) => req('DELETE', p, b);
+  const del  = (p, b, options) => req('DELETE', p, b, options);
   const put  = (p, b) => req('PUT', p, b);
   const qs   = (o)    => new URLSearchParams(
     Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '')
   ).toString();
 
   return {
+    adminUserImmichOnly,
+    adminUserDeleteFeedback,
+    musicLibraryRemove,
+    musicLibraryVisible,
+    musicLibraryChanged,
     cacheIdentity,
     invalidateCache,
     musicMetadataChanged,
@@ -300,8 +395,11 @@ const API = (() => {
       get(`/api/v1/torrents/media-details/${encodeURIComponent(mediaType)}/${encodeURIComponent(tmdbId)}`),
     torrentMediaSeasonDetails: (mediaType, tmdbId, season) =>
       get(`/api/v1/torrents/media-details/${encodeURIComponent(mediaType)}/${encodeURIComponent(tmdbId)}/season/${encodeURIComponent(season)}`),
-    torrentDownload: (magnet, title, category, opts = {}) =>
-      post('/api/v1/torrents/download', { magnet, title, category, ...opts }),
+    torrentDownload: async (magnet, title, category, opts = {}) => {
+      const result = await post('/api/v1/torrents/download', { magnet, title, category, ...opts });
+      trackNativeDownload('torrent', result?.id, opts.media_title || title);
+      return result;
+    },
     torrentProfiles: ()     => get('/api/v1/torrents/download-profiles'),
     torrentQueue:    ()     => get('/api/v1/torrents/queue', { cache: 'no-store', timeoutMs: 10000 }),
     torrentQueueHealth: ()  => get('/api/v1/torrents/queue/health'),
@@ -355,9 +453,9 @@ const API = (() => {
     filesDownloadUrl: (path, root)      => `/api/v1/files/download?${qs({ path, root })}`,
     filesDownloadLink: (path, root)     => post('/api/v1/files/download-link', { path, root }),
     filesBrowserVideoLink: (path, root, options = {}) => post('/api/v1/files/browser-video-link', { path, root, ...options }),
-    filesBrowserVideoStatus: (path, root) => post('/api/v1/files/browser-video-status', { path, root }),
+    filesBrowserVideoStatus: (path, root, watch_id) => post('/api/v1/files/browser-video-status', { path, root, watch_id }),
     filesBrowserVideoActive: () => get('/api/v1/files/browser-video-active'),
-    filesBrowserVideoCancel: (path, root) => post('/api/v1/files/browser-video-cancel', { path, root }),
+    filesBrowserVideoCancel: (path, root, watch_id) => post('/api/v1/files/browser-video-cancel', { path, root, watch_id }),
     filesDownloadDirect: async (path, root, options = {})   => {
       const data = await post('/api/v1/files/download-link', { path, root });
       const url = new URL(data.url || `/api/v1/files/download?${qs({ path, root })}`, location.origin).href;
@@ -445,7 +543,30 @@ const API = (() => {
     }),
 
     // Music
+    musicRankSources: rankMusicSources,
+    podcastSearch: (q = '', fresh = false) => cachedGet(`/api/v1/music/podcasts?${qs({ q })}`, {
+      fresh, timeoutMs: 16000, cacheMs: 300000, staleMs: 604800000, persistent: !q,
+      persistIf: value => value?.items?.length > 0,
+    }),
+    podcastEpisodes: (id, offset = 0, fresh = false) =>
+      cachedGet(`/api/v1/music/podcasts/${encodeURIComponent(id)}?${qs({ offset })}`, { fresh, timeoutMs: 24000, cacheMs: 300000 }),
+    podcastLibrary: () => get('/api/v1/music/podcasts/library'),
+    podcastLibrarySet: (collection, id, enabled, episodeId = '') =>
+      put(`/api/v1/music/podcasts/library/${collection}/${encodeURIComponent(id)}?${qs({ enabled, episode_id: episodeId })}`, {}),
+    podcastArtworkUrl: (showId, episodeId = '') => {
+      const t = token();
+      if (t) document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=86400; SameSite=Lax; Path=/api/v1/music`;
+      const show = `/api/v1/music/podcasts/${encodeURIComponent(showId)}`;
+      return (episodeId ? show + '/episodes/' + encodeURIComponent(episodeId) : show) + '/artwork';
+    },
+    podcastEpisodeUrl: (showId, episodeId) =>
+      `/api/v1/music/podcasts/${encodeURIComponent(showId)}/episodes/${encodeURIComponent(episodeId)}/stream`,
     musicProviders: ()              => get('/api/v1/music/providers'),
+    musicLyrics: (track, fresh = false) =>
+      cachedGet(`/api/v1/music/lyrics?${qs(track)}`, {
+        fresh, timeoutMs: 9000, cacheMs: 3600000, staleMs: 2592000000, persistent: true,
+        persistIf: value => ['synced', 'plain', 'instrumental'].includes(value?.status),
+      }),
     musicSearch:  (q, limit, provider) =>
       cachedGet(`/api/v1/music/search?${qs({ q, limit, provider })}`, { timeoutMs: 10000, cacheMs: 45000 }),
     musicCatalogSearch: (q, limit = 18) =>
@@ -461,8 +582,11 @@ const API = (() => {
       }
       return `/api/v1/music/preview-stream?${qs({ url })}`;
     },
-    musicRequest: (url, custom_title, provider, extra = {}) =>
-      post('/api/v1/music/request', { url, custom_title, provider, ...extra }),
+    musicRequest: async (url, custom_title, provider, extra = {}) => {
+      const result = await post('/api/v1/music/request', { url, custom_title, provider, ...extra });
+      trackNativeDownload('music', result?.request_id, extra.track || custom_title);
+      return result;
+    },
     musicPreviewUrl: (id) => {
       const t = token();
       if (t) {
@@ -495,6 +619,8 @@ const API = (() => {
     musicQueue:   ()                => get('/api/v1/music/queue', { cache: 'no-store', timeoutMs: 10000 }),
     musicRecent:  ()                => get('/api/v1/music/recent'),
     musicHealth:  ()                => get('/api/v1/music/health'),
+    musicCsvReview: (id) => get('/api/v1/music/queue/' + encodeURIComponent(id) + '/csv-review', { cache: 'no-store' }),
+    musicCsvResolve: (id, index, trackId) => post('/api/v1/music/queue/' + encodeURIComponent(id) + '/csv-review/' + encodeURIComponent(index), { track_id: String(trackId) }),
     musicCancel:  (id)              => post('/api/v1/music/queue/cancel', { request_id: id }),
     musicRestore: (id)              => post('/api/v1/music/queue/restore', { request_id: id }),
     musicRetry:   (id)              => post('/api/v1/music/retry', { request_id: id }),
@@ -560,15 +686,17 @@ const API = (() => {
     musicQuarantine: ()             => get('/api/v1/music/quarantine'),
     musicQuarantineDelete: (id)     => del(`/api/v1/music/quarantine/${encodeURIComponent(id)}`),
     musicQuarantineEmpty: ()        => del('/api/v1/music/quarantine'),
-    musicRecommendations: (options = {}) => get('/api/v1/music/recommendations', { timeoutMs: 10000, ...options }),
+    musicRecommendations: (options = {}) => { refreshImageCookie(); return get('/api/v1/music/recommendations', { timeoutMs: 10000, ...options }); },
     musicRecommendationListening: (body) => post('/api/v1/music/recommendations/listening', body),
     musicRecommendationsRefresh: (options) => post('/api/v1/music/recommendations/refresh', undefined, options),
     musicRecommendationSeeds: (q, limit = 8) =>
       cachedGet('/api/v1/music/recommendations/seeds?' + qs({ q, limit }), { timeoutMs: 7000, cacheMs: 120000 }),
     musicRecommendationsFromSeed: (seed, refresh = false) =>
       post('/api/v1/music/recommendations/seed', { seed, refresh }),
-    musicRecommendationsFromPlaylist: (playlistId, refresh = false) =>
-      get(`/api/v1/music/recommendations/playlist/${encodeURIComponent(playlistId)}?refresh=${refresh ? 'true' : 'false'}`, { timeoutMs: 15000 }),
+    musicRecommendationsFromPlaylist: (playlistId, refresh = false) => {
+      refreshImageCookie();
+      return get(`/api/v1/music/recommendations/playlist/${encodeURIComponent(playlistId)}?refresh=${refresh ? 'true' : 'false'}`, { timeoutMs: 45000 });
+    },
     musicRecommendationFeedback: (id, action) =>
       post(`/api/v1/music/recommendations/${encodeURIComponent(id)}/feedback`, { action }),
     musicRecommendationPreview: (id) =>
@@ -661,7 +789,7 @@ const API = (() => {
       get(`/api/v1/manga/series/${encodeURIComponent(source)}/${encodeURIComponent(sourceId)}/sources?${qs({ title, refresh })}`, { timeoutMs: 30000 }),
     mangaChapterPages: (source, chapterId, data_saver = true) =>
       get(`/api/v1/manga/chapters/${encodeURIComponent(source)}/${encodeURIComponent(chapterId)}/pages?${qs({ data_saver })}`, { timeoutMs: 45000 }),
-    mangaLibrary: () => cachedGet('/api/v1/manga/library', { cacheMs: 30000, staleMs: 3600000, persistent: true }),
+    mangaLibrary: (fresh = false) => cachedGet('/api/v1/manga/library', { fresh, cacheMs: 30000, staleMs: 3600000, persistent: true }),
     mangaHistory: (limit = 30) => get(`/api/v1/manga/history?${qs({ limit })}`),
     mangaHistoryDuplicates: () => get('/api/v1/manga/history/duplicates'),
     mangaHistoryCompact: () => post('/api/v1/manga/history/compact'),
@@ -738,9 +866,17 @@ const API = (() => {
       const t = token();
       if (t) document.cookie = `hl_image_token=${encodeURIComponent(t)}; Max-Age=86400; SameSite=Lax; Path=/api/v1/watch/img`;
     },
-    watchHome:        () => cachedGet('/api/v1/watch/home', { cacheMs: 30000, staleMs: 3600000, persistent: true }),
+    watchHome:        (fresh = false) => cachedGet('/api/v1/watch/home', { fresh, cacheMs: 30000, staleMs: 3600000, persistent: true }),
     watchLibrary:     (opts = {}) => get('/api/v1/watch/library?' + qs(opts)),
+    watchSeriesRevision: () => get('/api/v1/watch/series-revision'),
     watchItem:        (id, season = '') => get(`/api/v1/watch/items/${encodeURIComponent(id)}` + (season ? '?' + qs({ season }) : '')),
+    watchSeriesMatches: (id, name, year) => post(`/api/v1/watch/items/${encodeURIComponent(id)}/series-matches`, { name, year }, { timeoutMs: 40000 }),
+    watchReidentify:  (id, choice) => post(`/api/v1/watch/items/${encodeURIComponent(id)}/reidentify`, { choice }, { timeoutMs: 125000 }),
+    watchDeleteSeries: (id) => del(`/api/v1/watch/items/${encodeURIComponent(id)}/series`, null, { timeoutMs: 65000 }),
+    watchChanged: (detail = {}) => {
+      invalidateCache('/api/v1/watch/home');
+      window.dispatchEvent(new CustomEvent('pimedia:watch-changed', { detail }));
+    },
     watchOfflineSource: (id) => get(`/api/v1/watch/items/${encodeURIComponent(id)}/offline-source`),
     watchPlay:        (id, body = {}) => post(`/api/v1/watch/items/${encodeURIComponent(id)}/play`, body, { timeoutMs: 30000 }),
     // Stopping changes Continue Watching / Next Up, so the cached home rails are dropped.
@@ -756,15 +892,19 @@ const API = (() => {
     jellyfinCheckTitles:   (titles = []) => post('/api/v1/jellyfin/check-titles', { titles }),
     jellyfinLibraryStatus: () => get('/api/v1/jellyfin/library-status'),
     naviRecentlyAdded:     () => get('/api/v1/navidrome/recently-added'),
+    naviOfflineCheck:      ids => post('/api/v1/navidrome/offline/check', { ids }),
     naviSongs:             (limit = 1000, refresh = false) => {
       const path = '/api/v1/navidrome/songs?' + qs({ limit, refresh });
       return !refresh && Number(limit) <= 240
-        ? cachedGet(path, { priority: 'high', cacheMs: 900000, staleMs: 86400000, persistent: true })
-        : get(path, { priority: 'high' });
+        ? cachedGet(path, { priority: 'high', cacheMs: 900000, staleMs: 86400000, persistent: true }).then(musicLibraryVisible)
+        : get(path, { priority: 'high' }).then(musicLibraryVisible);
     },
     naviPlaylistSummary:   () => get('/api/v1/navidrome/playlists/summary', { priority: 'high' }),
+    naviSearch: (q, fresh = false) => cachedGet('/api/v1/navidrome/search?' + qs({ q: String(q || '').slice(0, 280) }), { cacheMs: 20000, fresh }),
     naviPlaylists:         () => get('/api/v1/navidrome/playlists', { priority: 'high' }),
     naviPlaylist:          (id) => get(`/api/v1/navidrome/playlists/${encodeURIComponent(id)}`),
+    naviPlaylistSaveToLibrary: (id) => post(`/api/v1/navidrome/playlists/${encodeURIComponent(id)}/save-to-library`, {}),
+    naviSongFavorite:      (id, favorite) => post(`/api/v1/navidrome/tracks/${encodeURIComponent(id)}/favorite`, { favorite }),
     jamResume:             () => get('/api/v1/music/jams/resume', { cache: 'no-store', timeoutMs: 10000 }),
     jamList:               () => get('/api/v1/music/jams', { cache: 'no-store', timeoutMs: 10000 }),
     jamAdmissions:         (id, locked) => post(`/api/v1/music/jams/${encodeURIComponent(id)}/admissions`, { locked }),
@@ -797,13 +937,6 @@ const API = (() => {
       if (t) document.cookie = `hl_jam_token=${encodeURIComponent(t)}; Max-Age=3600; SameSite=Lax; Path=/api/v1/music/jams`;
       return `/api/v1/music/jams/${encodeURIComponent(id)}/cover/${encodeURIComponent(entryId)}${large ? "?large=true" : ""}`;
     },
-    musicLyrics: (track, fresh = false) =>
-      cachedGet(`/api/v1/music/lyrics?${qs(track)}`, {
-        fresh, timeoutMs: 9000, cacheMs: 3600000, staleMs: 2592000000, persistent: true,
-        persistIf: value => ['synced', 'plain', 'instrumental'].includes(value?.status),
-      }),
-    musicRankSources: rankMusicSources,
-    naviSearch: (q, fresh = false) => cachedGet('/api/v1/navidrome/search?' + qs({ q: String(q || '').slice(0, 280) }), { cacheMs: 20000, fresh }),
     naviPlaylistCreate:    (name) => post('/api/v1/navidrome/playlists', { name }),
     naviPlaylistUpdate:    (id, body) => post(`/api/v1/navidrome/playlists/${encodeURIComponent(id)}`, body),
     naviPlaylistDelete:    (id) => del(`/api/v1/navidrome/playlists/${encodeURIComponent(id)}`),
@@ -823,14 +956,11 @@ const API = (() => {
       const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ''));
       return '/api/v1/downloads/cover?' + qs(clean);
     },
-    naviCoverUrl:          (id) => {
-      const t = token();
-      if (t) {
-        document.cookie = `hl_image_token=${encodeURIComponent(t)}; Max-Age=86400; SameSite=Lax; Path=/api/v1/navidrome/cover`;
-      }
+    naviCoverUrl:          (id, playlist) => {
+      refreshImageCookie();
       // ?r= changes when the server starts returning different art for the
       // same id (2 = catalogue album art), so week-old browser copies are dropped.
-      return `/api/v1/navidrome/cover/${encodeURIComponent(id || '')}?r=3`;
+      return `/api/v1/navidrome/cover/${encodeURIComponent(id || '')}?` + qs(playlist ? { r: 3, playlist } : { r: 3 });
     },
     // Large (1000-1200px) album art for the expanded player, looked up on
     // iTunes/Deezer by the server and cached. 404 when nothing matches, so use
@@ -868,12 +998,12 @@ const API = (() => {
         document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=86400; SameSite=Lax; Path=${path}`;
       }
     },
-    naviTrackStreamUrl:    (id) => {
+    naviTrackStreamUrl:    (id, playlist) => {
       const t = token();
       if (t) {
         document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=86400; SameSite=Lax; Path=/api/v1/navidrome/tracks`;
       }
-      return `/api/v1/navidrome/tracks/${encodeURIComponent(id || '')}/stream`;
+      return `/api/v1/navidrome/tracks/${encodeURIComponent(id || '')}/stream` + (playlist ? '?' + qs({ playlist }) : '');
     },
     naviSimilar:           (id, limit = 20, exclude = [], seed = {}) => get(`/api/v1/navidrome/similar/${encodeURIComponent(id || '_')}?` + qs({ limit, exclude: (exclude || []).slice(0, 200).join(','), title: seed?.title || '', artist: seed?.artist || '', album: seed?.album || '' }), { timeoutMs: 20000 }),
     naviNowPlaying:        () => get('/api/v1/navidrome/now-playing', { timeoutMs: 2500 }),
@@ -882,7 +1012,7 @@ const API = (() => {
     audiobookshelfLibraries: () => get('/api/v1/audiobookshelf/libraries'),
     booksRecentlyAdded:    () => cachedGet('/api/v1/books/recently-added', { cacheMs: 60000, staleMs: 3600000, persistent: true }),
     audiobooksRecentlyAdded: () => cachedGet('/api/v1/audiobooks/recently-added', { cacheMs: 60000, staleMs: 3600000, persistent: true }),
-    audiobooksLibrary:     () => cachedGet('/api/v1/audiobooks/library', { cacheMs: 60000, staleMs: 3600000, persistent: true }),
+    audiobooksLibrary:     (fresh = false) => cachedGet('/api/v1/audiobooks/library', { fresh, cacheMs: 60000, staleMs: 3600000, persistent: true }),
     audiobookChapters:     (id) => get(`/api/v1/books/audiobook-chapters?${qs({ id })}`, { timeoutMs: 60000 }),
     audiobookStreamUrl:    (path) => {
       const t = token();

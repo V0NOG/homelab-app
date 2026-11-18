@@ -416,7 +416,8 @@ def test_unknown_root_is_rejected_not_redirected(files_client):
     client, media = files_client
     res = client.post("/api/v1/files/upload?root=my-files", headers=_auth("admin", "admin"),
                       files={"file": ("x.mp3", b"abc")})
-    assert res.status_code == 400
+    assert res.status_code == 403
+    assert res.json()["detail"] == "This folder is unavailable"
     assert not (media / "Movies" / "x.mp3").exists()
 
 

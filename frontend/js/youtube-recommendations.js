@@ -125,6 +125,15 @@
       return { topic, channel, format, score: topic ? 5 + overlap / Math.sqrt(Math.max(1, itemTerms.length)) : 0 };
     }
 
+    const ageDays = row => {
+      const upload = String(row.upload_date || '').replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
+      const published = Date.parse(row.published_at) || Number(row.published_at_estimate) * 1000 || Date.parse(upload);
+      return published > 0 ? Math.max(0, (Date.now() - published) / 86400000) : Infinity;
+    };
+    const freshness = row => {
+      const age = ageDays(row);
+      return age <= 7 ? 3 : age <= 30 ? 2 : age <= 90 ? 1 : 0;
+    };
     const ranked = [];
     for (const row of pool) {
       const rowTerms = terms.get(row.id);
@@ -157,7 +166,7 @@
         }));
         if (!followed && !preference && !similarCreator && !behavior) continue;
         const score = preference + behavior + similarCreator * 0.65 + (followed ? 18 : 0);
-        if (followed || score >= 3) ranked.push({ row, score });
+        if (followed || score >= 3) ranked.push({ row, score, freshness: freshness(row) });
       }
     }
 
@@ -165,12 +174,13 @@
     const counts = new Map();
     let subscribedCount = 0;
     while (ranked.length && result.length < limit) {
-      const preferSubscribed = subscribedCount < Math.ceil((result.length + 1) * .85);
+      const preferSubscribed = subscribedCount < Math.ceil((result.length + 1) * .70);
       ranked.sort((a, b) => {
         if (!current) {
           const priority = Number(channels.has(b.row.channel_id) === preferSubscribed) -
             Number(channels.has(a.row.channel_id) === preferSubscribed);
           if (priority) return priority;
+          if (b.freshness !== a.freshness) return b.freshness - a.freshness;
           if (channels.has(a.row.channel_id) && channels.has(b.row.channel_id)) {
             const spread = (counts.get(a.row.channel_id) || 0) - (counts.get(b.row.channel_id) || 0);
             if (spread) return spread;

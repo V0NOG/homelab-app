@@ -52,6 +52,16 @@ def allowed_roots(claims: dict) -> list[Path]:
     if claims.get("role") == "admin":
         return admin_roots()
     username = claims.get("sub") or "unknown"
+    if getattr(get_settings(), "music_private_root", None):
+        # A raw Files link must not bypass Navidrome's personal library scope.
+        from app.auth.navidrome_store import get_credentials
+        from app.services.music.personal_library import folder_for
+        settings = get_settings()
+        roots = [settings.final_movies_dir, settings.final_tv_dir, settings.final_audiobooks_dir, settings.final_books_dir, user_root(username)]
+        credentials = get_credentials(claims.get("jellyfin_id") or "")
+        if credentials:
+            roots.append(folder_for(credentials[0]))
+        return roots
     include_media_root = user_preferences.can_browse_media_root(username)
     return [*shared_media_roots(include_media_root=include_media_root), user_root(username)]
 
@@ -198,7 +208,7 @@ def mkdir(roots: list[Path], rel: str, name: str) -> str:
     return name
 
 
-def search(roots: list[Path], query: str, max_results: int = 100) -> list[dict]:
+def search(roots: list[Path], query: str, max_results: int = 100, include=None) -> list[dict]:
     q = (query or "").strip().lower()
     if not q:
         return []
@@ -207,7 +217,7 @@ def search(roots: list[Path], query: str, max_results: int = 100) -> list[dict]:
         if not root.exists():
             continue
         for p in root.rglob("*"):
-            if q in p.name.lower():
+            if q in p.name.lower() and (include is None or include(p)):
                 try:
                     results.append({
                         "name": p.name,

@@ -364,6 +364,7 @@ document.addEventListener('alpine:init', () => {
       return (seed.items || seed.seeds || []).map((item, index) => normalizeMediaResult(target, { ...item, _src: 'catalog' }, index));
     }
     if (target === 'files') {
+      if (!Alpine.store('app').canAccessFiles) return [];
       const data = await API.filesSearch(q, 8);
       return (data.results || []).map((item, index) => normalizeMediaResult(target, item, index));
     }
@@ -423,13 +424,16 @@ document.addEventListener('alpine:init', () => {
 
     get filtered() {
       const q = this.query.trim().toLowerCase();
-      if (!q) return ALL_ITEMS;
-      const media = this.mediaResults || [];
-      const matches = ALL_ITEMS.filter(item =>
+      const files = Alpine.store('app').canAccessFiles;
+      const allowed = item => files || (item.id !== 'act-upload' && item.tab !== 'files' && item.target !== 'files');
+      const navigation = ALL_ITEMS.filter(allowed);
+      if (!q) return navigation;
+      const media = (this.mediaResults || []).filter(allowed);
+      const matches = navigation.filter(item =>
         item.label.toLowerCase().includes(q) ||
         item.hint.toLowerCase().includes(q)
       );
-      return media.concat(smartItems(this.query), matches);
+      return media.concat(smartItems(this.query).filter(allowed), matches);
     },
 
     show() {
@@ -577,7 +581,7 @@ document.addEventListener('alpine:init', () => {
   }
 
   document.addEventListener('keydown', (e) => {
-    const active = document.activeElement;
+    const active = e.composedPath?.()[0] || document.activeElement;
 
     /* Cmd+K / Ctrl+K — always fires, even inside inputs */
     if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
@@ -593,7 +597,7 @@ document.addEventListener('alpine:init', () => {
     }
 
     /* Everything below is suppressed when typing in inputs */
-    if (inInput(active)) {
+    if (e.defaultPrevented || e.isComposing || inInput(active)) {
       gPending = false;
       clearTimeout(gTimer);
       return;

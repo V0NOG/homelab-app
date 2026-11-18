@@ -100,7 +100,7 @@
     WALLPAPERS,
     MODES,
     get mode() { return mode; },
-    openYouTube() { go('youtube'); },
+    openYouTube() { go('youtube', { direct: true }); },
     get youtubeSidebar() { return youtubeSidebar(); },
     setYouTubeSidebar(on) {
       write('hl_youtube_sidebar', on ? '1' : '0');
@@ -116,8 +116,12 @@
   /* ── Sidebar ────────────────────────────────────────────────────────── */
   let side, nav, lens, tabs, tabsInner, tabsLens, lastTab = null, raf = 0;
   const tabletSidebar = matchMedia('(max-width: 1023px)');
-  const sidebarPreference = () => tabletSidebar.matches ? 'hl_sidebar_tablet' : 'hl_sidebar_desktop';
-  const sidebarCollapsed = () => read(sidebarPreference(), tabletSidebar.matches ? '1' : '0') === '1';
+  const portrait = matchMedia('(orientation: portrait)');
+  const nativePad = root.classList.contains('atrium-ipad');
+  const sidebarPreference = () => nativePad
+    ? (portrait.matches ? 'hl_sidebar_ipad_portrait' : 'hl_sidebar_ipad_landscape')
+    : (tabletSidebar.matches ? 'hl_sidebar_tablet' : 'hl_sidebar_desktop');
+  const sidebarCollapsed = () => read(sidebarPreference(), (nativePad ? portrait.matches || tabletSidebar.matches : tabletSidebar.matches) ? '1' : '0') === '1';
 
   function syncSidebar() {
     const collapsed = sidebarCollapsed();
@@ -177,16 +181,19 @@
     window.addEventListener('resize', schedule, { passive: true });
     window.addEventListener('pimedia:youtube-view', schedule);
     window.addEventListener('pimedia:offline-mode-change', schedule);
-    tabletSidebar.addEventListener('change', () => { syncSidebar(); schedule(); });
+    const syncWidth = () => { syncSidebar(); schedule(); };
+    tabletSidebar.addEventListener('change', syncWidth);
+    if (nativePad) portrait.addEventListener('change', syncWidth);
     syncSidebar();
     document.addEventListener('keydown', onKey);
 
     // Sections live in each app's own sidebar; watch those for changes,
     // including x-text count updates (text nodes), so badges stay live.
+    const sectionSources = APPS.map(app => app.subs).filter(Boolean).join(', ');
     new MutationObserver(records => {
       for (const r of records) {
         const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
-        if (t?.closest && !t.closest('.gsSide, .gsTabs, .gsTopTabs') && t.closest('aside, nav, .settingsSidebar')) { schedule(); return; }
+        if (t?.closest?.(sectionSources)) { schedule(); return; }
       }
     }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class', 'style'], childList: true, characterData: true });
   }
@@ -198,11 +205,11 @@
     return active;
   }
 
-  function go(tab) {
+  function go(tab, { direct = false } = {}) {
     const a = app();
     if (!a) return;
     if (tab === 'settings') { a.openSettingsSection ? a.openSettingsSection('health') : a.showTab('settings'); return; }
-    if (a.activeTab === 'settings' && a.closeSettingsPage) a.closeSettingsPage();
+    if (!direct && a.activeTab === 'settings' && a.closeSettingsPage) a.closeSettingsPage();
     const youtube = tab === 'youtube';
     a.showTab(youtube ? 'torrent_cinema' : tab);
     if (youtube || (tab === 'torrent_cinema' && youtubeSidebar() && watchWorkspace()?.desktopTorrentSection === 'youtube')) {
@@ -211,14 +218,56 @@
     }
   }
 
+  let sidebarMotion;
+
+  function toggleSidebar() {
+    const update = () => {
+      write(sidebarPreference(), sidebarCollapsed() ? '0' : '1');
+      syncSidebar();
+      refresh();
+      if (tabletSidebar.matches) setTimeout(schedule, 440);
+    };
+
+    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      update();
+      return;
+    }
+    if (sidebarMotion) {
+      sidebarMotion.skipTransition();
+      sidebarMotion.updateCallbackDone.then(update, update);
+      return;
+    }
+
+    // Capture only the sidebar. The live workspace stays opaque, and moves
+    // using the difference between its old and final column positions.
+    const page = Array.from(document.querySelectorAll('.app-main > .wrap')).find(node => node.getClientRects().length);
+    const workspace = page && Array.from(page.querySelectorAll(
+      '.homeDesktopV2Workspace, .torrentDesktopV3Workspace, .musicDesktopV2Workspace, .booksDesktopV2Workspace, .mangaDesktopV2 .torrentCinemaMain, .lk, .settingsContent'
+    )).find(node => node.getClientRects().length);
+    const surface = workspace || page;
+    const before = surface?.getBoundingClientRect().left;
+    root.classList.add('gs-sidebar-transition');
+    sidebarMotion = document.startViewTransition(() => {
+      update();
+      if (!surface?.isConnected || before == null) return;
+      const delta = before - surface.getBoundingClientRect().left;
+      if (Math.abs(delta) >= 1) {
+        surface.animate([{ translate: `${delta}px 0` }, { translate: 'none' }],
+          { duration: 440, easing: 'cubic-bezier(.22,.8,.28,1)' });
+      }
+    });
+    const finish = () => {
+      sidebarMotion = null;
+      root.classList.remove('gs-sidebar-transition');
+    };
+    sidebarMotion.finished.then(finish, finish);
+  }
+
   function onSideClick(e) {
     const t = e.target.closest('button');
     if (!t) return;
     if (t.classList.contains('gsSideToggle')) {
-      write(sidebarPreference(), sidebarCollapsed() ? '0' : '1');
-      syncSidebar();
-      refresh();
-      setTimeout(schedule, 360);
+      toggleSidebar();
       return;
     }
     if (t.dataset.palette !== undefined) { store('palette')?.toggle?.(); return; }
@@ -321,6 +370,7 @@
     let current = null;
     side.querySelectorAll('.gsApp').forEach(b => {
       if (b.dataset.tab === 'youtube') b.hidden = !youtubeSidebar();
+      if (b.dataset.tab === 'files') b.hidden = !a.canAccessFiles;
       const isCur = b.dataset.tab === tab;
       b.classList.toggle('is-current', isCur);
       if (isCur) { current = b; b.setAttribute('aria-current', 'page'); } else b.removeAttribute('aria-current');
@@ -369,15 +419,18 @@
   function paintDock() {
     const dock = side.querySelector('.gsDockDl');
     const q = store('queue');
-    const items = (q?.torrentItems || []).filter(i => ['queued', 'downloading', 'processing', 'finalising', 'moving'].includes(String(i.status || '').toLowerCase()));
+    const items = [['torrent', q?.torrentItems], ['music', q?.musicItems], ['video', q?.ytItems]]
+      .flatMap(([kind, rows]) => (rows || []).filter(item => !item.archived && ['active', 'queued'].includes(q.phaseOf(item, kind))));
     const count = Number(q?.activeCount || 0) || items.length;
     dock.hidden = !count;
     if (!count) return;
-    const lead = items.find(i => String(i.status || '').toLowerCase() === 'downloading') || items[0];
+    const lead = items.find(i => ['downloading', 'processing'].includes(String(i.status || '').toLowerCase())) || items[0];
     const pct = Math.max(0, Math.min(100, Math.round(Number(lead?.progress ?? lead?.downloadPercent ?? 0))));
     dock.querySelector('strong').textContent = `${count} downloading`;
     dock.querySelector('small').textContent = lead ? (lead.display_title || lead.title || lead.name || '') : 'Music and video requests';
     dock.querySelector('em').textContent = lead ? `${pct}%` : '';
+    dock.title = lead ? `${count} downloading · ${pct}% · ${lead.display_title || lead.title || lead.name || 'Download'}` : `${count} downloading`;
+    dock.setAttribute('aria-label', dock.title);
     dock.querySelector('.gsDockBar b').style.width = `${lead ? pct : 0}%`;
     dock.querySelector('.gsDockBar').hidden = !lead;
   }
@@ -414,6 +467,16 @@
       topTabs.className = 'gsTopTabs';
       topTabs.setAttribute('role', 'tablist');
       topTabs.addEventListener('click', onSubClick);
+      const warm = event => {
+        const tab = event.target.closest('[data-sub]');
+        const original = tab && origins.get(tab);
+        if (original?.dataset.view === 'subscriptions') {
+          original.getRootNode().host?.warmSubscriptions?.();
+        }
+      };
+      topTabs.addEventListener('pointerover', warm);
+      topTabs.addEventListener('focusin', warm);
+      topTabs.addEventListener('pointerdown', warm, { passive: true });
       const first = header.firstElementChild;
       first.after(topTitle, topTabs);
     }
@@ -489,6 +552,7 @@
     const html = [];
     let open = false;
     for (const a of SWITCH) {
+      if (a.tab === 'files' && !app()?.canAccessFiles) continue;
       if (a.group) {
         if (open) html.push('</div>');
         html.push(`<p class="gsQLabel">${esc(a.group)}</p><div class="gsSwitchGrid">`);
@@ -602,6 +666,7 @@
         // Touch the reactive values the sidebar shows so it repaints on change.
         const a = store('app');
         void a.activeTab; void a.authed; void a.alertCount; void a.user;
+        if (swOpen) paintSwitcher();
         void store('queue')?.badgeCount;
         (store('queue')?.torrentItems || []).forEach(i => { void i.progress; void i.status; });
         schedule();

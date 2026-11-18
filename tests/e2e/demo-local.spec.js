@@ -18,16 +18,16 @@ test('local demo loads every primary PiMedia workspace', async ({ page, baseURL 
 
   await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
   await expect(page.getByText('LOCAL · READ-ONLY DEMO')).toBeVisible();
-  await expect(page.getByRole('heading', { name: /Good (morning|afternoon|evening), demo\./ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
   const workspaces = [
     ['torrent_cinema', '.torrentCinemaPage'],
     ['music_cinema', '.musicCinemaPage'],
-    ['books', '[x-data="booksView()"]'],
+    ['books', '.booksCinemaPage'],
     ['manga_cinema', '.mangaCinemaPage'],
-    ['queue', '[x-data="queueView()"]'],
-    ['files', '[x-data="filesView()"]'],
-    ['settings', '[x-data="servicesView()"]'],
+    ['queue', '.queueV2'],
+    ['files', '.filesPage'],
+    ['settings', '.settingsPageOverlay'],
   ];
 
   for (const [tab, selector] of workspaces) {

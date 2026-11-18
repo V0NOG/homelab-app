@@ -67,7 +67,8 @@ function reviewModal() {
         if (this.destType === 'tv') this.seasonInput = String(sug.season || (this.detectedSeasons[0] ?? 1));
         // Auto-split only makes sense when more than one season is present.
         this.tvAutoSplit = this.detectedSeasons.length > 1;
-        if (this.tmdbMatches.length && ['movies', 'tv'].includes(this.destType)) this.selectTmdb(this.tmdbMatches[0]);
+        const match = this.destType === 'tv' ? this.tmdbMatches.find(row => sug.tmdb_id && String(row.tmdb_id) === String(sug.tmdb_id)) : this.tmdbMatches[0];
+        if (match && ['movies', 'tv'].includes(this.destType)) this.selectTmdb(match);
       } catch (e) {
         Alpine.store('app').toast('Could not load review: ' + e.message, 'bad');
         this.reviewOpen = false;
@@ -3461,15 +3462,21 @@ function torrentsView() {
       const files = this.torrentCinemaReviewFiles();
       const prep = this.cinemaReviewPrepFor(item);
       const yearValue = this.torrentCinemaReviewYear();
+      const title = this.torrentCinemaReviewTitle();
+      const matches = destType === 'tv' ? (prep?.metadataMatches || []).filter(row =>
+        row.source === 'tmdb' && row.kind === 'tv' && String(row.title || '').toLowerCase() === title.trim().toLowerCase() &&
+        (!yearValue || String(row.year) === String(yearValue))
+      ) : [];
       return {
         id: item.id,
         dest_type: destType,
-        title: this.torrentCinemaReviewTitle(),
+        title,
         year: yearValue ? parseInt(yearValue, 10) : null,
         season: destType === 'tv' ? parseInt(this.torrentCinemaReviewSeason() || 1, 10) : null,
         tv_auto_split: destType === 'tv' && ((prep?.detectedSeasons || []).length > 1),
         audiobook_author: destType === 'audiobooks' ? this.torrentCinemaReviewAuthor().trim() : null,
         keep_files: files.filter(file => file.keep).map(file => file.rel).filter(Boolean),
+        tmdb_id: matches.length === 1 ? matches[0].tmdb_id : null,
       };
     },
 

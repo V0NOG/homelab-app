@@ -18,7 +18,7 @@ def test_music_desktop_mock_is_bound_to_live_music_features():
         'class="musicDesktopV2SourcePicker"',
         "playlistCoverStyle(currentPlaylist||{})",
         "togglePlaylistVisibility()",
-        "$store.previewPlayer.beginScrub($event)",
+        "$store.nowPlaying.previewItem.beginScrub($event)",
         "mobilePlayerRecommendations().slice(0,8)",
     ):
         assert marker in html

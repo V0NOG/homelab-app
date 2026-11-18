@@ -14,7 +14,6 @@ from typing import Any, Protocol
 
 import httpx
 
-from app.auth.navidrome_store import get_credentials
 from app.config import get_settings
 from app.services.media import navidrome as nav
 from app.services.music import queue as mq, ytdlp
@@ -221,6 +220,18 @@ def record_feedback(user_key: str, recommendation: dict[str, Any], action: str) 
     except Exception:
         pass
     return entry
+
+
+def invalidate_user_recommendations(user_key: str) -> None:
+    _CACHE.pop(user_key, None)
+    _ITEM_CACHE.pop(user_key, None)
+    for key in list(_PLAYLIST_CACHE):
+        if key.startswith(f"{user_key}:playlist:"):
+            _PLAYLIST_CACHE.pop(key, None)
+    try:
+        _user_recommendation_cache_path(user_key).unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 def hidden_ids(user_key: str) -> set[str]:
@@ -551,6 +562,16 @@ class DeezerRecommendationProvider(NullRecommendationProvider):
         rows = data.get("data") if isinstance(data, dict) else None
         return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
 
+    async def get_trending_tracks(self, limit: int = 20) -> list[dict[str, Any]]:
+        rows = self._rows(await self._get('/chart/0/tracks', {'limit': str(limit)}))
+        return [{
+            'artist': (row.get('artist') or {}).get('name') or '',
+            'track': row.get('title') or '',
+            'album': (row.get('album') or {}).get('title') or '',
+            'artwork': self._cover(row.get('album')),
+            'duration': int(row.get('duration') or 0),
+        } for row in rows if row.get('title') and isinstance(row.get('artist'), dict)]
+
     async def _artist_id(self, artist: str) -> int:
         key = normalize_text(artist)
         if not key:
@@ -642,7 +663,7 @@ def provider() -> RecommendationProvider:
     return DeezerRecommendationProvider()
 
 
-_CACHE_VERSION = 3
+_CACHE_VERSION = 4
 # A payload with no discovery picks renders an empty "Made for you" shelf, so
 # it is only reused briefly: a transient provider failure must not blank the
 # shelf for the whole TTL.
@@ -696,12 +717,7 @@ async def generate(claims: dict[str, Any], *, refresh: bool = False) -> dict[str
     if not settings.music_recommendations_enabled:
         return {"enabled": False, "sections": [], "provider": {"id": "disabled", "available": False}}
 
-    nav_user = nav_pass = None
-    jellyfin_id = claims.get("jellyfin_id") or ""
-    if jellyfin_id:
-        creds = get_credentials(jellyfin_id)
-        if creds:
-            nav_user, nav_pass = creds
+    nav_user, nav_pass = await nav.viewer_credentials(claims)
 
     errors: list[dict[str, str]] = []
     async def private_stars():
@@ -1111,12 +1127,7 @@ async def generate_from_seed(
         schedule_preview_lookups(payload)
         return payload
 
-    nav_user = nav_pass = None
-    jellyfin_id = claims.get("jellyfin_id") or ""
-    if jellyfin_id:
-        creds = get_credentials(jellyfin_id)
-        if creds:
-            nav_user, nav_pass = creds
+    nav_user, nav_pass = await nav.viewer_credentials(claims)
 
     rec_provider = provider()
     errors: list[dict[str, str]] = []
@@ -1221,24 +1232,29 @@ async def generate_from_playlist(
     user_key = user_key_from_claims(claims)
     playlist_id = str(playlist.get("id") or "")
     playlist_name = str(playlist.get("name") or "Playlist").strip() or "Playlist"
-    tracks = [row for row in (playlist.get("tracks") or []) if isinstance(row, dict)]
+    playlist_tracks = [row for row in (playlist.get("tracks") or []) if isinstance(row, dict)]
+    tracks = playlist_tracks
+    nav_user, nav_pass = await nav.viewer_credentials(claims)
     if not tracks:
-        return {
-            "enabled": True,
-            "sections": [],
-            "provider": _provider_status(),
-            "playlist": {"id": playlist_id, "name": playlist_name, "trackCount": 0},
-            "errors": [{"scope": "playlist", "message": "Add songs to this playlist before asking for recommendations"}],
-        }
+        # A new playlist can start with favourites, then recent listening or a
+        # small library sample. These are seeds, never implicitly added.
+        favourites = await nav.starred_tracks(12, user=nav_user, password=nav_pass)
+        history = listening_history(user_key)[-15:]
+        tracks = favourites[:5] or [
+            {'artist': row.get('artist'), 'title': row.get('title') or row.get('track')}
+            for row in reversed(history) if row.get('artist') and (row.get('title') or row.get('track'))
+        ][:5]
+        if not tracks:
+            tracks = (await nav.random_songs(20, user=nav_user, password=nav_pass))[:5]
 
     playlist_fingerprint = hashlib.blake2s(
         "|".join(
-            str(row.get("id") or f"{row.get('artist', '')}:{row.get('title', '')}")
+            str(row.get("id") or f"{row.get('artist', '')}:{row.get('title', '')}") + (':star' if row.get('starred') else '')
             for row in tracks
         ).encode("utf-8"),
         digest_size=8,
     ).hexdigest()
-    cache_key = f"{user_key}:playlist:{playlist_id}:{playlist_fingerprint}"
+    cache_key = f"{user_key}:playlist:{playlist_id}:{playlist_fingerprint}:{len(load_feedback(user_key))}"
     now = time.time()
     cached = _PLAYLIST_CACHE.get(cache_key)
     if not refresh and cached and now - cached[0] < settings.music_recommendations_ttl_seconds:
@@ -1246,13 +1262,6 @@ async def generate_from_playlist(
         remember_payload(user_key, payload)
         schedule_preview_lookups(payload)
         return payload
-
-    nav_user = nav_pass = None
-    jellyfin_id = claims.get("jellyfin_id") or ""
-    if jellyfin_id:
-        creds = get_credentials(jellyfin_id)
-        if creds:
-            nav_user, nav_pass = creds
 
     def text(row: dict[str, Any], *names: str) -> str:
         return str(next((row.get(name) for name in names if row.get(name)), "") or "").strip()
@@ -1345,6 +1354,9 @@ async def generate_from_playlist(
         return item
 
     rec_provider = provider()
+    if not playlist_tracks and not tracks and hasattr(rec_provider, 'get_trending_tracks'):
+        for row in await rec_provider.get_trending_tracks(24):
+            add_external(row, 'popular right now')
     if rec_provider.id == "none":
         errors.append({"scope": "provider", "message": "External discovery provider is not configured; showing matching songs from your library"})
     else:
@@ -1465,6 +1477,7 @@ async def generate_from_playlist(
     external_items: list[dict[str, Any]] = []
     for item in candidates.values():
         item.pop("_playlist_votes", None)
+        item['score'] = float(item.get('score') or 0) + _feedback_score(user_key, item['artist']['name'], (item.get('album') or {}).get('name') or '', item['track']['name'])
         match = await library_match(item, user=nav_user, password=nav_pass)
         if match.get("status") == "in_library" and match.get("trackId") not in existing_ids:
             item["libraryStatus"] = "in_library"
@@ -1490,7 +1503,7 @@ async def generate_from_playlist(
         "playlist": {
             "id": playlist_id,
             "name": playlist_name,
-            "trackCount": len(tracks),
+            "trackCount": len(playlist_tracks),
             "theme": {"artists": top_artists, "genres": top_genres},
         },
         "sections": [section] if section else [],

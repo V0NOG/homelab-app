@@ -58,6 +58,9 @@ services:
       IMMICH_URL: http://immich-server:2283
       APP_USER_DATA_DIR: /data/user_data
       MUSICREQ_BASE_DIR: /data/music-requests
+      MUSIC_PRIVATE_ROOT: /mnt/media/PrivateMusic
+      NAVIDROME_PRIVATE_MUSIC_ROOT: /music-private
+      MUSIC_LEGACY_OWNER: ${MUSIC_LEGACY_OWNER:-von}
       SEARCH_JOBS_DIR: /data/runtime/search_jobs
       CORS_ORIGINS: http://localhost:8009,http://127.0.0.1:8009
       # Caddy's X-Forwarded-For is trusted for the real client address
@@ -110,9 +113,11 @@ services:
       ND_COVERARTPRIORITY: "embedded, cover.*, folder.*, front.*, external"
       ND_SCANSCHEDULE: 1h
       ND_ENABLEINSIGHTSCOLLECTOR: "false"
+      ND_ENABLESHARING: "false"
     volumes:
       - ${HOMELAB_DATA}/appdata/navidrome:/data
       - ${MUSIC_DIR:-${HOMELAB_DATA}/media/Music}:/music:ro
+      - ${HOMELAB_DATA}/media/PrivateMusic:/music-private:ro
     ports:
       - "4534:4533/tcp"
 

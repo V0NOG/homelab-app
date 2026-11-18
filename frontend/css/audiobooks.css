@@ -134,7 +134,8 @@
 .pmAbFindForm input { all: unset; flex: 1; min-width: 0; color: var(--ab-text); font-size: 15px; }
 .pmAbFindForm button { height: 36px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--ab-text); color: var(--ab-ink); font-family: inherit; font-weight: 700; font-size: 14px; line-height: 1; cursor: pointer; }
 .pmAbFindForm button:disabled { opacity: .55; cursor: default; }
-.pmAb .pmAbFind .booksDesktopV2AudioResults { margin: 0; }
+
+
 .pmAbRecs > small { display: block; margin: 6px 0 8px; font-size: 11px; letter-spacing: .12em; font-weight: 800; color: var(--ab-mute); }
 .pmAbRecs > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
 .pmAbRecs button { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 14px; border: 0; background: transparent; color: var(--ab-text); text-align: left; cursor: pointer; }
@@ -545,4 +546,18 @@ html[data-theme="light"] .pmAbSegThumb { background: #fff; }
   .pmAbGrabber { display: grid; place-items: center; width: 64px; height: 44px; border: 0; background: none; cursor: pointer; }
   .pmAbGrabber > span { width: 40px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .42); }
   .pmAbPlayerTop > .pmAbIconBtn[aria-label="Open book page"] { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); bottom: 6px; border: 0; background: none; }
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+  .pmAbPlayer:has(.pmAbPlayerArt img:not([style*="display: none"])) .pmAbPlayerTop {
+    background: linear-gradient(#0b111899, transparent);
+  }
+  .pmAbPlayerMain:has(.pmAbPlayerArt img:not([style*="display: none"])) { padding-top: max(0px, calc(54dvh - 90px)); }
+  .pmAbPlayerMain:has(.pmAbPlayerArt img:not([style*="display: none"])) .pmAbPlayerArt {
+    position: absolute; inset: 0 0 auto; width: 100%; height: 61dvh; aspect-ratio: auto;
+    border-radius: 0; box-shadow: none; transform: none;
+    -webkit-mask-image: linear-gradient(#000 67%, transparent);
+    mask-image: linear-gradient(#000 67%, transparent);
+  }
+  .pmAbPlayerMain .pmAbPlayerArt > img { object-fit: cover; object-position: center 35%; }
 }

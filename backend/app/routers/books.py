@@ -500,17 +500,20 @@ async def books_catalog_cover(
     kind: str = Query("book", max_length=12),
     hint: str = Query("", max_length=2000),
     refresh: bool = False,
+    search_result: bool = False,
+    art_only: bool = False,
 ):
-    """Sharp cover for a book or audiobook that is not in the library yet
-    (search results, recommendations, detail pages). Never 404s: a title no
-    catalogue has art for gets a generated title card, so <img> tags always
-    show a cover."""
+    """Serve verified cover art or the default generated cover.
+
+    Art-only clients receive 202 during lookup and 404 when no art is available.
+    """
     _require_cover_auth(req)
     kind = "audiobook" if kind == "audiobook" else "book"
     title = " ".join(title.split())
     author = " ".join(author.split())
     hint = hint.strip()
     cover = None
+    pending = False
     if title or isbn:
         cached, soft = (None, False) if refresh else await asyncio.to_thread(catalog_covers.cached_catalog_state, title, author, isbn, kind)
         if cached:
@@ -525,16 +528,19 @@ async def books_catalog_cover(
             # next view even when this request stops waiting. Kept short:
             # each waiting <img> holds one of the browser's ~6 connections to
             # PiMedia, so long waits stalled every other request on the page.
-            cover = await asyncio.wait_for(asyncio.shield(task), timeout=_CATALOG_COVER_WAIT)
+            timeout = 7.0 if search_result and not art_only else _CATALOG_COVER_WAIT
+            cover = await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
         except asyncio.TimeoutError:
-            cover = None
+            pending = True
         except Exception as e:
             logger.debug("Catalog cover failed title=%r: %s", title, e)
             cover = None
     if cover:
         return FileResponse(cover, headers={"Cache-Control": "private, max-age=604800"})
+    if art_only:
+        return Response(status_code=202 if pending else 404, headers={"Cache-Control": "no-store"})
     redirect = _cover_cdn_url(hint)
-    if redirect:
+    if redirect and not search_result:
         # Still looking: show the catalogue thumbnail the client already had
         # (straight from its CDN) instead of a placeholder. Not cached, so
         # the next view gets the sharp cached copy.
@@ -542,13 +548,26 @@ async def books_catalog_cover(
     svg = catalog_covers.generated_cover_svg(title or "Untitled", author, kind)
     # Short cache: a cover may turn up later (catalogue added it, or the
     # lookup above was still running).
-    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "private, max-age=120", "X-Cover-Fallback": "1"})
+    cache = "no-store" if pending else "private, max-age=120"
+    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": cache, "X-Cover-Fallback": "1"})
+
+
+def _visible_audiobook_tracks(book_id: str, claims: dict) -> tuple[Path, list[Path]]:
+    from app.services.books import audiobook_access
+
+    root, paths = _audiobook_tracks_for(book_id)
+    visible = audiobook_access.visible_paths(claims)
+    if visible is not None:
+        paths = [path for path in paths if str(path.relative_to(root)) in visible]
+    if not paths:
+        raise HTTPException(404, "Audiobook not found")
+    return root, paths
 
 
 @router.get("/audiobook-cover")
 async def books_audiobook_cover(req: Request, id: str = Query("", max_length=1200), refresh: bool = False):
-    _require_cover_auth(req)
-    root, tracks = await asyncio.to_thread(_audiobook_tracks_for, id)
+    claims = _require_cover_auth(req)
+    root, tracks = await asyncio.to_thread(_visible_audiobook_tracks, id, claims)
     try:
         cover = await asyncio.wait_for(
             audiobook_covers.ensure_cover(root, id, tracks, force=refresh),
@@ -565,14 +584,14 @@ async def books_audiobook_cover(req: Request, id: str = Query("", max_length=120
 
 
 @router.get("/audiobook-chapters")
-async def books_audiobook_chapters(id: str = Query("", max_length=1200), _user=Depends(require_auth)):
+async def books_audiobook_chapters(id: str = Query("", max_length=1200), claims=Depends(require_auth)):
     """Chapters of one library audiobook in whole-book time: from
     Audiobookshelf when it knows the book, else the chapters embedded in the
     files, else one per file."""
     from app.services.media import audiobook_chapters
     from app.services.media.library_scan import _natural_key
 
-    root, paths = await asyncio.to_thread(_audiobook_tracks_for, id)
+    root, paths = await asyncio.to_thread(_visible_audiobook_tracks, id, claims)
     paths = sorted(paths, key=lambda p: _natural_key(p.name))
     tracks = []
     for path in paths:
@@ -590,7 +609,7 @@ async def books_audiobook_chapters(id: str = Query("", max_length=1200), _user=D
 async def books_library_match(
     title: str = Query("", max_length=240),
     author: str = Query("", max_length=240),
-    _user=Depends(require_auth),
+    claims=Depends(require_auth),
 ):
     match = await asyncio.to_thread(_find_library_book, title, author)
     if not match:
@@ -614,6 +633,9 @@ async def books_library_match(
     }
 
 
+_BOOK_DOWNLOAD_LOCK = asyncio.Lock()
+
+
 @router.post("/download")
 async def books_download(req: Request, claims=Depends(require_auth)):
     try:
@@ -633,39 +655,51 @@ async def books_download(req: Request, claims=Depends(require_auth)):
     settings = get_settings()
     dest_dir = settings.final_books_dir
     dest_dir.mkdir(parents=True, exist_ok=True)
-    dest = _allocate_dest(dest_dir, filename)
+    from hashlib import sha256
 
-    try:
-        if source == "oceanofpdf":
-            size, _ = await oceanofpdf.download_to(url_raw, extension, dest, _MAX_BOOK_BYTES)
+    parsed = urlparse(url_raw)
+    edition = sha256(f"{source}:{parsed.hostname}{parsed.path.rstrip('/')}:{extension}".encode()).hexdigest()
+    async with _BOOK_DOWNLOAD_LOCK:
+        dest = book_activity.exact_asset(edition, dest_dir)
+        reused = dest is not None
+        if reused:
+            size = dest.stat().st_size
         else:
-            size, _ = await gutenberg.download_to(url_raw, dest, _MAX_BOOK_BYTES)
-    except Exception as e:
-        try:
-            dest.with_suffix(dest.suffix + ".part").unlink(missing_ok=True)
-        except Exception:
-            pass
-        if isinstance(e, oceanofpdf.DownloadError):
-            logger.warning("Book download failed source=%s reason=%s", source, e.code)
-            return JSONResponse(
-                {"detail": str(e), "code": e.code, "retry_after": e.retry_after},
-                status_code=e.status_code,
-                headers={"Retry-After": str(e.retry_after)} if e.retry_after else {},
-            )
-        logger.warning("Book download failed source=%s error_type=%s", source, type(e).__name__)
-        raise HTTPException(status_code=502, detail=f"{('OceanofPDF' if source == 'oceanofpdf' else 'Project Gutenberg')} download failed")
+            dest = _allocate_dest(dest_dir, filename)
 
-    try:
-        _validate_downloaded_book(dest)
-    except Exception as e:
-        dest.unlink(missing_ok=True)
-        logger.warning("Rejected unreadable book source=%s title=%s: %s", source, title, e)
-        raise HTTPException(status_code=502, detail=f"Downloaded file is not readable: {e}")
+            try:
+                if source == "oceanofpdf":
+                    size, _ = await oceanofpdf.download_to(url_raw, extension, dest, _MAX_BOOK_BYTES)
+                else:
+                    size, _ = await gutenberg.download_to(url_raw, dest, _MAX_BOOK_BYTES)
+            except Exception as e:
+                try:
+                    dest.with_suffix(dest.suffix + ".part").unlink(missing_ok=True)
+                except Exception:
+                    pass
+                if isinstance(e, oceanofpdf.DownloadError):
+                    logger.warning("Book download failed source=%s reason=%s", source, e.code)
+                    return JSONResponse(
+                        {"detail": str(e), "code": e.code, "retry_after": e.retry_after},
+                        status_code=e.status_code,
+                        headers={"Retry-After": str(e.retry_after)} if e.retry_after else {},
+                    )
+                logger.warning("Book download failed source=%s error_type=%s", source, type(e).__name__)
+                raise HTTPException(status_code=502, detail=f"{('OceanofPDF' if source == 'oceanofpdf' else 'Project Gutenberg')} download failed")
 
-    try:
-        dest.chmod(0o644)
-    except Exception:
-        pass
+            try:
+                _validate_downloaded_book(dest)
+            except Exception as e:
+                dest.unlink(missing_ok=True)
+                logger.warning("Rejected unreadable book source=%s title=%s: %s", source, title, e)
+                raise HTTPException(status_code=502, detail=f"Downloaded file is not readable: {e}")
+
+            try:
+                dest.chmod(0o644)
+            except Exception:
+                pass
+
+            book_activity.remember_asset(edition, dest)
 
     book_activity.record(
         dest.name, title, "library_download",
@@ -689,6 +723,7 @@ async def books_download(req: Request, claims=Depends(require_auth)):
         logger.info("Cover not ready for %s yet: %s", dest.name, e)
     return JSONResponse({
         "success": True,
+        "reused": reused,
         "path": str(dest),
         "library_rel": dest.name,
         "filename": dest.name,
@@ -790,6 +825,8 @@ async def books_upload(
     logger.info("Uploaded %s %s (%d bytes) by %s", kind, dest, written, claims.get("sub"))
     if kind == "audiobook":
         rel = str(dest.relative_to(settings.final_audiobooks_dir))
+        from app.services.books import audiobook_access
+        audiobook_access.record([dest], [claims.get("sub") or claims.get("username") or ""])
         return JSONResponse({"success": True, "kind": kind, "rel": rel, "folder": dest.parent.name, "size": written})
 
     title, author = book_covers.guess_identity(dest.name)

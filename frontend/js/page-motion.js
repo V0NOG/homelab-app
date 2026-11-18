@@ -8,116 +8,116 @@
       behind afterwards (a lingering transform would re-anchor fixed
       children). prefers-reduced-motion turns it off.
 
-   2. Warm-up. A tab's data used to load only once the tab was opened, so a
-      first visit could show an empty page for a moment. Now a tab starts
-      loading when the pointer heads for its nav button, and the main media
-      tabs warm one by one once the first page has gone quiet. */
+   2. Warm-up. A sustained hover can load the tab it targets during browser
+      idle time. The other tabs leave the connection free for the active page. */
 (() => {
   'use strict';
 
   const reduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
-  const EASE = 'cubic-bezier(.22, 1, .36, 1)';
-  const PAGE_MS = 420;
-  const SECTION_MS = 300;
-
+  const desktop = window.matchMedia('(min-width: 761px)');
+  const EASE = 'cubic-bezier(.22, .8, .25, 1)';
   const visible = el => el.getClientRects().length > 0;
-  const pinned = el => {
-    const pos = getComputedStyle(el).position;
-    return pos === 'fixed' || pos === 'sticky';
-  };
+  const CHROME = 'aside[class*="Side"], .gsTopBar, header[class*="Top"], .utilityDesktopV2Top, [role="dialog"], .pmPlayer, .miniPlayer';
+  const motions = new WeakMap();
 
-  // Pinned elements inside `root`, found in one pass.
-  // Known page chrome counts as pinned even before its own x-show has run.
-  const CHROME = '.gsTopBar, header[class*="Top"], [class*="MobileV2Nav"], .pmMobileNav';
-  function pinnedWithin(root) {
-    const found = new Set(root.querySelectorAll(CHROME));
-    for (const el of root.querySelectorAll('*')) {
-      if (!found.has(el) && pinned(el) && visible(el)) found.add(el);
-    }
-    return [...found];
-  }
-
-  // The largest set of subtrees under `root` that can move without moving a
-  // pinned element: descend only into children that contain one.
-  function movableParts(root, pins, depth = 0, minDepth = 0) {
-    if (!pins.length && depth >= minDepth) return [root];
-    if (depth > 4) return [];
+  function movableParts(root, depth = 0) {
+    if (depth > 3) return [];
     const parts = [];
     for (const child of root.children) {
-      if (!visible(child) || pins.includes(child)) continue;
-      const inside = pins.filter(pin => child.contains(pin));
-      if (!inside.length && depth + 1 >= minDepth) parts.push(child);
-      else parts.push(...movableParts(child, inside, depth + 1, minDepth));
+      if (child.matches(CHROME) || !visible(child)) continue;
+      // Descend only past known chrome. No computed-style sweep through
+      // thousands of posters, rows and badges on a single tab switch.
+      if (child.querySelector(CHROME)) parts.push(...movableParts(child, depth + 1));
+      else parts.push(child);
     }
     return parts;
   }
 
-  function play(el, { rise, duration, scale = 1, delay = 0 }) {
+  function play(el, rise, duration) {
     if (typeof el.animate !== 'function') return;
-    try {
-      el.getAnimations?.().forEach(anim => { if (anim.id === 'pm-enter') anim.cancel(); });
-      const anim = el.animate([
-        { opacity: 0, transform: `translate3d(0, ${rise}px, 0) scale(${scale})` },
-        { opacity: 1, transform: 'none' },
-      ], { duration, delay, easing: EASE });
-      anim.id = 'pm-enter';
-    } catch (_) {}
+    const box = el.getBoundingClientRect();
+    if (box.bottom <= 0 || box.top >= innerHeight) return;
+    motions.get(el)?.cancel();
+    const anim = el.animate([
+      { opacity: .78, translate: `0 ${rise}px` },
+      { opacity: 1, translate: 'none' },
+    ], { duration, easing: EASE });
+    motions.set(el, anim);
   }
 
   function enterPage(page) {
-    // Never move the page element itself: its fixed bars can appear a frame
-    // after it does, and a transform on it would carry them along.
-    const parts = movableParts(page, pinnedWithin(page), 0, 1).slice(0, 24);
-    parts.forEach((part, index) => play(part, {
-      rise: 14,
-      scale: 0.994,
-      duration: PAGE_MS,
-      // A light stagger reads as one motion rather than a cascade.
-      delay: Math.min(index, 3) * 28,
-    }));
+    movableParts(page).slice(0, 10).forEach(part => play(part, 5, 160));
   }
 
   function enterSection(section) {
-    // Fixed overlays (sheets, pickers, players) are animated by motion.js.
-    if (getComputedStyle(section).position === 'fixed') return;
+    if (section.matches(CHROME) || getComputedStyle(section).position === 'fixed') return;
     const rect = section.getBoundingClientRect();
-    // Skip small toggles (chips, badges, spinners) and anything off screen.
-    if (rect.height < 120 || rect.width < 200 || rect.bottom < 0 || rect.top > innerHeight) return;
-    const parts = movableParts(section, pinnedWithin(section)).slice(0, 12);
-    parts.forEach(part => play(part, { rise: 8, duration: SECTION_MS }));
+    if (rect.height < 120 || rect.width < 200 || rect.bottom <= 0 || rect.top >= innerHeight) return;
+    const parts = section.querySelector(CHROME) ? movableParts(section) : [section];
+    parts.slice(0, 8).forEach(part => play(part, 4, 150));
   }
 
   const hiddenBefore = record => /display:\s*none/.test(record.oldValue || '');
   const shownNow = el => el.style.display !== 'none' && visible(el);
 
+  let pendingPage = null;
+  let activePage = null, pageObserver = null;
+  const motionAllowed = () => desktop.matches && !reduce.matches && !document.hidden &&
+    !document.documentElement.classList.contains('gs-sidebar-transition');
+
+  function enterTab(tab) {
+    if (!desktop.matches) {
+      pageObserver?.disconnect();
+      activePage = null;
+      return;
+    }
+    if (!tab) return;
+    const page = [...document.querySelectorAll('.app-main > .wrap[x-show]')]
+      .find(el => el.getAttribute('x-show').includes(`'${tab}'`));
+    if (!page) return;
+    if (activePage !== page) {
+      pageObserver?.disconnect();
+      pageObserver = watch(page);
+      activePage = page;
+    }
+    if (!motionAllowed()) return;
+    pendingPage = page;
+    let frames = 0;
+    const next = () => {
+      if (pendingPage !== page) return;
+      if (!shownNow(page) && frames++ < 4) { requestAnimationFrame(next); return; }
+      pendingPage = null;
+      if (motionAllowed() && shownNow(page)) enterPage(page);
+    };
+    requestAnimationFrame(next);
+  }
+
   function watch(root) {
+    const pending = new Set();
+    let frame = 0;
     const observer = new MutationObserver(records => {
-      if (reduce.matches || document.hidden) return;
-      const pages = new Set();
-      const sections = new Set();
+      if (!motionAllowed()) return;
       for (const record of records) {
         const el = record.target;
-        if (!(el instanceof HTMLElement) || !hiddenBefore(record) || !shownNow(el)) continue;
-        if (el.classList.contains('wrap') && el.parentElement?.classList.contains('app-main')) pages.add(el);
-        else if (!el.closest('.app-main')) continue;
-        else if (/^(SECTION|MAIN|ARTICLE|DIV)$/.test(el.tagName) && !el.closest('[role="dialog"]')) sections.add(el);
+        if (!/^(SECTION|MAIN|ARTICLE|DIV)$/.test(el.tagName) || !hiddenBefore(record) ||
+            (!el.hasAttribute('x-show') && !el.hasAttribute('x-show.important')) || el.style.display === 'none') continue;
+        if (el !== root && !pendingPage?.contains(el) && !el.closest('[role="dialog"]')) pending.add(el);
       }
-      if (!pages.size && !sections.size) return;
-      // Run straight away (still before the next paint) so the content never
-      // flashes in at full opacity first. Mutation observers fire after
-      // Alpine's batch of x-show changes, so the pinned bars are laid out.
-      pages.forEach(enterPage);
-      sections.forEach(section => {
-        // A section inside a page that is entering already moves with it.
-        for (const page of pages) if (page.contains(section)) return;
-        // Nested sections that appear together: animate the outermost only.
-        for (const other of sections) if (other !== section && other.contains(section)) return;
-        enterSection(section);
+      if (frame || !pending.size) return;
+      // Batch visibility reads once per frame, outside Alpine's style changes.
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const shown = [...pending].filter(el => el.isConnected && shownNow(el));
+        pending.clear();
+        if (root !== activePage || !motionAllowed()) return;
+        for (const el of shown) {
+          if (shown.some(other => other !== el && other.contains(el))) continue;
+          enterSection(el);
+        }
       });
     });
-    // .app-main sits inside an x-if that renders after sign-in, so watch
-    // the body and filter.
     observer.observe(root, { subtree: true, attributes: true, attributeFilter: ['style'], attributeOldValue: true });
+    return observer;
   }
 
   /* ---- Warm-up ------------------------------------------------------- */
@@ -126,7 +126,7 @@
   function warm(tab) {
     if (!tab || warmed.has(tab)) return;
     const app = window.Alpine?.store?.('app');
-    if (!app?.authed || !app.allowedTabs?.includes?.(tab) || app.activeTab === tab) return;
+    if (!app?.authed || app.offlineMode || !app.allowedTabs?.includes?.(tab) || app.activeTab === tab) return;
     warmed.add(tab);
     window.dispatchEvent(new CustomEvent('pimedia:warm-tab', { detail: tab }));
   }
@@ -140,44 +140,28 @@
     return (handler.match(TAB_IN_CLICK) || [])[1] || '';
   }
 
-  let hoverTimer = 0;
+  let hoverTimer = 0, hoverGeneration = 0;
   document.addEventListener('pointerover', event => {
+    if (event.pointerType === 'touch' || !desktop.matches) return;
     clearTimeout(hoverTimer);
     const tab = tabFor(event.target);
-    // A short pause filters out a pointer that only passes over the sidebar.
-    if (tab) hoverTimer = setTimeout(() => warm(tab), 90);
+    const generation = ++hoverGeneration;
+    if (!tab || navigator.connection?.saveData) return;
+    hoverTimer = setTimeout(() => {
+      const idle = window.requestIdleCallback || (fn => setTimeout(fn, 0));
+      idle(() => { if (generation === hoverGeneration) warm(tab); });
+    }, 160);
   }, { passive: true });
-  document.addEventListener('touchstart', event => warm(tabFor(event.target)), { passive: true });
-  document.addEventListener('focusin', event => warm(tabFor(event.target)));
-
-  let idleStarted = false;
-  function idleWarm() {
-    if (idleStarted) return;
-    idleStarted = true;
-    const conn = navigator.connection || {};
-    if (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || '')) return;
-    const order = ['activity', 'torrent_cinema', 'music_cinema', 'books', 'manga_cinema'];
-    const idle = window.requestIdleCallback || (fn => setTimeout(fn, 200));
-    let i = 0;
-    const next = () => {
-      const app = window.Alpine?.store?.('app');
-      if (!app?.authed || app.offlineMode) return;
-      if (i >= order.length) return;
-      warm(order[i++]);
-      // One tab at a time, well apart, so warm-up never competes with what
-      // the user is doing on the current page.
-      setTimeout(() => idle(next, { timeout: 4000 }), 2500);
-    };
-    setTimeout(() => idle(next, { timeout: 4000 }), 6000);
-  }
 
   // Exposed for tests and the console.
-  window.PiMediaMotion = { enterPage, enterSection, movableParts, pinnedWithin, warm };
+  window.PiMediaMotion = { enterPage, enterSection, movableParts, warm };
 
   function start() {
-    watch(document.body);
-    window.addEventListener('pimedia:auth-ready', idleWarm, { once: true });
-    if (window.Alpine?.store?.('app')?.authed) idleWarm();
+    const current = () => requestAnimationFrame(() => enterTab(window.Alpine?.store?.('app')?.activeTab));
+    window.addEventListener('pimedia:auth-ready', current);
+    desktop.addEventListener('change', current);
+    current();
+    window.addEventListener('app-tab-change', event => enterTab(event.detail));
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });

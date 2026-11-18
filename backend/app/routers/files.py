@@ -99,15 +99,14 @@ def _exact_body_path(body: dict, key: str = "path") -> str:
     return str(value).replace("\\", "/").lstrip("/")
 
 
-def _get_roots(req: Request) -> list:
-    claims = require_auth(req)
-    return fm.allowed_roots(claims)
+def _require_files_access(claims: dict) -> None:
+    if not user_preferences.access_for(claims)["files_access"]:
+        raise HTTPException(status_code=403, detail="My Files access is disabled for this account")
 
 
-def _named_roots(claims: dict) -> dict[str, Path]:
-    """Return named roots the user can access. All users see the shared
-    media folders; only admins see the torrent staging area. Non-admins
-    also get a private my-files root under user_media_root."""
+def _named_roots(claims: dict, *, require_access: bool = True) -> dict[str, Path]:
+    if require_access:
+        _require_files_access(claims)
     s = get_settings()
     include_media_root = user_preferences.can_browse_media_root(
         claims.get("sub") or "unknown",
@@ -124,24 +123,48 @@ def _named_roots(claims: dict) -> dict[str, Path]:
         shared = {"media": s.media_root_dir, **shared}
     if claims.get("role") == "admin":
         return {**shared, "downloads": s.staging_base_dir}
-    username = claims.get("sub") or "unknown"
-    safe = re.sub(r'[^a-zA-Z0-9_\-.]', '_', username)[:64] or "unknown"
-    return {**shared, "my-files": s.user_media_root / safe}
+    if getattr(s, "music_private_root", None):
+        from app.auth.navidrome_store import get_credentials
+        from app.services.music.personal_library import folder_for
+        shared.pop("music", None)
+        credentials = get_credentials(claims.get("jellyfin_id") or "")
+        if credentials and (folder := folder_for(credentials[0])):
+            shared["music"] = folder
+    return {**shared, "my-files": fm.user_root(claims.get("sub") or "unknown")}
+
+
+def _visible_file(claims: dict, target: Path, named: dict[str, Path]) -> bool:
+    if claims.get("role") == "admin":
+        return True
+    s = get_settings()
+    try:
+        resolved = target.resolve()
+    except (OSError, RuntimeError):
+        return False
+    if resolved.is_relative_to(named["my-files"].resolve()):
+        return True
+    if resolved.is_relative_to(s.user_media_root.resolve()):
+        return False
+    private = getattr(s, "music_private_root", None)
+    if private and resolved.is_relative_to(private.resolve()):
+        return "music" in named and resolved.is_relative_to(named["music"].resolve())
+    return True
 
 
 def _selected_roots(claims: dict, root: str = "") -> list[Path]:
     named = _named_roots(claims)
     if root:
         if root not in named:
-            raise HTTPException(status_code=400, detail=f"Unknown folder {root!r}")
+            raise HTTPException(status_code=403, detail="This folder is unavailable")
         return [named[root]]
-    return fm.allowed_roots(claims)
+    return list(named.values())
 
 
 def _writable_roots(claims: dict, root: str = "") -> list[Path]:
     """Roots a caller may change. Admins can change every root they can see;
     everyone else can only change their own my-files folder, so a regular
     account can't delete or overwrite the shared libraries."""
+    _require_files_access(claims)
     if claims.get("role") == "admin":
         return _selected_roots(claims, root)
     if root and root != "my-files":
@@ -159,6 +182,8 @@ def _download_target(claims: dict, path: str, root: str = "") -> Path:
         target = fm.resolve_safe(roots, path)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    if not _visible_file(claims, target, _named_roots(claims)):
+        raise HTTPException(status_code=403, detail="This file is unavailable")
     if not target.exists():
         raise HTTPException(status_code=404, detail="File not found")
     if not target.is_file():
@@ -533,13 +558,21 @@ async def list_roots(req: Request):
 async def list_files(req: Request, path: str = "", root: str = ""):
     claims = require_auth(req)
     named = _named_roots(claims)
-    if root and root in named:
+    if root:
+        if root not in named:
+            raise HTTPException(status_code=403, detail="This folder is unavailable")
         chosen = named[root]
     else:
         chosen = next(iter(named.values()))
         root = next(iter(named.keys()))
     try:
+        target = (chosen / path.replace("\\", "/").lstrip("/")).resolve()
+        if not _visible_file(claims, target, named):
+            raise HTTPException(status_code=403, detail="This folder is unavailable")
+        if root == "my-files" and not path.strip("/"):
+            chosen.mkdir(parents=True, exist_ok=True)
         items = await fm.list_dir(chosen, path)
+        items = [item for item in items if _visible_file(claims, chosen / item["rel"], named)]
         return JSONResponse({
             "path": path or "/",
             "root": root,
@@ -554,10 +587,12 @@ async def list_files(req: Request, path: str = "", root: str = ""):
 
 @router.get("/search")
 async def search_files(req: Request, q: str = "", limit: int = 100):
-    roots = _get_roots(req)
+    claims = require_auth(req)
+    named = _named_roots(claims)
     if not q.strip():
         raise HTTPException(status_code=400, detail="q is required")
-    results = fm.search(roots, q.strip(), max_results=min(limit, 200))
+    results = await asyncio.to_thread(fm.search, list(named.values()), q.strip(), max_results=min(limit, 200),
+                                      include=lambda path: _visible_file(claims, path, named))
     return JSONResponse({"results": results, "total": len(results)})
 
 
@@ -576,6 +611,7 @@ async def create_download_link(req: Request):
     payload = {
         "sub": claims.get("sub") or "unknown",
         "role": claims.get("role") or "",
+        "jellyfin_id": claims.get("jellyfin_id") or "",
         "path": path,
         "root": root,
         "exp": time.time() + 600,
@@ -594,6 +630,16 @@ async def create_download_link(req: Request):
     })
 
 
+async def _browser_target(claims: dict, path: str, root: str, watch_id: str = "") -> Path:
+    if watch_id:
+        from app.routers.watch import _watch_offline_file
+        _, (actual_root, actual_path, target) = await _watch_offline_file(watch_id, claims)
+        if (root, path) != (actual_root, actual_path):
+            raise HTTPException(status_code=404, detail="The video path has changed")
+        return target
+    return _download_target(claims, path, root)
+
+
 @router.post("/browser-video-link")
 async def create_browser_video_link(req: Request):
     claims = require_auth(req)
@@ -605,7 +651,8 @@ async def create_browser_video_link(req: Request):
         raise HTTPException(status_code=400, detail="Invalid JSON body")
     path = _exact_body_path(body)
     root = str((body or {}).get("root") or "").strip()
-    target = _download_target(claims, path, root)
+    watch_id = str(body.get("watch_id") or "")
+    target = await _browser_target(claims, path, root, watch_id)
     if not (mimetypes.guess_type(target.name)[0] or "").startswith("video/") and target.suffix.lower() not in {".mkv", ".avi", ".wmv", ".mp4", ".m4v", ".mov", ".webm", ".ts", ".m2ts"}:
         raise HTTPException(status_code=400, detail="Path is not a supported video file")
     probe = await _probe_browser_video(target)
@@ -614,9 +661,11 @@ async def create_browser_video_link(req: Request):
     payload = {
         "sub": claims.get("sub") or "unknown",
         "role": claims.get("role") or "",
+        "jellyfin_id": claims.get("jellyfin_id") or "",
         "path": path,
         "root": root,
         "browser_video": True,
+        "watch_id": watch_id,
         "browser_video_direct": direct,
         "exp": time.time() + 21600,
     }
@@ -648,19 +697,23 @@ async def browser_video_status(req: Request):
         raise HTTPException(status_code=400, detail="Invalid JSON body")
     path = _exact_body_path(body)
     root = str((body or {}).get("root") or "").strip()
-    target = _download_target(claims, path, root)
+    watch_id = str(body.get("watch_id") or "")
+    target = await _browser_target(claims, path, root, watch_id)
     return JSONResponse(_browser_video_status(target))
 
 
 @router.get("/browser-video-active")
 async def browser_video_active(req: Request):
-    require_auth(req)
+    claims = require_auth(req)
+    named = _named_roots(claims)
     items = []
     for key, entry in list(_browser_video_active.items()):
         proc = entry.get("process")
         target = entry.get("target")
         if not proc or proc.returncode is not None or not isinstance(target, Path):
             _browser_video_active.pop(key, None)
+            continue
+        if not any(target.is_relative_to(root.resolve()) for root in named.values()) or not _visible_file(claims, target, named):
             continue
         status = _browser_video_status(target)
         items.append({
@@ -684,7 +737,8 @@ async def browser_video_cancel(req: Request):
         raise HTTPException(status_code=400, detail="Invalid JSON body")
     path = _exact_body_path(body)
     root = str((body or {}).get("root") or "").strip()
-    target = _download_target(claims, path, root)
+    watch_id = str(body.get("watch_id") or "")
+    target = await _browser_target(claims, path, root, watch_id)
     out = _browser_video_cache_path(target)
     key = str(out)
     entry = _browser_video_active.get(key)
@@ -712,8 +766,10 @@ async def browser_video_token_named(token: str, filename: str = ""):
     claims = {
         "sub": payload.get("sub") or "unknown",
         "role": payload.get("role") or "",
+        "jellyfin_id": payload.get("jellyfin_id") or "",
     }
-    target = _download_target(claims, str(payload.get("path") or ""), str(payload.get("root") or ""))
+    target = await _browser_target(claims, str(payload.get("path") or ""), str(payload.get("root") or ""),
+                                   str(payload.get("watch_id") or ""))
     if payload.get("browser_video_direct"):
         media_type = mimetypes.guess_type(target.name)[0] or "video/mp4"
         return FileResponse(
@@ -752,6 +808,7 @@ async def _download_file_page(token: str):
     claims = {
         "sub": payload.get("sub") or "unknown",
         "role": payload.get("role") or "",
+        "jellyfin_id": payload.get("jellyfin_id") or "",
     }
     target = _download_target(claims, str(payload.get("path") or ""), str(payload.get("root") or ""))
     filename_url = _urlquote(target.name, safe='')
@@ -823,6 +880,7 @@ async def open_file_token_named(token: str, filename: str = ""):
     claims = {
         "sub": payload.get("sub") or "unknown",
         "role": payload.get("role") or "",
+        "jellyfin_id": payload.get("jellyfin_id") or "",
     }
     target = _download_target(claims, str(payload.get("path") or ""), str(payload.get("root") or ""))
     return _file_response(target, disposition="inline")
@@ -834,6 +892,7 @@ async def download_file_token(token: str):
     claims = {
         "sub": payload.get("sub") or "unknown",
         "role": payload.get("role") or "",
+        "jellyfin_id": payload.get("jellyfin_id") or "",
     }
     return _download_response(claims, str(payload.get("path") or ""), str(payload.get("root") or ""))
 
@@ -866,6 +925,8 @@ async def upload_file(req: Request, path: str = Form(""), file: UploadFile = Fil
         raise HTTPException(status_code=400, detail=str(e))
 
     dest = target_dir / safe_name
+    if dest.is_symlink():
+        raise HTTPException(status_code=400, detail="Cannot upload over a symbolic link")
 
     settings = get_settings()
     du = shutil.disk_usage(str(target_dir))

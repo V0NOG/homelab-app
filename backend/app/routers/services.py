@@ -27,10 +27,10 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from app.auth.deps import require_admin, require_auth
 from app.auth.jwt import verify_token
-from app.auth.navidrome_store import credentials_for_user
 from app.config import get_settings
 from app.services.media import audiobookshelf as abs
 from app.services.media import jellyfin as jf
+from app.auth.navidrome_store import credentials_for_user
 from app.services.media import navidrome as nav
 
 router = APIRouter()
@@ -621,35 +621,16 @@ async def jellyfin_library_status(_: None = Depends(require_auth)):
 @router.get("/api/v1/navidrome/recently-added")
 async def navidrome_recently_added(req: Request):
     claims = require_auth(req)
-    user, password = _navidrome_user_password(claims)
+    user, password = await nav.viewer_credentials(claims)
     items = await nav.recently_added(user=user, password=password)
     return JSONResponse({"items": items})
 
 
-def _navidrome_user_password(claims: dict) -> tuple[str | None, str | None]:
-    # Prefer the caller's linked Navidrome credentials so library and artwork
-    # match what they see in Navidrome itself; fall back to service creds.
-    jellyfin_id = claims.get("jellyfin_id") or ""
-    user, password = None, None
-    if jellyfin_id:
-        from app.auth.navidrome_store import get_credentials
-        creds = get_credentials(jellyfin_id)
-        if creds:
-            user, password = creds
+async def _require_navidrome_identity(claims: dict) -> tuple[str, str]:
+    user, password = await nav.viewer_credentials(claims)
+    if not user or not password:
+        raise HTTPException(status_code=409, detail="Link your personal Navidrome library before managing playlists")
     return user, password
-
-
-def _require_navidrome_identity(claims: dict) -> tuple[str, str]:
-    """Require the caller's own linked Navidrome account for playlist work."""
-    jellyfin_id = str(claims.get("jellyfin_id") or "").strip()
-    if not jellyfin_id:
-        raise HTTPException(status_code=409, detail="Link a Navidrome account before managing playlists")
-    from app.auth.navidrome_store import get_credentials
-    credentials = get_credentials(jellyfin_id)
-    if not credentials:
-        raise HTTPException(status_code=409, detail="Link your Navidrome account before managing playlists")
-    user, password = credentials
-    return str(user).strip(), str(password)
 
 
 def _playlist_for_viewer(item: dict, viewer: str) -> dict | None:
@@ -678,11 +659,103 @@ async def _owned_playlist_or_error(playlist_id: str, user: str, password: str) -
     return item
 
 
+async def _public_playlist_access(item: dict, viewer: str, password: str) -> tuple[dict, tuple[str, str]] | None:
+    if not item or not item.get("public"):
+        return None
+    owner = str(item.get("owner") or "")
+    if owner.casefold() != viewer.casefold():
+        credentials = await asyncio.to_thread(credentials_for_user, owner)
+        if credentials:
+            # Navidrome filters tracks by library. The sharing user's own account
+            # supplies the full list, including only tracks they can access.
+            shared = await nav.playlist_detail(item["id"], user=credentials[0], password=credentials[1])
+            if not shared or not shared.get("public") or str(shared.get("owner") or "").casefold() != owner.casefold():
+                return None
+            return shared, credentials
+    return item, (viewer, password)
+
+
+async def _playlist_tracks_for_viewer(item: dict, viewer: str, password: str) -> dict | None:
+    row = _playlist_for_viewer(item, viewer)
+    if not row or row["is_owner"]:
+        return row
+    shared = await _public_playlist_access(row, viewer, password)
+    if not shared:
+        return None
+    row = _playlist_for_viewer(shared[0], viewer)
+    row["sharedPlaylistId"] = row["id"]
+    row["tracks"] = [
+        {**track, "path": "", "starred": "", "played": "", "playCount": 0,
+         "libraryStatus": "shared", "sharedPlaylistId": row["id"]}
+        for track in row.get("tracks", [])
+    ]
+    return row
+
+
+async def _require_public_playlist_track(claims: dict, playlist_id: str, field: str, value: str) -> tuple[str, str]:
+    user, password = await _require_navidrome_identity(claims)
+    item = await nav.playlist_detail(playlist_id, user=user, password=password)
+    shared = await _public_playlist_access(item, user, password)
+    if not shared or not any(track.get(field) == value for track in shared[0].get("tracks", [])):
+        raise HTTPException(status_code=404, detail="Media is unavailable in this public playlist")
+    return shared[1]
+
+
 @router.get("/api/v1/navidrome/songs")
 async def navidrome_songs(req: Request, limit: int = 1000, refresh: bool = False):
     claims = require_auth(req)
-    user, password = _navidrome_user_password(claims)
+    user, password = await nav.viewer_credentials(claims)
     return JSONResponse(await nav.songs(limit=limit, refresh=refresh, user=user, password=password))
+
+
+@router.get("/api/v1/navidrome/search")
+async def navidrome_search(req: Request, q: str = Query(..., max_length=280)):
+    claims = require_auth(req)
+    user, password = await nav.viewer_credentials(claims)
+    query = q.strip()
+    if not query:
+        return {"items": []}
+    tracks = await nav.search_tracks(query, song_count=30, user=user, password=password)
+    return {"items": [nav._song_public(song) for song in tracks if isinstance(song, dict)]}
+
+
+@router.post("/api/v1/navidrome/offline/check")
+async def navidrome_offline_check(req: Request):
+    claims = require_auth(req)
+    user, password = await nav.viewer_credentials(claims)
+    body = await req.json()
+    ids = body.get("ids") if isinstance(body, dict) else None
+    if not isinstance(ids, list) or len(ids) > 100 or any(not isinstance(i, str) or not 1 <= len(i) <= 128 for i in ids):
+        raise HTTPException(400, "Provide at most 100 song IDs")
+    scan = await nav._get('/rest/getScanStatus.view', user=user, password=password)
+    if scan.get('status') != 'ok' or scan.get('scanStatus', {}).get('scanning'):
+        return {"deferred": True, "items": [], "missing": []}
+    gate = asyncio.Semaphore(6)
+    async def check(ident):
+        async with gate:
+            value = await nav._get('/rest/getSong.view', {'id': ident}, user=user, password=password)
+            if value.get('status') == 'ok' and value.get('song', {}).get('id') == ident:
+                return nav._song_public(value['song']), None
+            # Connection/auth errors must never delete offline downloads.
+            if str((value.get('error') or {}).get('code')) == '70':
+                return None, ident
+            return None, None
+    rows = await asyncio.gather(*(check(ident) for ident in dict.fromkeys(ids)))
+    missing = [ident for _, ident in rows if ident]
+    replacements = []
+    if missing and get_settings().music_private_root:
+        from app.services.music.personal_accounts import migrated_song_ids
+        try:
+            for previous, replacement in (await migrated_song_ids(user, missing)).items():
+                item, _ = await check(replacement)
+                if item:
+                    replacements.append({'previousId': previous, 'item': item})
+                    missing.remove(previous)
+        except Exception:
+            # A failed migration lookup is not proof that the saved song was
+            # deleted. Keep it until the next successful reconciliation.
+            missing = []
+    return {"items": [item for item, _ in rows if item], "missing": missing, "replacements": replacements}
 
 
 @router.get("/api/v1/navidrome/similar/{song_id}")
@@ -694,7 +767,7 @@ async def navidrome_similar(req: Request, song_id: str, limit: int = 20, exclude
     offline copy or a recommendation preview); title/artist then pick the seed.
     """
     claims = require_auth(req)
-    user, password = _navidrome_user_password(claims)
+    user, password = await nav.viewer_credentials(claims)
     from app.services.music import autoplay
     skip = {part.strip() for part in exclude.split(",") if part.strip()}
     return JSONResponse(await autoplay.similar_songs("" if song_id == "_" else song_id, limit=limit, exclude=skip,
@@ -705,8 +778,15 @@ async def navidrome_similar(req: Request, song_id: str, limit: int = 20, exclude
 @router.get("/api/v1/navidrome/playlists")
 async def navidrome_playlists(req: Request):
     claims = require_auth(req)
-    user, password = _require_navidrome_identity(claims)
-    items = [row for item in await nav.playlists(user=user, password=password) if (row := _playlist_for_viewer(item, user))]
+    user, password = await _require_navidrome_identity(claims)
+    semaphore = asyncio.Semaphore(6)
+
+    async def visible(item):
+        async with semaphore:
+            return await _playlist_tracks_for_viewer(item, user, password)
+
+    playlists = await nav.playlists(user=user, password=password)
+    items = [row for row in await asyncio.gather(*(visible(item) for item in playlists)) if row]
     items.sort(key=lambda item: (not item["is_owner"], str(item.get("name") or "").casefold()))
     return JSONResponse({"items": items, "viewer": user})
 
@@ -714,7 +794,7 @@ async def navidrome_playlists(req: Request):
 @router.get("/api/v1/navidrome/playlists/summary")
 async def navidrome_playlist_summary(req: Request):
     claims = require_auth(req)
-    user, password = _require_navidrome_identity(claims)
+    user, password = await _require_navidrome_identity(claims)
     items = [row for item in await nav.playlist_summaries(user=user, password=password) if (row := _playlist_for_viewer(item, user))]
     items.sort(key=lambda item: (not item["is_owner"], str(item.get("name") or "").casefold()))
     return JSONResponse({"items": items, "count": len(items), "viewer": user})
@@ -723,12 +803,50 @@ async def navidrome_playlist_summary(req: Request):
 @router.get("/api/v1/navidrome/playlists/{playlist_id}")
 async def navidrome_playlist_detail(req: Request, playlist_id: str):
     claims = require_auth(req)
-    user, password = _require_navidrome_identity(claims)
+    user, password = await _require_navidrome_identity(claims)
     item = await nav.playlist_detail(playlist_id, user=user, password=password)
-    item = _playlist_for_viewer(item, user) if item else None
+    item = await _playlist_tracks_for_viewer(item, user, password) if item else None
     if not item:
         raise HTTPException(status_code=404, detail="Playlist not found")
     return JSONResponse({"item": item, "viewer": user})
+
+
+@router.post("/api/v1/navidrome/playlists/{playlist_id}/save-to-library")
+async def navidrome_playlist_save_to_library(req: Request, playlist_id: str):
+    claims = require_auth(req)
+    user, password = await _require_navidrome_identity(claims)
+    item = await nav.playlist_detail(playlist_id, user=user, password=password)
+    shared = await _public_playlist_access(item, user, password)
+    if not shared or str(shared[0].get("owner") or "").casefold() == user.casefold():
+        raise HTTPException(status_code=404, detail="Public shared playlist not found")
+    if str(shared[1][0]).casefold() != str(shared[0].get("owner") or "").casefold():
+        raise HTTPException(status_code=409, detail="The playlist owner's music account is unavailable")
+    from app.services.music import personal_library
+    if not personal_library.enabled():
+        raise HTTPException(status_code=409, detail="Personal music libraries are unavailable")
+    try:
+        result = await asyncio.to_thread(personal_library.link_shared_tracks, shared[0]["owner"], user, shared[0].get("tracks") or [])
+    except (ValueError, OSError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    result["scanQueued"] = await nav.start_scan() if result["linked"] else False
+    return JSONResponse(result)
+
+
+@router.post("/api/v1/navidrome/tracks/{song_id}/favorite")
+async def navidrome_track_favorite(req: Request, song_id: str):
+    claims = require_auth(req)
+    user, password = await _require_navidrome_identity(claims)
+    body = await req.json()
+    if not isinstance(body, dict) or not isinstance(body.get("favorite"), bool):
+        raise HTTPException(status_code=400, detail="favorite must be a boolean")
+    song = await nav._get("/rest/getSong.view", {"id": song_id}, user=user, password=password)
+    if song.get("status") != "ok" or str((song.get("song") or {}).get("id")) != song_id:
+        raise HTTPException(status_code=404, detail="Song unavailable in your library")
+    if not await nav.set_song_starred(song_id, body["favorite"], user=user, password=password):
+        raise HTTPException(status_code=502, detail="Could not update favorite")
+    from app.services.music import recommendations as music_recommendations
+    music_recommendations.invalidate_user_recommendations(music_recommendations.user_key_from_claims(claims))
+    return JSONResponse({"ok": True, "id": song_id, "favorite": body["favorite"]})
 
 
 @router.post("/api/v1/navidrome/playlists")
@@ -741,7 +859,7 @@ async def navidrome_playlist_create(req: Request):
     name = str((body or {}).get("name") or "").strip()
     if not name:
         raise HTTPException(status_code=400, detail="Playlist name is required")
-    user, password = _require_navidrome_identity(claims)
+    user, password = await _require_navidrome_identity(claims)
     playlist_id = await nav.create_playlist(name, user=user, password=password)
     if not playlist_id:
         raise HTTPException(status_code=502, detail="Could not create playlist")
@@ -767,7 +885,7 @@ async def navidrome_playlist_update(req: Request, playlist_id: str):
         raise HTTPException(status_code=400, detail="remove_indexes must be a list")
     if public is not None and not isinstance(public, bool):
         raise HTTPException(status_code=400, detail="public must be a boolean")
-    user, password = _require_navidrome_identity(claims)
+    user, password = await _require_navidrome_identity(claims)
     await _owned_playlist_or_error(playlist_id, user, password)
     ok = await nav.update_playlist(
         playlist_id,
@@ -789,7 +907,7 @@ async def navidrome_playlist_update(req: Request, playlist_id: str):
 @router.delete("/api/v1/navidrome/playlists/{playlist_id}")
 async def navidrome_playlist_delete(req: Request, playlist_id: str):
     claims = require_auth(req)
-    user, password = _require_navidrome_identity(claims)
+    user, password = await _require_navidrome_identity(claims)
     await _owned_playlist_or_error(playlist_id, user, password)
     ok = await nav.delete_playlist(playlist_id, user=user, password=password)
     if not ok:
@@ -800,7 +918,7 @@ async def navidrome_playlist_delete(req: Request, playlist_id: str):
 @router.get("/api/v1/navidrome/albums/{album_id}")
 async def navidrome_album_detail(req: Request, album_id: str):
     claims = require_auth(req)
-    user, password = _navidrome_user_password(claims)
+    user, password = await nav.viewer_credentials(claims)
     try:
         item = await nav.album_detail(album_id, user=user, password=password)
     except nav.NavidromeUnavailable:
@@ -825,7 +943,7 @@ async def navidrome_cover_hd(req: Request, artist: str = "", title: str = "", al
     if not result and size == "small" and hires_art.is_pending(artist, title, album):
         return Response(status_code=202, headers={"Cache-Control": "no-store", "Retry-After": "2", "X-PiMedia-Art-Pending": "1"})
     if not result and id:
-        user, password = _navidrome_user_password(claims)
+        user, password = await nav.viewer_credentials(claims)
         resp = await nav._get_raw("/rest/getCoverArt.view", {"id": id}, user=user, password=password, timeout=8.0)
         if resp is not None and resp.headers.get("content-type", "").startswith("image/") and resp.content:
             result = (resp.content, resp.headers.get("content-type", "image/jpeg").split(";")[0])
@@ -842,9 +960,16 @@ _COVER_LOOKUP_WAIT = 1.0
 
 
 @router.get("/api/v1/navidrome/cover/{cover_id:path}")
-async def navidrome_cover(req: Request, cover_id: str):
+async def navidrome_cover(req: Request, cover_id: str, playlist: str = ""):
     claims = _require_image_auth(req)
-    user, password = _navidrome_user_password(claims)
+    if playlist:
+        user, password = await _require_public_playlist_track(claims, playlist, "coverArt", cover_id)
+        art = await nav.cover_art(cover_id, user=user, password=password)
+        if not art:
+            raise HTTPException(status_code=404, detail="Cover art not found")
+        data, content_type = art
+        return Response(content=data, media_type=content_type, headers={"Cache-Control": "no-store"})
+    user, password = await nav.viewer_credentials(claims)
     from app.services.music import hires_art
     result = None
     pending = False
@@ -873,9 +998,12 @@ async def navidrome_cover(req: Request, cover_id: str):
 
 
 @router.get("/api/v1/navidrome/tracks/{track_id}/stream")
-async def navidrome_track_stream(req: Request, track_id: str):
+async def navidrome_track_stream(req: Request, track_id: str, playlist: str = ""):
     claims = _require_preview_auth(req)
-    user, password = _navidrome_user_password(claims)
+    if playlist:
+        user, password = await _require_public_playlist_track(claims, playlist, "id", track_id)
+    else:
+        user, password = await nav.viewer_credentials(claims)
     result = await nav.open_track_stream(
         track_id,
         range_header=req.headers.get("range") or "",
@@ -888,7 +1016,7 @@ async def navidrome_track_stream(req: Request, track_id: str):
     content_type = (upstream.headers.get("content-type") or "audio/mpeg").split(";", 1)[0]
     headers = {
         "Accept-Ranges": upstream.headers.get("accept-ranges") or "bytes",
-        "Cache-Control": "private, max-age=60",
+        "Cache-Control": "no-store" if playlist else "private, max-age=60",
     }
     for name in ("content-length", "content-range", "etag", "last-modified"):
         value = upstream.headers.get(name)
@@ -913,8 +1041,11 @@ async def navidrome_track_stream(req: Request, track_id: str):
 
 @router.get("/api/v1/navidrome/now-playing")
 async def navidrome_now_playing(req: Request):
-    require_auth(req)
-    items = await nav.now_playing()
+    claims = require_auth(req)
+    user, _ = await nav.viewer_credentials(claims)
+    items = await nav.now_playing() if user != "" else []
+    if user is not None:
+        items = [item for item in items if str(item.get("username") or "").casefold() == user.casefold()]
     return JSONResponse({"items": items})
 
 
@@ -963,51 +1094,31 @@ async def books_recently_added(req: Request):
 
 @router.get("/api/v1/audiobooks/recently-added")
 async def audiobooks_recently_added(req: Request):
-    require_auth(req)
-    import asyncio
-    from app.services.media import library_scan
-    settings = get_settings()
-    items = await asyncio.to_thread(library_scan.recent_audiobooks, settings.final_audiobooks_dir, 24)
-    return JSONResponse({"items": items})
+    return await _audiobook_items(req, 24)
 
 
 @router.get("/api/v1/audiobooks/library")
 async def audiobooks_library(req: Request):
-    require_auth(req)
+    return await _audiobook_items(req, 240)
+
+
+async def _audiobook_items(req: Request, limit: int):
+    from app.services.books import audiobook_access
     from app.services.media import library_scan
-    settings = get_settings()
-    items = await asyncio.to_thread(library_scan.audiobook_library, settings.final_audiobooks_dir, 240)
+
+    claims = require_auth(req)
+    root = get_settings().final_audiobooks_dir
+    paths = audiobook_access.visible_paths(claims)
+    items = await asyncio.to_thread(library_scan.audiobook_library, root, limit, paths)
     return JSONResponse({"items": items})
 
 
 @router.get("/api/v1/audiobooks/stream")
 async def audiobook_stream(req: Request, path: str):
-    _require_preview_auth(req)
-    return _stream_audiobook_file(_safe_audiobook_path(path), req.headers.get("range") or "")
+    from app.services.books import audiobook_access
 
-async def _public_playlist_access(item: dict, viewer: str, password: str) -> tuple[dict, tuple[str, str]] | None:
-    if not item or not item.get("public"):
-        return None
-    owner = str(item.get("owner") or "")
-    if owner.casefold() != viewer.casefold():
-        credentials = await asyncio.to_thread(credentials_for_user, owner)
-        if credentials:
-            # Navidrome filters tracks by library. The sharing user's own account
-            # supplies the full list, including only tracks they can access.
-            shared = await nav.playlist_detail(item["id"], user=credentials[0], password=credentials[1])
-            if not shared or not shared.get("public") or str(shared.get("owner") or "").casefold() != owner.casefold():
-                return None
-            return shared, credentials
-    return item, (viewer, password)
-
-
-
-@router.get("/api/v1/navidrome/search")
-async def navidrome_search(req: Request, q: str = Query(..., max_length=280)):
-    claims = require_auth(req)
-    user, password = await nav.viewer_credentials(claims)
-    query = q.strip()
-    if not query:
-        return {"items": []}
-    tracks = await nav.search_tracks(query, song_count=30, user=user, password=password)
-    return {"items": [nav._song_public(song) for song in tracks if isinstance(song, dict)]}
+    claims = _require_preview_auth(req)
+    file = _safe_audiobook_path(path)
+    if not audiobook_access.can_read(file, claims):
+        raise HTTPException(404, "Audiobook track not found")
+    return _stream_audiobook_file(file, req.headers.get("range") or "")

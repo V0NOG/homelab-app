@@ -386,7 +386,10 @@ function queueView() {
       const item = row?.item || {};
       let url = '';
       if (row?.type === 'torrent' && item.id) url = API.downloadCoverUrl({ kind: 'torrent', id: item.id });
-      else if (row?.type === 'music') url = API.downloadCoverUrl({ kind: 'music', title: item.track || item.title || item.requested_name || '', artist: item.artist || '', url: item.url || item.sourceUrl || '' });
+      else if (row?.type === 'music') url = API.downloadCoverUrl({
+        kind: 'music', id: ['DONE', 'IMPORTED'].includes(row.status) ? item.request_id || item.id : '',
+        title: item.track || item.title || item.requested_name || '', artist: item.artist || '', url: item.url || item.sourceUrl || '',
+      });
       else if (row?.type === 'video' && /youtu/i.test(item.url || '')) url = API.downloadCoverUrl({ kind: 'video', url: item.url });
       return url && !this.lkArtBad[url] ? url : '';
     },
@@ -1339,9 +1342,9 @@ function queueView() {
         item,
         title: item.title || item.display_title || item.name || 'Torrent',
         sub: this.torrentSubLine(item) || item.visibility_label || 'Torrent',
-        message: item.auto_move_pending ? 'Checking files and importing into your library' : (item.review_reason || item.health_detail || this.torrentStatusLine(item) || item.status_message || ''),
+        message: status === 'moving' ? 'Moving files into your library' : item.auto_move_pending ? 'Downloaded · preparing library import' : (item.review_reason || item.health_detail || this.torrentStatusLine(item) || item.status_message || ''),
         status: item.status || item.ui_state || '',
-        statusLabel: item.auto_move_pending ? 'Importing' : this.torrentStatusLabel(item),
+        statusLabel: status === 'moving' || item.auto_move_pending ? 'Importing' : this.torrentStatusLabel(item),
         tone: item.health_level || (phase === 'attention' ? 'bad' : ''),
         progress: this.torrentShowProgress(item) ? Number(item.progress || 0) : null,
         truth: this.torrentTruthChips(item),
@@ -1363,7 +1366,7 @@ function queueView() {
         media: 'music',
         phase,
         item,
-        title: item.title || item.requested_name || item.url || 'Music request',
+        title: API.musicSongTitle(item.track || item.title || item.requested_name) || item.url || 'Music request',
         sub: this.musicSubLine(item) || this.musicProviderLabel(item),
         message: item.message || this.musicQualityWarning(item) || this.musicTransferLabel(item) || '',
         status,

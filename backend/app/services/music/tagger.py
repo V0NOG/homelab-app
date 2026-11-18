@@ -12,14 +12,18 @@ import logging
 import re
 import socket
 import unicodedata
+from dataclasses import replace
 from difflib import SequenceMatcher
 from pathlib import Path
-from typing import Optional
+from typing import Optional, TYPE_CHECKING
 from urllib.parse import urlparse
 
 import httpx
 
 from app.services.music.track_identity import canonicalize, clean_youtube_title, known_album, _split_artist_title
+
+if TYPE_CHECKING:
+    from app.services.music.album_groups import AlbumIndex
 
 logger = logging.getLogger("music.tagger")
 
@@ -775,6 +779,13 @@ async def ensure_cover_art(path: Path) -> bool:
 
     metadata = _read_audio_metadata(path)
     art, art_url = await _itunes_lookup_artwork(metadata)
+    if not art and all(metadata.get(field) for field in ("artist", "title", "album")):
+        from app.services.music.hires_art import album_art
+
+        catalog = await album_art(metadata["artist"], metadata["title"], metadata["album"], "large")
+        if catalog:
+            art, _ = catalog
+            art_url = "album catalog"
     if not art:
         logger.warning(
             "cover art unavailable after beets import for %s artist=%r title=%r album=%r",
@@ -832,45 +843,70 @@ async def write_metadata_hints(path: Path, *, artist: str = "", title: str = "",
     return await asyncio.to_thread(_write_tags, path, clean_artist, clean_title, clean_album)
 
 
-async def tag_audio_file(path: Path) -> bool:
-    """
-    Full pipeline: parse current tags → MusicBrainz lookup → rewrite
-    title/artist/album from the MB match + embed Cover Art Archive cover.
-    Falls back to iTunes for cover art if MB has no match.
-    Returns True when cover art ends up embedded.
-    """
-    if not path.exists() or path.suffix.lower() not in {".mp3", ".m4a", ".flac"}:
-        return False
+async def prepare_youtube_audio(path: Path, *, artist: str = "", title: str = "",
+                                album: str = "", isrc: str = "", album_library: "AlbumIndex | None" = None) -> dict:
+    """Resolve safe catalogue tags and replace video artwork while still in staging."""
+    source_artist, source_title = await asyncio.to_thread(_read_artist_title, path)
+    artist = artist or source_artist
+    title = title or source_title
+    album = known_album(album)
+    result = {"artist": artist, "title": title, "album": album, "recording_mbid": "", "artwork": False}
+    if not title or not path.is_file() or path.suffix.lower() not in {".mp3", ".m4a", ".flac"}:
+        return result
 
-    artist, title = _read_artist_title(path)
-    if not title:
-        logger.debug("tagger: no title for %s, skipping", path.name)
-        return False
+    from app.services.music import audio_padding
 
-    logger.info("tagger: looking up '%s' – '%s'", artist or "?", title)
-    match = await _mb_lookup(artist, title)
-
-    if match:
-        wrote = await asyncio.to_thread(
-            _write_tags, path,
-            match["artist"], match["recording_title"], match["album"],
+    duration = await asyncio.to_thread(_duration, path)
+    silent_tail = await asyncio.to_thread(audio_padding.trailing_padding, path, duration)
+    match = await _mb_lookup(artist, title, album=album, duration=silent_tail or duration, isrc=isrc, prefer_original=True)
+    if silent_tail:
+        trimmed = await asyncio.to_thread(
+            audio_padding.trim_confirmed, path, silent_tail, (match or {}).get("duration_seconds", 0), _duration,
         )
-        if wrote:
-            logger.info(
-                "tagger: rewrote tags for %s -> %r by %r on %r",
-                path.name, match["recording_title"], match["artist"], match["album"],
-            )
-        art = await _fetch_art(match["release_mbid"])
-        if art and await asyncio.to_thread(_embed, path, art):
-            logger.info("tagger: embedded MB cover art for %s (mbid=%s)", path.name, match["release_mbid"])
-            return True
-        logger.debug("tagger: no CAA art for mbid=%s; trying iTunes", match["release_mbid"])
-    else:
-        logger.info("tagger: no MB match for '%s'", title)
+        if trimmed:
+            logger.info("Removed %ds of catalog-confirmed silence from a staged music download", round(duration - silent_tail))
+        else:
+            match = await _mb_lookup(artist, title, album=album, duration=duration, isrc=isrc, prefer_original=True)
+    if not match or match.get('release_rank', 0) > 0:
+        fallback = await _itunes_metadata(artist, title, await asyncio.to_thread(_duration, path))
+        if fallback and (not match or fallback['release_rank'] < match.get('release_rank', 0)):
+            match = fallback
+    if match:
+        result.update(artist=match["artist"], title=match["recording_title"], album=match["album"] or album,
+                      recording_mbid=match["recording_mbid"])
+    group = None
+    if album_library is not None:
+        from app.services.music import album_groups
 
-    metadata = _read_audio_metadata(path)
-    art_itunes, art_url = await _itunes_lookup_artwork(metadata)
-    if art_itunes and await asyncio.to_thread(_embed, path, art_itunes):
-        logger.info("tagger: embedded iTunes cover art for %s url=%s", path.name, art_url)
-        return True
-    return False
+        current = await asyncio.to_thread(album_groups.read, path)
+        if match and _album_identity(current.album) != _album_identity(match["album"]):
+            # Provider tags may describe a compilation. Do not reuse its release
+            # identifiers or date when a different release was verified.
+            current = album_groups.AlbumTags(album=match["album"], album_artist=match.get("album_artist", ""))
+        if album and not match and not current.release_mbid and not current.album_version:
+            current = replace(current, album=album)
+        group = album_groups.choose(current, artist, match, album_library, source=path)
+        if group:
+            await asyncio.to_thread(album_groups.write, path, group)
+            result["album"] = group.album
+        elif match and result["album"] and match.get("album_artist"):
+            await asyncio.to_thread(album_groups.write, path, replace(
+                current, album=result["album"], album_artist=match["album_artist"],
+                release_date=match.get("release_date", current.release_date),
+            ))
+    await asyncio.to_thread(_write_tags, path, result["artist"], result["title"], result["album"])
+    release_mbid = group.release_mbid if group else match["release_mbid"] if match else ""
+    artwork = await _fetch_art(release_mbid) if release_mbid else None
+    if not artwork and result["artist"]:
+        from app.services.music import hires_art
+        cover = await hires_art.album_art(result["artist"], result["title"], result["album"], "large", wait=5)
+        artwork = cover[0] if cover else None
+    if not artwork and result["artist"]:
+        artwork, _ = await _itunes_lookup_artwork(result)
+    if artwork:
+        result["artwork"] = await asyncio.to_thread(_embed, path, artwork)
+    return result
+
+
+async def tag_audio_file(path: Path) -> bool:
+    return bool((await prepare_youtube_audio(path))["artwork"])

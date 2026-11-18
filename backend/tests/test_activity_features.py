@@ -198,7 +198,8 @@ def test_activity_dashboard_setup_and_maintenance(monkeypatch, tmp_path):
 
     summary = client.get("/api/v1/activity/summary")
     assert summary.status_code == 200, summary.text
-    assert summary.json() == {"alerts": 1, "alert_items": [storage_alert], "needs_review": 0}
+    assert summary.json() == {"alerts": 1, "alert_items": [storage_alert], "needs_review": 0,
+                              "ready_to_move": 0, "music_attention": 0}
 
     home_prefs = client.post("/api/v1/activity/home-preferences", json={"services": False, "requests": True})
     assert home_prefs.status_code == 200, home_prefs.text
@@ -486,8 +487,8 @@ def test_frontend_activity_contract():
     assert 'id="loginUsername" name="username"' in html
     assert 'id="loginPassword" name="password"' in html
     assert 'autocomplete="current-password"' in html
-    assert "x-data=\"activityView()\"" in html
-    assert "Action list" in html and "Live Work" in html and "Recent Activity" in html
+    assert 'x-data="PiMediaPanel(activityView())"' in html
+    assert "homeMobileV2QueueFlow" in html and "Active downloads" in html and "Recent activity" in html
     assert "Admin Controls" in html and "Recommendation Tuning" in html and "Backup / Export" in html
     assert "Schedules" in html and "Notifications" in html and "PWA notifications" in services_js
     assert "mediaDetailSheet" in html
@@ -503,13 +504,13 @@ def test_frontend_activity_contract():
     assert "open-review" in activity_js and "dismissAttention(item)" in activity_js
     assert "quickAction(action)" in activity_js and "attentionItems()" in activity_js
     assert "Requests" in html and "Service Health" in html
-    assert "requestStatusTabs" in html and "requestDetailPanel" in html
+    assert "activeQueueItems" in html and "homeDesktopV2Timeline" in html
     assert "Service Health" in html and "Audit Log" in html
     assert "Mark Queued" in activity_js
     assert "Stuck Resolver" in html and "Restore" in html
     assert "Scan Navidrome" in (root / "frontend/js/palette.js").read_text()
     assert ".adminControlGrid" in css
-    assert ".requestMediaForm" in css and ".restorePanel" in css and ".activityServiceGrid" in css and ".activityAuditList" in css
+    assert ".requestMediaForm" in css and ".restorePanel" in css and ".homeMobileV2Pulse" in css and ".activityAuditList" in css
     assert "window.PiMediaLists" in app_js
     assert "showBrowserNotification" in app_js and "SKIP_WAITING" in app_js
     assert "sidebar-collapsed" in html and "toggleSidebar" in app_js
@@ -545,3 +546,17 @@ def test_needs_review_badge_counts_each_item_once(monkeypatch, tmp_path):
 
     monkeypatch.setattr(activity, "notification_preferences", lambda owner: {"failed_imports": False})
     assert [item["id"] for item in activity_router._needs_review_items("alice")] == ["torrent:a"]
+
+
+def test_personal_music_attention_excludes_other_users_and_archived(monkeypatch):
+    from app.services.music import personal_library
+    monkeypatch.setattr(personal_library, "enabled", lambda: True)
+    monkeypatch.setattr(torrent_queue, "all_items", lambda state="all": [])
+    monkeypatch.setattr(activity_router, "_queue_music_items", lambda: [
+        {"request_id": "jenn", "status": "FAILED", "nav_user": "jennc"},
+        {"request_id": "connor", "status": "FAILED", "nav_user": "connor"},
+        {"request_id": "archived", "status": "FAILED", "nav_user": "jennc", "archived": True},
+    ])
+    monkeypatch.setattr(activity, "attention_is_dismissed", lambda owner, item_id: False)
+    monkeypatch.setattr(activity, "notification_preferences", lambda owner: {"failed_imports": True})
+    assert [item["id"] for item in activity_router._needs_review_items("jenn-id", "jennc")] == ["music:jenn"]

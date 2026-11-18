@@ -257,6 +257,21 @@ def to_item(request_id: str, status: str, mtime: Optional[float], st_json: dict)
             cover_art_available = has_cover_art(Path(import_path))
         except Exception:
             pass
+    st = st_json or {}
+    csv = st.get("sourceType") == "csv" or url.startswith("CSV:")
+    playlist = st.get("csvPlaylist") or {}
+    review = st.get("csvReview")
+    csv_fields = {}
+    if csv:
+        title = title or (url.split(":", 2)[2] if url.count(":") >= 2 else "Imported playlist")
+        review_count = len(set(review) - set(st.get("csvReviewResolved") or {})) if isinstance(review, dict) else max(
+            len(playlist.get("missing") or []), int(st.get("csvFailed") or 0),
+            int(st.get("playlistTrackCount") or 0) - int(playlist.get("trackCount") or 0) if playlist.get("error") else 0,
+        )
+        csv_fields = {key: st.get(key) for key in (
+            "csvTrackIndex", "csvTrackTotal", "csvTrack", "csvTrackArtwork", "playlistTrackCount", "csvSucceeded", "csvFailed",
+        )}
+        csv_fields.update(csvReviewCount=review_count, csvPlaylistId=playlist.get("playlistId"))
     return {
         "request_id": request_id, "title": title, "url": url, "status": status,
         "updated_at": updated_at or mtime, "import_path": '',
@@ -276,6 +291,7 @@ def to_item(request_id: str, status: str, mtime: Optional[float], st_json: dict)
         "downloadPercent": st_json.get("downloadPercent") if st_json else None,
         "downloadBytes": st_json.get("downloadBytes") if st_json else None,
         "downloadSize": st_json.get("downloadSize") if st_json else None,
+        **csv_fields,
         "sourceFilename": (st_json.get("sourceFilename") or "") if st_json else "",
         "sourceUsername": (st_json.get("sourceUsername") or "") if st_json else "",
         "artist": display_artist(st_json or {}),

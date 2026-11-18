@@ -65,6 +65,13 @@
 }
 .scroll::-webkit-scrollbar { display: none; }
 .content { padding-top: calc(var(--sat) + 52px); padding-bottom: calc(var(--sab) + 96px); min-height: 100%; }
+.homePull {
+  height: var(--pull, 0px); overflow: hidden; display: grid; place-items: center;
+  color: var(--label2); font-size: 13px;
+}
+.homePull.syncing { height: 36px; }
+.homePull > span { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.homePull svg { width: 16px; height: 16px; }
 .ios.hasmini .content { padding-bottom: calc(var(--sab) + 150px); }
 .android .content { padding-top: calc(var(--sat) + 72px); padding-bottom: calc(var(--sab) + 104px); }
 .android.hasmini .content { padding-bottom: calc(var(--sab) + 176px); }
@@ -74,9 +81,87 @@
 
 .lt { margin: 2px 16px 6px; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: .3px; text-wrap: balance; }
 .pad { padding: 0 16px; margin-top: 12px; }
+.phone-update { margin: 12px 16px; padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-radius: 16px; background: var(--gcell); color: var(--label); font-size: 14px; font-weight: 600; }
+.phone-update .btn { flex: none; }
+.app[data-r="jam"] .pageTabs { margin-top: 18px; margin-bottom: 8px; }
+.app[data-r="jam"] .pageTabs button { white-space: nowrap; }
+.jam-tab-page { padding-bottom: 24px; }
+.jam-inline-status { margin: 8px 16px 12px; padding: 10px 12px; border-radius: 12px; background: var(--gcell); color: var(--label2); font-size: 13px; line-height: 1.35; }
+.jam-address { margin-top: 6px; }
+.jam-address summary { cursor: pointer; color: var(--label2); font-size: 13px; }
+.jam-address[open] { display: grid; gap: 12px; }
+.jam-queue-row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+.jam-reorder-handle { width: 42px; height: 48px; margin-left: -10px; flex: none; display: grid; place-items: center; color: var(--label2); touch-action: none; -webkit-user-select: none; user-select: none; cursor: grab; }
+.jam-reorder-handle svg { width: 19px; height: 19px; fill: currentColor; }
+.jam-queue-row.is-dragging .jam-reorder-handle { color: var(--tint); cursor: grabbing; }
+.jam-row-more, .qr-more { flex: none; width: 40px; height: 40px; display: grid; place-items: center; }
+.qr .qr-song { cursor: pointer; }
+.jam-queue-row.is-dragging { position: relative; z-index: 2; background: var(--gcell); box-shadow: 0 8px 24px rgba(0,0,0,.22); }
+.jam-queue-row.is-shifting { transition: transform 170ms cubic-bezier(.2,.8,.2,1); }
+.jam-queue-row.is-dragging { transform: scale(1.015); transition: transform 140ms ease-out; }
+.jam-queue-row.is-settling { transition: translate 170ms cubic-bezier(.2,.8,.2,1), transform 170ms ease-out; }
+.jam-queue-row.is-drop-before { border-top: 3px solid var(--tint); }
+.jam-queue-row.is-drop-after { border-bottom: 3px solid var(--tint); }
+.jam-upnext-title { margin: 8px 0 16px; font-size: 24px; line-height: 1.2; }
+.jam-intro p, .jam-hint, .jam-mobile-invite p { color: var(--label2); font-size: 14px; line-height: 1.45; }
+.jam-intro { margin-top: 20px; }
+.jam-entry, .jam-mobile-invite { display: grid; gap: 12px; }
+.jam-entry, .jam-mobile-invite { padding: 14px 16px; margin: 12px 16px 22px; border-radius: 18px; background: var(--gcell); }
+.jam-mobile-hero { display: flex; align-items: center; gap: 16px; margin: 16px; min-height: 112px; }
+.jam-mobile-hero > div { min-width: 0; }
+.jam-mobile-cover { width: 100px; height: 100px; flex: none; border-radius: 14px; object-fit: cover; }
+.jam-mobile-hero small { display: block; color: var(--tint); font-size: 13px; font-weight: 600; }
+.jam-mobile-hero h2 { margin: 5px 0; font-size: 22px; line-height: 1.15; overflow-wrap: anywhere; }
+.jam-mobile-hero p { margin: 0; color: var(--label2); font-size: 14px; }
+.jam-mobile-actions { display: flex; gap: 10px; padding: 0 16px; margin: 14px 0; }
+.jam-mobile-actions > .btn { flex: 1; }
+.jam-field { display: grid; gap: 6px; min-width: 0; color: var(--label2); font-size: 13px; font-weight: 600; }
+.jam-field .sinput { width: 100%; min-width: 0; border: 1px solid var(--sep); border-radius: 12px; background: var(--page); color: var(--label); font: inherit; font-size: 16px; padding: 12px; }
+.jam-field .sinput:focus { outline: 2px solid var(--tint); outline-offset: 1px; }
+.jam-output-check { color: var(--tint); width: 20px; height: 20px; }
+.ios .jam-output-active { background: color-mix(in srgb, var(--tint) 8%, transparent); }
+.android .gl .jam-output-active { background: var(--sc) !important; }
+.jam-mobile-link { display: grid; justify-items: center; gap: 8px; min-width: 0; }
+.jam-mobile-link img { width: 140px; height: 140px; border-radius: 8px; }
+.jam-mobile-link p { max-width: 100%; overflow-wrap: anywhere; font-size: 12px; }
+.jam-mobile-link details { text-align: center; font-size: 12px; }
+.jam-mobile-link details summary { cursor: pointer; color: var(--tint); }
+.jam-mobile-link details img { margin: 10px auto 0; }
+.jam-mobile-row-actions { display: flex; align-items: center; gap: 3px; flex: none; }
+.jam-mobile-row-actions .btn { min-width: 34px; height: 34px; padding: 0 6px; }
+.jam-mobile-row-actions .btn span { font-size: 13px; }
+.jam-mobile-row-actions + .rc { display: none; }
+.jam-mobile-row-actions .btn .ic { width: 18px; height: 18px; }
+.jam-mobile-row-actions .btn:has(.ic) { width: 38px; height: 38px; border-radius: 50%; }
+.app .np-jam-icon { width: 44px; min-width: 44px; height: 44px; border-radius: 50%; padding: 0; display: grid; place-items: center; }
+.np-jam-icon .ic { width: 21px; height: 21px; }
+.app .np-jam-icon.is-connected { background: var(--tint); border: 0; color: #fff; box-shadow: none; }
+.jam-current .gh { color: var(--tint); }
+.jam-current .gl { border: 1px solid color-mix(in srgb, var(--tint) 38%, transparent); background: color-mix(in srgb, var(--tint) 12%, var(--gcell)); }
+.jam-now-label { color: #a7ceff; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; margin: 8px 0; }
+.jam-current-mini { padding: 10px; border-radius: 14px; background: rgba(80,150,255,.17); }
+.jam-queue-hint { color: rgba(255,255,255,.6); font-size: 12px; margin: 0 0 4px; }
+.npc.q .qtg button:disabled { opacity: .42; cursor: default; }
+.npc.q .jam-reorder-handle { margin-left: -8px; color: rgba(255,255,255,.7); }
+.jam-add-row.is-leaving { pointer-events: none; animation: jamAddedAway .36s ease-in forwards; }
+@keyframes jamAddedAway { 0% { opacity: 1; max-height: 88px; } 28% { background: color-mix(in srgb, var(--tint) 18%, transparent); } 100% { opacity: 0; max-height: 0; min-height: 0; padding-block: 0; transform: translateX(20px) scale(.98); overflow: hidden; } }
+@media (prefers-reduced-motion: reduce) { .jam-add-row.is-leaving { animation: none; opacity: 0; } }
+.jam-cta { margin-bottom: 28px; }
+.android .jam-entry, .android .jam-mobile-invite { border-radius: 28px; }
 .songs-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 20px; }
+.songs-actions:has(> :only-child) { grid-template-columns: 1fr; }
 .app .songs-actions .btn { min-width: 0; padding-inline: 10px; white-space: nowrap; }
 .pad.stack { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+.app .song-save { color: var(--tint); }
+.app .song-save:disabled { opacity: .45; }
+.app .song-save.is-saved { pointer-events: none; animation: song-save-dismiss 180ms ease-out both; }
+@keyframes song-save-dismiss {
+  from { opacity: .55; transform: scale(1); }
+  to { opacity: 0; transform: scale(.72); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app .song-save.is-saved { display: none; animation: none; }
+}
 .count { padding: 12px 16px 10px; font-size: 13px; color: var(--label2); }
 .mono { font-family: ui-monospace, "SF Mono", Menlo, "Roboto Mono", monospace; letter-spacing: 0; }
 .mono.sm { font-size: 13px; }
@@ -334,6 +419,14 @@
 .rt { flex: 1; min-width: 0; }
 .r1 { font-size: 17px; line-height: 22px; overflow: hidden; text-overflow: ellipsis; }
 .r2 { font-size: 14px; line-height: 19px; color: var(--label2); margin-top: 1px; letter-spacing: -.1px; }
+.setup-help-service .r2 { overflow-wrap: anywhere; }
+.setup-address { width: 100%; user-select: text; -webkit-user-select: text; }
+.playlist-name-field { display: grid; gap: 7px; color: var(--label); font-size: 14px; font-weight: 600; }
+.playlist-name-field .sinput {
+  box-sizing: border-box; width: 100%; min-height: 46px; padding: 0 14px;
+  border: 1px solid var(--sep); border-radius: 15px; background: var(--fill); font-size: 16px; font-weight: 400;
+}
+.playlist-name-field .sinput:focus { border-color: var(--tint); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tint) 20%, transparent); }
 .rt .bar, .rt .wavy { margin-top: 8px; }
 .rv { font-size: 17px; color: var(--label2); text-align: right; flex: none; max-width: 52%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rc { font-size: 15px; color: var(--label3); stroke-width: 2.8; }
@@ -342,6 +435,10 @@
 .ricon { width: 30px; display: grid; place-items: center; color: var(--tint); font-size: 22px; flex: none; }
 .rimg { flex: none; object-fit: cover; background: var(--fill); }
 .rimg.po { width: 46px; height: 69px; border-radius: 5px; }
+.book-result-art { position: relative; display: grid; place-items: center; overflow: hidden; color: var(--label3); }
+.book-result-art > .ic { width: 20px; height: 20px; }
+.book-result-art > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+.book-result-art > img.has-art { opacity: 1; }
 .rimg.sq { width: 48px; height: 48px; border-radius: 6px; }
 .rimg.round { width: 48px; height: 48px; border-radius: 50%; }
 .rimg.wide { width: 80px; height: 45px; border-radius: 6px; }
@@ -626,6 +723,7 @@
 
 /* music detail */
 .alh, .arh { position: relative; text-align: center; padding: 6px 16px 4px; display: flex; flex-direction: column; align-items: center; }
+.alh .playlist-options { position: absolute; top: 6px; right: 16px; z-index: 1; }
 .alh .alg { display: none; }
 .ali { width: 252px; height: 252px; border-radius: 10px; object-fit: cover; box-shadow: 0 14px 34px rgba(0, 0, 0, .22); }
 .android .ali { border-radius: 24px; }
@@ -634,6 +732,7 @@
 .alm { position: relative; font-size: 13px; color: var(--label2); margin-top: 4px; }
 .albtn { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; margin-top: 18px; }
 .albtn .btn { width: 100%; }
+.albtn .btn:nth-child(3) { grid-column: 1 / -1; }
 .ios .albtn .btn { border-radius: 14px; }
 .trks { margin-top: 18px; }
 .trk { position: relative; display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 8px 0 16px; cursor: pointer; }
@@ -999,30 +1098,68 @@ label.sfield { cursor: text; }
 @media (prefers-reduced-motion: reduce) { .bhero, .bhero .bhi, .bgrid .pc { animation: none; } }
 
 /* Settings → Playback: crossfade length slider */
-.xfrow { gap: 14px; }
-.xfrow .xfr { flex: 0 1 46%; min-width: 120px; height: 28px; accent-color: var(--tint); }
+.row.xfrow { display: grid; gap: 2px; padding-block: 12px 2px; }
+.xfHead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 16px; font-weight: 600; }
+.xfHead output { font-weight: 650; font-variant-numeric: tabular-nums; }
+.xfDetail { color: var(--label2); font-size: 12px; }
+.xfrow .xfr {
+  --xf-height: 9px; --xf-color: color-mix(in srgb, var(--tint) 85%, var(--label2));
+  --xf-track: linear-gradient(to right, var(--xf-color) var(--xf-fill), var(--fill2) var(--xf-fill));
+  display: block; width: 100%; min-width: 0; height: 44px; margin: 0; padding: 0;
+  -webkit-appearance: none; appearance: none; background: transparent; border: 0; border-radius: 12px;
+}
+.xfrow .xfr:active { --xf-height: 12px; --xf-color: var(--tint); }
+.xfrow .xfr:disabled { --xf-color: var(--sep); }
+.xfrow .xfr::-webkit-slider-runnable-track { height: var(--xf-height); border-radius: 99px; background: var(--xf-track); }
+.xfrow .xfr::-moz-range-track { height: var(--xf-height); border-radius: 99px; background: var(--xf-track); }
+.xfrow .xfr::-webkit-slider-thumb {
+  -webkit-appearance: none; box-sizing: border-box; width: 24px; height: 24px; margin-top: calc((var(--xf-height) - 24px) / 2);
+  border-radius: 50%; border: 1px solid var(--sep); background: #fff;
+}
+.xfrow .xfr::-moz-range-thumb {
+  box-sizing: border-box; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--sep); background: #fff;
+}
+.qualityCheck { color: var(--label); font-size: 19px; }
+.qualitySelected { color: var(--label2); font-size: 13px; }
+.xfrow .xfr:focus-visible { outline: 2px solid var(--tint); outline-offset: 3px; }
 .xfsw .sw.on { background: var(--tint); }
-.xfoff { opacity: .45; }
+.xfoff { opacity: .58; }
 .xfoff .xfr { pointer-events: none; }
 .row.offbusy { opacity: .72; }
 .row.offbusy .spin { flex: none; margin: 0 6px; }
-[data-hold] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 [data-hold].held { transform: scale(.98); transition: transform .18s ease; }
 .ep .epsave { align-self: center; color: var(--label2); }
 .ep .epsave.on { color: var(--green, #34c759); }
 .ep .epsave .spin { margin: 0; }
 
 /* Long presses open PiMedia actions without invoking iOS text selection. */
-[data-hold], [data-hold] * {
+[data-hold], [data-hold] *, .app[data-r="search"], .app[data-r="search"] * {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
+.app[data-r="search"] input {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.row[data-located-song] { transition: background-color .3s ease; }
+.row.located-song { background-color: color-mix(in srgb, var(--tint) 23%, transparent); border-radius: 12px; }
 
 .releaseName { display: block; white-space: normal; overflow-wrap: anywhere; }
 
-/* The blue avatar itself is the button face. */
-.ios .nav .avb .avt { width: 44px; height: 44px; }
+.ios .nav .avb .avt { width: 34px; height: 34px; font-size: 14px; }
+.ios .nav .nr > .glass {
+  background: color-mix(in srgb, var(--glass) 74%, transparent);
+  -webkit-backdrop-filter: blur(var(--gblur)) saturate(var(--gsat));
+  backdrop-filter: blur(var(--gblur)) saturate(var(--gsat));
+}
+.ios .nav .nr > .ggrp { padding-inline: 3px; }
+.ios .nav .nr .nb { background: #d93d46; }
+@media (prefers-reduced-transparency: reduce) {
+  .ios .nav .nr > .glass { background: var(--page); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
 
 /* Scroll the tabs with the collection, and clip only the sliding panes. */
 .pageTabs { margin: 12px 16px 0; touch-action: pan-y; }
@@ -1033,7 +1170,8 @@ label.sfield { cursor: text; }
 .pagePane.incoming, .pagePane[data-shelf][inert] { position: absolute; width: 100%; pointer-events: none; }
 .pagePane[data-shelf] { display: flow-root; }
 .pagePane[data-shelf][inert]:not(.incoming) { inset: 0 auto auto 0; visibility: hidden; }
-.app[data-r="read"] > .scroll, .app[data-r="dl"] > .scroll { overflow-anchor: none; touch-action: pan-y pinch-zoom; }
+.app:is([data-r="read"], [data-r="dl"], [data-r="watchlib"], [data-r="activity"], [data-r="history"], [data-r="jam"]) > .scroll { overflow-anchor: none; touch-action: pan-y pinch-zoom; }
+.app > .scroll.pageSwipeLocked { overflow-y: hidden; overscroll-behavior: none; overflow-anchor: none; }
 
 .ios .pageTabs .seg { position: relative; isolation: isolate; }
 .ios .pageTabMarker {
@@ -1065,20 +1203,17 @@ label.sfield { cursor: text; }
   display: none;
 }
 
-.ios .downloadNotice, .android .downloadNotice { width: min(388px, calc(100% - 32px)); gap: 10px; padding: 10px 12px; text-align: start; cursor: pointer; }
-.ios .downloadNotice { top: calc(var(--sat) + 60px); }
-.android .downloadNotice { width: auto; }
-.downloadNotice { touch-action: none; }
+.downloadNotice { touch-action: none; cursor: pointer; }
 .downloadNoticeText { min-width: 0; flex: 1; display: grid; gap: 3px; }
+.downloadNoticeHeading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
 .downloadNoticeText strong, .downloadNoticeText small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.downloadNoticeText small, .downloadNoticePercent { font-size: 12px; opacity: .8; }
-.downloadNoticeText .bar { margin-top: 2px; }
+.downloadNoticeText .bar { display: block; margin-top: 3px; }
 .downloadPending i { width: 30% !important; animation: downloadPending 1.3s ease-in-out infinite alternate; }
 @keyframes downloadPending { from { transform: translateX(0); } to { transform: translateX(230%); } }
 @media (prefers-reduced-motion: reduce) { .downloadPending i { animation: none; } }
 
 .ios .downloadNotice, .android .downloadNotice { animation: downloadNoticeIn 180ms ease-out; }
-.downloadNoticePercent { min-width: 3ch; text-align: end; font-variant-numeric: tabular-nums; }
+.downloadNoticePercent { flex: none; color: var(--label2); font-size: 12px; font-variant-numeric: tabular-nums; }
 .downloadNoticeText .bar:not(.downloadPending) i { transition: width 180ms ease-out; }
 @keyframes downloadNoticeIn { from { opacity: 0; translate: 0 -6px; } to { opacity: 1; translate: 0 0; } }
 @media (prefers-reduced-motion: reduce) {
@@ -1141,9 +1276,30 @@ button.phoneNoticeCard:active { background: var(--fill); }
   border-radius: 24px;
   text-align: start;
 }
-.ios .toast:is(.phoneNotice, .downloadNotice) {
-  background: color-mix(in srgb, var(--cell) 44%, var(--glass));
+.app.ios .phoneNoticeSurface {
+  --notice-fill: color-mix(in srgb, var(--cell) 60%, var(--glass));
+  --notice-highlight: color-mix(in srgb, var(--cell) 48%, transparent);
+  position: relative;
+  border-radius: 22px;
+  background: linear-gradient(145deg, var(--notice-highlight), transparent 55%), var(--notice-fill);
+  -webkit-backdrop-filter: blur(max(16px, var(--gblur))) saturate(var(--gsat));
+  backdrop-filter: blur(max(16px, var(--gblur))) saturate(var(--gsat));
 }
+.app.ios .phoneNoticeList { gap: 9px; background: transparent; border-radius: 0; overflow: visible; }
+.app.ios .phoneNoticeCard + .phoneNoticeCard { border-block-start: 0; }
+.app.ios button.phoneNoticeCard:active { background: var(--cell); }
+.app.ios .toast.phoneNoticeSurface {
+  position: absolute;
+  width: min(400px, calc(100% - 32px));
+  padding: 8px 8px 8px 12px;
+}
+.app.ios .toast.phoneNoticeSurface .phoneNoticeCopy strong { font-size: 16px; }
+.app.ios .toast.phoneNoticeSurface .phoneNoticeCopy small { font-size: 13px; }
+.app.ios .phoneNoticeSurface .phoneNoticeIcon { width: 38px; height: 38px; border-radius: 12px; }
+.app.ios .downloadNotice { top: calc(var(--sat) + 60px); }
+.app.ios .downloadNotice > .ic { color: var(--label2); font-size: 14px; stroke-width: 2; }
+.app.ios .phoneNoticeClose { width: 44px; height: 44px; background: transparent; color: var(--label2); }
+.app.ios .phoneNoticeClose:active { background: var(--fill); }
 .android .toast:is(.phoneNotice, .downloadNotice) { background: var(--sc-high); }
 .app .toast.phoneNotice .tbtn {
   padding: 6px 10px;
@@ -1151,7 +1307,12 @@ button.phoneNoticeCard:active { background: var(--fill); }
   background: var(--fill);
   color: var(--tint);
 }
-.app .toast.downloadNotice { top: calc(var(--sat) + 60px); align-items: center; cursor: pointer; }
+.app .toast.phoneNotice:has(.tbtn) { gap: 4px; }
+.app .toast.phoneNotice:has(.tbtn) .phoneNoticeCopy small {
+  white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
+}
+.app.ios .toast.phoneNotice .tbtn { min-width: 44px; min-height: 44px; text-align: center; }
+.app.android .toast.downloadNotice { top: calc(var(--sat) + 60px); }
 .app .phoneNoticeClose {
   flex: none;
   display: grid;

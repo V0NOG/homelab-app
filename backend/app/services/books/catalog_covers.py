@@ -32,7 +32,7 @@ from typing import Any
 
 import httpx
 
-from app.services.books import covers
+from app.services.books import covers, recommendations
 
 logger = logging.getLogger("services.books.catalog_covers")
 
@@ -40,7 +40,7 @@ APPLE_SEARCH = "https://itunes.apple.com/search"
 OPEN_LIBRARY_SEARCH = "https://openlibrary.org/search.json"
 GOOGLE_BOOKS = "https://www.googleapis.com/books/v1/volumes"
 _UA = {"User-Agent": "PiMedia/1.0 (cover art)"}
-_MISS_RETRY_SECONDS = 12 * 3600
+_MISS_RETRY_SECONDS = 30 * 60
 _LOW_RETRY_SECONDS = 24 * 3600
 
 
@@ -137,22 +137,24 @@ async def _open_library(client: httpx.AsyncClient, title: str, author: str, isbn
     out: list[str] = []
     if isbn:
         out.append(f"https://covers.openlibrary.org/b/isbn/{isbn}-L.jpg?default=false")
-    params: dict[str, Any] = {"title": title, "limit": 5, "fields": "title,author_name,cover_i"}
+    params: dict[str, Any] = {"title": title, "limit": 5, "fields": "title,author_name,cover_i,cover_edition_key,isbn"}
     if author:
         params["author"] = author
     data = await _get_json(client, OPEN_LIBRARY_SEARCH, params)
     docs = (data.get("docs") or []) if isinstance(data, dict) else []
     if not docs and author:
-        data = await _get_json(client, OPEN_LIBRARY_SEARCH, {"q": f"{title} {author}", "limit": 5, "fields": "title,author_name,cover_i"})
+        data = await _get_json(client, OPEN_LIBRARY_SEARCH, {"q": f"{title} {author}", "limit": 5, "fields": "title,author_name,cover_i,cover_edition_key,isbn"})
         docs = (data.get("docs") or []) if isinstance(data, dict) else []
     for doc in docs:
-        if not isinstance(doc, dict) or not doc.get("cover_i"):
+        if not isinstance(doc, dict):
             continue
         if not _title_matches(title, str(doc.get("title") or "")):
             continue
         if not _author_matches(author, " ".join(str(a) for a in (doc.get("author_name") or []))):
             continue
-        out.append(f"https://covers.openlibrary.org/b/id/{doc['cover_i']}-L.jpg?default=false")
+        art = recommendations._cover_url(doc)
+        if art:
+            out.append(covers.upgrade_cover_url(art))
         if len(out) >= 3:
             break
     return out
@@ -321,7 +323,7 @@ async def ensure_catalog_cover(
     # catalogue has added a better one.
     if existing and (force or _quality(_head(existing), kind) != "low" or _fresh(_marker(key, "low"), _LOW_RETRY_SECONDS)):
         return existing
-    if not existing and not force and _fresh(_marker(key, "miss"), _MISS_RETRY_SECONDS):
+    if not existing and not force and _fresh(_marker(key, "miss-v2"), _MISS_RETRY_SECONDS):
         return None
     lock = covers._LOCKS.setdefault(covers.cover_key(key), asyncio.Lock())
     async with lock:
@@ -329,24 +331,43 @@ async def ensure_catalog_cover(
         if again and again != existing:
             return again
         best: tuple[bytes, str] | None = None
-        candidates: list[str] = []
-        if hint_url and hint_url.startswith(("https://", "http://")):
-            candidates += [covers.upgrade_cover_url(hint_url), hint_url]
-        candidates += await catalogue_urls(title, author, isbn, kind)
         seen: set[str] = set()
-        for url in candidates:
-            if not url or url in seen:
-                continue
-            seen.add(url)
-            image = await covers.fetch_image(url)
-            if not image:
-                continue
-            quality = _quality(image[0], kind)
-            if quality in ("good", "unknown"):
-                _marker(key, "low").unlink(missing_ok=True)
-                return covers._store(key, image[0], image[1], "catalog")
-            if quality == "low" and (best is None or _area(image[0]) > _area(best[0])):
-                best = image
+
+        async def try_candidates(candidates: list[str]) -> Path | None:
+            nonlocal best
+            for url in candidates:
+                if not url or url in seen:
+                    continue
+                seen.add(url)
+                image = await covers.fetch_image(url)
+                if not image:
+                    continue
+                quality = _quality(image[0], kind)
+                if quality in ("good", "unknown"):
+                    _marker(key, "low").unlink(missing_ok=True)
+                    return covers._store(key, image[0], image[1], "catalog")
+                if quality == "low" and (best is None or _area(image[0]) > _area(best[0])):
+                    best = image
+            return None
+
+        known_isbn = _clean_isbn(isbn)
+        direct = [f"https://covers.openlibrary.org/b/isbn/{known_isbn}-L.jpg?default=false"] if known_isbn else []
+        if hint_url.startswith(("https://", "http://")):
+            direct.extend([covers.upgrade_cover_url(hint_url), hint_url])
+        if direct:
+            try:
+                async with asyncio.timeout(2):
+                    art = await try_candidates(direct)
+                    if art:
+                        return art
+            except TimeoutError:
+                # Let the catalogue proceed even if the first image was slow.
+                seen.difference_update(direct)
+        if best and existing is None:
+            existing = covers._store(key, best[0], best[1], "catalog-low")
+        found = await try_candidates([*await catalogue_urls(title, author, isbn, kind), *direct])
+        if found:
+            return found
         if existing and (best is None or _area(best[0]) <= _area(_head(existing))):
             _marker(key, "low").touch()
             return existing
@@ -355,7 +376,7 @@ async def ensure_catalog_cover(
             _marker(key, "low").touch()
             return stored
         try:
-            _marker(key, "miss").touch()
+            _marker(key, "miss-v2").touch()
         except OSError:
             pass
         return None

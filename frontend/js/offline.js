@@ -1,12 +1,13 @@
 const PiMediaOffline = (() => {
   const DB_NAME = 'pimedia-offline-v1';
-  const DB_VERSION = 6;
+  const DB_VERSION = 7;
   const MANGA_STORE = 'manga_chapters';
   const BOOK_STORE = 'books';
   const FILE_STORE = 'files';
   const MUSIC_STORE = 'music_tracks';
   const BLOB_STORE = 'media_blobs';
   const AUDIOBOOK_STORE = 'audiobooks';
+  const PODCAST_STORE = 'podcasts';
   const CACHE_NAME = 'pimedia-offline-media-v1';
   let dbPromise = null;
 
@@ -41,6 +42,10 @@ const PiMediaOffline = (() => {
         if (!db.objectStoreNames.contains(BLOB_STORE)) {
           const store = db.createObjectStore(BLOB_STORE, { keyPath: 'id' });
           store.createIndex('saved_at', 'saved_at');
+        }
+        if (!db.objectStoreNames.contains(PODCAST_STORE)) {
+          const store = db.createObjectStore(PODCAST_STORE, { keyPath: 'id' });
+          store.createIndex('owner', 'owner');
         }
         if (!db.objectStoreNames.contains(AUDIOBOOK_STORE)) {
           const store = db.createObjectStore(AUDIOBOOK_STORE, { keyPath: 'id' });
@@ -198,19 +203,20 @@ const PiMediaOffline = (() => {
     return `/__offline_files/${safeRoot}/${rel}`;
   }
 
-  function musicKey(itemOrId) {
+  function musicKey(itemOrId, sharedOwner = '') {
     const value = typeof itemOrId === 'object'
       ? (itemOrId?.track_id || itemOrId?.id || itemOrId?.key || itemOrId?.title)
       : itemOrId;
-    return `music:${String(value || '').trim()}`;
+    const id = String(value || '').trim();
+    return sharedOwner ? `music:shared:${JSON.stringify([sharedOwner, id])}` : `music:${id}`;
   }
 
-  function offlineMusicBlobKey(itemOrId) {
-    return `/__offline_music/${encodeURIComponent(musicKey(itemOrId))}`;
+  function offlineMusicBlobKey(itemOrId, sharedOwner) {
+    return `/__offline_music/${encodeURIComponent(musicKey(itemOrId, sharedOwner))}`;
   }
 
   function offlineMusicCoverKey(itemOrId) {
-    return `/__offline_music_covers/${encodeURIComponent(musicKey(itemOrId))}`;
+    return `/__offline_music_covers/${encodeURIComponent(musicKey(itemOrId, itemOrId?.sharedPlaylistId ? itemOrId.owner : ''))}`;
   }
 
   function extFromName(name = '') {
@@ -808,6 +814,123 @@ const PiMediaOffline = (() => {
     for (const key of record?.chunkKeys || []) await deleteMediaBlob(key).catch(() => {});
   }
 
+  const nativeTransferRuns = new Set();
+  const nativeTransferPrefix = 'atrium-transfer:';
+  const nativeTransferHeaders = { 'X-Atrium-Transfer': '1' };
+
+  function nativeTransferSpec(url, item, kind) {
+    if (!window.webkit?.messageHandlers?.atriumNotifications || !window.crypto?.randomUUID) return null;
+    const owner = API.cacheIdentity?.();
+    if (!owner) return null;
+    const source = new URL(url, location.origin);
+    if (source.origin !== location.origin) return null;
+    const allowed = kind === 'music' ? /^\/api\/v1\/navidrome\/tracks\/[^/]+\/stream$/
+      : /^\/api\/v1\/(files\/browser-video\/[^/]+\/.+|youtube\/offline\/jobs\/[\w-]+\/file)$/;
+    if (!allowed.test(source.pathname)) return null;
+    return { id: window.crypto.randomUUID(), owner, kind, item, silent: kind === 'music' && musicSyncing,
+      source: source.pathname + source.search };
+  }
+
+  async function nativeTransferResponse(spec, onProgress, signal) {
+    const path = '/__atrium-transfer/' + spec.id;
+    for (;;) {
+      checkDownloadSignal(signal);
+      const status = await fetch(path, { signal, headers: nativeTransferHeaders, cache: 'no-store' });
+      if (!status.ok) throw new Error('The iPhone download is no longer available. Try saving it again.');
+      const info = await status.json();
+      if (info.error) throw new Error(info.error);
+      if (info.complete) {
+        if (!Number.isSafeInteger(info.size) || info.size <= 0) throw new Error('The saved download was incomplete.');
+        let offset = 0;
+        const stream = new ReadableStream({
+          async pull(controller) {
+            if (spec.owner !== API.cacheIdentity()) throw new Error('The account changed during the download.');
+            if (offset === info.size) { controller.close(); return; }
+            const chunk = await fetch(path + '/' + offset, { signal, headers: nativeTransferHeaders, cache: 'no-store' });
+            if (!chunk.ok) throw new Error('Could not read the saved download.');
+            const bytes = new Uint8Array(await chunk.arrayBuffer());
+            if (bytes.length !== Math.min(4 * 1024 * 1024, info.size - offset)) throw new Error('The saved download was incomplete.');
+            offset += bytes.length;
+            controller.enqueue(bytes);
+            onProgress?.({ saved: offset, total: info.size, bytes: offset });
+          },
+        });
+        return new Response(stream, { headers: { ...info.headers, 'Content-Length': String(info.size) } });
+      }
+      onProgress?.({ saved: info.size, total: info.total > 0 ? info.total : 1, bytes: info.size });
+      await downloadDelay(1250, signal);
+    }
+  }
+
+  async function withNativeTransfer(spec, signal, save) {
+    const path = '/__atrium-transfer/' + spec.id;
+    const key = nativeTransferPrefix + spec.id;
+    nativeTransferRuns.add(spec.id);
+    try {
+      localStorage.setItem(key, JSON.stringify(spec));
+      if (!spec.started) {
+        const query = new URLSearchParams({ source: spec.source, title: spec.item.title || spec.item.filename || 'Offline download' });
+        const response = await fetch(path + '?' + query, { method: 'POST', signal,
+          headers: { ...nativeTransferHeaders, Authorization: 'Bearer ' + (localStorage.getItem('hl_token') || '') } });
+        if (!response.ok) throw new Error('iOS could not start this download.');
+        spec.started = true;
+        localStorage.setItem(key, JSON.stringify(spec));
+      }
+      if (spec.owner !== API.cacheIdentity()) throw new Error('The account changed during the download.');
+      return await save();
+    } finally {
+      nativeTransferRuns.delete(spec.id);
+      localStorage.removeItem(key);
+      await fetch(path, { method: 'DELETE', headers: nativeTransferHeaders }).catch(() => {});
+    }
+  }
+
+  function resumeNativeTransfers() {
+    if (!window.webkit?.messageHandlers?.atriumNotifications) return;
+    const owner = API.cacheIdentity?.();
+    const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
+    for (const key of keys) {
+      if (!key?.startsWith(nativeTransferPrefix)) continue;
+      let spec;
+      try { spec = JSON.parse(localStorage.getItem(key)); } catch { continue; }
+      if (!owner || spec?.owner !== owner || nativeTransferRuns.has(spec.id)) continue;
+      const store = spec.silent ? null : window.Alpine?.store('offlineDownloads');
+      const id = spec.jobId || 'atrium-transfer:' + spec.id;
+      const title = spec.item.title || 'Offline download';
+      const progress = ({ saved, total }) => store?.upsert({ id, title, kind: spec.kind, status: 'active', subtitle: 'Saving to this iPhone',
+        progress: total > 1 ? Math.min(99, Math.round(saved * 100 / total)) : 1 });
+      const transfer = spec;
+      const promise = spec.kind === 'music' ? saveMusic(spec.item, spec.source, progress, transfer)
+        : saveFile(spec.item, spec.source, progress, { ...spec.options, native: transfer, largeVideo: true });
+      promise.then(() => store?.complete(id, { title, subtitle: 'Ready offline' }), error => store?.fail(id, error.message, { title }));
+    }
+  }
+
+  async function importNativeVideo(response, stableUrl, onProgress, contentType) {
+    const reader = response.body.getReader();
+    const total = Number(response.headers.get('content-length'));
+    const type = contentType || response.headers.get('content-type');
+    const record = { size: total, content_type: type, chunkKeys: [] };
+    const key = stableUrl + '.' + window.crypto.randomUUID();
+    try {
+      let saved = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const part = key + '.' + saved;
+        record.chunkKeys.push(part);
+        await putMediaBlobRecord(part, new Blob([value], { type }), type);
+        saved += value.byteLength;
+        onProgress?.({ saved, total, bytes: saved });
+      }
+      if (!total || saved !== total) throw new Error('The saved video was incomplete.');
+      return record;
+    } catch (error) {
+      await discardVideo(record);
+      throw error;
+    } finally { await reader.cancel().catch(() => {}); }
+  }
+
   async function saveLargeVideo(url, options, stableUrl, onProgress) {
     const first = await videoChunk(url, options, 0);
     const { total, validator } = first;
@@ -866,13 +989,29 @@ const PiMediaOffline = (() => {
     if (!rel) throw new Error('File path is missing');
     if (!url) throw new Error('Offline file link is missing');
     const root = String(item?.root || item?.rootName || item?.sourceRoot || 'files');
+    if (options.largeVideo && !options.nativeResponse) {
+      const spec = options.native || nativeTransferSpec(url, plainJson(item), 'video');
+      if (spec) {
+        spec.options ||= { contentType: options.contentType, minBytes: options.minBytes };
+        spec.jobId ||= options.jobId;
+        return withNativeTransfer(spec, options.signal, async () => {
+          const response = await nativeTransferResponse(spec, onProgress, options.signal);
+          options.validateResponse?.(response);
+          if (item.youtube_id && (response.headers.get('X-PiMedia-Video-Codecs') !== 'h264,aac' ||
+            Number(response.headers.get('X-PiMedia-Video-Height')) !== Number(item.youtube_height))) throw new Error('The saved video format was incompatible.');
+          return await saveFile(item, url, onProgress, { ...options, nativeResponse: response });
+        });
+      }
+    }
     const stableUrl = offlineFileBlobKey(root, rel);
     onProgress?.({ saved: 0, total: Number(item?.size || 1), bytes: 0 });
     let blob = null;
     let blobRecord = null;
     let contentType = options.contentType || preferredFileType(item, '');
     if (options.largeVideo) {
-      blobRecord = await saveLargeVideo(url, options, stableUrl, onProgress);
+      blobRecord = options.nativeResponse
+        ? await importNativeVideo(options.nativeResponse, stableUrl, onProgress, options.contentType)
+        : await saveLargeVideo(url, options, stableUrl, onProgress);
       contentType = blobRecord.content_type;
     } else {
       const res = await fetch(url, { cache: 'reload', credentials: 'same-origin', headers: options.headers, signal: options.signal });
@@ -969,14 +1108,24 @@ const PiMediaOffline = (() => {
     }
   }
 
-  async function saveMusic(item, streamUrl, onProgress) {
+  async function saveMusic(item, streamUrl, onProgress, native = null, nativeResponse = null) {
     const trackId = String(item?.track_id || item?.id || '').trim();
     if (!trackId || !streamUrl) throw new Error('This track is missing its offline source');
+    const owner = API.cacheIdentity();
+    if (!owner) throw new Error('Sign in to save this song');
+    if (!nativeResponse) {
+      const spec = native || nativeTransferSpec(streamUrl, plainJson(item), 'music');
+      if (spec && !spec.jobId) spec.jobId = 'pm3-offline:music:' + trackId;
+      if (spec) return withNativeTransfer(spec, null, async () => {
+        const response = await nativeTransferResponse(spec, onProgress);
+        return await saveMusic(item, streamUrl, onProgress, spec, response);
+      });
+    }
     await requestPersistentStorage();
     const token = localStorage.getItem('hl_token') || '';
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
     onProgress?.({ saved: 0, total: Number(item?.size || 1), bytes: 0 });
-    const response = await fetch(streamUrl, {
+    const response = nativeResponse || await fetch(streamUrl, {
       cache: 'reload',
       credentials: 'same-origin',
       headers,
@@ -984,7 +1133,9 @@ const PiMediaOffline = (() => {
     if (!response.ok) throw new Error(`Could not save this song offline (${response.status})`);
     const type = response.headers.get('content-type') || preferredFileType(item, 'audio/mpeg');
     if (!String(type).toLowerCase().startsWith('audio/')) throw new Error('The music server returned a page instead of an audio file');
-    const stableUrl = offlineMusicBlobKey(trackId);
+    if (owner !== API.cacheIdentity()) throw new Error('The account changed during the download.');
+    const sharedOwner = item.sharedPlaylistId ? owner : '';
+    const stableUrl = offlineMusicBlobKey(trackId, sharedOwner);
     let blob = null;
     let stored = await cacheWithProgress(stableUrl, response, onProgress, type, Number(item?.size || 0));
     if (!stored) {
@@ -999,9 +1150,9 @@ const PiMediaOffline = (() => {
     }
 
     const album = API.musicAlbumName(item?.album);
-    const coverUrl = item?.coverUrl || (item?.coverArt ? API.naviCoverUrl(item.coverArt) : '')
+    const coverUrl = item?.coverUrl || (item?.coverArt ? API.naviCoverUrl(item.coverArt, item.sharedPlaylistId) : '')
       || item?.artworkUrl || item?.artwork_url || item?.imageUrl || '';
-    const recordCover = { ...item, track_id: trackId, original_cover_url: coverUrl };
+    const recordCover = { ...item, owner, track_id: trackId, original_cover_url: coverUrl };
     const offlineCoverUrl = await cacheMusicCover(recordCover).catch(() => '');
 
     const extension = String(item?.suffix || item?.ext || '').replace(/^\./, '').toLowerCase()
@@ -1011,12 +1162,18 @@ const PiMediaOffline = (() => {
     const artist = cleanPart(item?.artist || item?.sub || 'Unknown artist');
     const now = Math.floor(Date.now() / 1000);
     const record = plainJson({
-      id: musicKey(trackId),
+      id: musicKey(trackId, sharedOwner),
       kind: 'music',
+      owner,
+      sharedPlaylistId: item.sharedPlaylistId || '',
       track_id: trackId,
       title,
       artist,
       album: cleanPart(album),
+      albumId: item?.albumId || '',
+      albumArtist: item?.albumArtist || '',
+      disc: Number(item?.disc) || 0,
+      track: Number(item?.track) || 0,
       duration: Number(item?.duration || 0),
       filename: `${artist} - ${title}.${extension}`,
       ext: extension,
@@ -1030,13 +1187,104 @@ const PiMediaOffline = (() => {
       saved_at: now,
       updated_at: now,
     });
+    if (owner !== API.cacheIdentity()) throw new Error('The account changed during the download.');
     await storeOp(MUSIC_STORE, 'readwrite', store => store.put(record));
-    window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'music', id: record.id } }));
+    window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'music', id: record.id, trackId } }));
     return record;
   }
 
+  function podcastKey(owner, show, episode) {
+    return JSON.stringify([owner, String(show.id), String(episode.id)]);
+  }
+
+  const podcastTransfers = new Map();
+
+  async function savePodcast(show, episode, onProgress) {
+    const owner = API.cacheIdentity(true);
+    if (!owner) throw new Error('Sign in to download an episode');
+    const id = podcastKey(owner, show, episode);
+    if (podcastTransfers.has(id)) return podcastTransfers.get(id);
+    const transfer = (async () => {
+      await requestPersistentStorage();
+      if (owner !== API.cacheIdentity(true)) throw new Error('Your account changed');
+      const headers = { Authorization: `Bearer ${localStorage.getItem('hl_token') || ''}` };
+      const response = await fetch(API.podcastEpisodeUrl(show.id, episode.id), {
+        credentials: 'same-origin', cache: 'no-store', headers,
+      });
+      if (response.status !== 200) throw new Error('Could not download this episode');
+      const contentType = response.headers.get('content-type')?.split(';')[0] || '';
+      if (!contentType.startsWith('audio/') && contentType !== 'application/octet-stream') {
+        throw new Error('The podcast feed did not return audio');
+      }
+      const expected = Number(response.headers.get('content-length') || 0);
+      let media = response;
+      if (onProgress && expected > 0 && response.body && typeof TransformStream !== 'undefined') {
+        let received = 0;
+        let progress = 0;
+        const stream = new TransformStream({
+          transform(chunk, output) {
+            received += chunk.byteLength;
+            const percent = Math.min(99, Math.floor(received * 100 / expected));
+            if (percent > progress) onProgress(progress = percent);
+            output.enqueue(chunk);
+          },
+        });
+        media = new Response(response.body.pipeThrough(stream), { headers: response.headers });
+      }
+      const audio = await media.blob();
+      if (!audio.size || (expected && audio.size !== expected)) {
+        throw new Error('The download was incomplete. Try downloading it again.');
+      }
+      const art = podcastArtwork(show, episode);
+      const image = art ? await fetch(art, { credentials: 'same-origin', headers, signal: AbortSignal.timeout(12000) })
+        .then(res => res.ok && res.headers.get('content-type')?.startsWith('image/') ? res.blob() : null)
+        .catch(() => null) : null;
+      if (owner !== API.cacheIdentity(true)) throw new Error('Your account changed');
+      const record = { id, owner, show: plainJson(show), episode: plainJson(episode), saved_at: Date.now(), audio, image };
+      await storeOp(PODCAST_STORE, 'readwrite', store => store.put(record));
+      window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'podcast', id } }));
+    })();
+    podcastTransfers.set(id, transfer);
+    try {
+      await transfer;
+    } finally {
+      podcastTransfers.delete(id);
+    }
+  }
+
+  async function listPodcasts() {
+    const owner = API.cacheIdentity(true);
+    if (!owner) return [];
+    const rows = await storeOp(PODCAST_STORE, 'readonly', store => requestResult(store.index('owner').getAll(owner)));
+    if (owner !== API.cacheIdentity(true)) return [];
+    return rows.sort((a, b) => b.saved_at - a.saved_at).map(({ id, show, episode, image, audio, saved_at }) =>
+      ({ id, show, episode, size: audio.size, saved_at: Math.floor(saved_at / 1000), cover: image ? URL.createObjectURL(image) : '' }));
+  }
+
+  async function getPodcast(show, episode) {
+    const owner = API.cacheIdentity(true);
+    if (!owner) return null;
+    const record = await storeOp(PODCAST_STORE, 'readonly', store => requestResult(store.get(podcastKey(owner, show, episode))));
+    return owner === API.cacheIdentity(true) ? record : null;
+  }
+
+  async function removePodcast(show, episode) {
+    const owner = API.cacheIdentity(true);
+    if (!owner) return;
+    const id = podcastKey(owner, show, episode);
+    await storeOp(PODCAST_STORE, 'readwrite', store => store.delete(id));
+    window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'podcast', id } }));
+  }
+
   async function getMusic(itemOrId) {
-    return await storeOp(MUSIC_STORE, 'readonly', store => requestResult(store.get(musicKey(itemOrId))));
+    const owner = API.cacheIdentity();
+    if (!owner) return null;
+    const [personal, shared] = await storeOp(MUSIC_STORE, 'readonly', store => Promise.all([
+      requestResult(store.get(musicKey(itemOrId))),
+      requestResult(store.get(musicKey(itemOrId, owner))),
+    ]));
+    if (owner !== API.cacheIdentity()) return null;
+    return personal && (!personal.owner || personal.owner === owner) ? personal : shared;
   }
 
   let savingMusicBatch = false;
@@ -1055,7 +1303,7 @@ const PiMediaOffline = (() => {
       const tracks = await loadTracks();
       const unique = [...new Map(tracks.filter(track => track.id).map(track => [track.id, track])).values()];
       const cover = unique.find(track => track.coverArt || track.coverUrl);
-      if (cover) downloads.upsert({ id, artwork: cover.coverArt ? API.naviCoverUrl(cover.coverArt) : cover.coverUrl });
+      if (cover) downloads.upsert({ id, artwork: cover.coverArt ? API.naviCoverUrl(cover.coverArt, cover.sharedPlaylistId) : cover.coverUrl });
       const saved = new Set((await listMusic()).map(track => String(track.track_id)));
       let failed = 0;
       for (const [index, track] of unique.entries()) {
@@ -1063,8 +1311,8 @@ const PiMediaOffline = (() => {
         progress(index, unique.length, 'Saving ' + track.title);
         if (saved.has(String(track.id))) continue;
         try {
-          await saveMusic({ ...track, coverUrl: track.coverArt ? API.naviCoverUrl(track.coverArt) : track.coverUrl },
-            API.naviTrackStreamUrl(track.id));
+          await saveMusic({ ...track, coverUrl: track.coverArt ? API.naviCoverUrl(track.coverArt, track.sharedPlaylistId) : track.coverUrl },
+            API.naviTrackStreamUrl(track.id, track.sharedPlaylistId));
         } catch (error) {
           if (error.name === 'QuotaExceededError') throw new Error('This device is out of storage.');
           failed++;
@@ -1072,39 +1320,82 @@ const PiMediaOffline = (() => {
       }
       if (failed) throw new Error(`${failed} of ${unique.length} songs could not be saved. Run Save offline again to retry them.`);
       downloads.complete(id, { title, subtitle: unique.length ? `${unique.length} songs ready offline` : 'No songs to save' });
-      app.toast(unique.length ? `${unique.length} songs ready offline` : 'No songs to save', 'ok');
     } catch (error) {
       downloads.fail(id, error.message);
-      app.toast(error.message, 'bad');
     } finally { savingMusicBatch = false; }
   }
 
   async function listMusic() {
-    return await storeOp(MUSIC_STORE, 'readonly', store => requestResult(store.getAll()))
-      .then(rows => (rows || []).sort((a, b) => Number(b.saved_at || 0) - Number(a.saved_at || 0)));
+    const owner = API.cacheIdentity();
+    if (!owner) return [];
+    const rows = await storeOp(MUSIC_STORE, 'readonly', store => requestResult(store.getAll()));
+    if (owner !== API.cacheIdentity()) return [];
+    return rows.filter(row => !row.owner || row.owner === owner)
+      .sort((a, b) => Number(b.saved_at || 0) - Number(a.saved_at || 0));
   }
 
   async function removeMusic(itemOrId) {
     const existing = typeof itemOrId === 'object' && itemOrId?.url ? itemOrId : await getMusic(itemOrId);
-    if (!existing) return false;
+    if (!existing || (existing.owner && existing.owner !== API.cacheIdentity())) return false;
     await cacheDelete(existing.url || offlineMusicBlobKey(existing.track_id)).catch(() => false);
     await deleteMediaBlob(existing.url || offlineMusicBlobKey(existing.track_id)).catch(() => false);
-    const cover = existing.cover_url || offlineMusicCoverKey(existing.track_id);
+    const cover = existing.cover_url || offlineMusicCoverKey(existing);
     if (cover) {
       await cacheDelete(cover).catch(() => false);
       await deleteMediaBlob(cover).catch(() => false);
     }
     await storeOp(MUSIC_STORE, 'readwrite', store => store.delete(existing.id));
-    window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'music', id: existing.id, removed: true } }));
+    window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'music', id: existing.id, trackId: existing.track_id, removed: true } }));
     return true;
   }
 
+  let musicSyncing = false;
+  async function reconcileMusic() {
+    if (musicSyncing || navigator.onLine === false || Alpine.store('app')?.offlineMode || !API.naviOfflineCheck) return;
+    const owner = API.cacheIdentity();
+    if (!owner) return;
+    musicSyncing = true;
+    try {
+      const saved = (await listMusic()).filter(item => !item.sharedPlaylistId && item.source === 'navidrome');
+      for (let offset = 0; offset < saved.length; offset += 100) {
+        const batch = saved.slice(offset, offset + 100);
+        const result = await API.naviOfflineCheck(batch.map(item => item.track_id));
+        if (owner !== API.cacheIdentity() || result.deferred) return;
+        const current = new Map((result.items || []).map(item => [String(item.id), item]));
+        const replacements = new Map((result.replacements || []).map(row => [row.previousId, row.item]));
+        for (const item of batch) {
+          if (owner !== API.cacheIdentity()) return;
+          const replacement = replacements.get(item.track_id);
+          if (replacement) {
+            // A private-library migration changes IDs without deleting the
+            // song. Save its new identity before retiring the old local copy.
+            await saveMusic(replacement, API.naviTrackStreamUrl(replacement.id));
+            if (owner === API.cacheIdentity()) await removeMusic(item);
+            continue;
+          }
+          const fresh = current.get(item.track_id);
+          const changed = fresh && (fresh.title !== item.title || fresh.album !== item.album ||
+            (fresh.coverArt && item.cover_art && fresh.coverArt !== item.cover_art) ||
+            (fresh.duration && item.duration && Math.abs(fresh.duration - item.duration) > 2));
+          if ((result.missing || []).includes(item.track_id) || changed) {
+            await removeMusic(item);
+            // A replacement is saved again only if the same song still exists.
+            if (changed && owner === API.cacheIdentity()) {
+              await saveMusic(fresh, API.naviTrackStreamUrl(fresh.id));
+            }
+          }
+        }
+      }
+    } catch { /* Retry on the next connection; preserve copies on network errors. */ }
+    finally { musicSyncing = false; }
+  }
+
   async function cacheMusicCover(item) {
-    const key = item.cover_url || offlineMusicCoverKey(item.track_id);
+    const key = item.cover_url || offlineMusicCoverKey(item);
     if (await mediaResponse(key).catch(() => null)) return key;
     const navi = !item.source || item.source === 'navidrome' || item.coverArt || item.cover_art;
     const candidates = [item.original_cover_url,
-      navi && item.track_id ? API.naviCoverUrl(item.coverArt || item.cover_art || item.track_id) : '',
+      navi && item.track_id ? API.naviCoverUrl(item.coverArt || item.cover_art || item.track_id, item.sharedPlaylistId) : '',
       item.artist && item.title ? API.naviHiresCoverUrl({
         artist: item.artist, title: item.title, album: item.album, coverArt: item.coverArt || item.cover_art,
       }) : '',
@@ -1148,10 +1439,10 @@ const PiMediaOffline = (() => {
 
   async function musicObjectUrl(itemOrId, { cover = true } = {}) {
     const item = typeof itemOrId === 'object' && itemOrId?.url ? itemOrId : await getMusic(itemOrId);
-    if (!item) throw new Error('Offline song is not saved');
+    if (!item || (item.owner && item.owner !== API.cacheIdentity())) throw new Error('Offline song is not saved');
     const url = await mediaObjectUrl(item.url || offlineMusicBlobKey(item.track_id));
     if (!url) throw new Error('Offline song data is missing. Download it again while online.');
-    const coverObjectUrl = cover ? await musicCoverObjectUrl(item).catch(() => '') : await mediaObjectUrl(item.cover_url || offlineMusicCoverKey(item.track_id)).catch(() => '');
+    const coverObjectUrl = cover ? await musicCoverObjectUrl(item).catch(() => '') : await mediaObjectUrl(item.cover_url || offlineMusicCoverKey(item)).catch(() => '');
     return { item, url, coverObjectUrl };
   }
 
@@ -1171,7 +1462,7 @@ const PiMediaOffline = (() => {
   // Movies and episodes: the server makes an H.264/AAC MP4 copy first (the
   // same browser-video copy Files uses), then the browser keeps that copy.
   // onProgress gets { phase: 'transcode' | 'save', progress, saved, total }.
-  async function saveLibraryVideo(item, onProgress) {
+  async function saveLibraryVideo(item, onProgress, options = {}) {
     const root = String(item?.root || '');
     const rel = String(item?.rel || item?.path || '').replace(/\\/g, '/').replace(/^\/+/, '');
     if (!root || !rel) throw new Error('This video is missing its library path');
@@ -1181,10 +1472,11 @@ const PiMediaOffline = (() => {
     const label = item?.title || item?.filename || rel.split('/').pop() || 'Video';
     let saving = false;
     let stopped = false;
+    const watchId = item?.jellyfin_id || undefined;
     const poll = async () => {
       while (!stopped && !saving) {
         try {
-          const status = await api.filesBrowserVideoStatus(rel, root);
+          const status = await api.filesBrowserVideoStatus(rel, root, watchId);
           if (!stopped && !saving) onProgress?.({ phase: 'transcode', progress: Math.max(2, Math.min(99, Number(status.progress || 2))), complete: !!status.complete });
         } catch { /* status is best effort */ }
         await new Promise(resolve => setTimeout(resolve, 2500));
@@ -1192,7 +1484,7 @@ const PiMediaOffline = (() => {
     };
     poll();
     try {
-      const data = await api.filesBrowserVideoLink(rel, root, { prefer_compatible_mp4: true });
+      const data = await api.filesBrowserVideoLink(rel, root, { prefer_compatible_mp4: true, watch_id: watchId });
       const url = new URL(data.direct_url || data.url, location.origin).href;
       const outputName = data.filename || `${String(item?.filename || label).replace(/\.[^.]+$/, '')}.browser.mp4`;
       const outputType = data.content_type || 'video/mp4';
@@ -1216,6 +1508,7 @@ const PiMediaOffline = (() => {
         onProgress?.({ phase: 'save', saved, total, progress: Math.round((saved / Math.max(1, total)) * 100) });
       }, {
         contentType: outputType,
+        jobId: options.jobId,
         largeVideo: true,
         minBytes: 512 * 1024,
         blockedContentTypes: ['text/html', 'application/json', 'text/plain'],
@@ -1529,14 +1822,20 @@ const PiMediaOffline = (() => {
     shareFile,
     musicKey,
     saveMusic,
+    savePodcast,
+    listPodcasts,
+    getPodcast,
+    removePodcast,
     saveMusicBatch,
     getMusic,
     listMusic,
     removeMusic,
+    reconcileMusic,
     musicObjectUrl,
     musicCoverObjectUrl,
     exportMusic,
     saveLibraryVideo,
+    resumeNativeTransfers,
     audiobookKey,
     saveAudiobook,
     getAudiobook,
@@ -1552,3 +1851,5 @@ const PiMediaOffline = (() => {
 })();
 
 window.PiMediaOffline = PiMediaOffline;
+window.addEventListener?.('pimedia:auth-ready', () => PiMediaOffline.reconcileMusic());
+window.addEventListener?.('pimedia:music-changed', () => PiMediaOffline.reconcileMusic());

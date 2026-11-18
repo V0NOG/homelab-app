@@ -1,0 +1,3 @@
+services:
+  homelab:
+    image: ${ATRIUM_IMAGE:-ghcr.io/v0nog/pimedia:latest}

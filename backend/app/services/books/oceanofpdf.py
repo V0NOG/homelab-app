@@ -85,6 +85,7 @@ class BookResult:
     source_url: str = ""
     direct_download: bool = True
     source: str = "oceanofpdf"
+    cover_url: str = ""
 
 
 @dataclass
@@ -356,6 +357,13 @@ def _parse_search(html: str, limit: int) -> list[BookResult]:
         year = m.group(1) if m else ""
         formats = [f.lower() for f in _FORMAT_TAG_RE.findall(body)]
         extension = "epub" if "epub" in formats else (formats[0] if formats else "pdf")
+        # WordPress search cards can use lazy data-src and an empty src.
+        cover = ""
+        for image in art.select("img.wp-post-image, .post-thumbnail img, a[href] img"):
+            cover = next((url for attr in ("data-src", "data-lazy-src", "src")
+                          if (url := source_index.public_cover_url(image.get(attr) or ""))), "")
+            if cover:
+                break
         seen.add(href)
         out.append(BookResult(
             id=f"oceanofpdf:{href}",
@@ -368,6 +376,7 @@ def _parse_search(html: str, limit: int) -> list[BookResult]:
             download_url=href,
             source_url=href,
             direct_download=True,
+            cover_url=cover,
         ))
         if len(out) >= limit:
             break

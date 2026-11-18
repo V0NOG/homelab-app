@@ -209,7 +209,10 @@
   height: 40px;
   touch-action: none;
   margin: 0;
-  background: transparent;
+  padding: 0 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
   cursor: pointer;
 }
 .booksReaderScrub:disabled { cursor: default; opacity: .5; }
@@ -508,6 +511,13 @@
 
 /* Phones: the same reader, Aa becomes a bottom sheet */
 @media (max-width: 700px) {
+  .booksImmersiveReader.is-open .booksReaderDock {
+    gap: 2px !important;
+    padding: 12px max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 12px) max(16px, env(safe-area-inset-left, 0px)) !important;
+    background: linear-gradient(transparent, var(--rbg) 34%) !important;
+  }
+  .booksImmersiveReader.is-open .booksReaderScrub { height: 36px; min-height: 36px; }
+  .booksImmersiveReader.is-open .booksReaderProgress small:last-child { flex: none; }
   .booksImmersiveReader .booksReaderAa {
     top: auto;
     right: 0;

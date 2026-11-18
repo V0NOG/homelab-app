@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import secrets
 import time
@@ -61,6 +62,15 @@ async def _ping(nav_user: str, nav_pass: str) -> bool:
         return False
 
 
+def linked_elsewhere(jellyfin_id: str, nav_user: str) -> bool:
+    root = get_settings().app_user_data_dir
+    return any(
+        folder.name != jellyfin_id and (creds := get_credentials(folder.name)) and creds[0].casefold() == nav_user.casefold()
+        for folder in root.iterdir()
+        if folder.is_dir() and _SAFE_ID_RE.fullmatch(folder.name)
+    ) if root.exists() else False
+
+
 async def link(jellyfin_id: str, nav_user: str, nav_pass: str) -> bool:
     """Validate credentials against Navidrome, then persist to disk."""
     nav_user = (nav_user or "").strip()
@@ -69,13 +79,14 @@ async def link(jellyfin_id: str, nav_user: str, nav_pass: str) -> bool:
         return False
     if not await _ping(nav_user, nav_pass):
         return False
+    if getattr(get_settings(), "music_private_root", None) and linked_elsewhere(jellyfin_id, nav_user):
+        raise ValueError("This Navidrome account is already linked to another Atrium user")
     path = _cred_path(jellyfin_id)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps({"nav_user": nav_user, "nav_pass": nav_pass, "linked_at": time.time()}),
-        encoding="utf-8",
-    )
-    path.chmod(0o600)
+    pending = path.with_suffix(".tmp")
+    with os.fdopen(os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as file:
+        json.dump({"nav_user": nav_user, "nav_pass": nav_pass, "linked_at": time.time()}, file)
+    pending.replace(path)
     return True
 
 
@@ -120,11 +131,3 @@ def unlink(jellyfin_id: str) -> None:
             path.unlink()
     except Exception:
         pass
-
-def linked_elsewhere(jellyfin_id: str, nav_user: str) -> bool:
-    root = get_settings().app_user_data_dir
-    return any(
-        folder.name != jellyfin_id and (creds := get_credentials(folder.name)) and creds[0].casefold() == nav_user.casefold()
-        for folder in root.iterdir()
-        if folder.is_dir() and _SAFE_ID_RE.fullmatch(folder.name)
-    ) if root.exists() else False

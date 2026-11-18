@@ -161,6 +161,16 @@ def test_catalog_cover_endpoint_serves_image_or_generated_card(settings, monkeyp
     assert miss.status_code == 200
     assert miss.headers["content-type"].startswith("image/svg+xml")
     assert b"Unknown &lt;Book&gt;" in miss.content and b"AUDIOBOOK" in miss.content
+    mobile = client.get("/api/v1/books/catalog-cover", params={
+        "title": "Unknown Book", "search_result": "true",
+        "hint": "https://covers.openlibrary.org/b/id/123456-L.jpg",
+    }, follow_redirects=False)
+    assert mobile.status_code == 200 and mobile.headers["x-cover-fallback"] == "1"
+    assert mobile.headers["content-type"].startswith("image/svg+xml")
+    art = client.get("/api/v1/books/catalog-cover", params={"title": "Circe", "art_only": "true"})
+    assert art.status_code == 200 and art.content == SHARP
+    no_art = client.get("/api/v1/books/catalog-cover", params={"title": "Unknown Book", "art_only": "true"})
+    assert no_art.status_code == 404 and no_art.content == b""
 
 
 def test_library_cover_upgrades_a_soft_cached_cover(settings, monkeypatch):
@@ -212,6 +222,8 @@ def test_catalog_cover_endpoint_never_holds_the_connection(settings, monkeypatch
         follow_redirects=False,
     )
     assert other.status_code == 200 and other.headers["content-type"].startswith("image/svg+xml")
+    pending = client.get("/api/v1/books/catalog-cover", params={"title": "Slow Book", "art_only": "true"})
+    assert pending.status_code == 202 and pending.headers["cache-control"] == "no-store"
 
 
 def test_cached_catalog_cover_is_served_without_a_lookup(settings, monkeypatch):

@@ -104,7 +104,27 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 :host([workspace]) .results { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 15px; }
 .video { text-align: left; min-width: 0; }
 .video img { display: block; width: 100%; height: 100%; object-fit: cover; }
+@media (any-hover: hover) and (any-pointer: fine) {
+  .video-actions:is(:hover, :focus-within) > .video-more { color: inherit; }
+  .video-actions :is(.thumb, .feature-art)::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    box-shadow: inset 0 0 0 1px #ffffff42; opacity: 0; transition: opacity .16s ease;
+  }
+  .video-actions:is(:hover, :focus-within) :is(.thumb, .feature-art)::after { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .video-actions :is(.thumb, .feature-art)::after { transition: none; }
+}
+
 .thumb { position: relative; display: block; border-radius: 10px; aspect-ratio: 16/9; overflow: hidden; background: var(--yt-fill); }
+.thumbnail-preview {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+  background: #000; opacity: 0; pointer-events: none; transition: opacity 140ms ease-out;
+}
+.thumbnail-preview[data-playing] { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .thumbnail-preview { transition: none; }
+}
 .duration { position: absolute; inset: auto 5px 5px auto; background: #080e17d9; color: white; padding: 2px 4px; border-radius: 4px; font-size: 10px; }
 .video strong, .video small { display: block; overflow-wrap: anywhere; line-height: 1.3; font-size: 13px; }
 .video small { margin-top: 3px; color: var(--yt-muted); font-size: 12px; }
@@ -177,6 +197,22 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 }
 .video-options .video-option svg { width: 16px; height: 16px; }
 .video-options :is([aria-disabled=true], :disabled) { cursor: default; opacity: .65; }
+:host(.ios) .video-options {
+  background: color-mix(in srgb, var(--glass) 65%, var(--page));
+  border-color: var(--sep);
+  color: var(--label);
+  border-radius: 22px;
+  -webkit-backdrop-filter: blur(var(--gblur)) saturate(var(--gsat));
+  backdrop-filter: blur(var(--gblur)) saturate(var(--gsat));
+  box-shadow: var(--gshadow);
+}
+:host(.ios) .video-options .video-option {
+  min-height: 44px;
+  border-radius: 17px;
+  color: inherit;
+}
+:host(.ios) .video-options .video-option:is(:hover, :focus-visible, :active) { background: var(--lens); }
+:host(.ios) .video-option-icon { background: var(--fill); color: var(--label); box-shadow: none; }
 .watch-heading { display: flex; align-items: start; justify-content: space-between; gap: 12px; margin: 11px 0 9px; }
 .watch-player { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 15px; background: #000; color: #fff; }
 .video-slot { position: absolute; inset: 0; }
@@ -346,6 +382,9 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .followed-channels::-webkit-scrollbar { display: none; }
 
 .filter-row { margin: 14px 0; }
+.channel-upload-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 14px 0; }
+.channel-upload-controls .filter-row { margin: 0; }
+.channel-upload-controls .channel-play-all { margin-inline-start: auto; flex: none; }
 .filter-row [aria-pressed=true] { background: var(--yt-selection); color: var(--yt-selection-ink); }
 .quiet.search-sort { gap: 8px; padding: 6px 10px; border-color: var(--yt-line); color: var(--yt-muted); }
 .search-sort strong { color: var(--label, var(--gs-ink, currentColor)); font-weight: 600; }

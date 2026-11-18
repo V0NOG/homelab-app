@@ -453,8 +453,8 @@ def test_frontend_lists_tabs_goodreads_and_cover_fallbacks_exist():
     assert "pimedia:smart-search" in palette_js
     assert "Search ${item.label} for" in palette_js and "target: 'audiobooks'" in palette_js
     assert "helperCoach" in html and "focusHelperTarget" in app_js
-    assert ".torrentRecPoster.is-empty" in css
-    assert ".csvDropZone.compact.has-file" in css
+    assert ".booksDetailPoster.is-empty" in css
+    assert ".gsFile.has-file" in (root / "frontend/css/glass-pages.css").read_text()
     assert "COVER_ENRICH_LIMIT = 4" in book_recs
     assert "Based on Your Lists" in book_recs
     assert "owner=user_lists.owner_key(claims)" in (root / "backend/app/routers/books.py").read_text()

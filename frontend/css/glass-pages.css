@@ -1,8 +1,8 @@
 /* ════════════════════════════════════════════════════════════════════════
    PiMedia glass pages
    Rebuilt page layouts (one app at a time) plus the small component set they
-   share. Each page's new markup sits next to its old one: .gsLegacy blocks
-   show only in the Classic look, the new blocks only with glass on.
+   share. Glass is the app's only desktop/tablet presentation; the phone
+   shell reuses the shared readers and view models where needed.
    ════════════════════════════════════════════════════════════════════════ */
 html:not(.gs-glass) .gsHome { display: none !important; }
 
@@ -91,6 +91,8 @@ html.gs-glass .gsHome {
 @keyframes gsPageIn { from { opacity: 0; transform: translateY(12px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
 html.gs-glass .gsHome > * { grid-column: 1 / -1; }
  html.gs-glass .gsHomeFeature {
+  /* gsHomeTop uses display:contents, so this nested card is a grid item too. */
+  grid-column: 1 / -1; min-width: 0;
   position: relative; overflow: hidden; isolation: isolate;
   display: flex; align-items: flex-end; min-height: 340px; padding: 34px;
   border-radius: 28px;
@@ -343,12 +345,16 @@ html.gs-glass .is-redesigned .mangaReaderChromeButton.is-active { color: #7cc0ff
 html.gs-glass .is-redesigned .mangaReaderChapterPill { min-height: 50px; border-radius: 18px !important; padding: 7px 14px 7px 18px; }
 html.gs-glass .is-redesigned .mangaReaderChapterPill strong { font-size: 14.5px; font-weight: 650; letter-spacing: -.01em; }
 html.gs-glass .is-redesigned .mangaReaderChapterPill small { color: rgba(222, 234, 244, .62) !important; font-size: 12px; }
-html.gs-glass .is-redesigned .mangaReaderToolRail { gap: 2px; padding: 6px !important; border-radius: 24px !important; }
-html.gs-glass .is-redesigned .mangaReaderToolRail button { width: 44px; min-width: 44px; min-height: 44px; border: 0 !important; border-radius: 50% !important; background: transparent !important; box-shadow: none !important; color: #e8f0f7 !important; transition: background 140ms, transform 200ms var(--gs-spring); }
-html.gs-glass .is-redesigned .mangaReaderToolRail button:hover:not(:disabled) { background: rgba(255,255,255,.12) !important; }
-html.gs-glass .is-redesigned .mangaReaderToolRail button:active:not(:disabled) { transform: scale(.9); }
-html.gs-glass .is-redesigned .mangaReaderToolRail button.is-active,
-html.gs-glass .is-redesigned .mangaReaderToolRail button[aria-pressed="true"] { background: rgba(10, 132, 255, .28) !important; color: #9fd0ff !important; }
+
+
+
+
+
+
+
+
+
+
 html.gs-glass .is-redesigned .mangaReaderPagedFooter { border-radius: 999px !important; }
 html.gs-glass .is-redesigned .mangaReaderPagedFooter button.is-bookmarked { color: #7cc0ff !important; }
 html.gs-glass .is-redesigned .mangaReaderProgressRail { background: rgba(28, 40, 52, .5) !important; border: 1px solid rgba(232, 244, 255, .1); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
@@ -373,7 +379,8 @@ html.gs-glass .is-redesigned :is(.mangaReaderSettingsTabs, .mangaReaderChoiceGri
 html.gs-glass .is-redesigned .mangaReaderSettingGroup input[type="range"] { accent-color: #0a84ff !important; }
 html.gs-glass .is-redesigned .mangaReaderToggle.active { background: #30d158 !important; }
 @media (max-width: 760px) {
-  html.gs-glass .is-redesigned .mangaReaderToolRail { bottom: max(10px, env(safe-area-inset-bottom)) !important; }
+
+
   html.gs-glass .is-redesigned .mangaReaderTopChrome { left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); grid-template-columns: 40px minmax(0, 1fr) auto !important; gap: 6px !important; }
   html.gs-glass .is-redesigned .mangaReaderTopActions { gap: 4px !important; }
   html.gs-glass .is-redesigned .mangaReaderChromeButton,
@@ -418,7 +425,7 @@ html.gs-glass .torrentDesktopV3Plan > button strong { font-size: 14px; font-weig
 html.gs-glass .torrentDesktopV3Plan > button small { font-size: 12px !important; color: var(--gs-ink-mute) !important; }
 html.gs-glass .torrentDesktopV3Plan h3 { font-size: 17px; font-weight: 650; }
 /* A cover style can carry several image layers (cover, alternates, fallback); size every layer */
-.homeSearchDropdownCover { background-size: cover !important; background-position: center !important; background-repeat: no-repeat !important; }
+
 
 /* Covers everywhere: every image layer fills the frame and sits centred */
 
@@ -892,7 +899,7 @@ html.gs-glass .mangaDetailCinemaPage .torrentManualSearch input::placeholder { c
     background: var(--pm-auth-input); border: 1px solid var(--pm-auth-border); cursor: pointer;
   }
   .pmPhoneSetupList input::before { content: ""; display: block; margin: 2px; width: 21px; height: 21px; border-radius: 50%; background: white; }
-  .pmPhoneSetupList input:checked { background: #268644; }
+  .pmPhoneSetupList input:checked { background: var(--accent, #0088ff); }
   .pmPhoneSetupList input:checked::before { transform: translateX(19px); }
   @media (max-height: 580px) {
     html.gs-glass .loginScreen:has(form.loginBox:not([style*="display: none"])),

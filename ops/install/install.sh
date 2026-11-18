@@ -136,7 +136,7 @@ case "$HOME_DIR" in /*) ;; *) HOME_DIR="$PWD/$HOME_DIR"; ENV_FILE="$HOME_DIR/.en
 case "$MEDIA_DIR" in /*) ;; *) MEDIA_DIR="$PWD/$MEDIA_DIR" ;; esac
 
 mkdir -p "$HOME_DIR"/appdata/{pimedia/user_data/_system,pimedia/runtime,pimedia/music-requests,pimedia/beets,jellyfin/config,jellyfin/cache,navidrome,audiobookshelf/config,audiobookshelf/metadata,transmission}
-mkdir -p "$MEDIA_DIR"/{Movies,TV,Music,Audiobooks,Books,YouTube,Downloads/Torrents/_staging}
+mkdir -p "$MEDIA_DIR"/{Movies,TV,Music,PrivateMusic,Audiobooks,Books,YouTube,Downloads/Torrents/_staging}
 
 # ── 3. Which services to bundle ────────────────────────────────────────────
 if [ "$FIRST_INSTALL" = 1 ] && [ -z "$EXISTING" ]; then

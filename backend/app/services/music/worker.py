@@ -5,6 +5,8 @@ Reads from inbox/, processes each request, moves to done/failed/retry.
 import asyncio
 import json
 import logging
+import os
+import tempfile
 import re
 import shutil
 import subprocess
@@ -14,9 +16,9 @@ from pathlib import Path
 from typing import Optional
 
 from app.config import get_settings
-from app.services.music import csv_import, dedup, queue as mq, recommendations as recs, slskd, ytdlp
+from app.services.music import album_groups, csv_import, dedup, personal_library, queue as mq, recommendations as recs, slskd, ytdlp
 from app.services.music.providers import get_provider_display_name
-from app.services.music.tagger import ensure_cover_art, tag_audio_file, write_metadata_hints, write_title_hint
+from app.services.music.tagger import ensure_cover_art, prepare_youtube_audio, tag_audio_file, write_title_hint
 from app.services.music.track_identity import canonicalize, clean_youtube_title
 
 logger = logging.getLogger("music.worker")
@@ -344,6 +346,36 @@ def _slskd_progress_complete(progress: dict) -> bool:
     return False
 
 
+async def _tag_youtube_staging(staging_dir: Path, hints: dict,
+                               album_library: album_groups.AlbumIndex) -> list[tuple[Path, dict]]:
+    audio = [path for path in staging_dir.rglob("*") if path.is_file() and path.suffix.lower() in _TAG_REPAIR_EXTS]
+    return [(path, await prepare_youtube_audio(
+        path, artist=str(hints.get("artist") or ""), title=str(hints.get("track") or hints.get("title") or ""),
+        album=str(hints.get("album") or ""), isrc=str(hints.get("isrc") or ""),
+        album_library=album_library,
+    )) for path in audio]
+
+
+def _transfer_personal(path: Path, folder: Path, metadata: dict, source_id: str = "") -> Path:
+    staging = mq._dirs()["staging"].resolve()
+    if path.resolve().is_relative_to(staging):
+        _fix_permissions(path)
+    recording = metadata.get("recording_mbid")
+    key = f"mb:{recording}" if recording else ""
+    existing = dedup.recording_path(key, source_id)
+    master = personal_library.share_identical_audio(existing or path)
+    if (key or source_id) and not existing:
+        master = personal_library.publish(master, folder.parent / "_recordings", key or source_id)
+    target = personal_library.publish(master, folder, metadata.get("title", ""), metadata.get("artist", ""))
+    dedup.remember_recording(master, key, source_id)
+    dedup.add_track(metadata.get("artist", ""), metadata.get("title", "") or target.stem, str(target), "personal")
+    return target
+
+
+def _personal_source_id(video_id: str) -> str:
+    return f"yt:{video_id}" if video_id else ""
+
+
 async def _import_staged_audio(request_id: str, staging_dir: Path, fields: dict) -> bool:
     custom_title = fields.get("TITLE", "")
     provider = (fields.get("PROVIDER") or "youtube").strip() or "youtube"
@@ -358,35 +390,71 @@ async def _import_staged_audio(request_id: str, staging_dir: Path, fields: dict)
         nav_user = ""
         user_folder_raw = ""
     settings = get_settings()
-
-    # Resolve destination: explicit folder > nav_user folder > beets library
+    status = mq.read_status(request_id) or {}
+    if personal_library.enabled() and not status.get("libraryUser"):
+        # Requests restored from an older installation must not fall back to
+        # the shared library while personal provisioning catches up.
+        from app.services.music import personal_accounts
+        from app.auth import jellyfin
+        owner = str(status.get("nav_user") or nav_user).lower()
+        users = await jellyfin.get_jellyfin_users()
+        user = next((row for row in users if str(row.get("Name") or "").lower() == owner), None)
+        if not user:
+            raise ValueError("This older request has no verified personal music owner")
+        account = await personal_accounts.provision(owner, user["Id"])
+        status["libraryUser"] = account["username"]
+        mq.write_status(request_id, status)
+    personal = personal_library.folder_for(status.get("libraryUser") or "") if personal_library.enabled() else None
     use_user_folder: Optional[Path] = None
-    if user_folder_raw:
-        p = Path(user_folder_raw)
-        if p.is_dir():
-            use_user_folder = p
-    if use_user_folder is None and nav_user:
-        safe = _safe_username(nav_user)
-        if safe:
-            use_user_folder = settings.user_media_root / safe
-            use_user_folder.mkdir(parents=True, exist_ok=True)
+    if not personal:
+        if user_folder_raw and Path(user_folder_raw).is_dir():
+            use_user_folder = Path(user_folder_raw)
+        if use_user_folder is None and nav_user:
+            safe = _safe_username(nav_user)
+            if safe:
+                use_user_folder = settings.user_media_root / safe
+                use_user_folder.mkdir(parents=True, exist_ok=True)
+    tagged = []
+    if is_youtube:
+        root = personal or settings.final_music_dir
+        extra_roots = (use_user_folder,) if use_user_folder and not use_user_folder.is_relative_to(root) else ()
+        albums = await asyncio.to_thread(album_groups.AlbumIndex, root, *extra_roots)
+        tagged = await _tag_youtube_staging(staging_dir, status.get("recommendation") or {}, albums)
+    if personal:
+        if not is_youtube:
+            tagged = [(path, {"title": path.stem}) for path in staging_dir.rglob("*")
+                      if path.is_file() and path.suffix.lower() in _AUDIO_EXTS]
+        source_id = _personal_source_id(status.get("youtube_id") or "") if len(tagged) == 1 else ""
+        paths = [str(await asyncio.to_thread(_transfer_personal, path, personal, metadata, source_id))
+                 for path, metadata in tagged]
+        if not paths:
+            _update_status(request_id, "FAILED", "No audio files were ready to import")
+            return False
+        _update_status(request_id, "DONE", "Imported to your music library", imported_paths=paths,
+                       extra={"navidromeScanStatus": "scan_pending"})
+        await _trigger_navidrome_scan(request_id)
+        return True
 
     if use_user_folder is not None:
         # Copy to user folder, skipping beets
         _update_status(request_id, "PROCESSING", "Copying to user folder")
         imported_paths: list[str] = []
-        for mp3 in staging_dir.rglob("*.mp3"):
+        for mp3, metadata in tagged:
             clean_name = clean_youtube_title(mp3.stem) or mp3.stem
-            dest = use_user_folder / f"{clean_name}.mp3"
+            dest = use_user_folder / f"{clean_name}{mp3.suffix.lower()}"
             try:
-                shutil.copy2(str(mp3), str(dest))
-                _fix_permissions(dest)
+                with tempfile.NamedTemporaryFile(dir=use_user_folder, prefix=".atrium-", suffix=".part", delete=False) as f:
+                    pending = Path(f.name)
+                try:
+                    await asyncio.to_thread(shutil.copy2, mp3, pending)
+                    _fix_permissions(pending)
+                    os.replace(pending, dest)
+                finally:
+                    pending.unlink(missing_ok=True)
                 imported_paths.append(str(dest))
-                dedup.add_track("", clean_name, str(dest), "user_import")
+                dedup.add_track(metadata.get("artist", ""), metadata.get("title") or clean_name, str(dest), "user_import")
             except Exception as e:
                 logger.warning("Worker: copy to user folder failed: %s", e)
-                continue
-            await tag_audio_file(dest)
 
         if imported_paths:
             _update_status(
@@ -445,7 +513,6 @@ async def _import_staged_audio(request_id: str, staging_dir: Path, fields: dict)
                 shutil.move(str(f), str(target))
                 _fix_permissions(target)
                 imported_paths.append(str(target))
-                await tag_audio_file(target)
             except Exception as e:
                 logger.warning("Worker: fallback move failed %s: %s", f.name, e)
 
@@ -774,10 +841,26 @@ async def _process_url_request(request_id: str, inbox_file: Path) -> bool:
     request_meta = status.get("recommendation") if isinstance(status.get("recommendation"), dict) else {}
     identity_artist = str(request_meta.get("artist") or request_identity.get("clean_artist") or request_identity.get("canonical_artist") or "")
     identity_title = str(request_meta.get("track") or request_identity.get("clean_title") or request_identity.get("canonical_title") or fields.get("TITLE") or "")
+    version = request_identity.get("canonical_version") or ""
+    if version and not canonicalize(title=identity_title)["canonical_version"]:
+        identity_title = f"{identity_title} ({version})"
     await asyncio.to_thread(dedup.rebuild_index_if_needed)
     duplicate = dedup.duplicate_lookup(artist=identity_artist, title=identity_title, raw=fields.get("TITLE", ""))
     matched_path = str(duplicate.get("matched_path") or "")
-    if duplicate["status"] in ("exact_duplicate", "possible_duplicate") and (not matched_path or Path(matched_path).exists()):
+    if personal_library.enabled():
+        folder = personal_library.folder_for(status.get("libraryUser") or "")
+        source_id = _personal_source_id(status.get("youtube_id") or "")
+        existing = await asyncio.to_thread(dedup.recording_path, source_id)
+        if not existing and duplicate["status"] == "exact_duplicate" and identity_artist and matched_path and Path(matched_path).is_file():
+            existing = Path(matched_path)
+        if existing:
+            path = await asyncio.to_thread(_transfer_personal, existing, folder,
+                                           {"artist": identity_artist, "title": identity_title}, source_id)
+            _update_status(request_id, "DONE", "Added existing recording to your library", imported_paths=[str(path)],
+                           extra={"navidromeScanStatus": "scan_pending"})
+            await _trigger_navidrome_scan(request_id)
+            return True
+    if not personal_library.enabled() and duplicate["status"] in ("exact_duplicate", "possible_duplicate") and (not matched_path or Path(matched_path).exists()):
         _update_status(request_id, "FAILED", "Duplicate blocked: this song is already in the music library")
         logger.info("Worker: duplicate blocked id=%s title=%s", request_id, identity_title)
         return False
@@ -826,12 +909,26 @@ async def _csv_source_match(track: dict):
     album = str(track.get("album") or "").strip()
     query = " ".join(part for part in (artist, title, album) if part)
     results = await ytdlp.search(query, limit=8)
+    wanted = recs.normalize_text(title)
+    variants = re.compile(r"\b(?:remix|mashup|cover|karaoke|instrumental|sped up|slowed|nightcore|acoustic|live (?:at|from|version)|radio edit)\b")
+    expected_variants = {match.group(0) for match in variants.finditer(wanted)}
+    candidates = []
+    for row in results:
+        name = recs.normalize_text(str(row.get("title") or ""))
+        if {match.group(0) for match in variants.finditer(name)} != expected_variants:
+            continue
+        if wanted not in name:
+            continue
+        duration = int(track.get("duration") or 0)
+        if duration and row.get("duration") and abs(float(row["duration"]) - duration) > max(16, duration * .1):
+            continue
+        candidates.append(row)
     return recs.rank_preview_candidates(
         artist,
         title,
         album,
         int(track.get("duration") or 0),
-        results,
+        candidates,
     )
 
 
@@ -901,7 +998,7 @@ async def _resolve_navidrome_playlist_ids(tracks: list[dict], nav_user: str, nav
     return ids, missing
 
 
-async def _create_csv_playlist(playlist_name: str, tracks: list[dict], nav_user: str, nav_pass: str, *, scan: bool) -> dict:
+async def _create_csv_playlist(playlist_name: str, tracks: list[dict], nav_user: str, nav_pass: str, *, scan: bool, existing_playlist_id: str = "") -> dict:
     from app.services.media import navidrome as nav
 
     if scan:
@@ -921,10 +1018,16 @@ async def _create_csv_playlist(playlist_name: str, tracks: list[dict], nav_user:
                 track_ids[index] = track_id
         missing = retry_missing
 
-    playlist_id = await nav.create_playlist(playlist_name, user=nav_user, password=nav_pass)
+    current = await nav.playlist_detail(existing_playlist_id, user=nav_user, password=nav_pass) if existing_playlist_id else None
+    if existing_playlist_id and (not current or str(current.get('owner') or '').casefold() != nav_user.casefold()):
+        return {"created": False, "trackCount": 0, "missing": missing, "error": "Playlist ownership changed"}
+    playlist_id = existing_playlist_id or await nav.create_playlist(playlist_name, user=nav_user, password=nav_pass)
     if not playlist_id:
-        return {"created": False, "trackCount": 0, "missing": missing}
-    ordered_track_ids = [track_id for track_id in track_ids if track_id]
+        return {"created": False, "trackCount": 0, "missing": missing, "missingIndexes": list(range(len(tracks)))}
+    already = {str(song.get('id')) for song in (current or {}).get('tracks', [])}
+    indexed_ids = [(index, track_id) for index, track_id in enumerate(track_ids) if track_id and track_id not in already]
+    missing_indexes = [index for index, track_id in enumerate(track_ids) if not track_id]
+    ordered_track_ids = [track_id for _, track_id in indexed_ids]
     added_count = 0
     for offset in range(0, len(ordered_track_ids), 50):
         batch = ordered_track_ids[offset:offset + 50]
@@ -940,6 +1043,7 @@ async def _create_csv_playlist(playlist_name: str, tracks: list[dict], nav_user:
                 "playlistId": playlist_id,
                 "trackCount": added_count,
                 "missing": missing,
+                "missingIndexes": sorted([*missing_indexes, *(index for index, _ in indexed_ids[added_count:])]),
                 "error": "Navidrome stopped accepting playlist tracks",
             }
         added_count += len(batch)
@@ -948,6 +1052,7 @@ async def _create_csv_playlist(playlist_name: str, tracks: list[dict], nav_user:
         "playlistId": playlist_id,
         "trackCount": added_count,
         "missing": missing,
+        "missingIndexes": missing_indexes,
     }
 
 
@@ -974,17 +1079,21 @@ async def _process_csv_request(request_id: str, inbox_file: Path) -> bool:
         _update_status(request_id, "FAILED", "No tracks found in CSV")
         return False
 
-    download_tracks = [track for track in tracks if _csv_download_enabled(track)]
+    status = mq.read_status(request_id) or {}
+    personal = personal_library.folder_for(status.get("libraryUser") or "") if personal_library.enabled() else None
+    download_tracks = [(row, track) for row, track in enumerate(tracks) if _csv_download_enabled(track)]
     logger.info("Worker: processing CSV %s with %d playlist tracks, %d missing", request_id, len(tracks), len(download_tracks))
     _update_status(request_id, "PROCESSING", f"Matching {len(download_tracks)} missing tracks from CSV")
 
     succeeded = 0
     failed_tracks: list[str] = []
+    review: dict[int, str] = {}
     duplicate_tracks: list[str] = []
     staging_dir = mq._dirs()["staging"] / request_id
     await asyncio.to_thread(dedup.rebuild_index_if_needed)
+    albums = None
 
-    for index, track in enumerate(download_tracks, start=1):
+    for index, (row, track) in enumerate(download_tracks, start=1):
         artist = str(track.get("artist") or "").strip()
         title = str(track.get("title") or "").strip()
         label = _csv_track_label(track)
@@ -992,42 +1101,61 @@ async def _process_csv_request(request_id: str, inbox_file: Path) -> bool:
             request_id,
             "PROCESSING",
             f"Matching {index}/{len(download_tracks)}: {label}",
-            extra={"csvTrackIndex": index, "csvTrackTotal": len(download_tracks), "csvTrack": label},
+            extra={"csvTrackIndex": index, "csvTrackTotal": len(download_tracks), "csvTrack": label,
+                   "downloadPercent": round(98 * (index - 1) / len(download_tracks), 1),
+                   "downloadStatus": "matching", "csvTrackArtwork": ""},
         )
         duplicate = dedup.duplicate_lookup(artist=artist, title=title)
         matched_path = str(duplicate.get("matched_path") or "")
-        if duplicate["status"] in ("exact_duplicate", "possible_duplicate") and (not matched_path or Path(matched_path).exists()):
+        if personal and duplicate["status"] == "exact_duplicate" and artist and matched_path and Path(matched_path).is_file():
+            await asyncio.to_thread(_transfer_personal, Path(matched_path), personal, {"artist": artist, "title": title})
+            succeeded += 1
+            continue
+        if not personal and duplicate["status"] in ("exact_duplicate", "possible_duplicate") and (not matched_path or Path(matched_path).exists()):
             duplicate_tracks.append(label)
             logger.info("Worker: CSV duplicate blocked id=%s track=%s", request_id, label)
             continue
-
         match = await _csv_source_match(track)
         if not match.result or match.confidence == "low":
             failed_tracks.append(label)
+            review[row] = "No confident source match"
             logger.warning("Worker: CSV low-confidence source id=%s track=%s score=%.1f", request_id, label, match.score)
             continue
 
-        track_staging = staging_dir / mq._safe_filename(f"{artist}_{title}"[:60])
-        ok, err = await ytdlp.download(str(match.result.get("url") or ""), track_staging, key=request_id)
+        url = str(match.result.get("url") or "")
+        source_id = _personal_source_id(mq.extract_youtube_id(url))
+        if personal and source_id:
+            existing = await asyncio.to_thread(dedup.recording_path, source_id)
+            if existing:
+                await asyncio.to_thread(_transfer_personal, existing, personal, {"artist": artist, "title": title}, source_id)
+                succeeded += 1
+                continue
+        track_staging = staging_dir / f"{index:04d}-{mq._safe_filename(f'{artist}_{title}'[:60])}"
+        youtube_id = mq.extract_youtube_id(url)
+        _update_status(request_id, "PROCESSING", f"Downloading {index}/{len(download_tracks)}: {label}",
+                       extra={"downloadStatus": "downloading", "csvTrackArtwork": f"https://i.ytimg.com/vi/{youtube_id}/mqdefault.jpg" if youtube_id else ""})
+        ok, err = await ytdlp.download(url, track_staging, key=request_id,
+                                       on_progress=_progress_writer(request_id, index - 1, len(download_tracks)))
         if request_id in _STOP_REQUESTS:
             raise asyncio.CancelledError()
         if not ok:
             logger.warning("Worker: CSV download failed id=%s track=%s: %s", request_id, label, err[:120])
             failed_tracks.append(label)
+            review[row] = "Download or import failed"
             continue
 
-        audio_files = [
-            path for path in track_staging.rglob("*")
-            if path.is_file() and path.suffix.lower() in _TAG_REPAIR_EXTS
-        ]
-        for audio_file in audio_files:
-            await write_metadata_hints(
-                audio_file,
-                artist=artist,
-                title=title,
-                album=str(track.get("album") or ""),
-            )
-
+        if albums is None:
+            albums = await asyncio.to_thread(album_groups.AlbumIndex, personal or get_settings().final_music_dir)
+        prepared = await _tag_youtube_staging(track_staging, track, albums)
+        if not prepared:
+            failed_tracks.append(label)
+            review[row] = "Download or import failed"
+            continue
+        if personal:
+            for audio_file, metadata in prepared:
+                await asyncio.to_thread(_transfer_personal, audio_file, personal, metadata, source_id if len(prepared) == 1 else "")
+            succeeded += 1
+            continue
         logger.info(
             "Worker: CSV source matched id=%s track=%s confidence=%s score=%.1f url=%s",
             request_id, label, match.confidence, match.score, str(match.result.get("url") or "")[:100],
@@ -1039,13 +1167,18 @@ async def _process_csv_request(request_id: str, inbox_file: Path) -> bool:
                 request_id, label, beets_result.message or "beets import failed",
             )
             failed_tracks.append(label)
+            review[row] = "Download or import failed"
             continue
         for imported_path in beets_result.imported_paths:
             dedup.add_track(artist, title, imported_path, "csv_import")
         succeeded += 1
 
+    _update_status(request_id, "PROCESSING", "Finishing playlist import",
+                   extra={"downloadStatus": "importing", "downloadPercent": 99})
     playlist_result: dict = {}
     cred_fp = mq._dirs()["uploads"] / f"{request_id}.nav.json"
+    if personal and succeeded and not cred_fp.exists():
+        await _trigger_navidrome_scan(request_id)
     if cred_fp.exists():
         try:
             creds = json.loads(cred_fp.read_text(encoding="utf-8"))
@@ -1058,6 +1191,7 @@ async def _process_csv_request(request_id: str, inbox_file: Path) -> bool:
                     nav_user,
                     nav_pass,
                     scan=succeeded > 0,
+                    existing_playlist_id=str(creds.get('playlist_id') or ''),
                 )
                 logger.info(
                     "Worker: Navidrome CSV playlist %r created=%s tracks=%s missing=%s",
@@ -1090,6 +1224,8 @@ async def _process_csv_request(request_id: str, inbox_file: Path) -> bool:
     elif playlist_result:
         msg += ". Downloads finished, but the Navidrome playlist could not be created"
 
+    for row in playlist_result.pop("missingIndexes", ()):
+        review.setdefault(row, "Could not add this track to the playlist")
     success = bool(succeeded or duplicate_tracks or not download_tracks)
     status = "DONE" if success else "FAILED"
     _update_status(
@@ -1100,6 +1236,10 @@ async def _process_csv_request(request_id: str, inbox_file: Path) -> bool:
             "csvSucceeded": succeeded,
             "csvFailed": len(failed_tracks),
             "csvPlaylist": playlist_result,
+            "csvReview": {str(row): reason for row, reason in sorted(review.items())},
+            "downloadPercent": 100,
+            "downloadStatus": "done" if success else "failed",
+            "csvTrackArtwork": "",
         },
     )
     logger.info("Worker: CSV %s complete — %s", request_id, msg)
@@ -1149,13 +1289,15 @@ _STOP_REQUESTS: dict[str, str] = {}
 _CURRENT: dict[str, asyncio.Task] = {}
 
 
-def _progress_writer(request_id: str):
+def _progress_writer(request_id: str, completed: int = 0, total: int | None = None):
     """yt-dlp progress callback (runs in a worker thread)."""
     def write(percent: float) -> None:
         data = mq.read_status(request_id) or {}
         if (data.get("status") or "") != "PROCESSING":
             return
-        data["downloadPercent"] = round(float(percent), 1)
+        part = min(100, max(0, float(percent)))
+        overall = (completed + part / 100) * 98 / total if total else part
+        data["downloadPercent"] = round(overall, 1)
         data["downloadStatus"] = "downloading" if percent < 100 else "converting"
         data["updated_at"] = time.time()
         mq.write_status(request_id, data)
@@ -1185,8 +1327,10 @@ def _finish_stopped(request_id: str, inbox_file: Path, action: str) -> None:
         d["paused"].mkdir(parents=True, exist_ok=True)
         if inbox_file.exists():
             inbox_file.replace(d["paused"] / inbox_file.name)
+        saved = mq.read_status(request_id)
         _update_status(request_id, "PAUSED", "Paused. It starts again from the beginning when you resume.",
-                       extra={"downloadPercent": None, "downloadStatus": "paused"})
+                       extra={"downloadPercent": saved.get("downloadPercent") if saved.get("sourceType") == "csv" else None,
+                              "downloadStatus": "paused"})
     else:
         d["failed"].mkdir(parents=True, exist_ok=True)
         if inbox_file.exists():

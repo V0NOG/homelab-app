@@ -250,6 +250,13 @@ html.gs-glass {
   html.gs-glass .lkOffArt { background: var(--utility-cover) center / cover no-repeat, linear-gradient(135deg, var(--utility-cover-a), var(--utility-cover-b)); }
 }
 
+.music-library-actions {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;
+  gap: 10px 12px; padding-inline-end: 2px;
+}
+.music-library-actions > button { flex: none; white-space: nowrap; }
+.musicDesktopV2Detail section nav { flex-wrap: wrap; }
+
 @media (min-width: 761px) and (max-width: 1023px) {
   html.gs-glass body .migration-shell > .app-main > .wrap.offlinePage:not(.pmDetailActive) {
     padding: 92px 16px 16px 4px !important;
@@ -702,4 +709,18 @@ html.gs-glass .lkSelbar {
   html.gs-glass .settingsPageOverlay > .pageHdr::after { display: none !important; }
   html.gs-glass .settingsPageOverlay .settingsSidebar { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: rgba(0,0,0,.08) !important; }
   html.gs-glass .settingsPageOverlay .settingsContent::before { display: none !important; }
+}
+
+/* Keep the favourite filter the same size as the library's other pills. */
+.musicDesktopV2Toolbar > .musicFavoritesToggle {
+  width: auto; min-height: 34px; padding: 0 12px; white-space: nowrap;
+  border-radius: 999px; border: 1px solid var(--lk-edge, rgba(255,255,255,.18));
+  background: var(--lk-fill2, rgba(255,255,255,.08)); color: var(--lk-ink, inherit);
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.musicDesktopV2Toolbar > .musicFavoritesToggle[aria-pressed="true"] {
+  background: var(--lk-on, rgba(180,130,220,.24)); color: var(--lk-on-ink, inherit);
+}
+@media (max-width: 1023px) {
+  .musicDesktopV2Toolbar { grid-template-columns: minmax(170px,1fr) 150px auto; }
 }

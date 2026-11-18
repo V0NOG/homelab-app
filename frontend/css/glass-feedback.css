@@ -115,6 +115,68 @@ html[data-theme="light"] {
   .toastMore { display: none !important; }
 }
 
+/* The reader and sign-in screens use the shared host outside the phone shell. */
+@media (max-width: 700px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
+  html[data-phone-platform="ios"] .toastHost {
+    --notice-fill: rgb(28 28 30 / .73);
+    --notice-rim: rgb(255 255 255 / .21);
+    --notice-ink: #fff;
+    --notice-detail: #c7c7cc;
+    --notice-tile: rgb(118 118 128 / .24);
+    --notice-blur: 16px;
+    --notice-saturation: 2.1;
+    --notice-solid: #1c1c1e;
+  }
+  html[data-phone-platform="ios"][data-theme="light"] .toastHost {
+    --notice-fill: rgb(255 255 255 / .73);
+    --notice-rim: rgb(255 255 255 / .86);
+    --notice-ink: #171719;
+    --notice-detail: #515156;
+    --notice-tile: rgb(120 120 128 / .12);
+    --notice-solid: #fff;
+  }
+  html[data-phone-platform="ios"][data-phone-glass="tinted"] .toastHost {
+    --notice-fill: color-mix(in srgb, var(--notice-solid) 93%, transparent);
+    --notice-blur: 22px;
+    --notice-saturation: 1.6;
+  }
+  html:is(.gs-glass, [data-theme])[data-phone-platform="ios"] body .toastHost {
+    top: calc(env(safe-area-inset-top, 0px) + 6px);
+    left: 50%;
+    right: auto;
+    width: min(400px, calc(100vw - 32px));
+    transform: translateX(-50%);
+  }
+  html[data-phone-platform="ios"] .toastHost .toast {
+    align-items: center;
+    padding: 8px 8px 8px 12px;
+    border-radius: 22px !important;
+    border-color: var(--notice-rim) !important;
+    background: var(--fb-sheen), var(--notice-fill) !important;
+    box-shadow: 0 8px 28px #0003, inset 0 1px 0 var(--notice-rim) !important;
+    -webkit-backdrop-filter: blur(var(--notice-blur)) saturate(var(--notice-saturation)) !important;
+    backdrop-filter: blur(var(--notice-blur)) saturate(var(--notice-saturation)) !important;
+  }
+  html[data-phone-platform="ios"] .toastHost :is(.toastIcon, .toastThumb) {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+  }
+  html[data-phone-platform="ios"] .toastHost .toastIcon { background: var(--notice-tile); }
+  html[data-phone-platform="ios"] .toastHost .toastTitle { color: var(--notice-ink); font-size: 16px; }
+  html[data-phone-platform="ios"] .toastHost .toastDetail { color: var(--notice-detail); font-size: 13px; }
+  html[data-phone-platform="ios"] .toastHost :is(.toastClose, .toastBtn) { min-height: 44px; }
+  html[data-phone-platform="ios"] .toastHost .toastClose { width: 44px; color: var(--notice-detail); }
+  html[data-phone-platform="ios"] .toastHost .toastRing { display: none; }
+  @media (prefers-reduced-transparency: reduce) {
+    html[data-phone-platform="ios"] .toastHost .toast {
+      background: var(--notice-solid) !important;
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+  }
+}
+
 /* ── Bell (injected next to every settings gear by js/feedback.js) ───── */
 .gsBell { position: relative; }
 .gsBell svg { width: 17px; height: 17px; }

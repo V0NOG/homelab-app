@@ -159,11 +159,22 @@ html.pm-player-open, html.pm-player-open body { overflow: hidden; }
 .pmPlayer { position: fixed; inset: 0; z-index: 2147483000; background: #000; color: #fff; font-family: inherit; user-select: none; -webkit-user-select: none; }
 .pmPlayer.idle { cursor: none; }
 .pmPlayer.pmPAppFullscreen { width: 100%; height: 100dvh; }
+@media (min-width: 761px) {
+  .pmPlayer.pmPDetached {
+    inset: 50% auto auto 50%; translate: -50% -50%;
+    width: min(900px, calc(100vw - 72px), calc((100dvh - 72px) * 16 / 9));
+    aspect-ratio: 16 / 9; border-radius: 20px; overflow: hidden;
+    box-shadow: 0 0 0 100vmax #0009, 0 18px 60px #0008;
+  }
+}
 @media (pointer: coarse) { .pmPlayer video { touch-action: none; } }
 .pmPlayer video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
 .pmPShade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(0deg, rgba(0,0,0,.85), rgba(0,0,0,0) 32%), linear-gradient(180deg, rgba(0,0,0,.65), rgba(0,0,0,0) 20%); transition: opacity .3s; }
 .pmPlayer.idle .pmPShade, .pmPlayer.idle .pmPTop, .pmPlayer.idle .pmPBottom { opacity: 0; pointer-events: none; }
 .pmPTop, .pmPBottom { transition: opacity .3s; }
+@media (any-hover: hover) and (any-pointer: fine) {
+  .pmPlayer.idle :is(.pmPShade, .pmPTop, .pmPBottom) { transition-duration: 110ms; }
+}
 .pmPTop { position: absolute; top: calc(20px + env(safe-area-inset-top, 0px)); left: max(26px, env(safe-area-inset-left, 0px)); right: max(26px, env(safe-area-inset-right, 0px)); display: flex; align-items: center; gap: 14px; z-index: 3; }
 .pmPTitle { min-width: 0; }
 .pmPTitle b { display: block; font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -449,6 +460,9 @@ html.pm3-on .pmPlayer.pmPMinimized[data-ios] {
   transition: opacity .18s ease, transform .18s ease;
 }
 .watch-mini-actions[data-controls] .watch-mini-controls { opacity: 1; transform: none; }
+@media (any-hover: hover) and (any-pointer: fine) {
+  .watch-mini-actions:not([data-controls]) :is(.watch-mini-controls, .watch-mini-reveal) { transition-duration: 110ms; }
+}
 .watch-mini-controls button {
   display: grid; place-items: center; padding: 0; cursor: pointer; width: 32px; height: 32px;
   border-radius: 50%; border: 1px solid #ffffff55; color: #fff;
@@ -538,3 +552,26 @@ html.pm3-on .watch-mini-controls .watch-mini-playback { width: 44px; height: 44p
 @media (prefers-reduced-motion: reduce) {
   .watch-mini-actions[data-controls] .watch-mini-playback svg { animation: none; }
 }
+
+.pmSeriesDialog {
+  width: min(460px, calc(100vw - 32px));
+  max-height: min(660px, calc(100dvh - 44px));
+  padding: 0;
+  border: 1px solid rgba(145, 154, 181, .3);
+  border-radius: 24px;
+  background: var(--panel, #20232b);
+  color: var(--text, #f7f7fa);
+  box-shadow: 0 20px 75px #0008;
+}
+.pmSeriesDialog::backdrop { background: #06091299; backdrop-filter: blur(7px); }
+.pmSeriesPanel { padding: 20px; }
+.pmSeriesPanel header { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 14px; }
+.pmSeriesPanel h2 { margin: 0; font-size: 1.25rem; }
+.pmSeriesPanel header button { min-width: 34px; padding: 0; }
+.pmSeriesPanel form { display: grid; gap: 12px; }
+.pmSeriesPanel label { display: grid; gap: 5px; font-size: .85rem; }
+.pmSeriesPanel input { box-sizing: border-box; width: 100%; padding: 10px; border-radius: 10px; }
+.pmSeriesActions, .pmSeriesResults { display: grid; gap: 8px; }
+.pmSeriesResults { margin-top: 14px; }
+.pmSeriesResults button { display: grid; justify-content: stretch; gap: 4px; text-align: left; white-space: normal; }
+.pmSeriesDanger, .pmSeriesError { color: var(--red, #e46e69) !important; }

@@ -77,3 +77,20 @@ def test_book_torrent_redirects_to_catalog_cover(queue):
 
 def test_unknown_item_is_a_quick_404(queue):
     assert asyncio.run(dc._torrent_cover("nope")).status_code == 404
+
+
+def test_finished_music_cover_uses_owned_import(monkeypatch, tmp_path):
+    from mutagen.id3 import APIC, ID3
+
+    from app.routers import music
+
+    track = tmp_path / "Song.mp3"
+    jpeg = b"\xff\xd8\xfffixture"
+    tags = ID3()
+    tags.add(APIC(mime="image/jpeg", type=3, data=jpeg))
+    tags.save(track)
+    monkeypatch.setattr(music, "_preview_safe_roots", lambda: [tmp_path])
+    monkeypatch.setattr(music.personal_library, "enabled", lambda: True)
+    monkeypatch.setattr(music.mq, "read_status", lambda _: {"nav_user": "owner", "imported_paths": [str(track)]})
+    assert dc._request_music_cover("finished", {"sub": "owner"}) == (jpeg, "image/jpeg")
+    assert dc._request_music_cover("finished", {"sub": "someone-else"}) is None

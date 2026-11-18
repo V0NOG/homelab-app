@@ -10,8 +10,8 @@ services:
     # Transmission, Navidrome, Tor, and slskd. Host networking preserves that.
     network_mode: host
     extra_hosts:
-      - "pimedia.local:192.168.1.202"
-      - "pinas.local:192.168.1.201"
+      - "pimedia.local:${PI_ATRIUM_HOST_IP:-192.168.1.202}"
+      - "pinas.local:${PI_NAS_HOST_IP:-192.168.1.201}"
     user: "1000:1000"
     env_file:
       - path: ${PIMEDIA_ENV_FILE:-/home/von/homelab-app/.env.docker}
@@ -23,6 +23,9 @@ services:
       IMMICH_URL: http://127.0.0.1:2283
       APP_USER_DATA_DIR: /home/von/homelab-app/user_data
       MUSICREQ_BASE_DIR: /home/von/music-requests
+      MUSIC_PRIVATE_ROOT: /mnt/media/PrivateMusic
+      NAVIDROME_PRIVATE_MUSIC_ROOT: ${NAVIDROME_PRIVATE_MUSIC_ROOT:-/music-private}
+      MUSIC_LEGACY_OWNER: ${MUSIC_LEGACY_OWNER:-}
       SEARCH_JOBS_DIR: /home/von/homelab-app/runtime/search_jobs
       MUSICREQ_YTDLP: /usr/local/bin/yt-dlp
       MUSICREQ_BEETS: /usr/bin/beet

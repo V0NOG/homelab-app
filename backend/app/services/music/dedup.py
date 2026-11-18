@@ -30,6 +30,7 @@ def _ensure_schema(db_path: Path) -> None:
             "CREATE INDEX IF NOT EXISTS idx_tracks_artist_title "
             "ON tracks(canonical_artist, canonical_title)"
         )
+        conn.execute("CREATE TABLE IF NOT EXISTS recording_assets (identity TEXT PRIMARY KEY, path TEXT NOT NULL)")
         conn.execute("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)")
         conn.commit()
     finally:
@@ -112,7 +113,7 @@ def _status_identity(status: dict) -> dict:
     return canonicalize(artist=artist, title=title, raw=title)
 
 
-def pending_identities() -> list[dict]:
+def pending_identities(owner: str | None = None) -> list[dict]:
     """Return canonical identities reserved by queued or processing requests."""
     from app.services.music import queue as music_queue
 
@@ -129,6 +130,8 @@ def pending_identities() -> list[dict]:
     rows: list[dict] = []
     for request_id in request_ids:
         status = music_queue.read_status(request_id) or {}
+        if owner is not None and (not owner or str(status.get("nav_user") or "").casefold() != owner.casefold()):
+            continue
         pending_tracks = status.get("pendingTracks")
         if isinstance(pending_tracks, list):
             for track in pending_tracks:
@@ -165,11 +168,12 @@ def pending_duplicate_lookup(
     raw: str = '',
     url: str = '',
     pending: list[dict] | None = None,
+    owner: str | None = None,
 ) -> dict:
     """Find the same song in the active queue before another request is created."""
     identity = canonicalize(artist=artist, title=title, raw=raw)
     source_url = str(url or "").strip()
-    for row in pending if pending is not None else pending_identities():
+    for row in pending if pending is not None else pending_identities(owner):
         candidate = row.get("identity") if isinstance(row, dict) else None
         if not isinstance(candidate, dict):
             continue
@@ -181,6 +185,7 @@ def pending_duplicate_lookup(
         same_song = bool(
             identity.get("canonical_title")
             and identity.get("canonical_title") == candidate.get("canonical_title")
+            and identity.get("canonical_version") == candidate.get("canonical_version")
             and (
                 identity.get("canonical_artist") == candidate.get("canonical_artist")
                 or not identity.get("canonical_artist")
@@ -199,14 +204,33 @@ def pending_duplicate_lookup(
     return {"status": "no_match", "identity": identity}
 
 
+def in_viewer_library(identity: dict, songs: list[dict]) -> bool:
+    """Exact recording comparison using only this viewer's playable rows."""
+    if not identity.get("canonical_artist") or not identity.get("canonical_title"):
+        return False
+    artist = identity["canonical_artist"]
+    title = identity["canonical_title"]
+    version = identity["canonical_version"]
+    for song in songs:
+        if not isinstance(song, dict):
+            continue
+        match = canonicalize(artist=song.get("artist") or "", title=song.get("title") or "")
+        album_artist = canonicalize(artist=song.get("albumArtist") or "")["canonical_artist"]
+        if (title, version) == (match["canonical_title"], match["canonical_version"]) and (
+            artist == match["canonical_artist"] or (
+                album_artist and artist == album_artist and match["canonical_artist"].startswith(artist + " ")
+            )
+        ):
+            return True
+    return False
+
+
 def add_track(artist: str, title: str, path: str, source: str = "import") -> None:
     """Record a newly imported track in the master index."""
     settings = get_settings()
     db_path = settings.musicreq_base_dir / "master_index.sqlite"
 
-    clean_t = clean_youtube_title(title) if title else title
-    clean_a = clean_youtube_title(artist) if artist else artist
-    ident = canonicalize(artist=clean_a, title=clean_t)
+    ident = canonicalize(artist=artist, title=title)
 
     if not ident["canonical_track_key"] or not path:
         return
@@ -232,6 +256,25 @@ def add_track(artist: str, title: str, path: str, source: str = "import") -> Non
             conn.close()
     except Exception:
         pass
+
+
+def recording_path(*identities: str) -> Path | None:
+    db_path = get_settings().musicreq_base_dir / "master_index.sqlite"
+    _ensure_schema(db_path)
+    with sqlite3.connect(db_path, timeout=5) as conn:
+        for identity in filter(None, identities):
+            row = conn.execute("SELECT path FROM recording_assets WHERE identity=?", (identity,)).fetchone()
+            if row and Path(row[0]).is_file():
+                return Path(row[0])
+    return None
+
+
+def remember_recording(path: Path, *identities: str) -> None:
+    db_path = get_settings().musicreq_base_dir / "master_index.sqlite"
+    _ensure_schema(db_path)
+    with sqlite3.connect(db_path, timeout=5) as conn:
+        conn.executemany("INSERT OR REPLACE INTO recording_assets(identity, path) VALUES (?,?)",
+                         [(identity, str(path)) for identity in identities if identity])
 
 
 def _parse_from_filename(p: Path) -> tuple[str, str]:
@@ -272,10 +315,13 @@ def _scan_root(conn, root: Path, source: str) -> None:
             if not p.is_file() or p.suffix.lower() not in _AUDIO_EXTS:
                 continue
             artist, title = _parse_from_filename(p)
-            ident = canonicalize(
-                artist=clean_youtube_title(artist),
-                title=clean_youtube_title(title),
-            )
+            # Migrated files often have only the title in their filename.
+            # Embedded tags preserve artist and version identity across users.
+            from app.services.music.tagger import _read_audio_metadata
+            metadata = _read_audio_metadata(p)
+            artist = metadata.get("artist") or artist
+            title = metadata.get("title") or title
+            ident = canonicalize(artist=artist, title=title)
             if not ident["canonical_track_key"]:
                 continue
             conn.execute(
@@ -318,6 +364,11 @@ def rebuild_index_if_needed(ttl_hours: float = 6.0) -> None:
             for user_dir in settings.user_media_root.iterdir():
                 if user_dir.is_dir():
                     _scan_root(conn, user_dir, f"user:{user_dir.name}")
+        private_root = getattr(settings, "music_private_root", None)
+        if private_root and private_root.exists():
+            for folder in private_root.iterdir():
+                if folder.is_dir() and folder.name != "_recordings":
+                    _scan_root(conn, folder, "personal")
 
         conn.execute(
             "INSERT OR REPLACE INTO meta(k,v) VALUES('last_scan',?)",

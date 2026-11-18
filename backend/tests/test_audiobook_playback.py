@@ -7,18 +7,21 @@ from fastapi.testclient import TestClient
 from app.auth import jwt
 from app.routers import services
 from app.services.media import library_scan
+from app.services.books import activity, audiobook_access
 
 
 def _settings(tmp_path: Path):
     audio = tmp_path / "Audiobooks"
     audio.mkdir()
-    return SimpleNamespace(final_audiobooks_dir=audio, jwt_secret="audio-test-secret", jwt_expire_minutes=60)
+    return SimpleNamespace(final_audiobooks_dir=audio, jwt_secret="audio-test-secret", jwt_expire_minutes=60, app_user_data_dir=tmp_path / "users")
 
 
 def _client(monkeypatch, tmp_path: Path):
     settings = _settings(tmp_path)
     monkeypatch.setattr(jwt, "get_settings", lambda: settings)
     monkeypatch.setattr(services, "get_settings", lambda: settings)
+    monkeypatch.setattr(audiobook_access, "get_settings", lambda: settings)
+    monkeypatch.setattr(activity, "get_settings", lambda: settings)
     app = FastAPI()
     app.include_router(services.router)
     token = jwt.create_token({"sub": "listener", "jellyfin_id": "listener-1", "role": "user"})
@@ -49,6 +52,13 @@ def test_audiobook_stream_supports_ranges_and_blocks_traversal(monkeypatch, tmp_
     book = settings.final_audiobooks_dir / "Dune"
     book.mkdir()
     (book / "Part 1.m4b").write_bytes(b"0123456789")
+
+    hidden = client.get("/api/v1/audiobooks/library", headers=headers)
+    assert hidden.json() == {"items": []}
+    not_owned = client.get("/api/v1/audiobooks/stream", params={"path": "Dune/Part 1.m4b"}, headers=headers)
+    assert not_owned.status_code == 404
+    audiobook_access.record([book / "Part 1.m4b"], ["listener", "other-reader"])
+    assert client.get("/api/v1/audiobooks/library", headers=headers).json()["items"][0]["name"] == "Dune"
 
     response = client.get(
         "/api/v1/audiobooks/stream",

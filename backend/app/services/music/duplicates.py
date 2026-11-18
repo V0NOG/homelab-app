@@ -568,10 +568,14 @@ def cache_info() -> dict[str, Any]:
 
 
 def _public_item(item: dict[str, Any]) -> dict[str, Any]:
+    path = Path(item.get("path") or "")
+    root = get_settings().final_music_dir
+    relative = path.relative_to(root).as_posix() if path.is_relative_to(root) else ""
     return {
         "id": item["id"],
         "filename": item["filename"],
         "folder": item["folder"],
+        "libraryPath": relative,
         "artist": item.get("artist") or "",
         "title": item.get("title") or "",
         "album": item.get("album") or "",
@@ -613,7 +617,7 @@ def _image_dimensions(data: bytes) -> tuple[int, int] | None:
     return _jpeg_dimensions(data)
 
 
-def _cover_blob(path: Path) -> tuple[bytes, str]:
+def _cover_blob(path: Path, *, allow_sidecar: bool = True) -> tuple[bytes, str]:
     suffix = path.suffix.lower()
     try:
         if suffix == ".mp3":
@@ -634,6 +638,8 @@ def _cover_blob(path: Path) -> tuple[bytes, str]:
                 return bytes(covers[0]), "embedded"
     except Exception:
         pass
+    if not allow_sidecar:
+        return b"", ""
     try:
         for name in _SIDECAR_NAMES:
             candidate = path.parent / name

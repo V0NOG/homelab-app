@@ -1356,13 +1356,11 @@ function mangaView() {
           subtitle: `${done} chapter${done === 1 ? '' : 's'} saved${failed ? ` · ${failed} failed` : ''}`,
         });
         this.offlineStatus = `${done} chapter${done === 1 ? '' : 's'} ready offline${failed ? ` · ${failed} could not be saved` : ''}`;
-        Alpine.store('app').toast(this.offlineStatus, failed ? 'info' : 'ok', 7000);
       } catch (e) {
         Alpine.store('offlineDownloads')?.fail(jobId, e.message || 'Bulk manga save failed', {
           title: this.selected?.title || 'Manga',
           subtitle: `Saved ${done}/${chapters.length} chapters before stopping`,
         });
-        Alpine.store('app').toast(e.message || 'Bulk manga save failed', 'bad', 7000);
       } finally {
         this.offlineDownloadControlMap().delete(jobId);
         this.bulkSaving = false;
@@ -1761,7 +1759,6 @@ function mangaView() {
         this.offlineProgress = { saved: 0, total: 0 };
         this.offlineStatus = `Saving chapter ${chapter.chapter || ''}...`;
       }
-      if (!opts.quiet) Alpine.store('app').toast(`Saving chapter ${chapter.chapter || ''} offline...`, 'info', 2500);
       try {
         let pages = [];
         if (this.readerChapter?.source === chapter.source && this.readerChapter?.source_id === chapter.source_id && this.readerPages.length) {
@@ -1799,7 +1796,6 @@ function mangaView() {
             title: record.series?.title || this.selected?.title || 'Manga chapter',
             subtitle: `Chapter ${record.chapter?.chapter || chapter.chapter || ''} saved offline`,
           });
-          Alpine.store('app').toast('Chapter saved offline', 'ok');
         }
       } catch (e) {
         if (!opts.bulk) this.offlineStatus = e.message || 'Could not save chapter offline';
@@ -1808,7 +1804,6 @@ function mangaView() {
             title: this.selected?.title || 'Manga chapter',
             subtitle: `Chapter ${chapter.chapter || ''}`,
           });
-          Alpine.store('app').toast(this.offlineStatus, 'bad');
         }
         if (opts.quiet) throw e;
         return null;
@@ -2080,8 +2075,9 @@ function mangaView() {
 
     handleReaderKey(event) {
       if (Alpine.store('app')?.activeTab !== 'manga' || this.section !== 'reader' || !this.readerOpen) return;
-      const tag = (event.target?.tagName || '').toLowerCase();
-      if (['input', 'textarea', 'select'].includes(tag) || event.target?.isContentEditable) return;
+      const target = event.composedPath?.()[0] || event.target;
+      if (window.PiMediaPhone?.state?.on || event.defaultPrevented || event.isComposing ||
+          target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) return;
       if (event.key === 'ArrowRight') {
         event.preventDefault();
         this.nextReaderStep();

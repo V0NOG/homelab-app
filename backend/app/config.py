@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     youtube_oauth_client_secret: str = ""
     youtube_oauth_redirect_uri: str = ""
     youtube_base_dir: Path = Path("/mnt/media/YouTube")
+    music_private_root: Path | None = None
+    # Same shared directory as seen from Navidrome's container/host.
+    navidrome_private_music_root: str = "/music-private"
+    navidrome_music_root: str = "/music"
+    music_legacy_owner: str = ""
     user_media_root: Path = Path("/mnt/media/Music/Users")
 
     # Music worker

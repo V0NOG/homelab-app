@@ -16,6 +16,7 @@ import os
 import re
 import secrets
 import time
+import unicodedata
 from collections import Counter, OrderedDict
 from typing import Literal
 from difflib import SequenceMatcher
@@ -208,22 +209,51 @@ async def _public_catalog(target: str, limit: int, *, comments=False, start: int
     return data
 
 
+def _catalog_channel(item: dict, parent: dict) -> tuple[str, str, str]:
+    channel = ""
+    channel_id = ""
+    handle = ""
+    for row in (item, parent):
+        if not channel:
+            channel = next((name for key in ("channel", "uploader")
+                            if (name := str(row.get(key) or "").strip()) and name.casefold() != "youtube"), "")
+        if not channel_id:
+            channel_id = next((value for key in ("channel_id", "uploader_id")
+                               if _CHANNEL_ID.fullmatch(value := str(row.get(key) or ""))), "")
+        uploader = str(row.get("uploader_id") or "")
+        if uploader.startswith("@") and not handle:
+            handle = uploader
+        for key in ("channel_url", "uploader_url"):
+            try:
+                path = urllib.parse.urlsplit(str(row.get(key) or "")).path.rstrip("/")
+            except ValueError:
+                continue
+            if path.startswith("/@") and "/" not in path[1:] and not handle:
+                handle = path[1:]
+            if path.startswith("/channel/") and not channel_id:
+                candidate = path.removeprefix("/channel/")
+                if _CHANNEL_ID.fullmatch(candidate):
+                    channel_id = candidate
+    return channel, channel_id, handle
+
+
 async def _public_upload_page(target: str, limit: int, *, start: int = 1) -> tuple[list[dict], bool]:
     data = await _public_catalog(target, limit, start=start)
     entries = data.get("entries") or []
-    return [
-        {"id": item["id"], "title": item.get("title") or "Untitled video",
-         "channel": item.get("channel") or item.get("uploader") or "",
-         "channel_id": item.get("channel_id") or item.get("uploader_id") or data.get("channel_id", ""),
-         "channel_handle": item.get("uploader_id") or "",
-         "duration": item.get("duration"),
-         "upload_date": item.get("upload_date"),
-         "published_at_estimate": item.get("timestamp"), "views": item.get("view_count")}
-        for item in entries
-        if isinstance(item, dict) and re.fullmatch(r"[A-Za-z0-9_-]{11}", str(item.get("id", "")))
-        and item.get("availability") not in playback.RESTRICTED_AVAILABILITY
-        and item.get("live_status") not in {"is_live", "is_upcoming"}
-    ], len(entries) >= limit
+    items = []
+    for item in entries:
+        if not isinstance(item, dict) or not re.fullmatch(r"[A-Za-z0-9_-]{11}", str(item.get("id", ""))):
+            continue
+        if item.get("availability") in playback.RESTRICTED_AVAILABILITY or item.get("live_status") in {"is_live", "is_upcoming"}:
+            continue
+        channel, channel_id, handle = _catalog_channel(item, data)
+        items.append({
+            "id": item["id"], "title": item.get("title") or "Untitled video",
+            "channel": channel, "channel_id": channel_id, "channel_handle": handle,
+            "duration": item.get("duration"), "upload_date": item.get("upload_date"),
+            "published_at_estimate": item.get("timestamp"), "views": item.get("view_count"),
+        })
+    return items, len(entries) >= limit
 
 
 async def _public_videos(target: str, limit: int, *, start: int = 1) -> list[dict]:
@@ -256,23 +286,40 @@ async def _cached_public_videos(target: str, limit: int, *, refresh: bool = Fals
 
 def _channel_matches(query: str, videos: list[dict]) -> list[dict]:
     def normalized(text):
-        return "".join(char for char in str(text or "").casefold() if char.isalnum())
+        return "".join(char for char in unicodedata.normalize("NFKD", str(text or "").casefold()) if char.isalnum())
 
     key = normalized(query)
-    if len(key) < 3:
+    if len(key) < 2:
         return []
     counts = Counter(row.get("channel_id") for row in videos)
     matches = {}
     for row in videos:
         ident = str(row.get("channel_id") or "")
         title = row.get("channel")
-        if ident in matches or not _CHANNEL_ID.fullmatch(ident) or not title:
+        handle = row.get("channel_handle") or ""
+        if not _CHANNEL_ID.fullmatch(ident) or not (title or handle):
             continue
-        score = max(SequenceMatcher(None, key, normalized(name)).ratio()
-                    for name in (title, row.get("channel_handle")))
-        if score >= 0.82:
-            matches[ident] = (score, {"id": ident, "title": title, "handle": row.get("channel_handle") or ""})
-    return [info for score, info in sorted(matches.values(), key=lambda row: (row[0], counts[row[1]["id"]]), reverse=True)[:2]]
+        best = 0.0
+        for label in (title, handle):
+            name = normalized(label)
+            if not name:
+                continue
+            if name == key:
+                best = 1.0
+                break
+            if len(key) >= 4 and name.startswith(key) and len(key) * 2 >= len(name):
+                best = max(best, 0.9)
+            # Short typos need stronger evidence that this account is the
+            # creator the viewer meant to find.
+            if min(len(key), len(name)) >= 4:
+                similarity = SequenceMatcher(None, key, name, autojunk=False).ratio()
+                minimum = 0.74 if counts[ident] >= 2 or query.startswith("@") else 0.82
+                if similarity >= minimum:
+                    best = max(best, similarity)
+        if best and best > matches.get(ident, (0, {}))[0]:
+            matches[ident] = (best, {"id": ident, "title": title or handle, "handle": handle})
+    ranked = sorted(matches.values(), key=lambda row: (row[0], counts[row[1]["id"]]), reverse=True)
+    return [info for _, info in ranked[:3]]
 
 
 def _channel_art(value) -> str:
@@ -304,12 +351,16 @@ async def _channel_details(channel_id: str) -> dict:
 @router.get("/search")
 async def youtube_search(req: Request, q: str):
     require_auth(req)
-    query = q.strip()
-    if not query or len(query) > 200 or "\x00" in query:
+    query = " ".join(q.split())
+    if not query or len(q) > 200 or "\x00" in query:
         raise HTTPException(400, "Enter a search of 1 to 200 characters")
-    if _YT_SEARCH_SLOTS.locked():
-        raise HTTPException(503, "YouTube search is busy. Try again shortly.")
-    videos = await _public_videos(f"ytsearch18:{query}", 18)
+
+    async def load():
+        if _YT_SEARCH_SLOTS.locked():
+            raise HTTPException(503, "YouTube search is busy. Try again shortly.")
+        return await _public_videos(f"ytsearch18:{query}", 18)
+
+    videos = await _cached_public_data(f"search:{query.casefold()}", load)
     return {"items": videos, "channels": _channel_matches(query, videos)}
 
 

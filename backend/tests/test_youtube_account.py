@@ -258,3 +258,28 @@ async def test_public_youtube_pages_filter_members_only_and_keep_pagination(monk
     items, has_more = await youtube._public_upload_page("test", 2)
     assert [row["id"] for row in items] == ["bbbbbbbbbbb"]
     assert has_more
+
+
+@pytest.mark.asyncio
+async def test_search_recovers_uploader_fields_and_ranks_a_short_misspelling(monkeypatch):
+    from app.routers import youtube
+
+    channel_id = "UCabcdefghijklmnopqrstuv"
+    calls = []
+
+    async def catalog(target, *args, **kwargs):
+        calls.append(target)
+        return {"entries": [
+            {"id": video, "title": "An upload", "channel": "YouTube", "uploader": "MKBHD",
+             "channel_url": f"https://www.youtube.com/channel/{channel_id}", "uploader_id": "@mkbhd"}
+            for video in ("aaaaaaaaaaa", "bbbbbbbbbbb")
+        ]}
+
+    monkeypatch.setattr(youtube, "_public_catalog", catalog)
+    monkeypatch.setattr(youtube, "require_auth", lambda _: {})
+    monkeypatch.setattr(youtube, "_YT_PUBLIC_CACHE", youtube.OrderedDict())
+    result = await youtube.youtube_search(None, "MKHBD")
+    assert result["channels"] == [{"id": channel_id, "title": "MKBHD", "handle": "@mkbhd"}]
+    assert result["items"][0]["channel"] == "MKBHD"
+    assert await youtube.youtube_search(None, "  mkhbd  ") == result
+    assert calls == ["ytsearch18:MKHBD"]

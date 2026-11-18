@@ -1,4 +1,4 @@
-# Install PiMedia
+# Install Atrium
 
 One command takes a computer with Docker to a working PiMedia, with Jellyfin
 (video), Navidrome (music), Audiobookshelf (audiobooks) and Transmission
@@ -37,6 +37,27 @@ setup wizard then:
 
 If you lose the code, `docker logs pimedia` shows it again until setup is
 finished.
+
+## Clean install on Raspberry Pi 5
+
+Use 64-bit Raspberry Pi OS with Docker and Docker Compose. For the original
+`pimedia-homelab` container, use the [in-place update](../pimedia/README.md)
+to keep its existing data and integrations. If you used this installer before,
+use the normal update command below.
+
+To install Atrium on a new system alongside a media stack you already run,
+mount and verify your NAS at `/mnt/media`, then run:
+
+```sh
+mkdir -p ~/pimedia-installer
+docker run --pull always --rm ghcr.io/v0nog/pimedia installer | tar -xz -C ~/pimedia-installer
+~/pimedia-installer/install.sh --media /mnt/media --existing jellyfin,navidrome,audiobookshelf,transmission
+```
+
+Include only the services that already run. For services on the other Pi, enter
+their LAN addresses in setup. Use the hostname or LAN address of that host,
+since `localhost` inside a clean-install Atrium container points to Atrium
+itself.
 
 ## Options
 
@@ -81,3 +102,16 @@ repository can pull it.
 | Audiobookshelf | 13378 |
 | Transmission web UI | 127.0.0.1:9091 (this computer only) |
 | BitTorrent peers | 51413 |
+
+
+## Automatic personal music
+
+The installer mounts `PrivateMusic` into Atrium and Navidrome and enables
+`MUSIC_PRIVATE_ROOT`. Once the wizard has the Navidrome administrator connection,
+creating a user also creates and links an isolated listening account and library.
+New users are not granted the shared catalogue. Administrator playback uses a
+separate non-admin listener. Existing shared music is copied only to an explicitly
+configured `MUSIC_LEGACY_OWNER`; leave it blank on fresh installs.
+
+For transferring the current Mac system to separate PiNAS and pimedia hosts,
+use [the portable transfer guide](../portable/README.md).

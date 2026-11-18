@@ -14,6 +14,9 @@
   const recommendations = window.PiMediaYouTubeRecommendations;
   const views = ['home', 'subscriptions', 'history'];
   const restrictedAvailability = new Set(['subscriber_only', 'premium_only', 'needs_auth', 'private']);
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const hoverPointer = window.matchMedia?.('(any-hover: hover) and (any-pointer: fine)');
+  const cardMotion = new WeakMap();
   const videoId = /^[\w-]{11}$/;
   const channelId = /^UC[\w-]{22}$/;
   const channelFilters = [['latest', 'Latest'], ['popular', 'Popular'], ['shorts', 'Shorts']];
@@ -204,6 +207,11 @@
         const target = event.target.closest('[data-view]');
         if (target) this.navigateView(target.dataset.view);
       });
+      for (const event of ['pointerover', 'focusin', 'pointerdown']) {
+        this.ui.segments.addEventListener(event, e => {
+          if (e.target.closest('[data-view="subscriptions"]')) this.warmSubscriptions();
+        }, { passive: true });
+      }
       this.ui['loading-error'].querySelector('button').addEventListener('click', () => { this.stylesReady = this.loadStyles(); });
       this.stylesReady = this.loadStyles();
       this.addEventListener('pointerover', () => window.PiMediaWarmVideoEngine?.(), { once: true });
@@ -218,7 +226,7 @@
     async loadStyles() {
       this.ui['loading-error'].hidden = true;
       this.ui['loading-shell'].hidden = false;
-      const links = ['/css/watch.css?v=23', '/css/watch-youtube.css?v=42'].map(href => {
+      const links = ['/css/watch.css?v=736', '/css/watch-youtube.css?v=726'].map(href => {
         const link = node('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -285,6 +293,7 @@
       window.addEventListener('focus', this.onFocus);
       this.offlineEvents = new AbortController();
       const { signal } = this.offlineEvents;
+      window.addEventListener('blur', () => this.stopVideoPreview(), { signal });
       for (const event of ['pimedia:offline-mode-change', 'pimedia:offline-downloads-changed']) {
         window.addEventListener(event, () => this.loadSavedVideos(), { signal });
       }
@@ -296,7 +305,10 @@
     }
 
     disconnectedCallback() {
+      this.stopVideoPreview();
       this.videoMenu?.close();
+      if (this.recentFrame) cancelAnimationFrame(this.recentFrame);
+      this.recentFrame = 0;
       this.request++;
       this.suggestionRequest++;
       this.touchEvents?.abort();
@@ -489,6 +501,29 @@
       if (this.isConnected && this.channelView?.id === id && this.channelFilter === sort) this.renderBrowse();
     }
 
+    playChannelUploads(channel, sort, uploads) {
+      const items = uploads.items.filter(item => this.availableVideo(item));
+      if (!items.length) return;
+      const sequence = { channel, sort, items, nextPage: uploads.nextPage };
+      this.play({ ...items[0], position: 0 }, [], false, sequence);
+    }
+
+    async loadChannelQueuePage(sequence) {
+      if (!sequence.nextPage) return;
+      if (sequence.loading) return sequence.loading;
+      const page = sequence.nextPage;
+      sequence.loading = API.ytChannelUploads(sequence.channel, page, false, sequence.sort).then(({ items, next_page }) => {
+        const ids = new Set(sequence.items.map(item => item.id));
+        sequence.items.push(...(items || []).filter(item => {
+          if (ids.has(item.id) || !this.availableVideo(item)) return false;
+          ids.add(item.id);
+          return true;
+        }));
+        sequence.nextPage = next_page > page ? next_page : null;
+      }).catch(() => { sequence.nextPage = null; }).finally(() => { sequence.loading = null; });
+      return sequence.loading;
+    }
+
     async loadChannelDetails(id) {
       if (!channelId.test(id)) return;
       const cached = this.channelDetails.get(id);
@@ -515,7 +550,19 @@
       const tile = this.followedStrip?.querySelector(`[data-channel-id="${id}"]`);
       const followed = this.follows().find(row => row.id === id);
       if (tile && followed) this.updateFollowedTile(tile, followed);
-      if (this.channelView?.id === id || this.query && this.searchChannels.some(row => row.id === id)) this.renderBrowse();
+      if (this.channelView?.id === id) this.renderBrowse();
+      else if (this.query) {
+        const channel = this.searchChannels.find(row => row.id === id);
+        const result = this.shadowRoot.querySelector(`.channel-card[data-channel-id="${id}"]`);
+        if (channel && result) {
+          const updated = this.channelCard(channel);
+          result.replaceWith(updated);
+          updated.querySelectorAll('img[data-artwork]').forEach(image => { image.src = image.dataset.artwork; });
+        }
+        for (const card of this.shadowRoot.querySelectorAll(`.video-actions[data-channel-id="${id}"]`)) {
+          this.setVideoByline(card.querySelector('.video-byline'), card.videoItem);
+        }
+      }
       if (this.watchCurrent?.channel_id === id) this.renderWatchInfo();
     }
 
@@ -555,6 +602,7 @@
     channelCard(channel, details = false) {
       const info = this.channelDetails.get(channel.id) || channel;
       const card = node('div', details ? 'channel-card channel-page' : 'channel-card');
+      card.dataset.channelId = channel.id;
       const pending = this.channelDetails.get(channel.id) == null;
       if (info.banner || pending) card.append(this.channelArtwork('channel-banner', info.banner, pending));
       const body = node('div', 'channel-card-body');
@@ -784,16 +832,16 @@
       this.ui['clear-search'].hidden = true;
       this.request++;
       this.status('');
+      if (view === 'subscriptions') this.loadSubscriptionUploads();
       this.renderBrowse();
       if (view === 'home') this.loadSuggestions();
-      if (view === 'subscriptions') this.loadSubscriptionUploads();
     }
 
     channelName(item) {
       const name = item.channel?.trim();
       if (name && name.toLowerCase() !== 'youtube') return name;
       return this.channelDetails.get(item.channel_id)?.title ||
-        this.recommendationFollows().find(channel => channel.id === item.channel_id)?.title || '';
+        this.recommendationFollows().find(channel => channel.id === item.channel_id)?.title || item.channel_handle || '';
     }
 
     labelChannelUploads(items, id) {
@@ -822,7 +870,28 @@
       return requests.get(key);
     }
 
-    async loadSubscriptionUploads(refresh = false) {
+    warmSubscriptions() {
+      const app = window.Alpine?.store('app');
+      const connection = navigator.connection;
+      if (!this.hasAttribute('workspace') || !this.isConnected || document.hidden || !app?.authed || app.offlineMode ||
+          connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || '') ||
+          !this.recommendationFollows().length || Date.now() - (this.subscriptionWarmAt || 0) < 10_000) return;
+      this.subscriptionWarmAt = Date.now();
+      this.loadSubscriptionUploads(false, 2);
+    }
+
+    scheduleRecentUploads() {
+      if (this.recentFrame) return;
+      this.recentFrame = requestAnimationFrame(() => {
+        this.recentFrame = 0;
+        if (this.isConnected && !this.query && this.view === 'subscriptions' && !this.channelView) {
+          this.renderRecentUploads();
+          this.observeFollowedArtwork();
+        }
+      });
+    }
+
+    async loadSubscriptionUploads(refresh = false, limit = Infinity) {
       // The Google uploads playlist has no membership marker. Read the
       // channel's public uploads, where yt-dlp can report availability.
       const linked = (this.feed?.channels || []).slice(0, this.feed?.feed_channel_limit || 40);
@@ -832,12 +901,12 @@
       const pending = ids.filter(id => {
         const current = this.subscriptionUploads.get(id);
         return !current?.loading && (refresh || !current || current.expires <= now);
-      });
+      }).slice(0, limit);
       if (!pending.length) return;
       for (const id of pending) {
         this.subscriptionUploads.set(id, { ...this.subscriptionUploads.get(id), loading: true });
       }
-      if (active()) this.renderRecentUploads();
+      if (active()) this.scheduleRecentUploads();
       const cache = this.subscriptionUploads;
       const worker = async () => {
         while (pending.length && this.isConnected) {
@@ -850,7 +919,7 @@
             cache.set(id, { items: previous?.items || [], expires: Date.now() + 60_000 });
           }
           if (cache !== this.subscriptionUploads) return;
-          if (active()) this.renderRecentUploads();
+          if (active()) this.scheduleRecentUploads();
         }
       };
       await Promise.all(Array.from({ length: Math.min(3, pending.length) }, worker));
@@ -860,7 +929,7 @@
         if (previous) previous.loading = false;
       }
       this.saveUploadSnapshot();
-      if (active()) this.renderRecentUploads();
+      if (active()) this.scheduleRecentUploads();
     }
 
     saveUploadSnapshot() {
@@ -951,6 +1020,7 @@
 
     homeSignals() {
       return JSON.stringify([
+        2, // Re-rank snapshots from before the subscription mix changed.
         this.history().slice(0, 15).map(row => [row.id, row.completed || row.position >= Math.min(45, (row.duration || 85) * .35)]),
         this.recommendationFollows().map(row => row.id).sort(),
         this.profile?.state.interests || [],
@@ -1050,12 +1120,7 @@
       if (!this.isConnected || this.view !== 'home' || this.query || this.channelView || this.watchCurrent) return;
       const grid = this.ui.content.querySelector('.home-recommendations .results');
       if (!grid || !more?.isConnected) { this.renderBrowse(); return; }
-      for (const item of next) {
-        const card = this.card(item, () => this.suggestions);
-        const image = card.querySelector('img[data-artwork]');
-        if (image) image.src = image.dataset.artwork;
-        grid.append(card);
-      }
+      this.updateVideoGrid(grid, [...grid.videoItems, ...next])();
       if (!this.suggestionPages.length) more.remove();
       else {
         more.disabled = false;
@@ -1087,6 +1152,16 @@
       return img;
     }
 
+    setVideoByline(byline, item) {
+      const creator = this.channelName(item);
+      const uploaded = videoUploadTime(item);
+      byline.replaceChildren(creator);
+      if (uploaded) {
+        if (creator) byline.append(document.createTextNode(' · '));
+        byline.append(uploaded);
+      }
+    }
+
     card(item, queue) {
       const button = node('button', 'video');
       button.type = 'button';
@@ -1095,12 +1170,13 @@
       const seconds = Math.floor(item.duration);
       if (seconds > 0) thumb.append(node('span', 'duration', `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`));
       const meta = node('span', 'video-meta');
-      const byline = node('small', 'video-byline', this.channelName(item) || 'YouTube');
-      const uploaded = videoUploadTime(item);
-      if (uploaded) byline.append(document.createTextNode(' · '), uploaded);
+      const byline = node('small', 'video-byline');
+      this.setVideoByline(byline, item);
       meta.append(node('strong', '', item.title), byline);
       button.append(thumb, meta);
       const card = this.videoActions(item, button);
+      card.videoItem = item;
+      if (channelId.test(item.channel_id)) card.dataset.channelId = item.channel_id;
       button.addEventListener('click', () => this.play(card.videoItem || item, typeof queue === 'function' ? queue() : queue));
       return card;
     }
@@ -1109,12 +1185,94 @@
       const card = node('div', 'video-actions' + (button.classList.contains('feature') ? ' featured-actions' : ''));
       const trigger = this.videoMore(item);
       card.append(button, trigger);
+      const artwork = button.querySelector('.thumb, .feature-art');
+      card.addEventListener('pointerenter', event => {
+        if (event.pointerType === 'touch' || !hoverPointer?.matches || reduceMotion?.matches) return;
+        const video = card.videoItem || item;
+        if (!artwork || !videoId.test(video.id) || video.offlineRecord || !this.availableVideo(video) || this.videoMenu ||
+            (video.duration > 0 && video.duration < 30) || Alpine.store('app')?.offlineMode) return;
+        this.stopVideoPreview();
+        const preview = { artwork };
+        this.videoPreview = preview;
+        preview.timer = setTimeout(() => this.startVideoPreview(preview, video.id), 550);
+      });
+      card.addEventListener('pointerleave', () => {
+        if (this.videoPreview?.artwork === artwork) this.stopVideoPreview();
+      });
       card.addEventListener('contextmenu', event => {
         event.preventDefault();
         this.openVideoActions(card.videoItem || item, trigger, event);
       });
       trigger.videoItem = () => card.videoItem || item;
       return card;
+    }
+
+    async startVideoPreview(preview, id) {
+      const pending = this.previewRequests ||= new Set();
+      if (pending.size >= 2) await Promise.race([...pending].map(request => request.catch(() => {})));
+      if (this.videoPreview !== preview) return;
+      const current = this.player()?.video?.();
+      if (!preview.artwork.isConnected || (current && !current.paused)) {
+        this.stopVideoPreview();
+        return;
+      }
+      preview.timer = setTimeout(() => this.stopVideoPreview(), 9000);
+      try {
+        const request = API.ytPlay(id, 360);
+        pending.add(request);
+        const source = await request.finally(() => pending.delete(request));
+        if (this.videoPreview !== preview || !preview.artwork.isConnected) {
+          if (source?.token) API.ytStop(source.token).catch(() => {});
+          if (this.videoPreview === preview) this.stopVideoPreview();
+          return;
+        }
+        preview.token = source.token;
+        const clip = preview.clip = node('video', 'thumbnail-preview');
+        clip.muted = clip.defaultMuted = clip.playsInline = true;
+        clip.setAttribute('aria-hidden', 'true');
+        clip.tabIndex = -1;
+        const stop = () => {
+          if (this.videoPreview === preview) this.stopVideoPreview();
+        };
+        clip.addEventListener('playing', () => {
+          clip.toggleAttribute('data-playing', true);
+          clearTimeout(preview.timer);
+          preview.timer = setTimeout(stop, 3000);
+        }, { once: true });
+        clip.addEventListener('ended', stop, { once: true });
+        clip.addEventListener('error', stop, { once: true });
+        preview.artwork.append(clip);
+        if (source.kind === 'file' || clip.canPlayType('application/vnd.apple.mpegurl')) {
+          clip.src = source.url;
+        } else {
+          await window.PiMediaWarmVideoEngine?.();
+          if (this.videoPreview !== preview) return;
+          const Hls = window.Hls;
+          if (!Hls?.isSupported()) { stop(); return; }
+          const hls = preview.hls = new Hls({ enableWorker: false, maxBufferLength: 4, backBufferLength: 0 });
+          hls.on(Hls.Events.ERROR, (_event, data) => { if (data.fatal) stop(); });
+          hls.loadSource(source.url);
+          hls.attachMedia(clip);
+        }
+        await clip.play();
+      } catch {
+        if (this.videoPreview === preview) this.stopVideoPreview();
+      }
+    }
+
+    stopVideoPreview() {
+      const preview = this.videoPreview;
+      if (!preview) return;
+      this.videoPreview = null;
+      clearTimeout(preview.timer);
+      preview.hls?.destroy();
+      if (preview.clip) {
+        preview.clip.pause();
+        preview.clip.removeAttribute('src');
+        preview.clip.load();
+        preview.clip.remove();
+      }
+      if (preview.token) API.ytStop(preview.token).catch(() => {});
     }
 
     videoMore(item) {
@@ -1128,6 +1286,7 @@
     }
 
     async openVideoActions(item, trigger, event) {
+      this.stopVideoPreview();
       const wasOpen = this.videoMenu?.trigger === trigger;
       this.videoMenu?.close();
       if (wasOpen && event?.type !== 'contextmenu') return;
@@ -1270,12 +1429,71 @@
     }
 
     list(container, title, items) {
-      const videos = (items || []).filter(item => videoId.test(item.id));
+      const videos = [...new Map((items || []).filter(item => videoId.test(item.id)).map(item => [item.id, item])).values()];
       if (!videos.length) return;
       if (title) container.append(node('h2', 'list-title', title));
       const grid = node('div', 'results');
-      grid.append(...videos.map(item => this.card(item, videos)));
+      grid.dataset.videoGrid = JSON.stringify([this.view, this.query, this.channelView?.id, title, title ? '' : this.topic]);
+      grid.videoItems = videos;
       container.append(grid);
+    }
+
+    updateVideoGrid(grid, items) {
+      const existing = new Map([...grid.children].map(card => [card.dataset.videoId, card]));
+      const reordered = items.length !== existing.size ||
+        items.some((item, index) => grid.children[index]?.dataset.videoId !== item.id);
+      const animate = reordered && !reduceMotion?.matches;
+      const visible = rect => rect.width && rect.height && rect.bottom > 0 && rect.top < innerHeight;
+      const from = new Map();
+      if (animate) {
+        for (const card of existing.values()) {
+          const rect = card.getBoundingClientRect();
+          if (visible(rect)) from.set(card, rect);
+        }
+      }
+      grid.videoItems = items;
+      const added = new Set();
+      items.forEach((item, index) => {
+        let card = existing.get(item.id);
+        existing.delete(item.id);
+        if (!card) {
+          card = this.card(item, () => grid.videoItems);
+          card.dataset.videoId = item.id;
+          const image = card.querySelector('img[data-artwork]');
+          if (image && !image.hidden) image.src = image.dataset.artwork;
+          added.add(card);
+        } else if (card.videoItem !== item) {
+          card.videoItem = item;
+          const title = card.querySelector('.video-meta strong');
+          if (title.textContent !== item.title) title.textContent = item.title;
+          this.setVideoByline(card.querySelector('.video-byline'), item);
+        }
+        if (grid.children[index] !== card) grid.insertBefore(card, grid.children[index] || null);
+      });
+      existing.forEach(card => card.remove());
+      return () => {
+        if (!animate || !grid.isConnected) return;
+        const changes = [];
+        for (const card of new Set([...from.keys(), ...added])) {
+          if (card.parentElement !== grid) continue;
+          cardMotion.get(card)?.cancel();
+          const rect = card.getBoundingClientRect();
+          if (!visible(rect)) continue;
+          const start = from.get(card);
+          const x = start ? start.left - rect.left : 0;
+          const y = start ? start.top - rect.top : 9;
+          if (start && Math.abs(x) < 1 && Math.abs(y) < 1) continue;
+          changes.push({ card, enter: !start, x, y });
+        }
+        let index = 0;
+        for (const { card, enter, x, y } of changes) {
+          const animation = card.animate([
+            { translate: `${x}px ${y}px`, opacity: enter ? .2 : 1 },
+            { translate: 'none', opacity: 1 },
+          ], { duration: 300, delay: enter ? Math.min(index++, 5) * 25 : 0, easing: 'cubic-bezier(.22,.8,.25,1)', fill: 'backwards' });
+          cardMotion.set(card, animation);
+        }
+      };
     }
 
     empty(container, title, body) {
@@ -1317,7 +1535,14 @@
         strip.replaceChildren(...buttons);
       }
       content.append(strip);
-      for (const button of buttons) {
+    }
+
+    observeFollowedArtwork() {
+      const strip = this.followedStrip;
+      if (!strip?.isConnected) return;
+      const loading = this.recommendationFollows().some(row => this.subscriptionUploads.get(row.id)?.loading);
+      if (loading && !this.ui.content.querySelector('.subscription-recent .results')) return;
+      for (const button of strip.children) {
         if (!this.channelDetails.has(button.dataset.channelId)) this.followedArtwork.observe(button);
       }
     }
@@ -1332,34 +1557,12 @@
           grid = node('div', 'results');
           container.replaceChildren(node('h2', 'list-title', 'Recent uploads'), grid);
         }
-        const existing = new Map([...grid.children].map(card => [card.dataset.videoId, card]));
-        recent.forEach((item, index) => {
-          let card = existing.get(item.id);
-          existing.delete(item.id);
-          if (!card) {
-            card = this.card(item, () => this.recentCards);
-            card.dataset.videoId = item.id;
-            const image = card.querySelector('img[data-artwork]');
-            if (container.isConnected && image) image.src = image.dataset.artwork;
-          }
-          card.videoItem = item;
-          const title = card.querySelector('.video-meta strong');
-          const byline = card.querySelector('.video-byline');
-          if (title.textContent !== item.title) title.textContent = item.title;
-          const channel = this.channelName(item) || 'YouTube';
-          const age = videoUploadTime(item);
-          if (byline.firstChild?.textContent !== channel || byline.querySelector('time')?.textContent !== age?.textContent) {
-            byline.replaceChildren(channel);
-            if (age) byline.append(document.createTextNode(' · '), age);
-          }
-          if (grid.children[index] !== card) grid.insertBefore(card, grid.children[index] || null);
-        });
-        existing.forEach(card => card.remove());
+        this.updateVideoGrid(grid, recent)();
         return;
       }
       container.replaceChildren();
       if (this.loadingFeed || this.recommendationFollows().some(row => this.subscriptionUploads.get(row.id)?.loading)) this.showLoading(container);
-      else if (this.follows().length) container.append(node('p', 'status', 'No recent uploads available.'));
+      else if (this.recommendationFollows().length) container.append(node('p', 'status', 'No recent uploads available.'));
     }
 
     showLoading(container) {
@@ -1373,6 +1576,7 @@
     retainArtwork(container, render) {
       const existing = new Map();
       for (const image of container.querySelectorAll('img[data-artwork]')) {
+        if (image.closest('.results')) continue;
         const key = image.dataset.artwork;
         const group = existing.get(key) || [];
         group.push(image);
@@ -1380,7 +1584,16 @@
       }
       const draft = document.createDocumentFragment();
       render(draft);
+      const grids = new Map([...container.querySelectorAll('.results[data-video-grid]')]
+        .map(grid => [grid.dataset.videoGrid, grid]));
+      const motions = [];
+      for (const next of draft.querySelectorAll('.results[data-video-grid]')) {
+        const grid = grids.get(next.dataset.videoGrid) || next;
+        motions.push(this.updateVideoGrid(grid, next.videoItems));
+        if (grid !== next) next.replaceWith(grid);
+      }
       for (const image of draft.querySelectorAll('img[data-artwork]')) {
+        if (image.closest('.results')) continue;
         const previous = existing.get(image.dataset.artwork)?.shift();
         if (previous && previous !== image && previous.className.replace(' skeleton-art', '') === image.className.replace(' skeleton-art', '')) image.replaceWith(previous);
         else if (!image.getAttribute('src') && !image.hidden) image.src = image.dataset.artwork;
@@ -1396,9 +1609,11 @@
         container.append(draft);
         this.renderRecentUploads(recent);
       } else container.replaceChildren(draft);
+      motions.forEach(play => play());
     }
 
     renderBrowse() {
+      this.stopVideoPreview();
       this.videoMenu?.close();
       const content = this.ui.content;
       content.toggleAttribute('data-home', this.view === 'home' && !this.query && !this.channelView);
@@ -1407,7 +1622,10 @@
       this.recommendationObserver.disconnect();
       this.retainArtwork(content, draft => this.renderBrowseContent(draft));
       const followed = content.querySelector('.followed-channels');
-      if (followed) followed.scrollLeft = followScroll;
+      if (followed) {
+        followed.scrollLeft = followScroll;
+        this.observeFollowedArtwork();
+      }
     }
 
     filterButtons(label, options, value, select) {
@@ -1453,12 +1671,21 @@
         const channel = this.channelView;
         const uploads = this.channelUploads.get(channel.id + ':' + this.channelFilter);
         content.append(this.makeButton('Back', () => this.closeChannel()), this.channelCard(channel, true));
-        content.append(this.filterButtons('Channel uploads', channelFilters, this.channelFilter, filter => {
+        const sort = this.channelFilter;
+        const controls = node('div', 'channel-upload-controls');
+        controls.append(this.filterButtons('Channel uploads', channelFilters, sort, filter => {
           if (filter === this.channelFilter) return;
           this.channelFilter = filter;
           this.loadChannel(channel.id);
           this.shadowRoot.querySelector('[aria-label="Channel uploads"] [aria-pressed="true"]')?.focus({ preventScroll: true });
         }));
+        if (sort !== 'shorts') {
+          const playAll = this.makeButton('Play All', () => this.playChannelUploads(channel.id, sort, uploads));
+          playAll.classList.add('channel-play-all');
+          playAll.disabled = !uploads?.items?.some(item => this.availableVideo(item));
+          controls.append(playAll);
+        }
+        content.append(controls);
         if (uploads?.items?.length) this.list(content, '', uploads.items);
         if (uploads?.error) {
           this.empty(content, 'Uploads unavailable', uploads.error)
@@ -1515,7 +1742,6 @@
       }
       if (this.view === 'subscriptions') {
         this.renderLocalSubscriptions(content);
-        const recent = this.recentSubscriptionUploads();
         const uploads = node('div', 'subscription-recent');
         content.append(uploads);
         if (!this.ui.content.querySelector('.subscription-recent')) this.renderRecentUploads(uploads);
@@ -1531,7 +1757,7 @@
                     this.makeButton('Disconnect YouTube', () => this.disconnect()));
           return;
         }
-        if (!recent.length && !this.follows().length) this.empty(content, 'No recent uploads', 'New uploads from your channels will appear here.');
+        if (!this.recommendationFollows().length) this.empty(content, 'No recent uploads', 'New uploads from your channels will appear here.');
         if (this.feed?.channels?.length) {
           content.append(node('h2', 'list-title', 'Subscribed channels'));
           const channels = node('div', 'channel-row');
@@ -1643,7 +1869,7 @@
           this.hasAttribute('workspace') || !this.watchCurrent || this.player()?.fullscreen ||
           this.player()?.menu || this.scroller()?.scrollTop > 2 ||
           event.composedPath().some(el => el.matches?.('button,input,select,.pmPBottom,.pmPMenu,.pmPEpisodes'))) return;
-      this.watchDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, distance: 0 };
+      this.watchDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, distance: 0, frame: 0 };
     }
 
     moveWatchDismiss(event) {
@@ -1659,27 +1885,35 @@
         event.currentTarget.setPointerCapture(event.pointerId);
       }
       drag.distance = Math.max(0, dy);
-      this.ui['watch-page'].style.translate = `0 ${drag.distance * .72}px`;
+      if (drag.frame || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      drag.frame = requestAnimationFrame(() => {
+        drag.frame = 0;
+        this.ui['watch-page'].style.translate = `0 ${drag.distance * .84}px`;
+      });
     }
 
     async endWatchDismiss(cancelled = false) {
       const drag = this.watchDrag;
       this.watchDrag = null;
-      if (!drag?.distance) return;
+      if (!drag) return;
+      if (drag.frame) cancelAnimationFrame(drag.frame);
       this.dismissAnimation = true;
       const page = this.ui['watch-page'];
+      if (!drag.distance && !page.style.translate) { this.dismissAnimation = false; return; }
       const close = !cancelled && drag.distance > 76;
       const current = this.watchCurrent;
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
         const animation = page.animate([
-          { translate: page.style.translate, opacity: 1 },
-          { translate: close ? '0 28vh' : '0 0', opacity: close ? 0 : 1 },
+          { translate: `0 ${drag.distance * .84}px`, opacity: 1 },
+          { translate: close ? `0 ${Math.max(window.innerHeight * .35, drag.distance * .84 + 80)}px` : '0 0', opacity: close ? 0 : 1 },
         ], { duration: 220, easing: 'cubic-bezier(.22,.75,.22,1)', fill: 'forwards' });
         await animation.finished.catch(() => {});
+        if (close && this.watchCurrent === current) this.player()?.minimizeVideo();
         animation.cancel();
+      } else if (close && this.watchCurrent === current) {
+        this.player()?.minimizeVideo();
       }
       page.style.translate = '';
-      if (close && this.watchCurrent === current) this.player()?.minimizeVideo();
       setTimeout(() => { this.dismissAnimation = false; }, 0);
     }
 
@@ -1778,9 +2012,10 @@
       const job = 'youtube-offline:' + owner + ':' + item.id;
       const downloads = window.Alpine?.store('offlineDownloads');
       const app = window.Alpine?.store('app');
+      const artwork = 'https://i.ytimg.com/vi/' + item.id + '/mqdefault.jpg';
       const notify = (message, tone) => {
         if (window.PiMediaPhone?.state.on) {
-          window.PiMediaPhone.toast(message, { ic: tone === 'bad' ? 'warn' : tone === 'ok' ? 'check' : 'dl', long: tone === 'bad' });
+          window.PiMediaPhone.toast(item.title, { detail: message, art: artwork, ic: tone === 'bad' ? 'warn' : tone === 'ok' ? 'check' : 'dl', long: tone === 'bad' });
         } else app?.toast?.(message, tone);
       };
       const controller = new AbortController();
@@ -1796,7 +2031,7 @@
         return data;
       };
       notify('Preparing YouTube download…');
-      downloads?.upsert({ id: job, kind: 'video', title: item.title, artwork: 'https://i.ytimg.com/vi/' + item.id + '/mqdefault.jpg', subtitle: 'Preparing an offline copy', status: 'active', total: 100, progress: 1 });
+      downloads?.upsert({ id: job, kind: 'video', title: item.title, artwork, subtitle: 'Preparing an offline copy', status: 'active', total: 100, progress: 1 });
       try {
         const saved = await offline.getFile(root, rel);
         if (saved?.youtube_compatible && (saved.youtube_requested_height ?? saved.youtube_height) === height) {
@@ -1831,19 +2066,18 @@
         await offline.saveFile({
           root, rel, filename: rel, title: item.title, ext: 'mp4', browser_playable: true,
           youtube_id: item.id, youtube_owner: owner, youtube_compatible: true, youtube_height: actualHeight, youtube_requested_height: height, youtube_subtitles: captions.filter(Boolean),
-          poster_url: `https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`,
+          poster_url: artwork,
         }, jobUrl + '/file', progress => {
           const percent = progress.total > 1 ? Math.min(100, Math.round(progress.saved * 100 / progress.total)) : 0;
           downloads?.upsert({ id: job, kind: 'video', title: item.title, status: 'active',
             subtitle: progress.saved ? 'Saving to this device' : 'Preparing an offline copy', progress: percent || 1 });
-        }, { headers, signal, largeVideo: true, contentType: 'video/mp4',
+        }, { headers, signal, jobId: job, largeVideo: true, contentType: 'video/mp4',
           minBytes: 1, validateResponse: response => {
             if (response.headers.get('X-PiMedia-Video-Codecs') !== 'h264,aac' || Number(response.headers.get('X-PiMedia-Video-Height')) !== actualHeight) {
               throw new Error('Atrium did not return a compatible offline video.');
             }
           }, blockedContentTypes: ['text/', 'application/json'] });
         downloads?.complete(job, { title: item.title, subtitle: 'Ready offline' });
-        notify(`YouTube video saved offline at ${actualHeight}p.`, 'ok');
       } catch (error) {
         if (transfer.stopped) {
           const paused = transfer.stopped === 'pause';
@@ -1854,7 +2088,6 @@
         }
         const message = error?.message || 'Could not save the YouTube video.';
         downloads?.fail(job, message);
-        notify(message, 'bad');
       } finally {
         this.offlineBusy.delete(job);
         if (jobUrl) fetch(jobUrl, { method: 'DELETE', headers, keepalive: true }).catch(() => {});
@@ -1952,7 +2185,8 @@
       }
     }
 
-    play(item, queue = this.searchResults.length ? this.searchResults : this.recentSubscriptionUploads(), keepMini = false) {
+    play(item, queue = this.searchResults.length ? this.searchResults : this.recentSubscriptionUploads(), keepMini = false, sequence = null) {
+      this.stopVideoPreview();
       if (item.offlineRecord) {
         const page = document.querySelector('.offlinePage');
         return page && Alpine.$data(page).playVideoInPlayer(item.offlineRecord);
@@ -1972,9 +2206,9 @@
         subscriptionSeeds: rows.filter(row => followedIds.has(row.channel_id)).slice(0, 24),
         signals: this.profile?.state.interests, dismissed: this.profile?.state.dismissed,
       });
-      let upcoming = rank(candidates);
+      let upcoming = sequence ? [] : rank(candidates);
       let recommendationRequest = 0;
-      const ordered = () => [...this.playQueue.filter(item => this.availableVideo(item)), ...this.recommendedItems(upcoming).filter(row => !this.playQueue.some(queued => queued.id === row.id))];
+      const ordered = () => sequence ? sequence.items.slice(sequence.items.findIndex(row => row.id === item.id) + 1).filter(row => this.availableVideo(row)) : [...this.playQueue.filter(item => this.availableVideo(item)), ...this.recommendedItems(upcoming).filter(row => !this.playQueue.some(queued => queued.id === row.id))];
       this.showWatch(current, ordered(), keepMini);
       const thumb = id => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
       const label = row => ({
@@ -1985,23 +2219,37 @@
       let theaterBeforeMinimize = this.theater;
       const external = {
         inlineSlot: slot,
+        inlineReady: () => watch.watchCurrent === current && (watch.hasAttribute('workspace')
+          ? Alpine.store('app')?.activeTab === 'torrent_cinema'
+          : !!watch.closest('.app:not(.txo)')),
         restoreInline: async () => {
           const phone = document.documentElement.classList.contains('pm3-on');
           if (phone) window.PiMediaPhone.open('youtube');
           else window.PiMediaGlass.openYouTube();
           await Alpine.nextTick();
-          const target = phone
+          const workspace = () => phone
             ? document.getElementById('pm3')?.shadowRoot?.querySelector('.app:not(.txo) pm-youtube')
             : document.querySelector('pm-youtube[workspace]');
+          let target = workspace();
+          if (!target) {
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            target = workspace();
+          }
           if (!target) return;
           await target.stylesReady;
-          if (!target.isConnected || target.ui.surface.hidden || player.external?.resolve !== external.resolve) return;
-          watch = target;
+          if (target !== workspace() || !target.isConnected || target.ui.surface.hidden ||
+              player.external?.resolve !== external.resolve || player.closing) return;
+
+          // Keep the active session and its queue even when navigation
+          // destroyed the component that originally opened this video.
           const active = player.external;
+          let rows;
+          try { rows = ordered(); } catch { rows = active.upcoming || []; }
+          target.showWatch(current, rows, true);
+          watch = target;
           active.inlineSlot = watch.ui['video-slot'];
           active.setTheater = watch.hasAttribute('workspace') ? theater => watch.setTheater(theater, true) : undefined;
           watch.setTheater(theaterBeforeMinimize, true);
-          watch.showWatch(current, ordered(), true);
           watch.commentsFor = current;
           watch.loadComments(current);
         },
@@ -2025,10 +2273,14 @@
           player.next = rows.length ? label(rows[0]) : null;
           watch.renderUpNext(rows);
         },
-        playNext: id => {
+        playNext: async id => {
+          while (sequence?.nextPage && !id && !ordered().length && player.external?.resolve === external.resolve && !player.closing) {
+            await watch.loadChannelQueuePage(sequence);
+          }
+          if (player.external?.resolve !== external.resolve || player.closing) return;
           const rows = ordered();
           const next = id ? rows.find(row => row.id === id) : rows[0];
-          if (next) return watch.play({ ...next, position: 0 }, upcoming, player.minimized);
+          if (next) return watch.play({ ...next, position: 0 }, upcoming, player.minimized, sequence);
         },
         onProgress: (event, position, duration) => {
           if (!duration && !position) return;
@@ -2065,22 +2317,36 @@
             published_at_estimate: data.published_at_estimate ?? current.published_at_estimate,
           });
           if (this.watchCurrent === current) {
-            upcoming = rank(candidates);
-            external.refreshQueue();
-            const subscribedChannels = recommendations.subscriptionChannels(
-              this.recommendationFollows().filter(channel => channel.id !== current.channel_id), this.history(), 4,
-            );
-            const topic = recommendations.topicQuery(current.title);
-            const seeds = topic ? [current, { title: topic }] : [current];
-            const request = ++recommendationRequest;
-            const discovered = [];
-            this.recommendationCandidates(seeds, [current.channel_id, ...subscribedChannels], false, items => {
-              if (this.watchCurrent !== current || !player.open || player.closing ||
-                  player.external?.resolve !== external.resolve || player.ended || request !== recommendationRequest) return;
-              discovered.push(...items);
-              upcoming = rank([...candidates, ...this.recentSubscriptionUploads(), ...discovered]);
+            if (sequence) {
+              if (ordered().length < 3 && sequence.nextPage) {
+                const fill = async () => {
+                  while (sequence.nextPage && !ordered().length && this.watchCurrent === current) await this.loadChannelQueuePage(sequence);
+                  if (sequence.nextPage && ordered().length < 3 && this.watchCurrent === current) await this.loadChannelQueuePage(sequence);
+                  if (player.external?.resolve !== external.resolve || player.closing) return;
+                  const hadNext = player.next;
+                  external.refreshQueue();
+                  if (!hadNext && player.next && player.ended && !player.upNextDismissed) player._startUpNext?.();
+                };
+                fill();
+              }
+            } else {
+              upcoming = rank(candidates);
               external.refreshQueue();
-            }).catch(() => {});
+              const subscribedChannels = recommendations.subscriptionChannels(
+                this.recommendationFollows().filter(channel => channel.id !== current.channel_id), this.history(), 4,
+              );
+              const topic = recommendations.topicQuery(current.title);
+              const seeds = topic ? [current, { title: topic }] : [current];
+              const request = ++recommendationRequest;
+              const discovered = [];
+              this.recommendationCandidates(seeds, [current.channel_id, ...subscribedChannels], false, items => {
+                if (this.watchCurrent !== current || !player.open || player.closing ||
+                    player.external?.resolve !== external.resolve || player.ended || request !== recommendationRequest) return;
+                discovered.push(...items);
+                upcoming = rank([...candidates, ...this.recentSubscriptionUploads(), ...discovered]);
+                external.refreshQueue();
+              }).catch(() => {});
+            }
             this.renderWatchInfo();
             API.ytSegments(item.id).then(({ segments }) => {
               if (Array.isArray(segments) && this.watchCurrent === current && player.external?.resolve === external.resolve) player.segments = segments;
@@ -2154,7 +2420,12 @@
         if (this.searchResults.length || channels?.length) this.recordInterest('search', query);
         this.searchChannels = channels || [];
         this.renderBrowse();
-        this.searchChannels.forEach(channel => this.loadChannelDetails(channel.id));
+        const creators = new Set(this.searchChannels.map(channel => channel.id));
+        for (const item of this.searchResults) {
+          if (creators.size >= 4) break;
+          if (!item.channel && channelId.test(item.channel_id)) creators.add(item.channel_id);
+        }
+        creators.forEach(id => this.loadChannelDetails(id));
         this.status(this.searchResults.length || this.searchChannels.length ? '' : 'No matches found.');
       } catch (error) {
         if (request === this.request) {

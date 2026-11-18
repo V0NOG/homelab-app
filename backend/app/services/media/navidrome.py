@@ -14,6 +14,7 @@ from typing import Any, Optional
 import httpx
 
 from app.config import get_settings
+from app.services.music.track_identity import strip_matching_artist_prefix
 
 logger = logging.getLogger("services.navidrome")
 
@@ -76,8 +77,8 @@ async def _cover_disk_write(cover_id: str, result: tuple[bytes, str]) -> None:
 
 def _auth_params(user: Optional[str] = None, password: Optional[str] = None) -> Optional[dict[str, str]]:
     settings = get_settings()
-    u = user or settings.navidrome_user
-    p = password or settings.navidrome_password
+    u = settings.navidrome_user if user is None else user
+    p = settings.navidrome_password if password is None else password
     if not u or not p:
         return None
     salt = secrets.token_hex(8)
@@ -123,8 +124,54 @@ async def _get_raw(path: str, params: Optional[dict] = None,
         return None
 
 
+_PERSONAL_ACCESS: dict[tuple[str, str], float] = {}
+
+
+async def has_personal_library(user: str, password: str) -> bool:
+    if not user or not password:
+        return False
+    key = (user.casefold(), hashlib.sha256(password.encode()).hexdigest())
+    now = time.monotonic()
+    if _PERSONAL_ACCESS.get(key, 0) > now:
+        return True
+    payload = await _get("/rest/getMusicFolders.view", user=user, password=password)
+    folders = _as_list((payload.get("musicFolders") or {}).get("musicFolder"))
+    expected = "Atrium - " + user.lower()
+    ok = payload.get("status") == "ok" and len(folders) == 1 and isinstance(folders[0], dict) and folders[0].get("name") == expected
+    if ok:
+        if len(_PERSONAL_ACCESS) >= 128:
+            _PERSONAL_ACCESS.clear()
+        _PERSONAL_ACCESS[key] = now + 20
+    return ok
+
+
+async def viewer_credentials(claims: dict) -> tuple[str | None, str | None]:
+    from app.auth.navidrome_store import get_credentials, linked_elsewhere
+    identity = str(claims.get("jellyfin_id") or "")
+    credentials = get_credentials(identity) if identity else None
+    scoped = bool(getattr(get_settings(), "music_private_root", None))
+    if credentials and (not scoped or (
+        not linked_elsewhere(identity, credentials[0]) and await has_personal_library(*credentials)
+    )):
+        return credentials
+    if not scoped and claims.get("role") == "admin":
+        return None, None
+    # Explicit empty credentials prevent falling through to the service account.
+    return "", ""
+
+
+async def track_lyrics(track_id: str, user: str | None, password: str | None) -> dict:
+    return await _get("/rest/getLyricsBySongId.view", {"id": track_id}, user=user, password=password, timeout=2)
+
+
 async def start_scan() -> bool:
     resp = await _get("/rest/startScan.view")
+    if resp.get("status") != "ok":
+        settings = get_settings()
+        user = getattr(settings, "navidrome_admin_username", "")
+        password = getattr(settings, "navidrome_admin_password", "")
+        if user and password:
+            resp = await _get("/rest/startScan.view", user=user, password=password)
     ok = resp.get("status") == "ok"
     if ok:
         mark_catalog_changed()
@@ -180,10 +227,7 @@ def cover_url(cover_id: str) -> str:
 
 
 def _cache_key(user: Optional[str]) -> str:
-    # PiMedia exposes one central Navidrome music library to its linked users.
-    # Credentials differ, but the song catalog does not; sharing this cache
-    # prevents every account/session from repeating the same 923-song scan.
-    return "__catalog__"
+    return "service" if user is None else "user:" + user.casefold()
 
 
 def _song_public(song: dict[str, Any]) -> dict[str, Any]:
@@ -191,11 +235,14 @@ def _song_public(song: dict[str, Any]) -> dict[str, Any]:
     # as one made the UI believe artwork existed and prevented its metadata
     # fallback from running for albums without embedded covers.
     cover_id = str(song.get("coverArt") or song.get("albumId") or "")
+    artist = str(song.get("artist") or song.get("artistName") or "")
+    title = str(song.get("title") or song.get("name") or "")
     return {
         "id": str(song.get("id") or ""),
         "type": "track",
-        "title": str(song.get("title") or song.get("name") or ""),
-        "artist": str(song.get("artist") or song.get("artistName") or ""),
+        "title": strip_matching_artist_prefix(title, artist),
+        "artist": artist,
+        "albumArtist": str(song.get("albumArtist") or ""),
         "album": str(song.get("album") or ""),
         "artistId": str(song.get("artistId") or ""),
         "albumId": str(song.get("albumId") or ""),
@@ -354,6 +401,8 @@ async def songs(limit: int = 1000, *,
                 refresh: bool = False,
                 user: Optional[str] = None,
                 password: Optional[str] = None) -> dict[str, Any]:
+    if user == "":
+        return {"items": [], "total": 0, "cached": False, "partial": False}
     limit = max(1, min(int(limit or 1000), 5000))
     key = _cache_key(user)
     now = time.time()
@@ -422,10 +471,11 @@ async def songs(limit: int = 1000, *,
 
 
 async def _load_cover_art(cover_id: str, user: Optional[str], password: Optional[str]) -> tuple[bytes, str] | None:
-    disk = await _cover_disk_read(cover_id)
+    key = f"{_cache_key(user)}:{cover_id}"
+    disk = await _cover_disk_read(key)
     if disk:
-        _COVER_CACHE[cover_id] = disk
-        _COVER_CACHE.move_to_end(cover_id)
+        _COVER_CACHE[key] = disk
+        _COVER_CACHE.move_to_end(key)
         while len(_COVER_CACHE) > _COVER_CACHE_MAX:
             _COVER_CACHE.popitem(last=False)
         return disk
@@ -441,12 +491,14 @@ async def _load_cover_art(cover_id: str, user: Optional[str], password: Optional
     )
     if not response or not response.content:
         return None
-    content_type = (response.headers.get("content-type") or "image/jpeg").split(";", 1)[0]
+    content_type = (response.headers.get("content-type") or "").split(";", 1)[0]
+    if not content_type.startswith("image/"):
+        return None
     result = (response.content, content_type)
-    await _cover_disk_write(cover_id, result)
+    await _cover_disk_write(key, result)
     if time.monotonic() >= _COVER_DIRTY_UNTIL:
-        _COVER_CACHE[cover_id] = result
-        _COVER_CACHE.move_to_end(cover_id)
+        _COVER_CACHE[key] = result
+        _COVER_CACHE.move_to_end(key)
     while len(_COVER_CACHE) > _COVER_CACHE_MAX:
         _COVER_CACHE.popitem(last=False)
     return result
@@ -454,21 +506,22 @@ async def _load_cover_art(cover_id: str, user: Optional[str], password: Optional
 
 async def cover_art(cover_id: str, *, user: Optional[str] = None, password: Optional[str] = None) -> tuple[bytes, str] | None:
     cover_id = (cover_id or "").strip()
-    if not cover_id:
+    if not cover_id or user == "":
         return None
-    cached = _COVER_CACHE.get(cover_id)
+    key = f"{_cache_key(user)}:{cover_id}"
+    cached = _COVER_CACHE.get(key)
     if cached and time.monotonic() >= _COVER_DIRTY_UNTIL:
-        _COVER_CACHE.move_to_end(cover_id)
+        _COVER_CACHE.move_to_end(key)
         return cached
-    task = _COVER_INFLIGHT.get(cover_id)
+    task = _COVER_INFLIGHT.get(key)
     if task is None or task.done():
         task = asyncio.create_task(_load_cover_art(cover_id, user, password))
-        _COVER_INFLIGHT[cover_id] = task
+        _COVER_INFLIGHT[key] = task
     try:
         return await asyncio.shield(task)
     finally:
-        if task.done() and _COVER_INFLIGHT.get(cover_id) is task:
-            _COVER_INFLIGHT.pop(cover_id, None)
+        if task.done() and _COVER_INFLIGHT.get(key) is task:
+            _COVER_INFLIGHT.pop(key, None)
 
 
 _COVER_META: OrderedDict[str, tuple[float, Optional[dict[str, str]]]] = OrderedDict()
@@ -490,7 +543,8 @@ async def cover_metadata(cover_id: str, *, user: Optional[str] = None,
     """{artist, title, album} for a song or album cover id, used to look up
     the correct album art. None for artist/playlist covers or unknown ids."""
     now = time.time()
-    hit = _COVER_META.get(cover_id)
+    key = f"{_cache_key(user)}:{cover_id}"
+    hit = _COVER_META.get(key)
     if hit and now - hit[0] < _COVER_META_TTL and time.monotonic() >= _COVER_DIRTY_UNTIL:
         return hit[1]
     kind, item_id = _cover_kind_and_id(cover_id)
@@ -521,8 +575,8 @@ async def cover_metadata(cover_id: str, *, user: Optional[str] = None,
                 meta["artist"] = str(tracks[0].get("artist") or meta["artist"])
     if time.monotonic() < _COVER_DIRTY_UNTIL or not _should_cache_meta(meta, kind):
         return meta
-    _COVER_META[cover_id] = (now, meta)
-    _COVER_META.move_to_end(cover_id)
+    _COVER_META[key] = (now, meta)
+    _COVER_META.move_to_end(key)
     while len(_COVER_META) > 2000:
         _COVER_META.popitem(last=False)
     return meta
@@ -551,6 +605,13 @@ async def starred_tracks(limit: int = 50,
     if isinstance(songs, dict):
         songs = [songs]
     return songs[:max(1, min(limit, 100))]
+
+
+async def set_song_starred(song_id: str, starred: bool, *, user: str, password: str) -> bool:
+    """Set the current Navidrome account's song star using Subsonic."""
+    method = "/rest/star.view" if starred else "/rest/unstar.view"
+    response = await _get(method, {"id": song_id}, user=user, password=password)
+    return response.get("status") == "ok"
 
 
 async def top_songs(artist: str, count: int = 20,
@@ -791,7 +852,8 @@ async def open_track_stream(
             headers=headers,
         )
         response = await client.send(request, stream=True)
-        if response.status_code >= 400:
+        content_type = response.headers.get("content-type", "")
+        if response.status_code >= 400 or "json" in content_type or "xml" in content_type:
             await response.aclose()
             await client.aclose()
             return None
@@ -809,45 +871,3 @@ async def search_tracks(query: str, song_count: int = 100,
                       user=user, password=password)
     songs = (resp.get("searchResult3") or {}).get("song") or []
     return songs if isinstance(songs, list) else [songs]
-
-async def track_lyrics(track_id: str, user: str | None, password: str | None) -> dict:
-    return await _get("/rest/getLyricsBySongId.view", {"id": track_id}, user=user, password=password, timeout=2)
-
-
-
-async def viewer_credentials(claims: dict) -> tuple[str | None, str | None]:
-    from app.auth.navidrome_store import get_credentials, linked_elsewhere
-    identity = str(claims.get("jellyfin_id") or "")
-    credentials = get_credentials(identity) if identity else None
-    scoped = bool(getattr(get_settings(), "music_private_root", None))
-    if credentials and (not scoped or (
-        not linked_elsewhere(identity, credentials[0]) and await has_personal_library(*credentials)
-    )):
-        return credentials
-    if not scoped and claims.get("role") == "admin":
-        return None, None
-    # Explicit empty credentials prevent falling through to the service account.
-    return "", ""
-
-
-
-async def has_personal_library(user: str, password: str) -> bool:
-    if not user or not password:
-        return False
-    key = (user.casefold(), hashlib.sha256(password.encode()).hexdigest())
-    now = time.monotonic()
-    if _PERSONAL_ACCESS.get(key, 0) > now:
-        return True
-    payload = await _get("/rest/getMusicFolders.view", user=user, password=password)
-    folders = _as_list((payload.get("musicFolders") or {}).get("musicFolder"))
-    expected = "Atrium - " + user.lower()
-    ok = payload.get("status") == "ok" and len(folders) == 1 and isinstance(folders[0], dict) and folders[0].get("name") == expected
-    if ok:
-        if len(_PERSONAL_ACCESS) >= 128:
-            _PERSONAL_ACCESS.clear()
-        _PERSONAL_ACCESS[key] = now + 20
-    return ok
-
-
-
-_PERSONAL_ACCESS: dict[tuple[str, str], float] = {}

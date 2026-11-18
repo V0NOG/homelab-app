@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v780';
+const CACHE_NAME = 'pimedia-shell-v781';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v6';
 const ARTWORK_MAX_ENTRIES = 900;
@@ -50,13 +50,13 @@ const STATIC_ASSETS = [
   '/js/offline.js',
   '/js/app.js',
   '/js/nav-history.js',
-  '/js/shader.js',
   '/js/views/activity.js',
   '/js/views/torrents.js',
   '/js/views/watch.js',
   '/js/carousel-arrows.js',
   '/js/views/queue.js',
   '/js/views/music-cinema.js',
+  '/js/views/podcasts.js',
   '/js/views/setup.js',
   '/js/views/files.js',
   '/js/views/env-settings.js',
@@ -94,13 +94,19 @@ self.addEventListener('install', event => {
         const html = await shell.text();
         const assets = [...html.matchAll(/(?:src|href)="(\/(?:js|css|vendor)\/[^"]+\?v=[^"]+)"/g)]
           .map(match => match[1]);
-        const versionedPaths = new Set(assets.map(asset => new URL(asset, self.location.origin).pathname));
         const version = html.match(/PIMEDIA_ASSET_VERSION = '([^']+)'/)?.[1] || '1';
-        // Cache versioned code once rather than downloading bare and ?v= copies.
-        await cache.addAll([...new Set([
+        assets.push(`/css/pm3.css?v=${encodeURIComponent(version)}`);
+        const versionedPaths = new Set(assets.map(asset => new URL(asset, self.location.origin).pathname));
+        // Include the complete offline shell, but avoid flooding a Pi with
+        // dozens of simultaneous requests while the first page is loading.
+        // Installation still fails if any batch fails; the old worker remains.
+        const pending = [...new Set([
           ...STATIC_ASSETS.filter(asset => asset !== '/index.html' && !versionedPaths.has(asset)),
-          ...assets, `/css/pm3.css?v=${encodeURIComponent(version)}`,
-        ])]);
+          ...assets,
+        ])];
+        for (let offset = 0; offset < pending.length; offset += 4) {
+          await cache.addAll(pending.slice(offset, offset + 4));
+        }
       })
   );
 });
@@ -171,7 +177,7 @@ self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
 
-  if (request.method !== 'GET' || url.pathname === '/health') {
+  if (request.method !== 'GET' || url.pathname === '/health' || url.pathname.startsWith('/__atrium-transfer/')) {
     return;
   }
 

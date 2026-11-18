@@ -12,7 +12,7 @@
 // single step. Back puts the previous step's fields back; every step is also a
 // browser history entry, so the browser buttons walk the same list.
 //
-// The phone layout (pm3, <=700px) has its own history, so this stays off there.
+// The compact mobile layout has its own history, so this stays off there.
 (() => {
   const pageData = (sel) => {
     const el = sel && document.querySelector(sel);
@@ -110,7 +110,7 @@
   };
 
   const app = () => { try { return Alpine.store('app'); } catch { return null; } };
-  const PHONE = window.matchMedia ? window.matchMedia('(max-width: 700px)') : { matches: false };
+  const PHONE = window.matchMedia ? window.matchMedia(typeof PIMEDIA_PHONE_LAYOUT !== 'undefined' ? PIMEDIA_PHONE_LAYOUT : '(max-width: 700px)') : { matches: false };
   const phoneLayer = () => {
     const c = document.documentElement.classList;
     return PHONE.matches || c.contains('pm3-on') || c.contains('pm3-classic');

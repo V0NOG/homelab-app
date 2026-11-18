@@ -85,7 +85,7 @@ test('Up next mixes related subscriptions and other creators before repeating th
   const subscribed = { ...related, id: 'space000014', channel_id: 'followed', title: 'James Webb telescope studies galaxy formation' };
   const result = rank({ current: space, follows: [{ id: creator }, { id: 'followed' }], candidates: [...sameChannel, related, subscribed] });
   assert.equal(result[0], subscribed);
-  assert.equal(new Set(result.slice(0, 3).map(row => row.channel_id)).size, 3);
+  assert.equal(new Set(result.filter(row => row.channel_id !== 'outside').slice(0, 3).map(row => row.channel_id)).size, 3);
   assert.equal(result.length, 5);
 });
 
@@ -98,7 +98,7 @@ test('Home uses engineering watch history to recommend a related genre without s
   assert.deepEqual(rank({ history: [watched], follows: [{ id: 'cooking' }], candidates }), [unrelated, engineering]);
 });
 
-test('Home mixes about 85 percent subscriptions and rotates subscribed creators', () => {
+test('Home mixes about 70 percent subscriptions and rotates subscribed creators', () => {
   const follows = ['makerA', 'makerB', 'makerC'].map(id => ({ id }));
   const titles = ['CNC Milling', 'Welding Stainless', 'Robot Actuators', 'Mechanical Prototypes', 'Machining Brass', 'Bridge Engineering', 'Fabrication Fixtures', '3D Printing'];
   const candidates = [...follows.map(row => row.id), 'outside'].flatMap((channel_id, channel) =>
@@ -108,8 +108,8 @@ test('Home mixes about 85 percent subscriptions and rotates subscribed creators'
     })));
   const history = [{ ...space, title: 'Engineering a turbine', completed: true }];
   const result = rank({ candidates, follows, history, limit: 20 });
-  assert.equal(result.filter(row => row.channel_id !== 'outside').length, 17);
-  assert.equal(new Set(result.slice(0, 3).map(row => row.channel_id)).size, 3);
+  assert.equal(result.filter(row => row.channel_id !== 'outside').length, 14);
+  assert.equal(new Set(result.filter(row => row.channel_id !== 'outside').slice(0, 3).map(row => row.channel_id)).size, 3);
 });
 
 test('repeated searches and queued channels can shape Home without a watch history', () => {
@@ -124,4 +124,15 @@ test('Dismissed videos stay out of Home and Up Next for the viewer who dismissed
   assert.deepEqual(rank({ history: [space], candidates }), [related]);
   assert.deepEqual(rank({ history: [space], candidates, dismissed: [related.id] }), []);
   assert.deepEqual(rank({ current: space, candidates, dismissed: [related.id] }), []);
+});
+
+
+test('Home prefers last week, then recent months, ahead of older subscriptions', () => {
+  const ago = days => new Date(Date.now() - days * 86400000).toISOString();
+  const rows = [
+    { id: 'test0000001', title: 'Assembling a hydraulic press', published_at: ago(400) },
+    { id: 'test0000002', title: 'First flight over Scotland', published_at: ago(56) },
+    { id: 'test0000003', title: 'Autumn wildlife photography', published_at: ago(5) },
+  ].map(row => ({ ...row, channel_id: 'subscribed' }));
+  assert.deepEqual(rank({ follows: [{ id: 'subscribed' }], candidates: rows }), [...rows].reverse());
 });

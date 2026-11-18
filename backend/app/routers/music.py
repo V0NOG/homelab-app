@@ -24,12 +24,13 @@ import re
 import secrets
 import shutil
 import time
+from math import isfinite
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 import httpx
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 
 from app.auth.deps import require_admin, require_auth
 from app.auth.jwt import verify_token
@@ -37,16 +38,16 @@ from app.auth.navidrome_store import get_credentials
 from app.config import get_settings
 from app.services import activity, events, net_safety, user_lists
 from app.services.media import navidrome as nav
-from app.services.music import queue as mq
+from app.services.music import lyrics, personal_library, queue as mq
 from app.services.music import duplicates as music_dupes
 from app.services.music import worker as music_worker
 from app.services.music import recommendations as recs
-from app.services.music import catalog, lyrics, lyrics
+from app.services.music import catalog, podcasts
 from app.services.music import csv_import
 from app.services.music import dedup as music_dedup
 from app.services.music import slskd, ytdlp
 from app.services.music.providers import provider_public_list
-from app.services.music.track_identity import clean_youtube_title
+from app.services.music.track_identity import canonicalize, clean_youtube_title
 
 logger = logging.getLogger("routers.music")
 router = APIRouter()
@@ -173,15 +174,65 @@ def _match_confidence(artist: str, title: str, yt_title: str) -> bool:
 
 # ── Search / resolve ──────────────────────────────────────────────────────────
 
+@router.get("/lyrics")
+async def music_lyrics(req: Request, title: str = Query(max_length=200), artist: str = Query(max_length=200),
+                       album: str = Query("", max_length=200), duration: float = Query(0, ge=0, le=86400),
+                       track_id: str = Query("", max_length=128)):
+    claims = require_auth(req)
+    if not title.strip() or not artist.strip():
+        return {"status": "missing"}
+    if track_id:
+        try:
+            async with asyncio.timeout(2):
+                user, password = await nav.viewer_credentials(claims)
+                local = lyrics.library_lyrics(await nav.track_lyrics(track_id, user, password))
+                if local["status"] != "missing":
+                    return local
+        except (TimeoutError, ValueError):
+            pass
+    try:
+        return await lyrics.lookup(artist.strip(), title.strip(), album.strip(), duration)
+    except (httpx.HTTPError, TimeoutError, ValueError) as error:
+        logger.info("Lyrics lookup unavailable (%s)", type(error).__name__)
+        raise HTTPException(503, detail="Lyrics are temporarily unavailable") from error
+
+
 @router.get("/providers")
 async def music_providers(req: Request):
     require_auth(req)
     return JSONResponse({"providers": provider_public_list()})
 
 
+def _music_search_states(results, pending, library_songs):
+    annotated = []
+    for row in results:
+        raw = row.get("title") or ""
+        artist, track = row.get("artist") or "", row.get("track") or ""
+        if not (artist or track) and (row.get("uploader") or "").endswith(" - Topic"):
+            if not canonicalize(raw=raw)["canonical_artist"]:
+                artist, track = row["uploader"].removesuffix(" - Topic"), raw
+        identity = canonicalize(artist=artist, title=track, raw=raw)
+        state = ""
+        if library_songs is None:
+            found = music_dedup.duplicate_lookup(artist=artist, title=track, raw=raw)
+            path = found.get("matched_path")
+            if found["status"] in ("exact_duplicate", "possible_duplicate") and (not path or Path(path).exists()):
+                state = "in_library"
+        elif music_dedup.in_viewer_library(identity, library_songs):
+            state = "in_library"
+        if not state:
+            queued = music_dedup.pending_duplicate_lookup(
+                artist=artist, title=track, raw=raw, url=row.get("url") or "", pending=pending,
+            )
+            if queued["status"] in ("exact_duplicate", "possible_duplicate"):
+                state = "requested"
+        annotated.append({**row, "artist": artist, "track": track, "request_state": state})
+    return annotated
+
+
 @router.get("/search")
 async def music_search(req: Request, q: str = "", limit: int = 10, provider: str = "youtube"):
-    require_auth(req)
+    claims = require_auth(req)
     q = q.strip()
     if not q:
         raise HTTPException(status_code=400, detail="q is required")
@@ -199,7 +250,145 @@ async def music_search(req: Request, q: str = "", limit: int = 10, provider: str
             raise HTTPException(status_code=502, detail="Soulseek search failed")
     else:
         raise HTTPException(status_code=400, detail="Provider is not available")
-    return JSONResponse({"results": results})
+    private = personal_library.enabled()
+    songs = [] if private else None
+    if not results:
+        return JSONResponse({"results": []})
+    if private:
+        try:
+            async with asyncio.timeout(2.5):
+                user, password = await nav.viewer_credentials(claims)
+                if user:
+                    songs = await nav.search_tracks(q, user=user, password=password)
+        except TimeoutError:
+            pass
+    else:
+        await asyncio.to_thread(music_dedup.rebuild_index_if_needed)
+    owner = str(claims.get("sub") or "") if private else None
+    pending = await asyncio.to_thread(
+        music_dedup.pending_identities, owner,
+    ) if private else await asyncio.to_thread(music_dedup.pending_identities)
+    return JSONResponse({"results": await asyncio.to_thread(_music_search_states, results, pending, songs)})
+
+
+@router.get("/podcasts")
+async def podcast_discovery(req: Request, q: str = Query("", max_length=120)):
+    require_auth(req)
+    try:
+        return {"items": await podcasts.discover(" ".join(q.split()))}
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(502, "Could not load the podcast catalogue") from exc
+
+
+@router.get("/podcasts/library")
+def podcast_library(req: Request):
+    owner = user_lists.owner_key(require_auth(req))
+    return podcasts.library(owner)
+
+
+@router.put("/podcasts/library/{collection}/{show_id}")
+async def update_podcast_library(
+    req: Request, collection: Literal["following", "saved", "favorites"], show_id: str,
+    enabled: bool, episode_id: str = Query("", pattern=r"^(?:[0-9a-f]{32})?$"),
+):
+    owner = user_lists.owner_key(require_auth(req))
+    if not re.fullmatch(r"[0-9]{1,16}", show_id) or bool(episode_id) != (collection != "following"):
+        raise HTTPException(400, "Invalid podcast library item")
+    key = f"{show_id}:{episode_id}" if episode_id else show_id
+    item = None
+    if enabled:
+        show, episodes = await _podcast_show(show_id)
+        item = {"show": show}
+        if episode_id:
+            episode = episodes.get(episode_id)
+            if episode is None:
+                raise HTTPException(404, "Podcast episode not found")
+            item["episode"] = {key: value for key, value in episode.items() if key != "url"}
+    return await asyncio.to_thread(podcasts.set_library_item, owner, collection, key, item)
+
+
+@router.get("/podcasts/{show_id}")
+async def podcast_episodes(req: Request, show_id: str, offset: int = Query(0, ge=0)):
+    require_auth(req)
+    show, episodes = await _podcast_show(show_id)
+    page = list(episodes.values())[offset:offset + 40]
+    return {
+        "show": show,
+        "episodes": [{key: value for key, value in episode.items() if key != "url"} for episode in page],
+        "next_offset": offset + 40 if offset + 40 < len(episodes) else None,
+    }
+
+
+async def _podcast_show(show_id):
+    if not re.fullmatch(r"[0-9]{1,16}", show_id):
+        raise HTTPException(404, "Podcast not found")
+    try:
+        return await podcasts.load_show(show_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except (httpx.HTTPError, OSError, ValueError, podcasts.ElementTree.ParseError) as exc:
+        raise HTTPException(502, "Could not load this podcast feed") from exc
+
+
+@router.get("/podcasts/{show_id}/artwork")
+@router.get("/podcasts/{show_id}/episodes/{episode_id}/artwork")
+async def podcast_artwork(req: Request, show_id: str, episode_id: str = ""):
+    _require_preview_auth(req)
+    show, episodes = await _podcast_show(show_id)
+    episode = episodes.get(episode_id)
+    if episode_id and not episode:
+        raise HTTPException(404, "Podcast episode not found")
+    image = await podcasts.load_artwork(episode["artwork"] if episode else show["artwork"])
+    if image:
+        data, image_type = image
+        return Response(data, media_type=image_type, headers={
+            "Cache-Control": "private, max-age=86400",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "X-Content-Type-Options": "nosniff",
+        })
+    if episode:
+        return RedirectResponse(f"/api/v1/music/podcasts/{show_id}/artwork", headers={
+            "Cache-Control": "private, max-age=300",
+        })
+    raise HTTPException(404, "Podcast artwork unavailable")
+
+
+@router.api_route("/podcasts/{show_id}/episodes/{episode_id}/stream", methods=["GET", "HEAD"])
+async def podcast_stream(req: Request, show_id: str, episode_id: str):
+    _require_preview_auth(req)
+    _, episodes = await _podcast_show(show_id)
+    episode = episodes.get(episode_id)
+    if not episode:
+        raise HTTPException(404, "Podcast episode not found")
+    range_header = req.headers.get("range", "")
+    if range_header and not re.fullmatch(r"bytes=(?:[0-9]{1,18}-[0-9]{0,18}|-[0-9]{1,18})", range_header):
+        raise HTTPException(416, "Invalid audio range")
+    upstream = podcasts.public_stream(episode["url"], method=req.method,
+                                      headers={"Range": range_header} if range_header else {})
+    try:
+        async with asyncio.timeout(20):
+            response = await upstream.__aenter__()
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        raise HTTPException(502, "Could not reach the episode audio") from exc
+    allowed = {"content-length", "content-range", "accept-ranges"}
+    headers = {key: value for key, value in response.headers.items() if key in allowed}
+    headers["Cache-Control"] = "no-store"
+    content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
+    if response.status_code not in (200, 206) or not (content_type.startswith("audio/") or content_type == "application/octet-stream"):
+        await upstream.__aexit__(None, None, None)
+        if response.status_code == 416:
+            return JSONResponse({"detail": "Audio range unavailable"}, status_code=416,
+                                headers={key: value for key, value in headers.items() if key != "content-length"})
+        raise HTTPException(502, "Podcast host did not return audio")
+    async def chunks():
+        try:
+            if req.method != "HEAD":
+                async for chunk in response.aiter_raw():
+                    yield chunk
+        finally:
+            await upstream.__aexit__(None, None, None)
+    headers["Content-Encoding"] = response.headers.get("content-encoding", "identity")
+    return StreamingResponse(chunks(), status_code=response.status_code, headers=headers, media_type=content_type)
 
 
 @router.get("/catalog/search")
@@ -383,20 +572,35 @@ async def request_track(req: Request):
     else:
         raise HTTPException(status_code=400, detail="Provider is not available")
 
-    clean_ct = clean_youtube_title(custom_title) if custom_title else ""
-    raw_identity = clean_ct or clean_youtube_title(filename)
+    private = personal_library.enabled()
+    raw_identity = custom_title or Path(filename).stem
+    if private:
+        library_user, library_password = await nav.viewer_credentials(claims)
+        if not library_user:
+            raise HTTPException(409, "Link your personal Navidrome library before adding music")
+        status_extra["libraryUser"] = library_user
+        identity = canonicalize(artist=identity_artist, title=identity_title, raw=raw_identity)
+        if identity["canonical_artist"] and identity["clean_title"]:
+            try:
+                async with asyncio.timeout(2.5):
+                    songs = await nav.search_tracks(identity["clean_title"], user=library_user, password=library_password)
+            except TimeoutError:
+                songs = []
+            if music_dedup.in_viewer_library(identity, songs):
+                raise HTTPException(409, {
+                    "message": "This song is already in your music library", "request_state": "in_library",
+                })
 
-    await asyncio.to_thread(music_dedup.rebuild_index_if_needed)
-    dup = music_dedup.duplicate_lookup(artist=identity_artist, title=identity_title, raw=raw_identity)
-    if dup["status"] in ("exact_duplicate", "possible_duplicate"):
-        matched = dup.get("matched_path", "")
-        if matched and not Path(matched).exists():
-            # File was recorded but is no longer on disk — allow re-download
-            dup = {"status": "no_match"}
-        else:
-            msg = "This song is already in your music library"
+    clean_ct = clean_youtube_title(custom_title) if custom_title else ""
+
+    if not private:
+        await asyncio.to_thread(music_dedup.rebuild_index_if_needed)
+        dup = music_dedup.duplicate_lookup(artist=identity_artist, title=identity_title, raw=raw_identity)
+        matched = dup.get("matched_path") or ""
+        if dup["status"] in ("exact_duplicate", "possible_duplicate") and (not matched or Path(matched).exists()):
             raise HTTPException(status_code=409, detail={
-                "message": msg,
+                "message": "This song is already in your music library",
+                "request_state": "in_library",
                 "duplicate_status": dup["status"],
                 "reason": dup.get("reason", ""),
                 "matched_path": "" if provider == slskd.PROVIDER_ID else matched,
@@ -407,17 +611,19 @@ async def request_track(req: Request):
         title=identity_title,
         raw=raw_identity,
         url=url,
+        owner=username if private else None,
     )
     if pending_dup["status"] in ("exact_duplicate", "possible_duplicate"):
         raise HTTPException(status_code=409, detail={
             "message": "This song is already queued or downloading",
+            "request_state": "requested",
             "duplicate_status": pending_dup["status"],
             "reason": pending_dup.get("reason", ""),
             "matched_request_id": pending_dup.get("matched_request_id", ""),
             "matched_title": pending_dup.get("matched_title", ""),
         })
 
-    request_identity = pending_dup.get("identity") or dup.get("identity") or {}
+    request_identity = pending_dup.get("identity") or {}
     status_extra["requestIdentity"] = request_identity
 
     request_id, _ = mq.write_request_file(
@@ -524,12 +730,7 @@ async def music_recommendation_seeds(req: Request, q: str = "", limit: int = 8):
     cached = _SEED_CACHE.get(cache_key)
     if cached and time.time() - cached[0] < _SEED_CACHE_TTL_SECONDS:
         return JSONResponse({"seeds": cached[1], "cached": True})
-    jellyfin_id = claims.get("jellyfin_id") or ""
-    nav_user = nav_pass = None
-    if jellyfin_id:
-        creds = get_credentials(jellyfin_id)
-        if creds:
-            nav_user, nav_pass = creds
+    nav_user, nav_pass = await nav.viewer_credentials(claims)
     seeds = await recs.search_seed_candidates(q, user=nav_user, password=nav_pass, limit=limit)
     _SEED_CACHE[cache_key] = (time.time(), seeds)
     return JSONResponse({"seeds": seeds})
@@ -552,12 +753,7 @@ async def music_recommendations_seed(req: Request):
 @router.get("/recommendations/playlist/{playlist_id}")
 async def music_recommendations_playlist(req: Request, playlist_id: str, refresh: bool = False):
     claims = require_auth(req)
-    jellyfin_id = claims.get("jellyfin_id") or ""
-    nav_user = nav_pass = None
-    if jellyfin_id:
-        creds = get_credentials(jellyfin_id)
-        if creds:
-            nav_user, nav_pass = creds
+    nav_user, nav_pass = await nav.viewer_credentials(claims)
     playlist = await nav.playlist_detail(playlist_id, user=nav_user, password=nav_pass)
     if not playlist:
         raise HTTPException(status_code=404, detail="Playlist not found")
@@ -676,10 +872,10 @@ async def _classify_csv(content: bytes, exclude: set[tuple[str, str]] | None = N
         if _csv_key(a, t) in exclude:
             skipped.append({"artist": a, "title": t, "reason": "Already in your music library", "duplicate_status": "exact_duplicate"})
             playlist_track["download"] = "0"
-        elif identity["status"] in ("exact_duplicate", "possible_duplicate") and (not matched_path or Path(matched_path).exists()):
+        elif not personal_library.enabled() and identity["status"] in ("exact_duplicate", "possible_duplicate") and (not matched_path or Path(matched_path).exists()):
             skipped.append({"artist": a, "title": t, "reason": "Already in your music library", "duplicate_status": identity["status"]})
             playlist_track["download"] = "0"
-        elif queued["status"] in ("exact_duplicate", "possible_duplicate"):
+        elif not personal_library.enabled() and queued["status"] in ("exact_duplicate", "possible_duplicate"):
             skipped.append({"artist": a, "title": t, "reason": "Already queued or downloading", "duplicate_status": queued["status"]})
             playlist_track["download"] = "0"
         else:
@@ -724,6 +920,7 @@ async def upload_csv(
     playlist_name: str = Form("Uploaded CSV Playlist"),
     make_navidrome_playlist: Optional[str] = Form(None),
     exclude: Optional[str] = Form(None),
+    existing_playlist_id: str = Form(""),
 ):
     claims = require_auth(req)
     jellyfin_id = claims.get("jellyfin_id") or ""
@@ -740,6 +937,19 @@ async def upload_csv(
         if creds:
             nav_user, nav_pass = creds
 
+    if personal_library.enabled():
+        nav_user, nav_pass = await nav.viewer_credentials(claims)
+        if not nav_user:
+            raise HTTPException(409, "Link your personal Navidrome library before importing playlists")
+
+    existing_playlist_id = existing_playlist_id.strip()
+    if existing_playlist_id:
+        if not nav_user or not nav_pass:
+            raise HTTPException(409, "Link your Navidrome account before adding to a playlist")
+        target = await nav.playlist_detail(existing_playlist_id, user=nav_user, password=nav_pass)
+        if not target or str(target.get("owner") or "").casefold() != nav_user.casefold():
+            raise HTTPException(403, "Only the playlist owner can add songs")
+
     rid = f"csv_{secrets.token_hex(6)}"
     pl_name = mq.safe_playlist_name(playlist_name)
     dirs = mq._dirs()
@@ -753,18 +963,18 @@ async def upload_csv(
 
     req_line = f"CSV:{csv_path}:{pl_name}\n"
     req_file = dirs["inbox"] / f"{rid}.txt"
-    req_file.write_text(req_line, encoding="utf-8")
 
     if nav_user and nav_pass:
-        want_nd = (make_navidrome_playlist or "").strip() in ("1", "true", "on", "yes", "")
+        want_nd = bool(existing_playlist_id) or (make_navidrome_playlist or "").strip() in ("1", "true", "on", "yes", "")
         if want_nd:
             cred_fp = dirs["uploads"] / f"{rid}.nav.json"
-            cred_fp.write_text(json.dumps({"nav_user": nav_user, "nav_pass": nav_pass}), encoding="utf-8")
+            cred_fp.write_text(json.dumps({"nav_user": nav_user, "nav_pass": nav_pass, "playlist_id": existing_playlist_id}), encoding="utf-8")
             os.chmod(str(cred_fp), 0o600)
 
     mq.write_initial_status(
         rid,
         req_line.strip(),
+        title=pl_name,
         nav_user=username,
         extra={
             "pendingTracks": [
@@ -772,8 +982,13 @@ async def upload_csv(
                 for track in accepted
             ],
             "playlistTrackCount": len(playlist_tracks),
+            "csvTrackTotal": len(accepted),
+            "libraryUser": nav_user if personal_library.enabled() else "",
         },
     )
+    tmp = req_file.with_suffix(".tmp")
+    tmp.write_text(req_line, encoding="utf-8")
+    tmp.replace(req_file)
     logger.info("CSV uploaded: %s (%d bytes) by %s, skipped=%d", pl_name, len(content), username, len(skipped))
     queued = len(accepted)
     events.publish("queue.changed", {"source": "music", "id": rid, "status": "QUEUED", "reason": "csv_created"})
@@ -787,7 +1002,12 @@ async def upload_csv(
 
 @router.get("/queue")
 def music_queue(req: Request):
-    require_auth(req)
+    claims = require_auth(req)
+    private = personal_library.enabled()
+    username = claims.get("sub") or ""
+
+    def mine(status: dict) -> bool:
+        return not private or status.get("nav_user") == username
     mq.ensure_dirs()
     dirs = mq._dirs()
 
@@ -814,42 +1034,140 @@ def music_queue(req: Request):
         rid = fp.stem
         if rid == cur_rid:
             continue
-        queued.append(mq.to_item(rid, "QUEUED", fp.stat().st_mtime, mq.read_status(rid)))
+        status = mq.read_status(rid)
+        if mine(status):
+            queued.append(mq.to_item(rid, "QUEUED", fp.stat().st_mtime, status))
 
     for fp in sorted(dirs["paused"].glob("*.txt"), key=lambda p: p.stat().st_mtime):
-        queued.append(mq.to_item(fp.stem, "PAUSED", fp.stat().st_mtime, mq.read_status(fp.stem)))
+        status = mq.read_status(fp.stem)
+        if mine(status):
+            queued.append(mq.to_item(fp.stem, "PAUSED", fp.stat().st_mtime, status))
 
     processing = None
     if cur_rid:
         inbox_fp = dirs["inbox"] / f"{cur_rid}.txt"
         mtime = inbox_fp.stat().st_mtime if inbox_fp.exists() else None
-        processing = mq.to_item(cur_rid, "PROCESSING", mtime, mq.read_status(cur_rid))
+        status = mq.read_status(cur_rid)
+        if mine(status):
+            processing = mq.to_item(cur_rid, "PROCESSING", mtime, status)
 
     history = []
-    for fp in sorted(dirs["status"].glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:50]:
+    for fp in sorted(dirs["status"].glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
         try:
             st = json.loads(fp.read_text(encoding="utf-8"))
         except Exception:
             continue
-        if (st.get("status") or "") not in ("DONE", "IMPORTED", "FAILED", "RETRY_LATER"):
+        if not mine(st) or (st.get("status") or "") not in ("DONE", "IMPORTED", "FAILED", "RETRY_LATER"):
             continue
         rid = st.get("request_id") or fp.stem
         history.append(mq.to_item(rid, st["status"], fp.stat().st_mtime, st))
+        if len(history) == 50:
+            break
 
     return JSONResponse({
-        "worker": {"running": bool(cur_rid)},
+        "worker": {"running": bool(processing)},
         "processing": processing,
         "queued": queued,
         "history": history,
     })
 
 
-@router.get("/preview/{request_id}")
-def music_preview(req: Request, request_id: str):
-    _require_preview_auth(req)
+_csv_review_lock = asyncio.Lock()
+
+
+async def _csv_review_data(request_id: str, claims: dict):
+    from app.services.music import worker
+
+    row = mq.read_status(_validate_rid(request_id))
+    if (not request_id.startswith("csv_") or not row or not row.get("nav_user")
+            or row["nav_user"] != claims.get("sub")):
+        raise HTTPException(404, "Playlist import not found")
+    if row.get("status") not in ("DONE", "IMPORTED", "FAILED"):
+        raise HTTPException(409, "Review is available when the import finishes")
+    try:
+        tracks = csv_import.parse_tracks((mq._dirs()["uploads"] / f"{request_id}.csv").read_bytes())
+    except OSError as exc:
+        raise HTTPException(404, "The CSV for this import is no longer available") from exc
+    playlist = row.get("csvPlaylist") or {}
+    review = row.get("csvReview")
+    if not isinstance(review, dict):
+        missing = set(playlist.get("missing") or ())
+        review = {str(i): "Could not add this track to the playlist" for i, track in enumerate(tracks)
+                  if worker._csv_track_label(track) in missing}
+        if not review and (row.get("csvFailed") or playlist.get("error")):
+            user, password = await nav.viewer_credentials(claims)
+            if not user:
+                raise HTTPException(409, "Link your Navidrome library to review this import")
+            ids, _ = await worker._resolve_navidrome_playlist_ids(tracks, user, password)
+            if playlist.get("playlistId"):
+                current = await nav.playlist_detail(playlist["playlistId"], user=user, password=password)
+                if not current:
+                    raise HTTPException(502, "Could not read the imported playlist")
+                added = {str(song["id"]) for song in current.get("tracks", [])}
+            else:
+                added = set(ids) - {""}
+            review = {str(i): "No matching track in the imported playlist" for i, track_id in enumerate(ids)
+                      if track_id not in added}
+    return row, tracks, playlist, review
+
+
+@router.get("/queue/{request_id}/csv-review")
+async def csv_review(req: Request, request_id: str):
+    row, tracks, playlist, review = await _csv_review_data(request_id, require_auth(req))
+    resolved = row.get("csvReviewResolved") or {}
+    title = row.get("title") or row.get("url", "").split(":", 2)[-1] or "Imported playlist"
+    return {
+        "title": title,
+        "playlist_id": playlist.get("playlistId") or "",
+        "items": [
+            {**tracks[int(index)], "index": int(index), "reason": reason, "resolved": index in resolved}
+            for index, reason in review.items()
+            if index.isdecimal() and int(index) < len(tracks)
+        ],
+    }
+
+
+@router.post("/queue/{request_id}/csv-review/{index}")
+async def resolve_csv_review(req: Request, request_id: str, index: int):
+    claims = require_auth(req)
+    body = await req.json()
+    track_id = body.get("track_id") if isinstance(body, dict) else None
+    if not isinstance(track_id, str) or not 1 <= len(track_id) <= 128:
+        raise HTTPException(400, "Choose a song from your library")
+    async with _csv_review_lock:
+        row, _, playlist, review = await _csv_review_data(request_id, claims)
+        key = str(index)
+        if key not in review:
+            raise HTTPException(404, "Track not found in this review")
+        resolved = row.get("csvReviewResolved") or {}
+        if key in resolved:
+            return {"ok": True}
+        user, password = await nav.viewer_credentials(claims)
+        if not user:
+            raise HTTPException(409, "Link your Navidrome library before adding tracks")
+        result = await nav._get("/rest/getSong.view", {"id": track_id}, user=user, password=password)
+        if result.get("song", {}).get("id") != track_id:
+            raise HTTPException(404, "This song is unavailable in your library")
+        if playlist_id := playlist.get("playlistId"):
+            current = await nav.playlist_detail(playlist_id, user=user, password=password)
+            if not current or str(current.get("owner") or "").casefold() != user.casefold():
+                raise HTTPException(409, "The original playlist is no longer editable")
+            if not any(str(song.get("id")) == track_id for song in current.get("tracks", [])):
+                if not await nav.update_playlist(playlist_id, add_track_ids=[track_id], user=user, password=password):
+                    raise HTTPException(502, "Navidrome could not add the song")
+        mq.write_status(request_id, {**row, "csvReview": review,
+                                     "csvReviewResolved": {**resolved, key: track_id}, "updated_at": time.time()})
+        events.publish("queue.changed", {"source": "music", "id": request_id, "reason": "csv_review_resolved"})
+    return {"ok": True}
+
+
+def request_audio_path(request_id: str, claims: dict) -> Path:
     request_id = _validate_rid(request_id)
     dirs = mq._dirs()
     st = mq.read_status(request_id)
+    private = personal_library.enabled()
+    if private and (not st or st.get("nav_user") != claims.get("sub")):
+        raise HTTPException(status_code=404, detail="Request not found")
     request_exists = bool(st)
     if not request_exists:
         for folder in ("inbox", "done", "failed", "retry", "archive"):
@@ -863,7 +1181,7 @@ def music_preview(req: Request, request_id: str):
     candidate = mq.preview_audio_path(request_id, st or {})
     if not candidate:
         logger.info("music preview unavailable: no local audio id=%s", request_id)
-        return JSONResponse({"detail": "Preview is not available yet"}, status_code=404)
+        raise HTTPException(status_code=404, detail="Preview is not available yet")
 
     try:
         resolved = candidate.resolve()
@@ -871,14 +1189,23 @@ def music_preview(req: Request, request_id: str):
         logger.warning("music preview rejected: path resolve failed id=%s", request_id)
         raise HTTPException(status_code=404, detail="Preview is not available yet")
 
-    if not any(_is_under(resolved, root) for root in _preview_safe_roots()):
+    roots = _preview_safe_roots()
+    if private and st.get("libraryUser"):
+        roots.append(personal_library.folder_for(st["libraryUser"]))
+    if not any(_is_under(resolved, root) for root in roots):
         logger.warning("music preview rejected: unsafe path id=%s", request_id)
         raise HTTPException(status_code=403, detail="Preview path is not allowed")
 
     if resolved.suffix.lower() not in _AUDIO_CONTENT_TYPES:
         logger.info("music preview unavailable: unsupported type id=%s suffix=%s", request_id, resolved.suffix.lower())
-        return JSONResponse({"detail": "Preview is not available yet"}, status_code=404)
+        raise HTTPException(status_code=404, detail="Preview is not available yet")
 
+    return resolved
+
+
+@router.get("/preview/{request_id}")
+def music_preview(req: Request, request_id: str):
+    resolved = request_audio_path(request_id, _require_preview_auth(req))
     logger.info("music preview streaming id=%s range=%s", request_id, bool(req.headers.get("range")))
     return _stream_file_range(resolved, req.headers.get("range") or "")
 
@@ -896,12 +1223,18 @@ def music_duplicates(req: Request, limit: int = 50, refresh: bool = False, cache
 @router.get("/library/search")
 def music_library_search(req: Request, q: str = "", limit: int = 40, refresh: bool = False):
     require_auth(req)
+    if personal_library.enabled():
+        # The desktop library enriches Navidrome results with this legacy
+        # filesystem index. It is server-wide and must never enter a personal view.
+        return JSONResponse({"items": []})
     return JSONResponse({"items": music_dupes.library_search(q, limit, refresh=refresh), "cache": music_dupes.cache_info()})
 
 
 @router.get("/library/{file_id}/preview")
 def music_library_preview(req: Request, file_id: str):
-    _require_preview_auth(req)
+    claims = _require_preview_auth(req)
+    if personal_library.enabled() and claims.get("role") != "admin":
+        raise HTTPException(status_code=404, detail="Library file not found")
     path = music_dupes.resolve_file_id(file_id)
     if not path:
         raise HTTPException(status_code=404, detail="Library file not found")
@@ -910,7 +1243,9 @@ def music_library_preview(req: Request, file_id: str):
 
 @router.get("/library/{file_id}/cover")
 def music_library_cover(req: Request, file_id: str):
-    _require_preview_auth(req)
+    claims = _require_preview_auth(req)
+    if personal_library.enabled() and claims.get("role") != "admin":
+        raise HTTPException(status_code=404, detail="Library file not found")
     try:
         data, mime, source = music_dupes.cover_blob_for_file(file_id)
     except FileNotFoundError as e:
@@ -920,7 +1255,9 @@ def music_library_cover(req: Request, file_id: str):
 
 @router.get("/library/cover-cache/{cover_hash}")
 def music_library_cover_cache(req: Request, cover_hash: str, file_id: str = ""):
-    _require_preview_auth(req)
+    claims = _require_preview_auth(req)
+    if personal_library.enabled() and claims.get("role") != "admin":
+        raise HTTPException(status_code=404, detail="Library file not found")
     try:
         data, mime, source = music_dupes.cover_blob_for_hash(cover_hash, file_id)
     except FileNotFoundError as e:
@@ -973,8 +1310,17 @@ async def music_library_metadata(req: Request, file_id: str):
     return JSONResponse(result)
 
 
+@router.delete("/library/navidrome/{song_id}")
+async def music_library_delete_song(req: Request, song_id: str):
+    from app.services.music.library_removal import remove_song
+    claims = require_auth(req)
+    result = await remove_song(song_id, claims)
+    activity.log_event(user_lists.owner_key(claims), "music", "Library song moved to quarantine", result.get("filename") or song_id, "warn")
+    return JSONResponse(result)
+
+
 @router.delete("/library/by-path")
-def music_library_delete_by_path(req: Request, path: str = ""):
+async def music_library_delete_by_path(req: Request, path: str = ""):
     """Remove a Navidrome song PiMedia hasn't indexed, by its library path."""
     claims = require_admin(req)
     try:
@@ -982,11 +1328,12 @@ def music_library_delete_by_path(req: Request, path: str = ""):
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
     activity.log_event(user_lists.owner_key(claims), "music", "Library song moved to quarantine", result.get("filename") or path, "warn")
-    return JSONResponse(result)
+    from app.services.music.library_removal import rescan_after_removal
+    return JSONResponse(await rescan_after_removal(result))
 
 
 @router.delete("/library/{file_id}")
-def music_library_delete(req: Request, file_id: str):
+async def music_library_delete(req: Request, file_id: str):
     # Shared library: same rule as quarantining a duplicate.
     claims = require_admin(req)
     try:
@@ -994,7 +1341,8 @@ def music_library_delete(req: Request, file_id: str):
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
     activity.log_event(user_lists.owner_key(claims), "music", "Library song moved to quarantine", result.get("filename") or file_id, "warn")
-    return JSONResponse(result)
+    from app.services.music.library_removal import rescan_after_removal
+    return JSONResponse(await rescan_after_removal(result))
 
 
 @router.get("/library/cover-issues")
@@ -1275,6 +1623,34 @@ def music_recent(req: Request):
             "nav_user": st.get("nav_user") or "", "type": "MUSIC",
         })
     return JSONResponse({"items": items})
+
+
+@router.get("/queue/{request_id}/progress")
+def music_download_progress(req: Request, request_id: str):
+    claims = require_auth(req)
+    row = mq.read_status(_validate_rid(request_id))
+    if not isinstance(row, dict) or not row:
+        raise HTTPException(404, "Download not found")
+    owner = str(row.get("nav_user") or "").casefold()
+    if claims.get("role") != "admin" and (not owner or owner != str(claims.get("sub") or "").casefold()):
+        raise HTTPException(404, "Download not found")
+    status = row.get("status")
+    phase = row.get("downloadStatus")
+    percent = row.get("downloadPercent")
+    if status in ("DONE", "IMPORTED"):
+        state = "done"
+    elif phase == "cancelled":
+        state = "cancelled"
+    elif status in ("FAILED", "RETRY_LATER"):
+        state = "failed"
+    elif status == "PAUSED":
+        state = "paused"
+    elif status == "PROCESSING":
+        state = "importing" if phase in ("converting", "tagging", "importing") else "active"
+    else:
+        state = "queued"
+    percent = min(100, max(0, percent)) if isinstance(percent, (int, float)) and isfinite(percent) else 0
+    return JSONResponse({"state": state, "percent": percent}, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/status")
@@ -1568,25 +1944,3 @@ async def retry_request(req: Request):
     mq.write_status(rid, st)
     events.publish("queue.changed", {"source": "music", "id": rid, "status": "QUEUED", "reason": "retry"})
     return JSONResponse({"ok": True, "request_id": rid})
-
-@router.get("/lyrics")
-async def music_lyrics(req: Request, title: str = Query(max_length=200), artist: str = Query(max_length=200),
-                       album: str = Query("", max_length=200), duration: float = Query(0, ge=0, le=86400),
-                       track_id: str = Query("", max_length=128)):
-    claims = require_auth(req)
-    if not title.strip() or not artist.strip():
-        return {"status": "missing"}
-    if track_id:
-        try:
-            async with asyncio.timeout(2):
-                user, password = await nav.viewer_credentials(claims)
-                local = lyrics.library_lyrics(await nav.track_lyrics(track_id, user, password))
-                if local["status"] != "missing":
-                    return local
-        except (TimeoutError, ValueError):
-            pass
-    try:
-        return await lyrics.lookup(artist.strip(), title.strip(), album.strip(), duration)
-    except (httpx.HTTPError, TimeoutError, ValueError) as error:
-        logger.info("Lyrics lookup unavailable (%s)", type(error).__name__)
-        raise HTTPException(503, detail="Lyrics are temporarily unavailable") from error

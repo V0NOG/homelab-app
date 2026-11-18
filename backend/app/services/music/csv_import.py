@@ -8,13 +8,13 @@ from typing import Any
 
 
 _ALIASES = {
-    "artist": ("artist", "artists", "artist name", "artist names"),
+    "artist": ("artist", "artists", "artist name", "artist names", "artist name(s)"),
     "title": ("title", "song", "track", "track name", "song title"),
     "album": ("album", "album name"),
-    "duration": ("duration", "track duration", "duration ms", "duration (ms)"),
-    "spotify_track_id": ("spotify track id", "spotify id", "track id"),
+    "duration": ("duration", "track duration", "duration ms", "duration (ms)", "track duration (ms)"),
+    "spotify_track_id": ("spotify track id", "spotify id", "track id", "track uri", "spotify uri", "spotify track uri", "track url", "spotify track url"),
     "isrc": ("isrc",),
-    "genres": ("genres", "genre"),
+    "genres": ("genres", "genre", "artist genres"),
     "bpm": ("bpm", "tempo"),
     "energy": ("energy",),
     "dance": ("dance", "danceability"),
@@ -30,7 +30,7 @@ def _header(value: Any) -> str:
     return re.sub(r"[_\-]+", " ", re.sub(r"\s+", " ", text))
 
 
-def _duration_seconds(value: Any) -> int:
+def _duration_seconds(value: Any, milliseconds: bool = False) -> int:
     raw = str(value or "").strip()
     if not raw:
         return 0
@@ -38,13 +38,13 @@ def _duration_seconds(value: Any) -> int:
         if ":" not in raw:
             number = float(raw)
             # Spotify's native export formats often express duration in ms.
-            return max(0, round(number / 1000 if number > 10_000 else number))
+            return max(0, round(number / 1000 if milliseconds or number > 10_000 else number))
         parts = [int(part) for part in raw.split(":")]
         if len(parts) == 2:
             return max(0, parts[0] * 60 + parts[1])
         if len(parts) == 3:
             return max(0, parts[0] * 3600 + parts[1] * 60 + parts[2])
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 0
     return 0
 
@@ -67,12 +67,18 @@ def parse_tracks(content: bytes | str) -> list[dict[str, Any]]:
         title = value("title")
         if not title:
             continue
+        duration_key = next((key for key in _ALIASES["duration"] if row.get(key)), "")
+        spotify_id = value("spotify_track_id")
+        if spotify_id.startswith("spotify:track:"):
+            spotify_id = spotify_id.removeprefix("spotify:track:")
+        elif spotify_id.startswith("https://open.spotify.com/track/"):
+            spotify_id = spotify_id.rsplit("/", 1)[-1].split("?", 1)[0]
         track = {
             "artist": artist,
             "title": title,
             "album": value("album"),
-            "duration": _duration_seconds(value("duration")),
-            "spotify_track_id": value("spotify_track_id"),
+            "duration": _duration_seconds(row.get(duration_key), milliseconds="ms" in duration_key),
+            "spotify_track_id": spotify_id,
             "isrc": value("isrc"),
             "genres": value("genres"),
             "bpm": value("bpm"),

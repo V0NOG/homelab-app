@@ -220,6 +220,98 @@ html[data-theme="light"] .mdpPick .mdpPickClose, html[data-theme="light"] .mdpPi
   .mdpRadioNote > span, .mdpPickState .spin { animation-duration: 2s; }
 }
 
+.podcastCoverGrid > button > span, .podcastShow .cv { overflow: hidden; }
+.podcastCoverGrid img, .podcastShow .cv img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.podcastMoreShows { padding-block: 16px; text-align: center; }
+.podcastEpisodeTracks .podcastTrack {
+  display: flex; align-items: center; gap: 8px; padding-inline-end: 12px;
+  border-bottom: 1px solid var(--gs-line, #8883);
+}
+.podcastTrack:last-child { border-bottom: 0; }
+.podcastTrackPlay {
+  display: grid; grid-template-columns: 28px 44px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  flex: 1; min-width: 0; text-align: start; padding: 8px 12px; min-height: 61px;
+  background: transparent; border: 0; color: inherit;
+}
+.podcastTrack:hover { background: var(--gs-hover, #8882); }
+.podcastTrackPlay i { font-style: normal; text-align: center; color: var(--md-muted); }
+.podcastTrackPlay img { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; }
+.podcastTrackPlay small { color: var(--md-muted); font-size: 12px; }
+@media (max-width: 1100px) { .podcastTrackPlay { grid-template-columns: 20px 36px minmax(0, 1fr); } .podcastTrackPlay > small { display: none; } .podcastTrackPlay img { width: 36px; height: 36px; } }
+.podcastTabs {
+  display: flex;
+  gap: clamp(14px, 3vw, 28px);
+  align-items: stretch;
+  border-bottom: 1px solid var(--gs-line, #8883);
+  margin-block: 0 18px;
+}
+.podcastTabs > button {
+  min-height: 42px;
+  padding: 4px 2px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--gs-ink-mute, var(--md-muted));
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.podcastTabs > button:hover, .podcastTabs > button[aria-current] { color: var(--gs-ink, inherit); }
+.podcastTabs > button[aria-current] { border-bottom-color: currentColor; }
+.podcastSearchTitle { margin-block: 0 14px; }
+.podcastEpisodeMore {
+  display: grid;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+}
+.podcastEpisodeMore:hover, .podcastEpisodeMore[aria-expanded="true"] { background: var(--gs-hover, #8882); }
+.podcastEpisodeMore svg { width: 20px; height: 20px; fill: currentColor; }
+.podcastEpisodeMenu {
+  position: fixed;
+  z-index: 150;
+  width: min(210px, calc(100vw - 16px));
+  padding: 5px;
+  border: 1px solid var(--gs-line, #8884);
+  border-radius: 14px;
+  background: var(--bg-card, #22252c);
+  color: var(--gs-ink, #f5f6fa);
+  box-shadow: 0 12px 32px #0005;
+}
+.podcastEpisodeMenu > button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  min-height: 39px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+}
+.podcastEpisodeMenu > button:hover, .podcastEpisodeMenu > button:focus-visible { background: var(--gs-hover, #8882); }
+.podcastEpisodeMenu > button:disabled { opacity: .5; }
+.podcastEpisodeMenu svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+.atriumRecRow { display:flex; align-items:center; gap:6px; min-width:0; padding:5px 8px; border-radius:12px; }
+.atriumRecRow > button:first-child { display:flex; align-items:center; gap:12px; flex:1; min-width:0; text-align:left; }
+.atriumRecRow > button:first-child b { display:grid; min-width:0; }
+.atriumRecRow > button:first-child b strong, .atriumRecRow > button:first-child b small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.atriumRecRow > button:not(:first-child) { flex:none; min-width:38px; min-height:38px; border-radius:10px; background:rgba(130,130,140,.14); color:inherit; cursor:pointer; }
+.atriumRecRow > button[aria-pressed="true"] { color:#fff; background:#a12365; }
+.atriumRecRow > button:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+
 .musicDesktopV2Player .mdpQueueHeading { margin: 18px 0 8px; font-size: 15px; font-weight: 600; color: rgba(255,255,255,.8); }
 
 /* Queue length cannot vertically recenter the current song's artwork. */

@@ -1196,6 +1196,24 @@ def test_duplicate_active_torrent_records_shared_requester(isolated_queue, monke
     assert item["ownership_label"] == "connor, von"
 
 
+def test_download_progress_reports_import_and_limits_visibility(isolated_queue, monkeypatch):
+    _entry("tracked", isolated_queue.staging_base_dir / "tracked",
+           status="ready", progress=100, requested_by_users=["von", "jenn"])
+    monkeypatch.setattr(torrents, "awaiting_auto_move", lambda _qid: True)
+    app = FastAPI()
+    app.include_router(torrents.router, prefix="/api/v1/torrents")
+    claims = {"sub": "jenn", "role": "user"}
+    app.dependency_overrides[require_auth] = lambda: claims
+    with TestClient(app) as client:
+        url = "/api/v1/torrents/queue/tracked/progress"
+        assert client.get(url).json() == {"state": "importing", "percent": 100}
+        claims["sub"] = "someone-else"
+        assert client.get(url).status_code == 404
+        tq._queue["tracked"]["status"] = "moved"
+        claims["role"] = "admin"
+        assert client.get(url).json() == {"state": "done", "percent": 100}
+
+
 def test_books_owned_safe_ebook_auto_imports(isolated_queue):
     root = isolated_queue.staging_base_dir / "ebook_The_Book"
     epub = _payload(root, "The Book.epub")
@@ -1996,6 +2014,46 @@ def test_prepare_prefers_tv_when_movie_category_contains_episode_marker(isolated
     assert body["suggested_year"] == "2020"
 
 
+def test_tv_import_uses_exact_show_and_writes_verified_metadata(isolated_queue, monkeypatch):
+    from xml.etree import ElementTree
+
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+    root = isolated_queue.staging_base_dir / "gate-release"
+    _payload(root, "Gate.S01E01.mkv")
+    _entry("gate-series", root, status="ready", category="anime", title="Gate S01E01", media_title="Gate", media_year="2015")
+
+    async def search(query):
+        assert query == "Gate"
+        return [
+            {"id": 42509, "name": "Steins;Gate", "first_air_date": "2011-04-06"},
+            {"id": 63663, "name": "Gate", "first_air_date": "2015-07-04"},
+        ], "ok"
+
+    async def details(kind, match_id):
+        assert (kind, match_id) == ("tv", 63663)
+        return {"id": 63663, "name": "Gate", "first_air_date": "2015-07-04"}, "ok"
+
+    monkeypatch.setattr(torrents.tmdb, "search_tv", search)
+    monkeypatch.setattr(torrents.tmdb, "details", details)
+    client = TestClient(app)
+    response = client.get("/api/v1/torrents/prepare/gate-series")
+    assert response.status_code == 200
+    prep = response.json()
+    assert (prep["suggested_title"], prep["suggested_year"]) == ("Gate", "2015")
+    assert prep["suggested"]["tmdb_id"] == 63663
+    entry = tq.get_item("gate-series")
+    assert torrents._auto_move_plan(entry, {**prep, "candidates": prep["candidates"][1:]})[0] is None
+    plan, _ = torrents._auto_move_plan(entry, prep)
+    assert (plan["title"], plan["year"], plan["tmdb_id"]) == ("Gate", 2015, 63663)
+    response = client.post("/api/v1/torrents/process", json=plan)
+    assert response.status_code == 200, response.text
+    folder = isolated_queue.final_tv_dir / "Gate (2015)"
+    assert (folder / "Season 01" / "Gate S01E01.mkv").is_file()
+    nfo = ElementTree.parse(folder / "tvshow.nfo")
+    assert nfo.findtext("title") == "Gate" and nfo.findtext("year") == "2015"
+    assert nfo.findtext("uniqueid[@type='tmdb']") == "63663"
+
+
 def test_prepare_audiobook_prefills_openlibrary_metadata(isolated_queue, monkeypatch):
     app = _torrent_app(monkeypatch, isolated_queue, [])
     root = isolated_queue.staging_base_dir / "audiobook_Title"
@@ -2440,7 +2498,9 @@ def _cross_device_replace(real_replace):
     import errno as _errno
 
     def replace(src, dst):
-        raise OSError(_errno.EXDEV, "Invalid cross-device link")
+        if Path(src).name == "publisher.release.epub":
+            raise OSError(_errno.EXDEV, "Invalid cross-device link")
+        return real_replace(src, dst)
     return replace
 
 
@@ -2460,6 +2520,7 @@ def test_process_copies_across_filesystems_when_rename_fails(isolated_queue, mon
     expected = isolated_queue.final_books_dir / "Susanna Clarke" / "Piranesi (2020).epub"
     assert expected.read_bytes() == b"media"
     assert not (root / "publisher.release.epub").exists()
+    assert not list(expected.parent.glob(".atrium-import-*.part"))
 
 
 def test_process_keeps_staging_when_nothing_could_be_moved(isolated_queue, monkeypatch):
@@ -2553,3 +2614,19 @@ def test_server_ebook_plan_preserves_deferred_delivery_and_rejects_multiple_edit
     assert 'delivery_target' not in body
     prep['files'].append({'rel': 'Book.pdf', 'ext': '.pdf'})
     assert torrents._auto_move_plan(entry, prep)[0] is None
+
+
+def test_payload_ready_wakes_importer_before_interval(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "quick_import"
+    _entry("quick_import", root, status="downloading", category="movies", progress=99.0)
+
+    async def run():
+        monkeypatch.setattr(tq, "_import_ready", asyncio.Event())
+        check = asyncio.create_task(tq.wait_for_import_ready(60))
+        await asyncio.sleep(0)
+        assert not check.done()
+        await tq._update("quick_import", "ready", progress=100.0)
+        await asyncio.wait_for(check, timeout=1)
+        assert not tq._import_ready.is_set()
+
+    asyncio.run(run())

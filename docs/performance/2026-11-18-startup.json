@@ -1,0 +1,178 @@
+{
+  "date": "2026-11-18",
+  "scenario": "read-only demo; Chromium; 4x CPU; fresh contexts; 10s observation; service workers blocked",
+  "before": [
+    {
+      "width": 1440,
+      "run": 1,
+      "alpineMs": 1220,
+      "longTaskMs": 1225,
+      "longestTaskMs": 756,
+      "nodes": 13952,
+      "bindings": 4414,
+      "apiRequests": 36,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "run": 2,
+      "alpineMs": 1033,
+      "longTaskMs": 1309,
+      "longestTaskMs": 757,
+      "nodes": 13952,
+      "bindings": 4414,
+      "apiRequests": 36,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "run": 3,
+      "alpineMs": 1026,
+      "longTaskMs": 1347,
+      "longestTaskMs": 745,
+      "nodes": 13952,
+      "bindings": 4414,
+      "apiRequests": 36,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "run": 1,
+      "alpineMs": 943,
+      "longTaskMs": 1011,
+      "longestTaskMs": 827,
+      "nodes": 13956,
+      "bindings": 4414,
+      "apiRequests": 46,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "run": 2,
+      "alpineMs": 900,
+      "longTaskMs": 902,
+      "longestTaskMs": 763,
+      "nodes": 13956,
+      "bindings": 4414,
+      "apiRequests": 46,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "run": 3,
+      "alpineMs": 883,
+      "longTaskMs": 883,
+      "longestTaskMs": 751,
+      "nodes": 13956,
+      "bindings": 4414,
+      "apiRequests": 46,
+      "errors": []
+    }
+  ],
+  "after": [
+    {
+      "width": 1440,
+      "run": 1,
+      "alpineMs": 416,
+      "longTaskMs": 472,
+      "longestTaskMs": 240,
+      "nodes": 2267,
+      "bindings": 622,
+      "apiRequests": 26,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "run": 2,
+      "alpineMs": 370,
+      "longTaskMs": 285,
+      "longestTaskMs": 220,
+      "nodes": 2267,
+      "bindings": 622,
+      "apiRequests": 26,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "run": 3,
+      "alpineMs": 359,
+      "longTaskMs": 370,
+      "longestTaskMs": 219,
+      "nodes": 2267,
+      "bindings": 622,
+      "apiRequests": 26,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "run": 1,
+      "alpineMs": 375,
+      "longTaskMs": 255,
+      "longestTaskMs": 255,
+      "nodes": 2271,
+      "bindings": 622,
+      "apiRequests": 35,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "run": 2,
+      "alpineMs": 360,
+      "longTaskMs": 238,
+      "longestTaskMs": 238,
+      "nodes": 2271,
+      "bindings": 622,
+      "apiRequests": 35,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "run": 3,
+      "alpineMs": 368,
+      "longTaskMs": 247,
+      "longestTaskMs": 247,
+      "nodes": 2271,
+      "bindings": 622,
+      "apiRequests": 35,
+      "errors": []
+    }
+  ],
+  "medians": {
+    "1440": {
+      "before": {
+        "alpineMs": 1033,
+        "longTaskMs": 1309,
+        "longestTaskMs": 756,
+        "nodes": 13952,
+        "bindings": 4414,
+        "apiRequests": 36
+      },
+      "after": {
+        "alpineMs": 370,
+        "longTaskMs": 370,
+        "longestTaskMs": 220,
+        "nodes": 2267,
+        "bindings": 622,
+        "apiRequests": 26
+      }
+    },
+    "390": {
+      "before": {
+        "alpineMs": 900,
+        "longTaskMs": 902,
+        "longestTaskMs": 763,
+        "nodes": 13956,
+        "bindings": 4414,
+        "apiRequests": 46
+      },
+      "after": {
+        "alpineMs": 368,
+        "longTaskMs": 247,
+        "longestTaskMs": 247,
+        "nodes": 2271,
+        "bindings": 622,
+        "apiRequests": 35
+      }
+    }
+  }
+}

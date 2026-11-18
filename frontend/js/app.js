@@ -1,5 +1,7 @@
 const PiMediaScriptLoads = new Map();
-const PIMEDIA_PHONE_LAYOUT = '(max-width: 700px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) and (max-width: 1000px)';
+const ATRIUM_NATIVE_IPAD = window.ATRIUM_NATIVE_IPAD === true || navigator.userAgent?.includes('AtriumPad');
+document.documentElement.classList.toggle('atrium-ipad', ATRIUM_NATIVE_IPAD);
+const PIMEDIA_PHONE_LAYOUT = `(max-width: ${ATRIUM_NATIVE_IPAD ? 760 : 700}px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) and (max-width: 1000px)`;
 
 // Line icons for the phone Settings list, keyed by settings section.
 const PiMediaSettingIcons = {apps:'<svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',account:'<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',ereaders:'<svg viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M9 6.5h6M9 10h6M9 13.5h4"/></svg>',health:'<svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg>',storage:'<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>',library:'<svg viewBox="0 0 24 24"><path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="m16 5 3.5-1 2 15.5-3.5 1z"/></svg>',manga:'<svg viewBox="0 0 24 24"><path d="M2 5h7a3 3 0 0 1 3 3v12a2.5 2.5 0 0 0-2.5-2.5H2zM22 5h-7a3 3 0 0 0-3 3v12a2.5 2.5 0 0 1 2.5-2.5H22z"/></svg>',navidrome:'<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',help:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg>'};
@@ -94,10 +96,14 @@ function pimediaInitialTab() {
   }
 }
 
-// All tab panels stay mounted so switching is instant, but Alpine otherwise
-// runs every x-init at page load (including hidden tabs). That caused login to
-// launch the work for every feature at once. Start each view only when its tab
-// is actually opened, or once authentication has completed for the active tab.
+// Keep view models available to the phone/reader bridges, but don't bind the
+// thousands of hidden controls until their page is first opened. Once mounted,
+// a panel stays mounted: switching tabs preserves forms, readers and playback.
+window.PiMediaPanel = view => {
+  view._panelMounted = false;
+  return view;
+};
+
 window.PiMediaLazyInit = (view, tab) => {
   let initializedForToken = '';
   const start = () => {
@@ -107,7 +113,7 @@ window.PiMediaLazyInit = (view, tab) => {
     const initKey = token || (offlineAllowed ? 'offline' : '');
     if (!initKey || initializedForToken === initKey) return;
     initializedForToken = initKey;
-    Promise.resolve(view.lazyInit()).catch(() => {});
+    return Promise.resolve(view.lazyInit()).catch(() => {});
   };
   const startIfActive = () => {
     if (Alpine.store('app')?.activeTab === tab) start();
@@ -115,14 +121,16 @@ window.PiMediaLazyInit = (view, tab) => {
   window.addEventListener('app-tab-change', (event) => {
     if (event.detail === tab) start();
   });
-  // js/page-motion.js warms a tab when the pointer heads for its nav item, or
-  // once the first page has settled, so the data is already there on arrival.
+  // A sustained hover can start loading a tab during browser idle time.
   window.addEventListener('pimedia:warm-tab', (event) => {
     if (event.detail === tab) start();
   });
   window.addEventListener('pimedia:auth-ready', startIfActive);
   startIfActive();
 };
+
+// Unopened libraries are deliberately not fetched after login. A tab click
+// or sustained desktop hover still initializes that view on demand.
 
 document.addEventListener('alpine:init', () => {
   Alpine.store('app', {
@@ -175,8 +183,11 @@ document.addEventListener('alpine:init', () => {
     _lastNeedsReviewCount: 0,
     _needsReviewNoticeReady: false,
     _queueNotifyReady: false,
+    _queueNotifyOwner: null,
     _queueNotifySeen: {},
     get authed() { return !!this.token || !!this.offlineMode; },
+    get canAccessFiles() { return this.isAdmin || (!!this.user && this.user.access?.files_access !== false); },
+    get canManageSeries() { return this.isAdmin || this.user?.access?.manage_series === true; },
     get attentionCount() {
       return Math.min(99, Number(this.activitySummary.alerts || 0) + Number(this.activitySummary.needs_review || 0));
     },
@@ -219,9 +230,13 @@ document.addEventListener('alpine:init', () => {
     },
 
     savePhoneSetup() {
-      this.mobileDockChoices = { ...this.mobileSetupChoices };
-      try { localStorage.setItem('hl_phone_libraries:' + API.cacheIdentity(), JSON.stringify(this.mobileDockChoices)); } catch {}
+      this.setPhoneDockChoices(this.mobileSetupChoices);
       this.mobileSetupOpen = false;
+    },
+
+    setPhoneDockChoices(choices) {
+      this.mobileDockChoices = { ...choices };
+      try { localStorage.setItem('hl_phone_libraries:' + API.cacheIdentity(), JSON.stringify(this.mobileDockChoices)); } catch {}
     },
 
     // Theme — reactive so glass switcher + bindings update
@@ -290,6 +305,8 @@ document.addEventListener('alpine:init', () => {
         if (nativeRelay && (this.offlineMode || this.realtimeState === 'reconnecting')) this.syncServer();
         else if (this.token && !this.offlineMode) {
           this._loadActivityAlerts(false);
+          this.refreshAccess();
+          API.watchChanged();
         }
       });
       this.syncNativeNotificationPermission();
@@ -337,11 +354,13 @@ document.addEventListener('alpine:init', () => {
       try {
         const data = await API.me();
         if (token !== this.token || check !== this._networkCheck) return;
+        const prior = this.user?.access;
         this.user = data;
         this.role = data.role || '';
         this.isAdmin = !!data.is_admin || data.role === 'admin';
         this.serverOnline = true;
         this._leaveOfflineMode();
+        this._applyAccess(data.access, prior);
         try { localStorage.setItem('hl_user_snapshot', JSON.stringify(data)); } catch {}
       } catch (e) {
         if (token !== this.token || check !== this._networkCheck) return;
@@ -567,6 +586,7 @@ document.addEventListener('alpine:init', () => {
       }
       clearTimeout(this._authExpiryTimer);
       this._authExpiryTimer = null;
+      if (Alpine.store('previewPlayer')?.item?.mediaKind === 'podcast') Alpine.store('previewPlayer').close();
       this.token = '';
       this.mobileSetupOpen = false;
       this.mobileDockChoices = {};
@@ -607,7 +627,7 @@ document.addEventListener('alpine:init', () => {
 
     showTab(tab) {
       tab = PIMEDIA_TAB_ALIASES[tab] || tab;
-      if (!this.allowedTabs.includes(tab)) return;
+      if (!this.allowedTabs.includes(tab) || (tab === 'files' && !this.canAccessFiles)) return;
       localStorage.setItem('hl_active_tab', tab);
       this.settingsOverlayOpen = false;
       if (this.activeTab === tab) return;
@@ -628,6 +648,32 @@ document.addEventListener('alpine:init', () => {
         try { window.scrollTo({ top: target, left: 0, behavior: 'instant' }); }
         catch { window.scrollTo(0, target); }
       });
+    },
+
+    _applyAccess(access, prior) {
+      if (!this.canAccessFiles) {
+        if (this.activeTab === 'files') this.showTab('activity');
+        this._navStack = this._navStack.filter(step => step.tab !== 'files');
+        this._forwardStack = this._forwardStack.filter(step => step.tab !== 'files');
+      }
+      if (!access || (prior && Object.keys(access).every(key => access[key] === prior[key]))) return;
+      window.dispatchEvent(new CustomEvent('pimedia:access-changed', { detail: access }));
+    },
+
+    async refreshAccess() {
+      const token = this.token;
+      if (!token || !this.user || this.offlineMode || this._accessLoading) return;
+      this._accessLoading = true;
+      try {
+        const { access } = await API.me();
+        if (!access || token !== this.token || !this.user) return;
+        const prior = this.user.access;
+        if (prior && Object.keys(access).every(key => access[key] === prior[key])) return;
+        this.user = { ...this.user, access };
+        try { localStorage.setItem('hl_user_snapshot', JSON.stringify(this.user)); } catch {}
+        this._applyAccess(access, prior);
+      } catch { /* retry after reconnect or the next poll */ }
+      finally { this._accessLoading = false; }
     },
 
     openSettingsOverlay() {
@@ -806,6 +852,7 @@ document.addEventListener('alpine:init', () => {
       const light = this.themePreference === 'light' || (this.themePreference === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches);
       this.theme = light ? 'light' : 'dark';
       document.documentElement.dataset.theme = this.theme;
+      window.webkit?.messageHandlers?.atriumAppearance?.postMessage(this.theme);
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) meta.content = light ? '#f2f2f7' : '#070A10';
     },
@@ -922,16 +969,18 @@ document.addEventListener('alpine:init', () => {
 
     needsYouItems() {
       const out = [];
-      const review = Number(this.activitySummary?.needs_review || 0);
+      const review = Number(this.activitySummary?.ready_to_move || 0);
+      const music = Number(this.activitySummary?.music_attention || 0);
       const alerts = Number(this.activitySummary?.alerts || 0);
       if (review > 0) out.push({ id: 'review', title: `${review} download${review === 1 ? ' is' : 's are'} ready to move`, detail: 'Check the files and destination before they go into your library.', action: 'Review', route: { tab: 'queue' } });
+      if (music > 0) out.push({ id: 'music-review', title: `${music} music import${music === 1 ? '' : 's'} need attention`, detail: 'Review failed or repairing imports.', action: 'Review', route: { tab: 'queue' } });
       const items = this.activitySummary?.alertItems;
       if (Array.isArray(items)) {
         for (const alert of items) {
           const section = { storage: 'storage', navidrome: 'navidrome' }[alert.target];
           out.push({ id: 'server-' + alert.id, title: alert.title, detail: alert.message,
             action: alert.action || (section === 'navidrome' ? 'Open Music Settings' : 'Open'),
-            route: section ? { section } : { tab: 'activity' } });
+            route: section === 'storage' ? { nasStorage: alert.message || '', alertId: alert.id } : section ? { section } : { tab: 'activity' } });
         }
       } else if (alerts > 0) {
         out.push({ id: 'alerts', title: `${alerts} server alert${alerts === 1 ? '' : 's'}`,
@@ -1005,12 +1054,53 @@ document.addEventListener('alpine:init', () => {
     openRoute(route) {
       if (!route) return;
       this.notifPanelOpen = false;
+      if (typeof route.nasStorage === 'string') { this.openNasStorageReview(route.nasStorage, false, route.alertId || ''); return; }
       if (route.section) { this.openSettingsSection?.(route.section); return; }
       if (route.tab) this.showTab(route.tab);
       // Home has no tabs; its history and picks pages open from links like this.
       if (route.homeSection) {
         this.pendingHomeSection = route.homeSection; // read by Home if it has not started yet
         window.dispatchEvent(new CustomEvent('pimedia:home-section', { detail: route.homeSection }));
+      }
+    },
+
+    async openNasStorageReview(message = '', refresh = false, alertId = '') {
+      if (window.PiMediaPhone?.openNasStorageReview?.(message, alertId)) return;
+      const detail = Alpine.store('mediaDetail');
+      const review = {
+        kind: 'Storage', title: 'NAS storage review', sub: message,
+        summary: 'Check the largest categories first, then review files or finished downloads you no longer need.',
+        facts: [{ label: 'Size breakdown', value: refresh ? 'Scanning folders…' : 'Loading…' }],
+      };
+      detail.show(review, [
+        { label: 'Browse largest files', primary: true, handler: async () => {
+          this.showTab('files');
+          await Alpine.nextTick();
+          const element = document.querySelector('.filesPage');
+          if (!element) return;
+          const files = Alpine.$data(element);
+          files.sortBy = 'size';
+          files.sortAsc = false;
+        } },
+        { label: 'Review downloads', tab: 'queue' },
+        { label: 'Rescan sizes', handler: () => this.openNasStorageReview(message, true) },
+      ]);
+      const active = detail.item;
+      try {
+        const result = await (refresh ? API.storageCategoriesRefresh() : API.storageCategories());
+        if (detail.item !== active) return;
+        const format = bytes => `${(Number(bytes) / 1e9).toLocaleString(undefined, { maximumFractionDigits: 1 })} GB`;
+        const disk = result?.disk;
+        if (disk?.free_bytes != null) {
+          active.sub = `${format(disk.free_bytes)} free`;
+          if (disk.used_pct != null) active.progress = Number(disk.used_pct);
+        }
+        const largest = (result?.categories || []).filter(row => row.exists && row.size_bytes > 0)
+          .sort((a, b) => b.size_bytes - a.size_bytes).slice(0, 4);
+        active.facts = largest.map(row => ({ label: row.name, value: format(row.size_bytes) }));
+        if (!active.facts.length) active.facts = [{ label: 'Size breakdown', value: 'No folders could be measured' }];
+      } catch {
+        if (detail.item === active) active.facts = [{ label: 'Size breakdown', value: 'Unavailable' }];
       }
     },
 
@@ -1092,6 +1182,15 @@ document.addEventListener('alpine:init', () => {
       this._queuePollTimer = setInterval(() => {
         if (!this.token || document.hidden || this.offlineMode) return;
         Alpine.store('nowPlaying')._poll();
+        if (this.realtimeState !== 'connected') {
+          this.refreshAccess();
+          const token = this.token;
+          API.watchSeriesRevision().then(({ revision }) => {
+            if (!revision || token !== this.token) return;
+            if (this._seriesRevision?.token === token && this._seriesRevision.revision !== revision) API.watchChanged();
+            this._seriesRevision = { token, revision };
+          }).catch(() => {});
+        }
         const now = Date.now();
         const reconcileInterval = this.realtimeState === 'connected' ? 60000 : 15000;
         if (now - this._lastQueueReconcile < reconcileInterval) return;
@@ -1115,6 +1214,7 @@ document.addEventListener('alpine:init', () => {
         if (this._eventSource === source) {
           this._eventReconnectDelay = 1500;
           this.realtimeState = 'connected';
+          this.refreshAccess();
         }
       };
       source.onerror = () => {
@@ -1123,7 +1223,7 @@ document.addEventListener('alpine:init', () => {
       source.addEventListener('hello', () => {
         if (this._eventSource === source) this.realtimeState = 'connected';
       });
-      for (const name of ['queue.changed', 'activity.changed', 'files.changed', 'settings.changed', 'jam.changed']) {
+      for (const name of ['queue.changed', 'activity.changed', 'files.changed', 'settings.changed', 'watch.changed', 'jam.changed', 'music.changed']) {
         source.addEventListener(name, (event) => this._handleRealtimeEvent(name, event));
       }
     },
@@ -1180,6 +1280,9 @@ document.addEventListener('alpine:init', () => {
       if (name === 'music.changed') {
         this._debouncedRealtime('music-metadata', 500, () => API.musicMetadataChanged());
       } else if (name === 'queue.changed') {
+        if (payload.source === 'music' && /^(DONE|IMPORTED|COMPLETE)$/i.test(payload.status || '')) {
+          API.musicLibraryChanged();
+        }
         this._debouncedRealtime('queue', 350, async () => {
           await Alpine.store('queue').poll();
           this._loadActivityAlerts(true);
@@ -1188,6 +1291,7 @@ document.addEventListener('alpine:init', () => {
           window.dispatchEvent(new CustomEvent('pimedia:activity-refresh', { detail: { source: 'queue', payload } }));
         });
       } else if (name === 'activity.changed' || name === 'settings.changed') {
+        if (name === 'settings.changed' && payload.reason === 'user-access') this.refreshAccess();
         if (name === 'activity.changed') this._handleActivityNotification(payload);
         this._debouncedRealtime('activity-alerts', 400, () => this._loadActivityAlerts(true));
         this._debouncedRealtime('activity', 650, () => {
@@ -1202,7 +1306,9 @@ document.addEventListener('alpine:init', () => {
         if (payload.action === 'library-refresh') {
           const library = payload.library;
           if (library === 'watch') {
-            }
+            API.watchChanged();
+          }
+          if (library === 'music') API.musicLibraryChanged();
           window.dispatchEvent(new CustomEvent('pimedia:library-refreshed', { detail: library }));
           return;
         }
@@ -1237,8 +1343,10 @@ document.addEventListener('alpine:init', () => {
           alerts: Array.isArray(alertItems) ? alertItems.length : Number(data?.alerts || 0),
           alertItems,
           needs_review: Number(data?.needs_review || 0),
+          ready_to_move: Number(data?.ready_to_move || 0),
+          music_attention: Number(data?.music_attention || 0),
         };
-        const next = this.activitySummary.needs_review;
+        const next = this.activitySummary.ready_to_move;
         if (this._needsReviewNoticeReady && next > this._lastNeedsReviewCount) {
           this.toast(`${next} download${next === 1 ? ' is' : 's are'} ready to move`, 'warn', { detail: 'Check the files and destination first.', actions: [{ label: 'Review', primary: true, route: { tab: 'queue' } }], record: false });
         }
@@ -1311,7 +1419,7 @@ document.addEventListener('alpine:init', () => {
         icon: '/icons/pwa-192.png',
         badge: '/icons/maskable-192.png',
         data: { url: options.url || '/?tab=queue' },
-        silent: false,
+        silent: options.silent ?? window.matchMedia(PIMEDIA_PHONE_LAYOUT).matches,
       };
       try {
         const reg = await navigator.serviceWorker?.ready;
@@ -1343,47 +1451,91 @@ document.addEventListener('alpine:init', () => {
       this._queueNotifySeen = seen;
     },
 
-    _handleQueueNotifications(torrents = [], music = [], yt = []) {
-      if (!this._queueNotifyReady) {
-        this._snapshotQueueNotifications(torrents, music, yt);
-        this._queueNotifyReady = true;
-        return;
+    _collectMusicCompletion(name, owner) {
+      if (this._musicNoticeOwner !== owner) {
+        clearTimeout(this._musicNoticeTimer);
+        this._musicNoticeNames = new Set();
+        this._musicNoticeOwner = owner;
       }
-      const previous = { ...this._queueNotifySeen };
-      this._snapshotQueueNotifications(torrents, music, yt);
+      (this._musicNoticeNames ||= new Set()).add(name);
+      clearTimeout(this._musicNoticeTimer);
+      this._musicNoticeTimer = setTimeout(() => {
+        if (API.cacheIdentity() !== owner) return;
+        const names = [...this._musicNoticeNames];
+        this._musicNoticeNames.clear();
+        if (!names.length) return;
+        const title = names.length === 1 ? 'Music import complete' : `${names.length} songs added to your library`;
+        const detail = names.length === 1 ? names[0] : 'Your music downloads are ready';
+        const bridge = window.webkit?.messageHandlers?.atriumNotifications;
+        if (document.hidden) {
+          this.notify({ type: 'ok', title, detail, route: { tab: 'queue' } });
+          if (bridge) bridge.postMessage({ id: 'music-import-summary', title, detail });
+          else this.showBrowserNotification(title, detail, { tag: 'music-import-summary', silent: true });
+        } else this.toast(detail, 'ok', { title, record: true, key: 'music-import-summary', route: { tab: 'queue' } });
+      }, 12000);
+    },
 
-      const notify = (item, kind, title, body) => {
+    _handleQueueNotifications(torrents = [], music = [], yt = []) {
+      const bridge = window.webkit?.messageHandlers?.atriumNotifications;
+      const owner = API.cacheIdentity();
+      const snapshotKey = bridge && owner ? 'hl_ios_download_transitions:' + owner : '';
+      const first = !this._queueNotifyReady || this._queueNotifyOwner !== owner;
+      let previous = first ? {} : { ...this._queueNotifySeen };
+      if (first && snapshotKey) {
+        try { previous = JSON.parse(localStorage.getItem(snapshotKey) || '{}') || {}; } catch {}
+      }
+      this._queueNotifyReady = true;
+      this._queueNotifyOwner = owner;
+      this._snapshotQueueNotifications(torrents, music, yt);
+      if (snapshotKey) {
+        const pending = Object.fromEntries(Object.entries(this._queueNotifySeen)
+          .filter(([, state]) => /^(active|queued|processing|downloading|importing|paused|review|ready)$/i.test(state))
+          .slice(0, 500));
+        try { localStorage.setItem(snapshotKey, JSON.stringify(pending)); } catch {}
+      }
+
+      const notify = (item, kind, title, body, nativeTitle) => {
         const key = this._queueNotificationKey(item, kind);
         const state = this._queueNotificationState(item, kind);
-        if (!key || previous[key] === state) return;
+        if (!key || previous[key] === state || (first && !previous[key])) return;
+        if (bridge && nativeTitle && previous[key]) {
+          try { bridge.postMessage({ id: `${key}:${state}`.slice(0, 240), title: nativeTitle, detail: String(body).slice(0, 180) }); } catch {}
+        }
+        const route = { tab: 'queue' };
+        if (kind === 'music' && (item.sourceType === 'csv' || String(item.request_id || '').startsWith('csv_'))) route.musicImport = item.request_id;
         const tone = /attention|failed/i.test(title) ? 'bad' : /review/i.test(title) ? 'warn' : 'ok';
         const thumb = item?.poster_url || item?.poster || item?.cover_url || item?.thumbnail || '';
         if (document.hidden) {
-          this.notify({ type: tone, title, detail: body, route: { tab: 'queue' }, thumb });
-          this.showBrowserNotification(title, body, { tag: `${key}:${state}`, url: '/?tab=queue' });
+          this.notify({ type: tone, title, detail: body, route, thumb });
+          if (!bridge) this.showBrowserNotification(title, body, { tag: 'server-downloads-summary', silent: true, url: '/?tab=queue' });
           return;
         }
         const action = tone === 'warn' ? 'Review' : tone === 'bad' ? 'Open' : 'View';
-        this.toast(body, tone, { title, thumb, record: true, route: { tab: 'queue' }, actions: [{ label: action, primary: tone === 'warn', route: { tab: 'queue' } }] });
+        this.toast(body, tone, { title, thumb, record: true, route, actions: [{ label: action, primary: tone === 'warn', route }] });
       };
 
       for (const item of torrents || []) {
         const state = this._queueNotificationState(item, 'torrent');
         const name = item.display_title || item.title || 'Torrent';
-        if (state === 'review') notify(item, 'torrent', 'Ready for review', name);
+        if (state === 'review') notify(item, 'torrent', 'Ready for review', name, 'Download ready for review');
         else if (state === 'failed') notify(item, 'torrent', 'Torrent needs attention', name);
-        else if (state === 'done') notify(item, 'torrent', 'Download moved', name);
+        else if (state === 'done') notify(item, 'torrent', 'Download moved', name, 'Added to your library');
       }
       for (const item of music || []) {
         const state = this._queueNotificationState(item, 'music');
         const name = item.title || item.requested_name || item.url || 'Music import';
-        if (['DONE', 'IMPORTED'].includes(state)) notify(item, 'music', 'Music import complete', name);
-        else if (['FAILED', 'RETRY_LATER'].includes(state)) notify(item, 'music', 'Music import needs attention', name);
+        if (item.csvReviewCount > 0 && ['DONE', 'IMPORTED', 'FAILED'].includes(state)) {
+          notify(item, 'music', 'Playlist import ready for review', name + ' · ' + item.csvReviewCount + ' to match', 'Playlist import ready for review');
+        } else if (['DONE', 'IMPORTED'].includes(state)) {
+          const key = this._queueNotificationKey(item, 'music');
+          if (previous[key] && previous[key] !== state) this._collectMusicCompletion(name, owner);
+        }
+        else if (['FAILED', 'RETRY_LATER'].includes(state) && item.downloadStatus !== 'cancelled') notify(item, 'music', 'Music import needs attention', name);
       }
       for (const item of yt || []) {
         const state = this._queueNotificationState(item, 'video');
         const name = item.title || item.url || 'Video download';
-        if (['done', 'completed'].includes(state)) notify(item, 'video', 'Video download complete', name);
+        if (['done', 'completed'].includes(state)) notify(item, 'video', 'Video download complete', name, 'Video download finished');
         else if (state === 'failed') notify(item, 'video', 'Video download failed', name);
       }
     },
@@ -1608,11 +1760,49 @@ document.addEventListener('alpine:init', () => {
   });
 
   Alpine.store('offlineDownloads', {
-    items: [],
+    _items: [],
+    get items() {
+      void Alpine.store('app')?.token;
+      const owner = API.cacheIdentity(true);
+      return this._items.filter(row => !row.owner || row.owner === owner);
+    },
+    _noticeTimer: null,
+    _noticeOwner: '',
+    _noticeResults: {},
+    scheduleSummary(job, previousStatus) {
+      const owner = API.cacheIdentity();
+      if (owner !== this._noticeOwner) {
+        this._noticeResults = {};
+        this._noticeOwner = owner;
+      }
+      clearTimeout(this._noticeTimer);
+      if (['done', 'failed'].includes(job.status) && previousStatus && previousStatus !== job.status) {
+        this._noticeResults[job.id] = { title: job.title, status: job.status, detail: job.error || job.subtitle };
+      }
+      if (!Object.keys(this._noticeResults).length || this.items.some(row => ['active', 'queued', 'pausing', 'cancelling'].includes(row.status))) return;
+      this._noticeTimer = setTimeout(() => this.flushSummary(), 12000);
+    },
+    flushSummary() {
+      if (API.cacheIdentity() !== this._noticeOwner) { this._noticeResults = {}; return; }
+      if (this.items.some(row => ['active', 'queued', 'pausing', 'cancelling'].includes(row.status))) return;
+      const rows = Object.values(this._noticeResults);
+      this._noticeResults = {};
+      if (!rows.length) return;
+      const failed = rows.filter(row => row.status === 'failed').length;
+      const title = failed ? 'Offline downloads need attention' : 'Offline downloads complete';
+      const detail = rows.length === 1 ? `${rows[0].title}: ${rows[0].detail || 'Ready offline'}`
+        : `${rows.length - failed} downloads ready offline${failed ? ` · ${failed} failed` : ''}`;
+      const app = Alpine.store('app');
+      app?.notify?.({ title, detail, type: failed ? 'warn' : 'ok', route: { tab: 'queue', deviceLocal: true } });
+      if (!document.hidden) app?.toast?.(detail, failed ? 'warn' : 'ok', 5000, { title, key: 'offline-summary', record: false });
+      else if (window.webkit?.messageHandlers?.atriumNotifications) {
+        window.webkit.messageHandlers.atriumNotifications.postMessage({ id: 'offline-summary', title, detail: detail.slice(0, 180), offline: '1' });
+      } else app?.showBrowserNotification?.(title, detail, { tag: 'offline-summary', silent: true });
+    },
     hydrate() {
       try {
         const rows = JSON.parse(localStorage.getItem('hl_offline_downloads') || '[]') || [];
-        this.items = rows.map(item => {
+        this._items = rows.map(item => {
           if (['active', 'queued', 'pausing', 'cancelling'].includes(item?.status) ||
               (item?.controlKind === 'manga' && item.status === 'paused')) {
             return {
@@ -1628,17 +1818,19 @@ document.addEventListener('alpine:init', () => {
           return item;
         });
       }
-      catch { this.items = []; }
+      catch { this._items = []; }
     },
     persist() {
-      try { localStorage.setItem('hl_offline_downloads', JSON.stringify(this.items.slice(0, 80))); } catch {}
+      try { localStorage.setItem('hl_offline_downloads', JSON.stringify(this._items.slice(0, 80))); } catch {}
     },
     upsert(item = {}) {
       const id = item.id || `offline:${Date.now()}:${Math.random()}`;
       const now = Math.floor(Date.now() / 1000);
-      const existing = this.items.find(row => row.id === id);
+      const existing = this._items.find(row => row.id === id);
+      const previousStatus = existing?.status;
       const next = {
         id,
+        owner: item.owner || existing?.owner || '',
         kind: item.kind || existing?.kind || 'offline',
         artwork: item.artwork ?? existing?.artwork ?? '',
         retry: item.retry ?? existing?.retry ?? null,
@@ -1659,7 +1851,7 @@ document.addEventListener('alpine:init', () => {
         created_at: existing?.created_at || now,
       };
       if (next.kind === 'video' && next.root && next.rel) {
-        this.items = this.items.filter(row => {
+        this._items = this._items.filter(row => {
           if (row.id === id) return true;
           if (row.kind !== 'video' || row.root !== next.root || row.rel !== next.rel) return true;
           return !['active', 'queued'].includes(String(row.status || ''));
@@ -1667,13 +1859,11 @@ document.addEventListener('alpine:init', () => {
       }
       if (existing) Object.assign(existing, next);
       else {
-        this.items.unshift(next);
-        if (['active', 'queued'].includes(next.status)) {
-          Alpine.store('app')?.toast?.(`Added to offline downloads: ${next.title}`, 'info', 4500);
-        }
+        this._items.unshift(next);
       }
-      this.items = this.items.slice(0, 80);
+      this._items = this._items.slice(0, 80);
       this.persist();
+      if (!next.owner || next.owner === API.cacheIdentity(true)) this.scheduleSummary(next, previousStatus);
       window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed'));
       return next;
     },
@@ -1706,19 +1896,22 @@ document.addEventListener('alpine:init', () => {
     },
     dismissFailed(ids) {
       const selected = new Set(ids);
-      this.items = this.items.filter(item =>
-        !selected.has(item.id) || !['failed', 'interrupted'].includes(item.status));
+      const owner = API.cacheIdentity(true);
+      this._items = this._items.filter(item =>
+        (item.owner && item.owner !== owner) || !selected.has(item.id) || !['failed', 'interrupted'].includes(item.status));
       this.persist();
       window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed'));
     },
     clearDone(includeFailures = true) {
       const statuses = includeFailures ? ['done', 'failed', 'cancelled', 'interrupted'] : ['done', 'cancelled'];
-      this.items = this.items.filter(item => !statuses.includes(item.status));
+      const owner = API.cacheIdentity(true);
+      this._items = this._items.filter(item => (item.owner && item.owner !== owner) || !statuses.includes(item.status));
       this.persist();
       window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed'));
     },
   });
   Alpine.store('offlineDownloads').hydrate();
+  window.PiMediaOffline?.resumeNativeTransfers?.();
 
   Alpine.store('mediaDetail', {
     open: false,
@@ -1879,12 +2072,17 @@ document.addEventListener('alpine:init', () => {
     },
 
     get hasNext() {
+      if (this.item?.mediaKind === 'podcast') {
+        const index = this.queue.findIndex(track => track.key === this.openKey);
+        return index >= 0 && (index + 1 < this.queue.length ||
+          (this.queue[index].podcastNextOffset != null && !podcastIsOffline()));
+      }
       if (this.item?.mediaKind === 'audiobook') {
         const tracks = this.queue.filter(x => x?.mediaKind === 'audiobook');
         const idx = tracks.findIndex(x => x.key === this.openKey);
         return idx >= 0 && idx < tracks.length - 1;
       }
-      return this.queue.length > 1 && this.queue.some(x => x && x.key !== this.openKey);
+      return this.queue.length > 1 && this.queue.some(x => x && x.key !== this.openKey && (!x.autoplay || this.autoplay));
     },
 
     pending(item, queue = []) {
@@ -1919,6 +2117,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     play(item, queue = []) {
+      if (item?.podcastEntry) return resolvePodcastTrack(this, item, queue);
       const key = item?.key || item?.id || item?.url || '';
       const url = item?.url || item?.webpage_url || item?.streamUrl || '';
       if (!key || !url) return;
@@ -1956,6 +2155,7 @@ document.addEventListener('alpine:init', () => {
       if (this._xfFadeIn) this._xfTick();
       this.openKey = key;
       this.item = normalised;
+      if (normalised.mediaKind === 'podcast') this.lyricsOpen = false;
       this.queue = (Array.isArray(queue) ? queue : [])
         .filter(x => x && (x.url || x.webpage_url || x.streamUrl))
         .map(x => ({
@@ -1965,6 +2165,7 @@ document.addEventListener('alpine:init', () => {
           streamUrl: x.streamUrl || '',
         }));
       if (!this.queue.some(x => x.key === key)) this.queue.unshift(normalised);
+      window.prunePodcastCovers?.();
       this.duration = normalised.duration;
       this.time = 0;
       this._resumeTime = normalised.mediaKind === 'audiobook' ? this._loadAudiobookResume(key) : 0;
@@ -2016,7 +2217,7 @@ document.addEventListener('alpine:init', () => {
     // Which songs can seed the radio: Navidrome songs by id, and local files,
     // offline copies and "Made for you" previews by title and artist.
     _autoplaySeed(item = this.item) {
-      if (!item || item.mediaKind === 'audiobook' || item.mediaKind === 'video') return null;
+      if (!item || ['audiobook', 'video', 'podcast'].includes(item.mediaKind)) return null;
       const provider = String(item.provider || '');
       const src = item.sourceResult || item.selectedSnapshot || {};
       const title = String(item.track || src.title || src.track || item.title || '').trim();
@@ -2251,7 +2452,10 @@ document.addEventListener('alpine:init', () => {
     },
 
     clearUpcoming() {
-      this.queue = this.item ? [this.item] : [];
+      const current = this.item?.mediaKind === 'podcast'
+        ? { ...(this.queue.find(row => row.key === this.openKey) || this.item), podcastNextOffset: null }
+        : this.item;
+      this.queue = current ? [current] : [];
       this._autoplayFor = this.openKey;
       this._prebufferedNext = null;
       this._nextPreloadKey = '';
@@ -2420,6 +2624,11 @@ document.addEventListener('alpine:init', () => {
         else this.playing = false;
         return;
       }
+      if (this.item?.mediaKind === 'podcast') {
+        this.playing = false;
+        if (this.hasNext) this.next();
+        return;
+      }
       if (this.repeat) {
         this.seek(0);
         this._audioEl?.play?.().catch(() => {});
@@ -2433,6 +2642,11 @@ document.addEventListener('alpine:init', () => {
     },
 
     close(resetSurface = true) {
+      if (this.item?.offlinePodcast) {
+        for (const url of [this.item.streamUrl, this.item.artworkUrl]) {
+          if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
+        }
+      }
       if (this.item?.mediaKind === 'audiobook') this._saveAudiobookResume();
       const a = this._audioEl;
       if (a) { try { a.pause(); } catch {} }
@@ -2468,6 +2682,10 @@ document.addEventListener('alpine:init', () => {
       this._resumeTime = 0;
       if (resetSurface) this.expanded = false;
       if (resetSurface) {
+        if (this.queue.some(track => track?.mediaKind === 'podcast')) {
+          this.queue = [];
+          window.prunePodcastCovers?.();
+        }
         try { Alpine.store('nowPlaying').surface = 'auto'; } catch {}
       }
     },
@@ -2581,7 +2799,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     _isMusic() {
-      return this.item && !['audiobook', 'video'].includes(this.item.mediaKind);
+      return this.item && !['audiobook', 'video', 'podcast'].includes(this.item.mediaKind);
     },
 
     _isCurrentAudio(audio) {
@@ -3023,9 +3241,14 @@ document.addEventListener('alpine:init', () => {
       else if (!this._scrubbing && !this._phoneScrubKey && !a?.seeking) this._maybeCrossfade(a);
     },
 
+    _audiobookStorageKey(key) {
+      const owner = typeof API !== 'undefined' ? API.cacheIdentity?.() : '';
+      return owner ? key + ':' + owner : key;
+    },
+
     _loadAudiobookResume(key) {
       try {
-        const rows = JSON.parse(localStorage.getItem('hl_audiobook_progress_v1') || '{}');
+        const rows = JSON.parse(localStorage.getItem(this._audiobookStorageKey('hl_audiobook_progress_v1')) || '{}');
         return Math.max(0, Number(rows?.[key]?.time || 0));
       } catch {
         return 0;
@@ -3036,7 +3259,7 @@ document.addEventListener('alpine:init', () => {
       const key = this.openKey;
       if (!key || this.item?.mediaKind !== 'audiobook') return;
       try {
-        const rows = JSON.parse(localStorage.getItem('hl_audiobook_progress_v1') || '{}');
+        const rows = JSON.parse(localStorage.getItem(this._audiobookStorageKey('hl_audiobook_progress_v1')) || '{}');
         if (completed || (this.duration > 0 && this.time >= this.duration - 10)) delete rows[key];
         else rows[key] = {
           time: Math.max(0, Number(this.time || 0)),
@@ -3050,7 +3273,7 @@ document.addEventListener('alpine:init', () => {
         const trimmed = Object.fromEntries(Object.entries(rows)
           .sort((a, b) => Number(b[1]?.updatedAt || 0) - Number(a[1]?.updatedAt || 0))
           .slice(0, 500));
-        localStorage.setItem('hl_audiobook_progress_v1', JSON.stringify(trimmed));
+        localStorage.setItem(this._audiobookStorageKey('hl_audiobook_progress_v1'), JSON.stringify(trimmed));
         this._lastResumeSavedAt = Date.now();
         this.progressTick += 1;
       } catch { /* playback must not depend on resume storage */ }
@@ -3129,22 +3352,22 @@ document.addEventListener('alpine:init', () => {
     isAudiobookFinished(book = {}) {
       void this.progressTick;
       const id = this.audiobookId(book);
-      return !!(id && this._readJson('hl_audiobook_finished_v1', {})?.[id]);
+      return !!(id && this._readJson(this._audiobookStorageKey('hl_audiobook_finished_v1'), {})?.[id]);
     },
 
     setAudiobookFinished(book = {}, finished = true) {
       const id = this.audiobookId(book);
       if (!id) return;
-      const rows = this._readJson('hl_audiobook_finished_v1', {}) || {};
+      const rows = this._readJson(this._audiobookStorageKey('hl_audiobook_finished_v1'), {}) || {};
       if (finished) {
         rows[id] = Date.now();
         // A finished book starts again from the beginning next time.
-        const progress = this._readJson('hl_audiobook_progress_v1', {}) || {};
+        const progress = this._readJson(this._audiobookStorageKey('hl_audiobook_progress_v1'), {}) || {};
         for (const track of (book?.tracks || [])) delete progress[`audiobook:${track.rel || track.path}`];
         if (!(book?.tracks || []).length && (book?.rel || book?.path)) delete progress[`audiobook:${book.rel || book.path}`];
-        try { localStorage.setItem('hl_audiobook_progress_v1', JSON.stringify(progress)); } catch {}
+        try { localStorage.setItem(this._audiobookStorageKey('hl_audiobook_progress_v1'), JSON.stringify(progress)); } catch {}
       } else delete rows[id];
-      try { localStorage.setItem('hl_audiobook_finished_v1', JSON.stringify(rows)); } catch {}
+      try { localStorage.setItem(this._audiobookStorageKey('hl_audiobook_finished_v1'), JSON.stringify(rows)); } catch {}
       this.progressTick += 1;
     },
 
@@ -3159,7 +3382,7 @@ document.addEventListener('alpine:init', () => {
       const count = tracks.length;
       const empty = { started: false, finished: this.isAudiobookFinished(book), trackIndex: 0, count, time: 0, duration: 0, percent: 0, leftSeconds: 0, totalSeconds: this.chapterData(book)?.duration || 0, chapterLeft: 0, secondsPerByte: 0, chapter: null };
       if (!count || empty.finished) return empty;
-      const rows = this._readJson('hl_audiobook_progress_v1', {}) || {};
+      const rows = this._readJson(this._audiobookStorageKey('hl_audiobook_progress_v1'), {}) || {};
       let best = null;
       tracks.forEach((track, index) => {
         const key = `audiobook:${track.rel || track.path}`;
@@ -3439,7 +3662,7 @@ document.addEventListener('alpine:init', () => {
     bookmarks(book = this.currentBook()) {
       void this.progressTick;
       const id = this.audiobookId(book);
-      const rows = this._readJson('hl_audiobook_bookmarks_v1', {}) || {};
+      const rows = this._readJson(this._audiobookStorageKey('hl_audiobook_bookmarks_v1'), {}) || {};
       return id ? (rows[id] || []).slice().sort((a, b) => (a.trackIndex - b.trackIndex) || (a.time - b.time)) : [];
     },
 
@@ -3447,7 +3670,7 @@ document.addEventListener('alpine:init', () => {
       const book = this.currentBook();
       const id = this.audiobookId(book);
       if (!id) return;
-      const rows = this._readJson('hl_audiobook_bookmarks_v1', {}) || {};
+      const rows = this._readJson(this._audiobookStorageKey('hl_audiobook_bookmarks_v1'), {}) || {};
       const list = rows[id] || [];
       const trackIndex = Number(this.item?.trackIndex || 0);
       const time = Math.floor(Number(this.time || 0));
@@ -3455,16 +3678,16 @@ document.addEventListener('alpine:init', () => {
       const chapter = this.chapterInfo();
       list.push({ trackIndex, time, chapter: (chapter && chapter.count > 1 ? chapter.title : '') || this.item?.title || `Chapter ${trackIndex + 1}`, createdAt: Date.now() });
       rows[id] = list.slice(-200);
-      try { localStorage.setItem('hl_audiobook_bookmarks_v1', JSON.stringify(rows)); } catch {}
+      try { localStorage.setItem(this._audiobookStorageKey('hl_audiobook_bookmarks_v1'), JSON.stringify(rows)); } catch {}
       this.progressTick += 1;
       try { Alpine.store('app').toast(`Bookmark added at ${this.formatTime(time)}`, 'ok', 3000); } catch {}
     },
 
     removeBookmark(mark, book = this.currentBook()) {
       const id = this.audiobookId(book);
-      const rows = this._readJson('hl_audiobook_bookmarks_v1', {}) || {};
+      const rows = this._readJson(this._audiobookStorageKey('hl_audiobook_bookmarks_v1'), {}) || {};
       rows[id] = (rows[id] || []).filter(row => !(row.trackIndex === mark.trackIndex && row.time === mark.time));
-      try { localStorage.setItem('hl_audiobook_bookmarks_v1', JSON.stringify(rows)); } catch {}
+      try { localStorage.setItem(this._audiobookStorageKey('hl_audiobook_bookmarks_v1'), JSON.stringify(rows)); } catch {}
       this.progressTick += 1;
     },
 
@@ -3490,11 +3713,18 @@ document.addEventListener('alpine:init', () => {
         if (this._retryCurrent()) return;
         const message = this.item?.mediaKind === 'audiobook'
           ? 'Audiobook took too long to load'
-          : 'Song took too long to load';
+          : this.item?.mediaKind === 'podcast' ? 'Episode took too long to load' : 'Song took too long to load';
         this.error = message;
         this.loading = false;
         this.playing = false;
-        try { Alpine.store('app').toast(`${message}. Try again.`, 'bad'); } catch {}
+        if (this.item?.previewOnly) return;
+        try {
+          Alpine.store('app').toast(this.item?.title ? `${this.item.title} didn’t load. Try playing it again.` : `${message}. Try again.`, 'bad', {
+            title: 'Playback timed out',
+            record: false,
+            thumb: this.item?.artworkUrl || this.item?.coverUrl || '',
+          });
+        } catch {}
       }, 8000);
     },
 
@@ -3598,7 +3828,7 @@ document.addEventListener('alpine:init', () => {
     _xfCanRun(a) {
       if (!this.crossfade || !this.crossfadeSupported || !a || a.paused || !this.playing) return false;
       const kind = this.item?.mediaKind;
-      if (kind === 'audiobook' || kind === 'video' || this.repeat || this._scrubbing) return false;
+      if (['audiobook', 'video', 'podcast'].includes(kind) || this.repeat || this._scrubbing) return false;
       if (this._xfSkipKey === this.openKey || this._xfSeekEndKey === this.openKey || pmXf.tail) return false;
       // iOS suspends Web Audio in the background, so there the fade only runs
       // while PiMedia is on screen; locked, songs play straight on.
@@ -3942,17 +4172,20 @@ document.addEventListener('alpine:init', () => {
       // mid-play. Sign in again and pick up where it stopped once, before
       // giving up on it and skipping (which used to empty the queue).
       if (this._retryCurrent()) return;
-      if (this.hasNext && this.item?.mediaKind !== 'audiobook') {
+      if (this.hasNext && !['audiobook', 'podcast'].includes(this.item?.mediaKind)) {
         const failedKey = this.openKey;
         this.queue = this.queue.filter(x => x && x.key !== failedKey);
         const next = this.queue.find(x => x && x.key !== failedKey && (x.url || x.webpage_url || x.streamUrl));
         if (next) this.play(next, this.queue);
         return;
       }
-      this.error = this.item?.mediaKind === 'audiobook' ? 'Audiobook failed to load' : 'Preview failed to load';
+      this.error = this.item?.mediaKind === 'audiobook' ? 'Audiobook failed to load'
+        : this.item?.mediaKind === 'podcast' ? 'Episode failed to load' : 'Preview failed to load';
       this.loading = false;
       this.playing = false;
-      try { Alpine.store('app').toast(this.error, 'bad'); } catch {}
+      if (!this.item?.previewOnly) {
+        try { Alpine.store('app').toast(this.error, 'bad', { record: false }); } catch {}
+      }
     },
   });
 
