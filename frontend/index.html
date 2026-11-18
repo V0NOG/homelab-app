@@ -73,11 +73,11 @@
   <link rel="stylesheet" href="/css/audiobooks.css?v=728" />
   <link rel="stylesheet" href="/css/polish.css?v=10" />
   <link rel="stylesheet" href="/css/settings-kit.css?v=711" />
-  <link rel="stylesheet" href="/css/music-motion.css?v=761" />
+  <link rel="stylesheet" href="/css/music-motion.css?v=762" />
   <link rel="stylesheet" href="/css/music-lyrics.css?v=713" />
-  <link rel="stylesheet" href="/css/jam.css?v=761" />
+  <link rel="stylesheet" href="/css/jam.css?v=762" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '761';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '762';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -9772,24 +9772,33 @@
   </aside>
 </div>
 
-<section class="jamOverlay" x-data x-show="$store.jam.open" x-cloak role="dialog" aria-modal="true" aria-label="Jam settings" @keydown.escape.window="$store.jam.open=false">
+<section class="jamOverlay" x-data x-show="$store.jam.open" x-transition.opacity.duration.180ms x-cloak role="dialog" aria-modal="true" aria-label="Jam settings" @keydown.escape.window="$store.jam.open=false">
   <div class="jamBackdrop" @click="$store.jam.open=false"></div>
   <div class="jamPanel jamCompact">
-    <header><h2>Jam</h2><button type="button" @click="$store.jam.open=false" aria-label="Close Jam">×</button></header>
+    <header class="jamPanelHeader">
+      <span class="jamHeroIcon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3m2-15a3 3 0 0 1 0 6m1 3a5 5 0 0 1 3 5"/></svg></span>
+      <div class="jamTitleCopy"><div><h2>Jam</h2><span class="jamLiveBadge" x-show="$store.jam.session"><i></i>Live</span></div><p x-text="$store.jam.session ? 'Hosted by ' + $store.jam.session.hostName : 'Your music. Better together.'"></p></div>
+      <button class="jamClose" type="button" @click="$store.jam.open=false" aria-label="Close Jam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+    </header>
     <p class="jamError" x-show="$store.jam.error" x-text="$store.jam.error" role="status"></p>
     <template x-if="!$store.jam.session"><div class="jamStart">
-      <p>Join an active Jam or start your own. Everyone signed in to this Atrium can find open Jams here.</p>
+      <div class="jamSectionLabel"><strong>Available Jams</strong><span x-text="$store.jam.rooms.length ? $store.jam.rooms.length + ' open' : ''"></span></div>
       <div class="jamDirectory" aria-label="Active Jams">
         <p x-show="$store.jam.roomsLoading" role="status">Finding Jams…</p>
         <template x-for="room in $store.jam.rooms" :key="room.id"><button class="jamDirectoryRow" type="button" :disabled="$store.jam.busy || (room.joinLocked && !room.joined)" @click="$store.jam.join(room.id)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M17 5v6m-3-3h6"/></svg><span><strong x-text="room.hostName + '’s Jam'"></strong><small x-text="room.memberCount + ' people · ' + (room.joinLocked ? 'Joining locked' : 'Join Jam')"></small></span><span aria-hidden="true">›</span></button></template>
-        <p x-show="!$store.jam.roomsLoading && !$store.jam.rooms.length">No active Jams yet.</p>
+        <div class="jamEmptyRoom" x-show="!$store.jam.roomsLoading && !$store.jam.rooms.length"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span><strong>Set the mood.</strong><p>Start a Jam and let everyone add to the moment.</p></div>
       </div>
       <a class="jamOpenApp" x-show="$store.jam.appLink() && /iPhone|iPad|iPod|Android/.test(navigator.userAgent) && !/AtriumIOS|Homeport\//.test(navigator.userAgent) && !navigator.standalone" :href="$store.jam.appLink()">Open invite in Atrium app</a>
-      <button class="jamPrimary" type="button" :disabled="$store.jam.busy" @click="$store.jam.start()">Start a Jam</button>
-      <form @submit.prevent="$store.jam.joinFromInput()"><label for="jamLink">Have an invite?</label><input id="jamLink" x-model="$store.jam.query" placeholder="Paste a Jam link" autocomplete="off"><button type="submit">Join</button></form>
+      <button class="jamPrimary" type="button" :disabled="$store.jam.busy" @click="$store.jam.start()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span x-text="$store.jam.busy ? 'Starting…' : 'Start a Jam'"></span></button>
+      <details class="jamJoinLink"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 13 4-4m-6 7-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 2 1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0"/></svg><span>Join with an invite link</span><svg class="jamDisclosureChevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></summary><form @submit.prevent="$store.jam.joinFromInput()"><label for="jamLink">Have an invite?</label><input id="jamLink" x-model="$store.jam.query" placeholder="Paste a Jam link" autocomplete="off"><button type="submit">Join</button></form></details>
     </div></template>
     <template x-if="$store.jam.session"><div class="jamBody">
-      <p><strong x-text="$store.jam.session.hostName"></strong> is hosting · <span x-text="$store.jam.session.members.map(x => x.name).join(', ')"></span></p>
+      <div class="jamSessionCard">
+        <span class="jamSessionArt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><img x-show="$store.jam.session.currentId" :src="$store.jam.session.currentId ? $store.jam.artwork?.($store.jam.session.queue?.find(row => row.id===$store.jam.session.currentId)) || null : null" alt="" @error="$el.style.opacity=0" @load="$el.style.opacity=1"></span>
+        <span class="jamSessionCopy"><small>LISTENING TOGETHER</small><strong x-text="$store.jam.session.queue?.find(row => row.id===$store.jam.session.currentId)?.title || 'Ready when you are'"></strong><span x-text="$store.jam.session.queue?.find(row => row.id===$store.jam.session.currentId)?.artist || 'Add a song from your library'"></span></span>
+        <span class="jamEqualizer" :class="{'is-playing':$store.jam.session.playing}" aria-hidden="true"><i></i><i></i><i></i></span>
+      </div>
+      <div class="jamSectionLabel"><strong>Playback</strong><span>One shared listening session</span></div>
       <div class="jamOutputPicker" @click.outside="$store.jam.outputMenuOpen=false" @keydown.escape.stop="$store.jam.outputMenuOpen=false">
         <button class="jamOutputTrigger" type="button" :disabled="$store.jam.outputBusy" :aria-busy="$store.jam.outputBusy" :aria-expanded="$store.jam.outputMenuOpen" aria-haspopup="listbox" aria-label="Sound output" @click="$store.jam.outputMenuOpen=!$store.jam.outputMenuOpen">
           <span class="jamRowIcon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="m12 14 5 7H7Z"/></svg></span><span class="jamRowText"><strong>Sound output</strong><small x-text="$store.jam.outputBusy ? 'Moving sound…' : $store.jam.outputLabel"></small></span><svg class="jamOutputChevron" :class="{'is-open':$store.jam.outputMenuOpen}" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg>
@@ -9800,14 +9809,15 @@
           <button type="button" role="option" :aria-selected="$store.jam.outputChoice==='all'" :disabled="$store.jam.outputBusy" @click="$store.jam.chooseOutput('all')"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3m2-15a3 3 0 0 1 0 6m1 3a5 5 0 0 1 3 5"/></svg><span>All connected devices</span><span x-show="$store.jam.outputChoice==='all'" aria-hidden="true">✓</span></button>
         </div>
       </div>
-      <p x-show="$store.jam.outputBusy" role="status">Moving sound…</p>
-      <p x-show="$store.jam.outputFeedback" x-text="$store.jam.outputFeedback" role="status"></p>
+      <p x-show="$store.jam.outputBusy" class="jamOutputMoving" role="status">Moving sound…</p>
+      <p class="jamOutputNote" x-show="$store.jam.outputFeedback" x-text="$store.jam.outputFeedback" role="status"></p>
       <button x-show="$store.jam.needsTap" @click="$store.jam.listen()">Enable sound on this device</button>
       <button class="jamLockRow" type="button" :aria-busy="$store.jam.optionBusy === 'admissions'" x-show="$store.jam.session.isHost" :disabled="!!$store.jam.optionBusy" :aria-pressed="!!$store.jam.session.joinLocked" @click="$store.jam.setJoinLocked(!$store.jam.session.joinLocked)"><span class="jamRowIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span><span class="jamRowText"><strong>Lock joining</strong><small x-text="$store.jam.session.joinLocked ? 'Only current members can reconnect' : 'Atrium users can join this Jam'"></small></span><span class="jamSwitch" :class="{'is-on':$store.jam.session.joinLocked}" aria-hidden="true"></span></button>
-      <div class="jamPeople"><strong>People</strong><template x-for="person in $store.jam.session.members" :key="person.id || person.name"><div class="jamPerson"><span><strong x-text="person.name"></strong><small x-text="person.isHost ? 'Host' : 'In this Jam'"></small></span><button type="button" x-show="$store.jam.session.isHost && !person.isHost" :disabled="!!$store.jam.optionBusy" @click="$store.jam.removeMember(person.id)" :aria-label="'Remove ' + person.name + ' from Jam'"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3m2-10h5"/></svg></button></div></template></div>
-      <details class="jamInviteDisclosure" x-show="$store.jam.session.isHost && $store.jam.link"><summary>Invite link or QR</summary><div class="jamInvite"><img x-show="$store.jam.appQr || $store.jam.qr" :src="$store.jam.appQr || $store.jam.qr" :alt="$store.jam.appQr ? 'Scan to join in the Atrium iOS or Android app' : 'Scan to join this Jam on the web'"><div><label x-text="$store.jam.appQr ? 'Scan with Atrium app' : 'Scan to join on web'"></label><small x-show="$store.jam.appQr">For iOS and Android apps. Use the web code below for a browser or Home Screen app.</small><label>Private invite link</label><input :value="$store.jam.link" readonly @click="$el.select()"><button type="button" @click="$store.jam.share()">Share or copy</button><details x-show="$store.jam.appQr && $store.jam.qr"><summary>Web / Home Screen QR</summary><img :src="$store.jam.qr" alt="Scan to join this Jam on the web"></details></div></div></details>
+      <div class="jamPeople"><div class="jamPeopleHeading"><strong>People</strong><span x-text="$store.jam.session.members.length"></span></div><template x-for="person in $store.jam.session.members" :key="person.id || person.name"><div class="jamPerson"><span class="jamAvatar" :class="{'is-host':person.isHost}" aria-hidden="true" x-text="(person.name || '?').slice(0,1).toUpperCase()"></span><span class="jamPersonText"><strong x-text="person.name"></strong><small x-text="person.isHost ? 'Host' : 'In this Jam'"></small></span><button type="button" x-show="$store.jam.session.isHost && !person.isHost" :disabled="!!$store.jam.optionBusy" @click="$store.jam.removeMember(person.id)" :aria-label="'Remove ' + person.name + ' from Jam'"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3m2-10h5"/></svg></button></div></template></div>
+      <details class="jamInviteDisclosure" x-show="$store.jam.session.isHost"><summary><span class="jamRowIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-4 4 4-4 4 4M6 11H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-1"/></svg></span><span class="jamRowText"><strong>Invite friends</strong><small>Share a link or QR code</small></span><svg class="jamDisclosureChevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></summary><p class="jamInviteEmpty" x-show="!$store.jam.link">No link yet. Set an invite address below to share this Jam.</p><div class="jamInvite" x-show="$store.jam.link"><img x-show="$store.jam.appQr || $store.jam.qr" :src="$store.jam.appQr || $store.jam.qr" :alt="$store.jam.appQr ? 'Scan to join in the Atrium iOS or Android app' : 'Scan to join this Jam on the web'"><div><label x-text="$store.jam.appQr ? 'Scan with Atrium app' : 'Scan to join on web'"></label><small x-show="$store.jam.appQr">For iOS and Android apps. Use the web code below for a browser or Home Screen app.</small><label>Private invite link</label><input :value="$store.jam.link" readonly @click="$el.select()"><button type="button" @click="$store.jam.share()">Share or copy</button><details x-show="$store.jam.appQr && $store.jam.qr"><summary>Web / Home Screen QR</summary><img :src="$store.jam.qr" alt="Scan to join this Jam on the web"></details></div></div>
       <details x-show="$store.jam.session.isHost" class="jamAddressOptions"><summary>Change invite address</summary><p>For friends away from home, use your Atrium Tailscale address.</p><form class="jamSearch" @submit.prevent="$store.jam.saveInviteBase()"><input x-model="$store.jam.inviteBaseInput" placeholder="https://your-mac.your-tailnet.ts.net" aria-label="Atrium server address"><button type="submit">Use this address</button></form></details>
-      <button class="jamLeave" type="button" @click="$store.jam.leave()" x-text="$store.jam.session.isHost ? 'End Jam' : 'Leave Jam'"></button>
+      </details>
+      <div class="jamPanelFooter"><button class="jamLeave" type="button" @click="$store.jam.leave()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4m4-12 4 4-4 4m-5-4h9"/></svg><span x-text="$store.jam.session.isHost ? 'End Jam' : 'Leave Jam'"></span></button></div>
     </div></template>
   </div>
 </section>
@@ -9815,17 +9825,17 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=327"></script>
-<script defer src="/js/api.js?v=761"></script>
-<script defer src="/js/music-lyrics.js?v=761"></script>
+<script defer src="/js/api.js?v=762"></script>
+<script defer src="/js/music-lyrics.js?v=762"></script>
 <script defer src="/js/offline.js?v=736"></script>
-<script defer src="/js/app.js?v=761"></script>
+<script defer src="/js/app.js?v=762"></script>
 <script defer src="/js/nav-history.js?v=716"></script>
 <script defer src="/js/views/activity.js?v=711"></script>
 <script defer src="/js/views/torrents.js?v=737"></script>
 <script defer src="/js/views/watch.js?v=736"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=711"></script>
-<script defer src="/js/views/music-cinema.js?v=761"></script>
+<script defer src="/js/views/music-cinema.js?v=762"></script>
 <script defer src="/js/views/setup.js?v=689"></script>
 <script defer src="/js/views/files.js?v=736"></script>
 <script defer src="/js/views/env-settings.js?v=689"></script>
@@ -9843,12 +9853,12 @@
 <script defer src="/js/youtube-recommendations.js?v=13"></script>
 <script defer src="/js/youtube-profile.js?v=5"></script>
 <script defer src="/js/watch-youtube.js?v=736"></script>
-<script defer src="/js/phone/pm3.js?v=761"></script>
+<script defer src="/js/phone/pm3.js?v=762"></script>
 <script defer src="/js/page-motion.js?v=716"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>
 <script defer src="/vendor/qrcode-generator-2.0.4.js"></script>
-<script defer src="/js/jam.js?v=761"></script>
+<script defer src="/js/jam.js?v=762"></script>
 
 <!-- Alpine executes after every component factory has registered. -->
 <script defer src="/vendor/alpine-3.14.1.min.js"></script>
