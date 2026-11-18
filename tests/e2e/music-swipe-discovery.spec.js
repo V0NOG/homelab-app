@@ -60,7 +60,7 @@ test('right swipe animates and queues once; cancelled/vertical/short gestures do
   await page.screenshot({path:info.outputPath('swipe-to-queue.png')});
   await touch(page,'touchend');
   await touch(page,'touchend');
-  await first.click(); // compatibility click following a touch must not play the song
+  await first.dispatchEvent('click'); // immediate compatibility click must not play the song
   expect(await page.evaluate(() => added.map(x=>[x.song.id,x.destination,x.position]))).toEqual([['s0','local','end']]);
   expect(await page.evaluate(() => played)).toEqual([]);
   await expect(first).not.toHaveClass(/is-swiping/);
@@ -123,4 +123,47 @@ test('native touch scrolling stays vertical and right swipe adds to the queue', 
   await touch('touchEnd');
   await expect.poll(()=>page.evaluate(()=>added.length)).toBe(1);
   expect(await page.evaluate(()=>played.length)).toBe(0);
+});
+
+
+test('swipe reveal follows the full drag, pops at threshold and settles after success', async ({page}, info) => {
+  await mount(page);
+  const row = page.locator('#pm3 .song-swipe').first();
+  const cue = row.locator('.song-swipe-cue');
+  await touch(page,'touchstart');
+  await touch(page,'touchmove',38);
+  await expect(cue).toHaveCSS('width','38px');
+  await expect(cue).toContainText('Queue');
+  const before = await row.locator('.song-swipe-symbol').evaluate(n=>getComputedStyle(n).transform);
+  await touch(page,'touchmove',90);
+  await expect(cue).toHaveCSS('width','90px');
+  await expect(cue).toContainText('Release');
+  await expect.poll(()=>row.locator('.song-swipe-symbol').evaluate(n=>getComputedStyle(n).transform)).not.toBe(before);
+  await touch(page,'touchmove',250);
+  await expect(cue).toHaveCSS('width','250px');
+  await expect(row.locator('.rt')).toHaveCSS('transform','matrix(1, 0, 0, 1, 250, 0)');
+  await page.screenshot({path:info.outputPath('full-swipe.png')});
+  await touch(page,'touchend');
+  await expect(row).toHaveClass(/swipe-added/);
+  await expect(cue).toContainText('Added');
+  await expect(row.locator('.song-swipe-symbol')).toHaveCSS('animation-name','song-queued');
+  await expect(cue).toHaveCount(0);
+  await expect(row.locator('.rt')).toHaveCSS('transform','matrix(1, 0, 0, 1, 0, 0)');
+  expect(await page.evaluate(()=>added.length)).toBe(1);
+});
+
+test('threshold reversal cancels and reduced motion skips the spring', async ({page}) => {
+  await mount(page);
+  const row = page.locator('#pm3 .song-swipe').first();
+  await touch(page,'touchstart'); await touch(page,'touchmove',230); await touch(page,'touchmove',30);
+  await expect(row).not.toHaveClass(/swipe-ready/);
+  await touch(page,'touchend');
+  await expect(row.locator('.song-swipe-cue')).toHaveCount(0);
+  expect(await page.evaluate(()=>added.length)).toBe(0);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await touch(page,'touchstart'); await touch(page,'touchmove',220);
+  await expect(row.locator('.song-swipe-symbol')).toHaveCSS('transition-duration','0s');
+  await touch(page,'touchend');
+  await expect(row.locator('.song-swipe-cue')).toHaveCount(0);
+  expect(await page.evaluate(()=>added.length)).toBe(1);
 });

@@ -414,13 +414,16 @@
 .row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 9px 16px; }
 .row.tap:active { background: var(--fill); }
 .song-swipe { overflow: hidden; touch-action: pan-y; }
-.song-swipe > :not(.song-swipe-cue) { transform: translateX(var(--song-swipe, 0px)); transition: transform .22s ease-out; }
+.song-swipe > :not(.song-swipe-cue) { transform: translateX(var(--song-swipe, 0px)); transition: transform .32s cubic-bezier(.22,1,.36,1); }
 .song-swipe.is-swiping > :not(.song-swipe-cue) { transition: none; }
-.song-swipe .song-swipe-cue { position: absolute; left: 0; top: 0; bottom: 0; width: 72px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; color: white; background: var(--green); opacity: 0; transform: translateX(calc(var(--song-swipe, 0px) - 80px)); transition: transform .22s ease-out, opacity .15s; pointer-events: none; }
-.song-swipe-cue small { font-size: 11px; font-weight: 600; }
-.song-swipe.is-swiping .song-swipe-cue { opacity: .65; transition: opacity .15s; }
-.song-swipe.swipe-ready .song-swipe-cue { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .song-swipe > :not(.song-swipe-cue), .song-swipe .song-swipe-cue { transition: none; } }
+.song-swipe .song-swipe-cue { position: absolute; left: 0; top: 0; bottom: 0; width: var(--song-swipe, 0px); overflow: hidden; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3px; color: white; background: var(--green); transition: width .32s cubic-bezier(.22,1,.36,1); pointer-events: none; }
+.song-swipe.is-swiping .song-swipe-cue { transition: none; }
+.song-swipe-symbol { display: grid; place-items: center; flex: none; transform: scale(calc(.55 + var(--song-swipe-progress, 0) * .45)); opacity: calc(.3 + var(--song-swipe-progress, 0) * .7); transition: transform .16s ease-out; }
+.song-swipe-cue small { font-size: 11px; font-weight: 600; white-space: nowrap; opacity: var(--song-swipe-progress, 0); }
+.song-swipe.swipe-ready .song-swipe-symbol { transform: scale(1.2) rotate(-8deg); }
+.song-swipe.swipe-added .song-swipe-symbol { transform: scale(1); animation: song-queued .28s cubic-bezier(.2,.8,.3,1.3); }
+@keyframes song-queued { from { transform: scale(.65) rotate(-18deg); } 65% { transform: scale(1.25); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .song-swipe > :not(.song-swipe-cue), .song-swipe .song-swipe-cue, .song-swipe-symbol { transition: none; animation: none !important; } }
 .gl .row + .row::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; height: 1px; transform: scaleY(.5); transform-origin: 0 0; background: var(--sep); }
 .gl .row + .row:has(> .tile, > .ricon, > .ntile, > .avt, > .qb, > .fic, > .selc)::before { left: 58px; }
 .gl .row + .row:has(> .rimg, > .mosaic)::before { left: 76px; }

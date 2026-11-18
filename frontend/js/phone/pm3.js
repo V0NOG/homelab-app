@@ -1501,7 +1501,8 @@
   let renderQueued = false;
   function render(keep) {
     if (!S.on || !shadow) return;
-    if (keep && songSwipe) return;
+    if (keep && (songSwipe || songSwipeSettling)) return;
+    if (!keep && songSwipeSettling) clearSongSwipeSettlement();
     if (keep === true && (renderQueued || swipe?.home)) return;
     if (queueDrag?.active || queueSettling) { if (queueDrag) queueDrag.dirty = true; return; }
     // A finger is dragging the page: draw once it lets go.
@@ -6600,18 +6601,44 @@
   // iOS home-screen apps have no browser back gesture: swipe in from the
   // left edge to go back, like a native navigation stack.
   let swipe = null;
-  let songSwipe = null, songSwipedAt = 0;
+  let songSwipe = null, songSwipeSettling = null, songSwipedAt = 0;
+  function clearSongSwipeSettlement() {
+    const g = songSwipeSettling;
+    if (!g) return;
+    clearTimeout(g.returnTimer);
+    clearTimeout(g.cleanupTimer);
+    g.row.classList.remove('is-swiping', 'swipe-ready', 'swipe-settling', 'swipe-added');
+    g.row.style.removeProperty('--song-swipe');
+    g.row.style.removeProperty('--song-swipe-progress');
+    g.row.querySelector('.song-swipe-cue')?.remove();
+    songSwipeSettling = null;
+  }
   function finishSongSwipe(commit = false) {
     const g = songSwipe;
     if (!g) return;
     songSwipe = null;
     holdEnd();
-    if (g.active) songSwipedAt = Date.now();
-    g.row.classList.remove('is-swiping', 'swipe-ready');
-    g.row.style.removeProperty('--song-swipe');
-    g.row.querySelector('.song-swipe-cue')?.remove();
-    if (commit && g.active && g.dx >= 72) queuePhoneSong(g.song);
-    render(true);
+    if (!g.active) { render(true); return; }
+    songSwipedAt = Date.now();
+    const add = commit && g.dx >= 72 && g.row.isConnected;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    songSwipeSettling = g;
+    g.row.classList.remove('is-swiping');
+    g.row.classList.add('swipe-settling');
+    if (add) queuePhoneSong(g.song).then(added => {
+      if (!added || songSwipeSettling !== g) return;
+      g.row.classList.add('swipe-added');
+      g.row.querySelector('.song-swipe-symbol').innerHTML = ic('check');
+      g.row.querySelector('.song-swipe-cue small').textContent = 'Added';
+    });
+    // Keep the reveal alive while the row springs home; a render must not
+    // remove it before the completion animation has actually been seen.
+    g.returnTimer = setTimeout(() => { g.row.style.setProperty('--song-swipe', '0px'); }, reduced ? 0 : add ? 130 : 0);
+    g.cleanupTimer = setTimeout(() => {
+      if (songSwipeSettling !== g) return;
+      clearSongSwipeSettlement();
+      render(true);
+    }, reduced ? 0 : add ? 460 : 330);
   }
 
   async function queuePhoneSong(song) {
@@ -6623,14 +6650,15 @@
         artwork: naviCover(song), trackId: song.id && !song.offline ? String(song.id) : '',
         sharedPlaylistId: song.sharedPlaylistId || '', ownLibrary: !song.sharedPlaylistId }), 'Added to Jam queue');
       toast(jam.error || 'Added to Jam queue');
-      return;
+      return !jam.error;
     }
     try {
       const pp = store('previewPlayer');
       const added = song.offline ? await view('.offlinePage')?.enqueueOfflineMusic(song.offline)
         : pp?.enqueue(trackTarget(song), 'end');
       toast(added ? 'Added to queue' : 'Could not add this song to the queue');
-    } catch (error) { toast(error?.message || 'Could not add this song to the queue'); }
+      return !!added;
+    } catch (error) { toast(error?.message || 'Could not add this song to the queue'); return false; }
   }
   let jamSheetSwipe = null;
   let queueDraggedAt = 0, queueDrag = null, queueSettling = false;
@@ -6674,6 +6702,7 @@
   // as usual; the card only follows the finger when the list is at the top.
   function onTouchStart(e) {
     const t = e.touches[0];
+    clearSongSwipeSettlement();
     if (songSwipe) { finishSongSwipe(); return; }
     if (queueSettling) return;
     if (drag) { if (drag.axis === 'page') pageEnd(true); else dragEnd(true); swipe = null; return; }
@@ -6767,15 +6796,22 @@
         holdEnd();
         g.row.classList.add('is-swiping');
         // One transient cue, rather than hidden icons in every song row.
-        g.row.insertAdjacentHTML('afterbegin', `<span class="song-swipe-cue" aria-hidden="true">${ic('queue')}<small>Queue</small></span>`);
+        g.row.insertAdjacentHTML('afterbegin', `<span class="song-swipe-cue" aria-hidden="true"><span class="song-swipe-symbol">${ic('queue')}</span><small>Queue</small></span>`);
       }
       if (e.cancelable) e.preventDefault();
       g.dx = Math.max(0, dx);
-      g.row.style.setProperty('--song-swipe', Math.min(112, g.dx) + 'px');
+      g.row.style.setProperty('--song-swipe', Math.min(g.row.clientWidth, g.dx) + 'px');
+      g.row.style.setProperty('--song-swipe-progress', Math.min(1, g.dx / 72));
       const ready = g.dx >= 72;
-      if (ready && !g.ready) { try { navigator.vibrate?.(8); } catch {} }
+      if (ready && !g.ready) {
+        try {
+          const haptics = window.webkit?.messageHandlers?.atriumHaptics;
+          if (haptics) haptics.postMessage('selection'); else navigator.vibrate?.(8);
+        } catch { /* haptics are optional */ }
+      }
       g.ready = ready;
       g.row.classList.toggle('swipe-ready', ready);
+      g.row.querySelector('.song-swipe-cue small').textContent = ready ? 'Release' : 'Queue';
       return;
     }
     if (jamSheetSwipe) {
