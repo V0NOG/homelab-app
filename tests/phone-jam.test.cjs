@@ -3,6 +3,30 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
+test('Jam announces member departures once, and gives feedback when leaving or the host ends it', async () => {
+  const messages = [], stores = { app: { user: { id: 'host' }, toast: message => messages.push(message) } };
+  const context = vm.createContext({
+    document: { addEventListener(_name, fn) { this.ready = fn; } },
+    window: { Alpine: { store(name, value) { if (value) stores[name] = value; return stores[name]; } }, dispatchEvent() {}, addEventListener() {} },
+    localStorage: { getItem: () => '', setItem() {} }, Event: class {}, Date, JSON, queueMicrotask() {},
+    API: { jamLeave: async () => ({}), jamGet: async () => { throw { status: 410 }; } },
+  });
+  vm.runInContext(fs.readFileSync('frontend/js/jam.js', 'utf8'), context); context.document.ready();
+  const jam = stores.jam;
+  jam._clear = () => { jam.session = null; };
+  const session = { id: 'room', isHost: true, members: [{ id: 'h', name: 'Host' }, { id: 'g', name: 'Guest' }], queue: [], revision: 1 };
+  jam._set(session);
+  jam._set({ ...session, members: session.members.slice(0, 1), revision: 2 });
+  jam._set({ ...session, members: session.members.slice(0, 1), revision: 2 });
+  assert.deepEqual(messages, ['Guest left the Jam']);
+  await jam.leave();
+  assert.equal(messages.at(-1), 'You ended the Jam');
+  jam._set({ ...session, isHost: false }); jam._lastPresence = Date.now();
+  await jam.poll();
+  assert.equal(messages.at(-1), 'The host ended the Jam, or the session expired');
+  assert.equal(jam.session, null);
+});
+
 function phone(jam, player, userAgent = 'iPhone') {
   const source = fs.readFileSync('frontend/js/phone/pm3.js', 'utf8');
   const end = source.lastIndexOf('})();');

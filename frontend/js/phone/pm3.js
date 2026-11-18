@@ -1618,6 +1618,20 @@
   // holds the focused input `keep`, which is updated in place. Returns false
   // (and leaves the caller to do a full replace) if the trees don't line up.
   function morphKeep(oldP, newP, keep, nk) {
+    // Keep decoded covers as well as the keyboard when the field's DOM path
+    // is unchanged. Replacing siblings made focused Search cards flicker.
+    const path = (root, node) => {
+      const steps = [];
+      while (node && node !== root) {
+        const parent = node.parentNode;
+        if (!parent) return '';
+        steps.push(node.nodeName + ':' + [...parent.childNodes].indexOf(node));
+        node = parent;
+      }
+      return node === root ? steps.reverse().join('/') : '';
+    };
+    const oldPath = path(oldP, keep);
+    if (oldPath && oldPath === path(newP, nk)) { morph(oldP, newP); return true; }
     const has = (n, x) => n === x || (n.contains && n.contains(x));
     const ho = [...oldP.childNodes].find(n => has(n, keep));
     const kids = [...newP.childNodes];
@@ -1889,18 +1903,19 @@
     hero: () => !app()?.offlineMode && S.homeV === 'billboard' && ios() && !!val('watchHome')?.billboard,
     body() {
       const youtube = { l: 'YouTube', go: 'youtube' };
-      if (!val('watchHome')) return chips([youtube], { cls: 'pad' }) + gate(['watchHome'], 'feed', 'Watch', () => '');
+      const together = { l: 'Watch Together', act: 'watch-together' };
+      if (!val('watchHome')) return chips([youtube, together], { cls: 'pad' }) + gate(['watchHome'], 'feed', 'Watch', () => '');
       return gate(['watchHome'], 'feed', 'Watch', () => {
         const w = val('watchHome') || {};
-        if (w.configured === false) return chips([youtube], { cls: 'pad' }) + empty({ ic: 'tv', t: 'Jellyfin is not set up', s: 'Ask the admin to connect Jellyfin in Settings.' });
+        if (w.configured === false) return chips([youtube, together], { cls: 'pad' }) + empty({ ic: 'tv', t: 'Jellyfin is not set up', s: 'Ask the admin to connect Jellyfin in Settings.' });
         const rows = w.rows || [];
-        if (!rows.length) return chips([youtube], { cls: 'pad' }) + empty({ ic: 'tv', t: 'No movies or shows yet', s: 'Find something and Atrium will download it to your server and add it here.', b: btn('Find new', { go: 'find' }) });
+        if (!rows.length) return chips([youtube, together], { cls: 'pad' }) + empty({ ic: 'tv', t: 'No movies or shows yet', s: 'Find something and Atrium will download it to your server and add it here.', b: btn('Find new', { go: 'find' }) });
         let h = '';
         if (S.homeV === 'billboard' && w.billboard) {
           const top = ((rows.find(x => x.key === 'top') || {}).items || []).filter(x => x.backdrop && x.id !== w.billboard.id);
           h += ios() ? billboard(w.billboard) : `<div class="cpad">${carousel([w.billboard, ...top])}</div>`;
         }
-        h += chips([{ l: 'Movies', go: 'watchlib', p: { kind: 'movie' } }, { l: 'TV shows', go: 'watchlib', p: { kind: 'series' } }, { l: 'Find new', go: 'find' }, youtube], { cls: 'pad' });
+        h += chips([{ l: 'Movies', go: 'watchlib', p: { kind: 'movie' } }, { l: 'TV shows', go: 'watchlib', p: { kind: 'series' } }, { l: 'Find new', go: 'find' }, youtube, together], { cls: 'pad' });
         rows.forEach(r => {
           const list = r.items || [];
           if (!list.length) return;
@@ -4560,9 +4575,9 @@
   function playlistNameField(key, action, name, params) {
     return `<label class="playlist-name-field"><span>Playlist name</span><input class="sinput rowin" data-k="${key}" data-enter="${action}"${params ? ` data-p="${esc(enc(params))}"` : ''} autocomplete="off" enterkeyhint="done" placeholder="Enter a name" value="${esc(name)}"></label>`;
   }
-  SH.plnew = () => ({
+  SH.plnew = (p = {}) => ({
     title: 'New playlist',
-    body: `<div class="pad stack">${playlistNameField('plname', 'plcreate', ui('plname', ''))}${btn('Create', { full: 1, act: 'plcreate' })}</div>` +
+    body: `<div class="pad stack">${playlistNameField('plname', 'plcreate', ui('plname', ''), p)}${btn('Create', { full: 1, act: 'plcreate', p })}</div>` +
       group([row({ icon: 'upload', t: 'Import from Spotify or a CSV file', chev: 1, act: 'classic:music_cinema' })]),
   });
   SH.plmore = p => {
@@ -4586,7 +4601,7 @@
   SH.addpl = p => {
     need('naviPlaylists');
     const pls = items(val('naviPlaylists')).filter(playlistCanEdit);
-    return { title: 'Add to a playlist', body: group([...pls.map(pl => row({ lead: `<span class="mosaic">${mosaicArt(pl.coverUrls || [])}</span>`, t: pl.name, s: `${pl.songCount || 0} songs`, act: 'pladd', p: { ...p, pl: pl.id, pn: pl.name } })), row({ lead: `<span class="ntile">${ic('plus')}</span>`, t: 'New playlist', sheet: 'plnew' })], { cls: 'flushl' }) };
+    return { title: 'Add to a playlist', body: (D.naviPlaylists?.status === 'loading' ? '<p class="altx">Loading playlists…</p>' : D.naviPlaylists?.status === 'error' ? `<div class="pad">${btn('Retry loading playlists', { act: 'retry' })}</div>` : '') + group([...pls.map(pl => row({ lead: `<span class="mosaic">${mosaicArt(pl.coverUrls || [])}</span>`, t: pl.name, s: `${pl.songCount || 0} songs`, act: 'pladd', p: { ...p, pl: pl.id, pn: pl.name } })), row({ lead: `<span class="ntile">${ic('plus')}</span>`, t: 'New playlist', sheet: 'plnew', p })], { cls: 'flushl' }) };
   };
 
   /* ---------- Torrent review ---------- */
@@ -5498,6 +5513,7 @@
     }
   }
   function handleAct(a, p, el) {
+    if (a === 'watch-together') { window.Alpine?.store('watchTogether')?.show(); return; }
     const [k, ...rest] = a.split(':');
     const v = rest.join(':');
     const a$ = app();
@@ -5908,7 +5924,17 @@
       case 'plcreate': {
         const name = String(S.ui.plname || '').trim();
         if (!name) { toast('Give it a name'); break; }
-        API.naviPlaylistCreate(name).then(() => { S.ui.plname = ''; closeSheet(); refresh('naviPlaylists'); render(true); toast('Playlist created'); }).catch(e => toast(e.message || "Couldn't create it"));
+        if (S.ui.plcreateBusy) break;
+        const song = (LISTS[p.k] || [])[+p.i];
+        S.ui.plcreateBusy = true;
+        API.naviPlaylistCreate(name).then(async result => {
+          S.ui.plname = ''; closeSheet(); refresh('naviPlaylists');
+          if (song?.id && result.item?.id) {
+            try { await API.naviPlaylistUpdate(result.item.id, { add_track_ids: [String(song.id)] }); toast(`Added to ${name}`); }
+            catch (e) { toast(`Playlist created, but the song could not be added: ${e.message || 'try again'}`); }
+          } else toast('Playlist created');
+          render(true);
+        }).catch(e => toast(e.message || "Couldn't create it")).finally(() => { S.ui.plcreateBusy = false; });
         break;
       }
       case 'plrename': {
@@ -5948,8 +5974,11 @@
       case 'pldel': API.naviPlaylistDelete(p.id).then(() => { closeSheet(); refresh('naviPlaylists'); back(); toast('Playlist deleted'); }).catch(e => toast(e.message || "Couldn't delete it")); break;
       case 'pladd': {
         const s = (LISTS[p.k] || [])[+p.i];
-        closeSheet();
-        if (s) API.naviPlaylistUpdate(p.pl, { add_track_ids: [String(s.id)] }).then(() => { refresh('naviPlaylists', 'pl:' + p.pl); toast(`Added to ${p.pn}`); }).catch(e => toast(e.message || "Couldn't add it"));
+        if (!s || S.ui.pladdBusy) break;
+        S.ui.pladdBusy = true;
+        API.naviPlaylistUpdate(p.pl, { add_track_ids: [String(s.id)] }).then(() => {
+          closeSheet(); refresh('naviPlaylists', 'pl:' + p.pl); render(true); toast(`Added to ${p.pn}`);
+        }).catch(e => toast(e.message || "Couldn't add it")).finally(() => { S.ui.pladdBusy = false; });
         break;
       }
       case 'songfavorite': {
@@ -6621,7 +6650,7 @@
     if (!g) return;
     clearTimeout(g.returnTimer);
     clearTimeout(g.cleanupTimer);
-    g.row.classList.remove('is-swiping', 'swipe-ready', 'swipe-settling', 'swipe-added');
+    g.row.classList.remove('is-swiping', 'swipe-ready', 'swipe-settling', 'swipe-added', 'swipe-playlist');
     g.row.style.removeProperty('--song-swipe');
     g.row.style.removeProperty('--song-swipe-progress');
     g.row.querySelector('.song-swipe-cue')?.remove();
@@ -6639,7 +6668,8 @@
     songSwipeSettling = g;
     g.row.classList.remove('is-swiping');
     g.row.classList.add('swipe-settling');
-    if (add) queuePhoneSong(g.song).then(added => {
+    const playlist = g.direction === -1;
+    if (add && !playlist) queuePhoneSong(g.song).then(added => {
       if (!added || songSwipeSettling !== g) return;
       g.row.classList.add('swipe-added');
       g.row.querySelector('.song-swipe-symbol').innerHTML = ic('check');
@@ -6652,6 +6682,12 @@
       if (songSwipeSettling !== g) return;
       clearSongSwipeSettlement();
       render(true);
+      if (add && playlist) {
+        if (app()?.offlineMode || g.song.offline) { toast('Connect to Atrium to add songs to a playlist'); return; }
+        if (g.song.sharedPlaylistId || !g.song.id) { toast('Add this song to your library first'); return; }
+        LISTS['swipe-playlist'] = [g.song];
+        openSheet('addpl', { k: 'swipe-playlist', i: 0 });
+      }
     }, reduced ? 0 : add ? 460 : 330);
   }
 
@@ -6804,17 +6840,19 @@
       if (!t || e.touches.length !== 1 || S.sheet || !g.row.isConnected) { finishSongSwipe(); return; }
       const dx = t.clientX - g.x, dy = t.clientY - g.y;
       if (!g.active) {
-        if ((Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) || dx < -10) { finishSongSwipe(); return; }
-        if (dx < 12 || dx < Math.abs(dy) * 1.4) return;
+        if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { finishSongSwipe(); return; }
+        if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
         g.active = true;
+        g.direction = dx < 0 ? -1 : 1;
         holdEnd();
         g.row.classList.add('is-swiping');
+        g.row.classList.toggle('swipe-playlist', g.direction === -1);
         // One transient cue, rather than hidden icons in every song row.
-        g.row.insertAdjacentHTML('afterbegin', `<span class="song-swipe-cue" aria-hidden="true"><span class="song-swipe-symbol">${ic('queue')}</span><small>Queue</small></span>`);
+        g.row.insertAdjacentHTML('afterbegin', `<span class="song-swipe-cue" aria-hidden="true"><span class="song-swipe-symbol">${ic(g.direction === -1 ? 'list' : 'queue')}</span><small>${g.direction === -1 ? 'Playlist' : 'Queue'}</small></span>`);
       }
       if (e.cancelable) e.preventDefault();
-      g.dx = Math.max(0, dx);
-      g.row.style.setProperty('--song-swipe', Math.min(g.row.clientWidth, g.dx) + 'px');
+      g.dx = Math.max(0, dx * g.direction);
+      g.row.style.setProperty('--song-swipe', (Math.min(g.row.clientWidth, g.dx) * g.direction) + 'px');
       g.row.style.setProperty('--song-swipe-progress', Math.min(1, g.dx / 72));
       const ready = g.dx >= 72;
       if (ready && !g.ready) {
@@ -6825,7 +6863,7 @@
       }
       g.ready = ready;
       g.row.classList.toggle('swipe-ready', ready);
-      g.row.querySelector('.song-swipe-cue small').textContent = ready ? 'Release' : 'Queue';
+      g.row.querySelector('.song-swipe-cue small').textContent = ready ? 'Release' : g.direction === -1 ? 'Playlist' : 'Queue';
       return;
     }
     if (jamSheetSwipe) {

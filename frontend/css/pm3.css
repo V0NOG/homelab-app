@@ -418,6 +418,8 @@
 .song-swipe.is-swiping > :not(.song-swipe-cue) { transition: none; }
 .song-swipe .song-swipe-cue { position: absolute; left: 0; top: 0; bottom: 0; width: var(--song-swipe, 0px); overflow: hidden; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3px; color: white; background: var(--green); transition: width .32s cubic-bezier(.22,1,.36,1); pointer-events: none; }
 .song-swipe.is-swiping .song-swipe-cue { transition: none; }
+.song-swipe.swipe-playlist .song-swipe-cue { left: auto; right: 0; width: calc(-1 * var(--song-swipe, 0px)); background: var(--tint); }
+.song-swipe.swipe-playlist.swipe-ready .song-swipe-symbol { transform: scale(1.2) rotate(8deg); }
 .song-swipe-symbol { display: grid; place-items: center; flex: none; transform: scale(calc(.55 + var(--song-swipe-progress, 0) * .45)); opacity: calc(.3 + var(--song-swipe-progress, 0) * .7); transition: transform .16s ease-out; }
 .song-swipe-cue small { font-size: 11px; font-weight: 600; white-space: nowrap; opacity: var(--song-swipe-progress, 0); }
 .song-swipe.swipe-ready .song-swipe-symbol { transform: scale(1.2) rotate(-8deg); }

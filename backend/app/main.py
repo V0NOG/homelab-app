@@ -15,6 +15,7 @@ from starlette.requests import Request as StarletteRequest
 
 from app.config import get_settings
 from app.routers import activity, admin, auth, books, download_covers, env_settings, events, files, jam, kobo, lists, manga, music, services, setup, torrents, watch, youtube
+from app.routers import watch_together
 
 logging.basicConfig(
     level=logging.INFO,
@@ -206,6 +207,7 @@ def create_app() -> FastAPI:
     app.include_router(jam.router, prefix="/api/v1/music/jams", tags=["music"])
     app.include_router(youtube.router, prefix="/api/v1/youtube", tags=["youtube"])
     app.include_router(watch.router, prefix="/api/v1/watch", tags=["watch"])
+    app.include_router(watch_together.router, prefix="/api/v1/watch-together", tags=["watch"])
     app.include_router(services.router, tags=["services"])
     app.include_router(env_settings.router, tags=["admin"])
     app.include_router(setup.router)

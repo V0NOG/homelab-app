@@ -327,6 +327,11 @@ document.addEventListener('alpine:init', () => {
           (this.session.updatedAt !== session.updatedAt || this.session.position !== session.position)) this._seekToClock = true;
       if (outputChanged) this._handoffUntil = Date.now() + 1000;
       if (this._admissionRequest?.id === session?.id) session = { ...session, joinLocked: this._admissionRequest.locked };
+      if (this.session?.id === session?.id) {
+        const remaining = new Set((session.members || []).map(member => member.id));
+        const left = (this.session.members || []).filter(member => !remaining.has(member.id));
+        if (left.length) Alpine.store('app')?.toast?.(`${left.map(member => member.name).join(', ')} left the Jam`, 'info');
+      }
       this.session = session;
       if (session) this._accountKey = this._savedKey();
       this._receivedAt = Date.now();
@@ -558,6 +563,7 @@ document.addEventListener('alpine:init', () => {
       const id = this.session?.id;
       if (!id) return;
       try { await API.jamLeave(id); } catch (error) { this._fail(error); return; }
+      Alpine.store('app')?.toast?.(this.session?.isHost ? 'You ended the Jam' : 'You left the Jam', 'info');
       this._clear(); this.open = false;
     },
     _schedule() {
@@ -600,6 +606,7 @@ document.addEventListener('alpine:init', () => {
     },
     _sync() {
       if (!this.playingHere) return;
+      if (Alpine.store('player')?.open) return;
       if (this._preview && !this._preview.paused) return;
       const pp = Alpine.store('previewPlayer');
       const row = this.ready.find(x => x.id === this.session.currentId);
@@ -684,7 +691,10 @@ document.addEventListener('alpine:init', () => {
         this._sync();
         this.ensureAutoplay();
       } catch (error) {
-        if ([403, 404, 410].includes(error?.status)) this._clear();
+        if ([403, 404, 410].includes(error?.status)) {
+          if (this.session) Alpine.store('app')?.toast?.(error.status === 403 ? 'You are no longer in this Jam' : 'The host ended the Jam, or the session expired', 'info');
+          this._clear();
+        }
         else {
           this._networkFailure = true;
           if (!Alpine.store('app')?._nativeBackground && !document.hidden) this._fail(error);

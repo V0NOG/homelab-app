@@ -422,11 +422,18 @@
 
       async play(itemId, opts = {}) {
         if (!itemId || this.closing) return;
+        const together = Alpine.store('watchTogether');
+        const media = { kind: opts.external ? 'youtube' : 'library', id: itemId, title: opts.item?.title || '' };
+        if (together?.session && !opts.together &&
+            (together.session.media.id !== itemId || together.session.media.kind !== media.kind)) {
+          return together.select(media, opts);
+        }
+        this._togetherReload = !!together?.session;
         Alpine.store('previewPlayer')?.pauseForVideo();
         if (this.open && (this.token || this.local || this.external)) {
           const keepInline = !!opts.external?.inlineSlot && opts.external.inlineSlot === this.external?.inlineSlot;
           await this._stop('stop', keepInline);
-          if (!this.open || this.closing) return;
+          if (!this.open || this.closing) { this._togetherReload = false; return; }
         }
         this._clearLocal();
         this._youtubeRecovered = !!opts.recovering;
@@ -493,6 +500,9 @@
           if (load !== this._loadSerial || this.closing) return;
           this.loading = false;
           this.error = e?.message || 'This title could not be played.';
+        } finally {
+          this._togetherReload = false;
+          if (together?.session) together.sync();
         }
       },
 
@@ -501,6 +511,7 @@
       // opts.retry() reopens the copy after an error; opts.onFailed(code)
       // may return a notice (see showNotice) that replaces the error.
       async playLocal(url, opts = {}) {
+        if (Alpine.store('watchTogether')?.session && !await Alpine.store('watchTogether').leave()) return;
         if (!url) return;
         this.minimized = false;
         this.miniLayer(false);
@@ -1364,6 +1375,8 @@
       },
 
       _startUpNext() {
+        const room = Alpine.store('watchTogether')?.session;
+        if (room && !room.isHost) return;
         this.upNext = 10;
         clearInterval(this._upNextTimer);
         this._upNextTimer = setInterval(() => {
@@ -1418,6 +1431,7 @@
 
       async close() {
         if (this.closing || !this.open) return;
+        if (Alpine.store('watchTogether')?.session && !await Alpine.store('watchTogether').leave()) return;
         this.closing = true;
         const onClose = this.external?.onClose;
         this.controls = true;

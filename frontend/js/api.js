@@ -897,6 +897,13 @@ const API = (() => {
       window.dispatchEvent(new CustomEvent('pimedia:watch-changed', { detail }));
     },
     watchOfflineSource: (id) => get(`/api/v1/watch/items/${encodeURIComponent(id)}/offline-source`),
+    watchTogetherRooms: () => get('/api/v1/watch-together', { cache: 'no-store' }),
+    watchTogetherCreate: media => post('/api/v1/watch-together', media),
+    watchTogetherJoin: id => post(`/api/v1/watch-together/${encodeURIComponent(id)}/join`, {}),
+    watchTogetherState: (id, after = -1) => get(`/api/v1/watch-together/${encodeURIComponent(id)}?after=${after}`, { cache: 'no-store', timeoutMs: 26000 }),
+    watchTogetherPlayback: (id, body) => post(`/api/v1/watch-together/${encodeURIComponent(id)}/playback`, body),
+    watchTogetherSelect: (id, body) => post(`/api/v1/watch-together/${encodeURIComponent(id)}/media`, body),
+    watchTogetherLeave: id => del(`/api/v1/watch-together/${encodeURIComponent(id)}`),
     watchPlay:        (id, body = {}) => post(`/api/v1/watch/items/${encodeURIComponent(id)}/play`, body, { timeoutMs: 30000 }),
     // Stopping changes Continue Watching / Next Up, so the cached home rails are dropped.
     watchProgress:    (body) => (['stop', 'ended'].includes(body?.event)

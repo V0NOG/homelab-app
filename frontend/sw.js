@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v784';
+const CACHE_NAME = 'pimedia-shell-v785';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v6';
 const ARTWORK_MAX_ENTRIES = 900;
@@ -16,6 +16,7 @@ const STATIC_ASSETS = [
   '/css/glass-feedback.css',
   '/css/glass-layout.css',
   '/css/watch.css',
+  '/css/watch-together.css',
   '/css/streaming.css',
   '/css/library.css',
   '/css/scrollbars.css',
@@ -53,6 +54,7 @@ const STATIC_ASSETS = [
   '/js/views/activity.js',
   '/js/views/torrents.js',
   '/js/views/watch.js',
+  '/js/watch-together.js',
   '/js/carousel-arrows.js',
   '/js/views/queue.js',
   '/js/views/music-cinema.js',

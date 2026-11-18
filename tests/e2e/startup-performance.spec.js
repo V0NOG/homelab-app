@@ -26,6 +26,7 @@ for (const width of [1440, 1100, 900, 390]) {
     // A Home visit must not speculatively enumerate the entire music library.
     expect(requests).not.toContain('/api/v1/navidrome/songs');
     expect(requests).not.toContain('/api/v1/navidrome/playlists');
+    expect(requests).not.toContain('/api/v1/watch-together');
     if (width > 700) {
       const feature = page.locator('.gsHomeFeature');
       if (await feature.isVisible()) expect((await feature.boundingBox()).width).toBeGreaterThan(250);

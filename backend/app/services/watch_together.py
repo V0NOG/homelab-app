@@ -1,0 +1,190 @@
+"""Small, in-memory watch rooms. Media still uses each viewer's own player/auth.
+
+Like the video stream sessions, rooms live in the single application process and
+end on restart. No tick task or disk writes: the clock advances mathematically;
+long polls wake only on a command, membership change, or a presence heartbeat.
+"""
+from __future__ import annotations
+
+import asyncio
+import math
+import re
+import secrets
+import time
+from dataclasses import dataclass, field
+
+from fastapi import HTTPException
+
+from app.services.media import jellyfin
+
+TTL = 1800
+MAX_ROOMS = 64
+MAX_MEMBERS = 32
+
+
+@dataclass
+class Room:
+    id: str
+    host: str
+    media: dict
+    members: dict
+    position: float = 0
+    playing: bool = False
+    rate: float = 1
+    revision: int = 1
+    changed: float = field(default_factory=time.monotonic)
+    touched: float = field(default_factory=time.monotonic)
+    event: asyncio.Event = field(default_factory=asyncio.Event)
+
+
+_rooms: dict[str, Room] = {}
+
+
+def identity(claims: dict) -> str:
+    key = str(claims.get("jellyfin_id") or claims.get("sub") or "")
+    if not key:
+        raise HTTPException(401, "Sign in to watch together")
+    return key
+
+
+def _member(claims: dict) -> dict:
+    return {"id": secrets.token_hex(8), "name": str(claims.get("name") or claims.get("sub") or "Viewer")[:80],
+            "seen": time.monotonic()}
+
+
+def _prune() -> None:
+    for sid, room in list(_rooms.items()):
+        if time.monotonic() - room.touched > TTL:
+            del _rooms[sid]
+            room.event.set()
+
+
+def _room(sid: str, claims: dict, *, member: bool = True) -> Room:
+    _prune()
+    room = _rooms.get(sid)
+    if room is None:
+        raise HTTPException(410, "This Watch Together session has ended")
+    if member and identity(claims) not in room.members:
+        raise HTTPException(403, "Join this session first")
+    return room
+
+
+def _changed(room: Room) -> None:
+    room.revision += 1
+    room.touched = time.monotonic()
+    room.event.set()
+    room.event = asyncio.Event()
+
+
+def _position(room: Room) -> float:
+    return room.position + ((time.monotonic() - room.changed) * room.rate if room.playing else 0)
+
+
+def _state(room: Room, claims: dict) -> dict:
+    now = time.monotonic()
+    return {"id": room.id, "media": dict(room.media), "revision": room.revision,
+            "position": _position(room), "playing": room.playing, "rate": room.rate,
+            "isHost": identity(claims) == room.host,
+            "members": [{"id": m["id"], "name": m["name"], "isHost": uid == room.host,
+                         "connected": now - m["seen"] < 70} for uid, m in room.members.items()]}
+
+
+async def validate_media(media: dict, claims: dict) -> dict:
+    kind, mid = media.get("kind"), media.get("id")
+    if kind == "youtube" and isinstance(mid, str) and re.fullmatch(r"[A-Za-z0-9_-]{11}", mid):
+        # The existing YouTube playback endpoint checks actual availability for
+        # every viewer. Do not accept stream URLs or a host's playback token.
+        return {"kind": kind, "id": mid, "title": str(media.get("title") or "YouTube")[:200]}
+    if kind != "library" or not isinstance(mid, str) or not re.fullmatch(r"[a-fA-F0-9]{32}", mid):
+        raise HTTPException(400, "Choose a YouTube video, movie or TV episode")
+    uid = claims.get("jellyfin_id")
+    if not uid:
+        raise HTTPException(403, "This account is not linked to Jellyfin")
+    row = await jellyfin._get(f"/Users/{uid}/Items/{mid}")
+    if not isinstance(row, dict) or row.get("Id") != mid or row.get("Type") not in {"Movie", "Episode", "Video"}:
+        raise HTTPException(403, "This title is not available in your library")
+    return {"kind": kind, "id": mid, "title": str(row.get("Name") or "Watch Together")[:200]}
+
+
+def discover(claims: dict) -> list[dict]:
+    identity(claims)
+    _prune()
+    # Browse rooms like Jam, but reveal a library title only after access has
+    # been checked on join. No stream URLs, member IDs or credentials here.
+    return [{"id": r.id, "hostName": r.members[r.host]["name"], "kind": r.media["kind"],
+             "members": len(r.members), "joined": identity(claims) in r.members}
+            for r in _rooms.values()]
+
+
+async def create(claims: dict, media: dict) -> dict:
+    media = await validate_media(media, claims)
+    _prune()
+    uid = identity(claims)
+    if any(r.host == uid for r in _rooms.values()):
+        raise HTTPException(409, "You already have a Watch Together session. Join it or end it first.")
+    if len(_rooms) >= MAX_ROOMS:
+        raise HTTPException(429, "All watch rooms are busy. Try again later.")
+    room = Room(secrets.token_hex(12), uid, media, {uid: _member(claims)})
+    _rooms[room.id] = room
+    return _state(room, claims)
+
+
+async def join(sid: str, claims: dict) -> dict:
+    room = _room(sid, claims, member=False)
+    media = dict(room.media)
+    await validate_media(media, claims)
+    room = _room(sid, claims, member=False)
+    if media != room.media:
+        raise HTTPException(409, "The video changed. Tap Join again.")
+    uid = identity(claims)
+    if uid not in room.members and len(room.members) >= MAX_MEMBERS:
+        raise HTTPException(409, "This session is full")
+    room.members.setdefault(uid, _member(claims))["seen"] = time.monotonic()
+    _changed(room)
+    return _state(room, claims)
+
+
+async def state(sid: str, claims: dict, after: int = -1) -> dict:
+    room = _room(sid, claims)
+    room.members[identity(claims)]["seen"] = room.touched = time.monotonic()
+    if room.revision == after:
+        try:
+            await asyncio.wait_for(room.event.wait(), 20)
+        except asyncio.TimeoutError:
+            pass
+    return _state(_room(sid, claims), claims)
+
+
+def playback(sid: str, claims: dict, *, revision: int, position: float, playing: bool, rate: float) -> dict:
+    room = _room(sid, claims)
+    if revision != room.revision:
+        raise HTTPException(409, "Playback changed on another device; synchronising")
+    if not math.isfinite(position) or not 0 <= position <= 604800 or rate not in {0.5, 0.75, 1, 1.25, 1.5, 2}:
+        raise HTTPException(400, "Invalid playback position or speed")
+    room.position, room.playing, room.rate = position, playing, rate
+    room.changed = time.monotonic()
+    room.members[identity(claims)]["seen"] = room.changed
+    _changed(room)
+    return _state(room, claims)
+
+
+async def select(sid: str, claims: dict, media: dict, revision: int) -> dict:
+    _room(sid, claims)
+    media = await validate_media(media, claims)
+    room = _room(sid, claims)
+    if room.revision != revision:
+        raise HTTPException(409, "The session changed; try selecting the video again")
+    room.media, room.position, room.playing, room.rate = media, 0, True, 1
+    room.changed = time.monotonic()
+    _changed(room)
+    return _state(room, claims)
+
+
+def leave(sid: str, claims: dict) -> None:
+    room = _room(sid, claims)
+    uid = identity(claims)
+    if uid == room.host:
+        del _rooms[sid]
+    else:
+        del room.members[uid]
+    _changed(room)

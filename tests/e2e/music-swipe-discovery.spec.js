@@ -50,6 +50,85 @@ async function touch(page, type, dx = 0, dy = 0, selector = '.song-swipe', multi
   }, {type,dx,dy,selector,multi});
 }
 
+test('left swipe uses the matching reveal then opens the compact playlist sheet and adds once', async ({page}, info) => {
+  await mount(page);
+  await page.evaluate(() => {
+    fixture.D.naviPlaylists = {status:'ok',t:Date.now(),v:{items:[
+      {id:'mine',name:'Favourites',songCount:4,is_owner:true},
+      {id:'shared',name:'Someone else',songCount:5,is_owner:false},
+    ]}};
+    window.playlistAdds = [];
+    API.naviPlaylistUpdate = async (id, body) => { playlistAdds.push({id,body}); return {}; };
+  });
+  const first = page.locator('#pm3 .song-swipe').first();
+  await touch(page, 'touchstart'); await touch(page, 'touchmove', -95);
+  await expect(first).toHaveClass(/swipe-playlist/);
+  await expect(first.locator('.song-swipe-cue small')).toHaveText('Release');
+  const width = await first.locator('.song-swipe-cue').evaluate(el => el.getBoundingClientRect().width);
+  expect(width).toBeGreaterThan(90);
+  await touch(page, 'touchend', -95);
+  await expect(page.locator('#pm3 .sht')).toHaveText('Add to a playlist');
+  await expect(page.locator('#pm3 .sheet')).toHaveClass(/med/);
+  await expect(page.getByText('Someone else', {exact:true})).toHaveCount(0);
+  await page.screenshot({path:info.outputPath('playlist-picker.png')});
+  await page.getByText('Favourites', {exact:true}).click();
+  await expect.poll(() => page.evaluate(() => playlistAdds)).toEqual([{id:'mine',body:{add_track_ids:['s0']}}]);
+  expect(await page.evaluate(() => added.length)).toBe(0);
+  await expect(page.locator('#pm3 .sht')).toHaveCount(0);
+});
+
+test('short, reversed and cancelled left swipes do not open the playlist picker', async ({page}) => {
+  await mount(page);
+  for (const mode of ['short','reverse','cancel']) {
+    await touch(page,'touchstart'); await touch(page,'touchmove',mode === 'short' ? -40 : -90);
+    if (mode === 'reverse') await touch(page,'touchmove',20);
+    await touch(page,mode === 'cancel' ? 'touchcancel' : 'touchend',-90);
+    await expect(page.locator('#pm3 .song-swipe-cue')).toHaveCount(0);
+    await expect(page.locator('#pm3 .sht')).toHaveCount(0);
+  }
+  expect(await page.evaluate(() => added.length)).toBe(0);
+});
+
+test('creating a playlist from the swipe sheet retains and adds the selected song', async ({page}) => {
+  await mount(page);
+  await page.evaluate(() => {
+    fixture.D.naviPlaylists = {status:'ok',t:Date.now(),v:{items:[]}};
+    window.playlistAdds = []; window.created = [];
+    API.naviPlaylistCreate = async name => { created.push(name); return {item:{id:'new-list'}}; };
+    API.naviPlaylistUpdate = async (id, body) => { playlistAdds.push({id,body}); return {}; };
+  });
+  await touch(page,'touchstart'); await touch(page,'touchmove',-90); await touch(page,'touchend',-90);
+  await page.getByText('New playlist', {exact:true}).click();
+  await page.locator('#pm3 input[data-k="plname"]').fill('Road trip');
+  await page.getByRole('button', {name:'Create',exact:true}).click();
+  await expect.poll(() => page.evaluate(() => playlistAdds)).toEqual([{id:'new-list',body:{add_track_ids:['s0']}}]);
+  expect(await page.evaluate(() => created)).toEqual(['Road trip']);
+});
+
+test('focused mobile Search retains decoded artwork and the keyboard across data redraws', async ({page}) => {
+  await mount(page);
+  await page.evaluate(() => {
+    const art = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="red"/></svg>');
+    const set = (k,v) => fixture.D[k] = {status:'ok',t:Date.now(),v};
+    API.naviCoverUrl = () => art;
+    set('watchHome',{rows:[{items:[{id:'movie',type:'movie',backdrop:art},{id:'tv',type:'series',backdrop:art}]}]});
+    set('naviAlbums',{items:[{id:'album',coverArt:'cover'}]});
+    set('books',{items:[{title:'Book',coverUrl:art}]}); set('audio',{items:[{title:'Audio',coverUrl:art}]}); set('manga',{items:[]});
+    fixture.S.tab = 'search'; fixture.S.stacks.search = [{r:'search',p:{},y:0}]; fixture.render();
+    const shadow = document.getElementById('pm3').shadowRoot;
+    window.searchImages = [...shadow.querySelectorAll('.tla')];
+    window.searchInput = shadow.querySelector('[data-search]'); searchInput.focus();
+  });
+  await expect.poll(() => page.evaluate(() => searchImages.every(img => img.complete && img.naturalWidth > 0))).toBe(true);
+  const before = await page.evaluate(() => searchImages.length);
+  expect(before).toBeGreaterThan(2);
+  await page.evaluate(() => { for(let i=0;i<5;i++) fixture.render(true); });
+  expect(await page.evaluate(() => {
+    const shadow = document.getElementById('pm3').shadowRoot;
+    return shadow.activeElement === searchInput && searchImages.every((img,i) => img === shadow.querySelectorAll('.tla')[i] && img.complete);
+  })).toBe(true);
+});
+
 test('right swipe animates and queues once; cancelled/vertical/short gestures do not queue', async ({page}, info) => {
   await mount(page);
   const first = page.locator('#pm3 .song-swipe').first();

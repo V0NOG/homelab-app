@@ -1,0 +1,25 @@
+.watch-together-dialog { color: var(--text, #f7f8fc); background: var(--panel, #20212b); border: 1px solid #ffffff24; border-radius: 26px; padding: 0; width: min(440px, calc(100vw - 32px)); max-height: min(680px, 85dvh); box-shadow: 0 24px 90px #0008; }
+.watch-together-dialog::backdrop { background: #080b1599; backdrop-filter: blur(8px); }
+.watch-together-panel { padding: 24px; display: grid; gap: 18px; }
+.watch-together-panel header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.watch-together-panel h2 { margin: 0; font-size: 23px; letter-spacing: -.6px; }
+.watch-together-panel p { margin: 0; line-height: 1.5; opacity: .78; }
+.watch-together-panel button { color: inherit; font: inherit; cursor: pointer; min-height: 44px; border: 1px solid #ffffff26; border-radius: 14px; padding: 10px 16px; background: #ffffff0d; }
+.watch-together-panel button:focus-visible { outline: 2px solid #82aaff; outline-offset: 3px; }
+.watch-together-panel button:disabled { opacity: .5; cursor: default; }
+.watch-together-panel .primary { background: #5868eb; color: white; border-color: transparent; }
+.watch-together-panel .close { font-size: 24px; padding: 0; width: 44px; flex: none; }
+.watch-together-rooms, .watch-together-members { display: grid; gap: 10px; }
+.watch-together-room { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 14px; text-align: left; }
+.watch-together-room span { display: grid; gap: 5px; min-width: 0; }
+.watch-together-room b { overflow-wrap: anywhere; }
+.watch-together-room small { opacity: .65; }
+.watch-together-member { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; }
+.watch-together-member span { overflow-wrap: anywhere; }
+.watch-together-member small { opacity: .6; }
+.watch-together-status { font-size: 13px; color: #9fbaff; }
+.watch-together-error { color: #ffaaa5; }
+.watch-together-tap { position: absolute; bottom: 160px; left: 50%; transform: translateX(-50%); z-index: 12; border: 1px solid #ffffff50; border-radius: 30px; background: #262a40ee; color: white; padding: 14px 22px; font: inherit; white-space: nowrap; }
+.pmPTop .watch-together-button { flex-shrink: 0; }
+.watch-together-notice { position: absolute; top: 84px; left: 24px; right: 24px; z-index: 12; width: fit-content; max-width: calc(100% - 48px); margin: auto; padding: 12px 18px; border-radius: 16px; background: #262a40ee; color: white; font-size: 14px; text-align: center; pointer-events: none; }
+@media (max-width: 600px) { .watch-together-panel { padding: 20px; gap: 16px; } .pmPTop .watch-together-button { font-size: 12px; padding: 8px 10px; } }
