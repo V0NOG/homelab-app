@@ -836,12 +836,12 @@ const API = (() => {
       const name = typeof value === 'string' ? value.trim() : '';
       return /^\[unknown album\]$/i.test(name) ? '' : name;
     },
-    naviHiresCoverUrl:     (item = {}) => {
+    naviHiresCoverUrl:     (item = {}, size = 'large') => {
       const t = token();
       if (t) {
         document.cookie = `hl_image_token=${encodeURIComponent(t)}; Max-Age=86400; SameSite=Lax; Path=/api/v1/navidrome/cover`;
       }
-      return '/api/v1/navidrome/cover/_hd?' + qs({ artist: item.artist || '', title: item.title || '', album: item.album || '', id: item.coverArt || '' });
+      return '/api/v1/navidrome/cover/_hd?' + qs({ artist: item.artist || '', title: item.title || '', album: item.album || '', id: item.coverArt || '', ...(size === 'small' ? { size: 'small', r: 3 } : {}) });
     },
     // <audio> can't send the Authorization header, so streams sign in with a
     // path-scoped cookie. It used to be set only when a queue was built and

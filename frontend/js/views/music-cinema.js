@@ -1,4 +1,8 @@
 function musicCinemaView() {
+  let artworkObserver = null;
+  let artworkTargets = new WeakMap();
+  const artworkRetryTimers = new Map();
+  let artworkEpoch = 0;
   return {
     section: 'discover',
     query: '',
@@ -189,6 +193,7 @@ function musicCinemaView() {
     },
 
     resetMusicUserState() {
+      this.resetMusicArtworkRequests();
       clearTimeout(this._playlistUndoTimer);
       clearTimeout(this._artworkPersistTimer);
       this._playlistUndoTimer = null;
@@ -1859,7 +1864,7 @@ function musicCinemaView() {
 
     musicArtworkFallbackCacheKey() {
       const username = String(Alpine.store('app')?.user?.username || API.cacheIdentity?.() || '').trim().toLowerCase();
-      return username ? `pimedia_music_artwork_fallback_v2:${username}` : '';
+      return username ? `pimedia_music_artwork_fallback_v3:${username}` : '';
     },
 
     loadArtworkFallbackCache() {
@@ -2396,7 +2401,7 @@ function musicCinemaView() {
 
     scheduleLibraryArtworkHydration() {
       Alpine.nextTick(() => {
-        const items = this.visibleLibraryItems().filter(item => String(item?.source || '').toLowerCase() !== 'navidrome');
+        const items = this.visibleLibraryItems().slice(0, 12);
         if (!items.length) return;
         const run = () => this.hydrateArtwork(items);
         if ('requestIdleCallback' in window) window.requestIdleCallback(run, { timeout: 1200 });
@@ -3508,17 +3513,67 @@ function musicCinemaView() {
       });
     },
 
+    resetMusicArtworkRequests() {
+      artworkEpoch += 1;
+      artworkObserver?.disconnect();
+      artworkObserver = null;
+      artworkTargets = new WeakMap();
+      artworkRetryTimers.forEach(clearTimeout);
+      artworkRetryTimers.clear();
+    },
+
+    observeMusicArtwork(element, item) {
+      if (!element || !item || item.offline) return;
+      const key = this.artworkIdentityKey(item);
+      if (!key || artworkTargets.get(element)?.key === key) return;
+      artworkTargets.set(element, { key, item });
+      if (typeof IntersectionObserver === 'undefined') {
+        this.queueArtworkResolution(item);
+        return;
+      }
+      if (!artworkObserver) artworkObserver = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          artworkObserver.unobserve(entry.target);
+          const target = artworkTargets.get(entry.target);
+          if (target && entry.target.isConnected) this.queueArtworkResolution(target.item);
+        }
+      }, { rootMargin: '160px' });
+      artworkObserver.observe(element);
+    },
+
+    catalogueCoverUrl(item) {
+      if (!item || item.offline || typeof API.naviHiresCoverUrl !== 'function') return '';
+      const kind = String(item.type || item.kind || '').toLowerCase();
+      if (kind === 'artist' || kind === 'playlist' || kind === 'podcast') return '';
+      const artist = this.itemArtist(item), title = this.itemTitle(item);
+      const album = this.itemAlbum(item) || (kind === 'album' ? title : '');
+      if (!artist || !(title || album)) return '';
+      return API.naviHiresCoverUrl({ artist, title: kind === 'album' ? '' : title, album }, 'small');
+    },
+
+    retryMusicArtwork(item, key, epoch) {
+      if (epoch !== artworkEpoch || artworkRetryTimers.has(key)) return;
+      const count = Math.min(4, Number(this._artworkResolved[key]?.attempts || 0));
+      this._artworkResolved[key] = { attempts: count + 1 };
+      const timer = window.setTimeout(() => {
+        artworkRetryTimers.delete(key);
+        if (epoch === artworkEpoch) this.queueArtworkResolution(item);
+      }, [2500, 6500, 15000, 30000, 60000][count]);
+      artworkRetryTimers.set(key, timer);
+    },
+
     queueArtworkResolution(item) {
-      if (!item) return Promise.resolve('');
+      if (!item || item.offline || Alpine.store('app')?.offlineMode) return Promise.resolve('');
       const key = this.artworkIdentityKey(item);
       if (!key) return Promise.resolve('');
       if (this.artworkCache[key]) return Promise.resolve(this.artworkCache[key]);
-      if (this._artworkResolved[key]) return Promise.resolve(this.directCoverUrl(item));
+      if (this._artworkResolved[key] === true || artworkRetryTimers.has(key)) return Promise.resolve(this.directCoverUrl(item));
       if (this._artworkPending[key]) return this._artworkPending[key];
       let finish;
       const promise = new Promise(resolve => { finish = resolve; });
       this._artworkPending[key] = promise;
-      this._artworkQueue.push({ item, key, finish });
+      this._artworkQueue.push({ item, key, finish, epoch: artworkEpoch });
       this.pumpArtworkQueue();
       return promise;
     },
@@ -3528,10 +3583,11 @@ function musicCinemaView() {
       while (this._artworkActive < maxActive && this._artworkQueue.length) {
         const job = this._artworkQueue.shift();
         this._artworkActive += 1;
-        this.resolveArtworkNow(job.item, job.key)
+        this.resolveArtworkNow(job.item, job.key, job.epoch)
           .then(job.finish)
           .catch(() => job.finish(''))
           .finally(() => {
+            if (job.epoch !== artworkEpoch) return;
             delete this._artworkPending[job.key];
             this._artworkActive = Math.max(0, this._artworkActive - 1);
             this.pumpArtworkQueue();
@@ -3539,12 +3595,47 @@ function musicCinemaView() {
       }
     },
 
-    async resolveArtworkNow(item, key) {
+    async resolveArtworkNow(item, key, epoch = artworkEpoch) {
       const primary = this.directCoverUrl(item);
+      const catalogue = this.catalogueCoverUrl(item);
+      if (catalogue) {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 10000);
+        try {
+          const response = await fetch(catalogue, { credentials: 'same-origin', signal: controller.signal });
+          if (epoch !== artworkEpoch) return '';
+          if (response.status === 202 || response.headers.get('X-PiMedia-Art-Pending') === '1') {
+            this.retryMusicArtwork(item, key, epoch);
+            return primary;
+          }
+          if (response.ok && response.headers.get('content-type')?.startsWith('image/')) {
+            const blob = await response.blob();
+            const preview = URL.createObjectURL(blob);
+            let valid = false;
+            try { valid = await this.probeArtwork(preview); } finally { URL.revokeObjectURL(preview); }
+            if (epoch !== artworkEpoch) return '';
+            if (valid) {
+              this.artworkCache[key] = catalogue;
+              this._artworkResolved[key] = true;
+              this.scheduleArtworkFallbackPersist();
+              this.syncPreviewArtwork(item, catalogue);
+              return catalogue;
+            }
+          } else if (response.status !== 404) {
+            this.retryMusicArtwork(item, key, epoch);
+            return primary;
+          }
+        } catch {
+          if (epoch === artworkEpoch) this.retryMusicArtwork(item, key, epoch);
+          return primary;
+        } finally { clearTimeout(timer); }
+      }
+      if (epoch !== artworkEpoch) return '';
       if (primary && await this.probeArtwork(primary)) {
-        this.artworkCache[key] = primary;
+        if (epoch !== artworkEpoch) return '';
+        // Embedded art is an immediate fallback, never a persisted catalogue
+        // hit: a later visit must be able to discover newly available art.
         this._artworkResolved[key] = true;
-        this.scheduleArtworkFallbackPersist();
         this.syncPreviewArtwork(item, primary);
         return primary;
       }
@@ -3555,6 +3646,7 @@ function musicCinemaView() {
       }
       try {
         const data = await API.musicArtworkSearch(query, 4);
+        if (epoch !== artworkEpoch) return '';
         const artist = this.canonicalMusicText(this.itemArtist(item));
         const album = this.canonicalMusicText(this.itemAlbum(item), true);
         const candidates = data.items || [];
@@ -3569,6 +3661,7 @@ function musicCinemaView() {
         // for a probe and a second time for the visible background.
         const trustedArtwork = /^https:\/\/is[1-5]-ssl\.mzstatic\.com\//i.test(image);
         if (image && (trustedArtwork || await this.probeArtwork(image))) {
+          if (epoch !== artworkEpoch) return '';
           this.artworkCache[key] = image;
           this._artworkResolved[key] = true;
           this.scheduleArtworkFallbackPersist();
@@ -3576,6 +3669,7 @@ function musicCinemaView() {
           return image;
         }
       } catch { /* artwork is optional */ }
+      if (epoch !== artworkEpoch) return '';
       this._artworkResolved[key] = true;
       return '';
     },

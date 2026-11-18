@@ -811,7 +811,7 @@ async def navidrome_album_detail(req: Request, album_id: str):
 
 
 @router.get("/api/v1/navidrome/cover/_hd")
-async def navidrome_cover_hd(req: Request, artist: str = "", title: str = "", album: str = "", id: str = ""):
+async def navidrome_cover_hd(req: Request, artist: str = "", title: str = "", album: str = "", id: str = "", size: str = "large"):
     """Large cover art for the expanded player (correct album from iTunes /
     MusicBrainz / Deezer, then Navidrome full size).
 
@@ -819,7 +819,11 @@ async def navidrome_cover_hd(req: Request, artist: str = "", title: str = "", al
     """
     claims = _require_image_auth(req)
     from app.services.music import hires_art
-    result = await hires_art.album_art(artist, title, album, "large")
+    if size not in {"small", "large"}:
+        raise HTTPException(status_code=400, detail="Invalid artwork size")
+    result = await hires_art.album_art(artist, title, album, size, wait=2 if size == "small" else None)
+    if not result and size == "small" and hires_art.is_pending(artist, title, album):
+        return Response(status_code=202, headers={"Cache-Control": "no-store", "Retry-After": "2", "X-PiMedia-Art-Pending": "1"})
     if not result and id:
         user, password = _navidrome_user_password(claims)
         resp = await nav._get_raw("/rest/getCoverArt.view", {"id": id}, user=user, password=password, timeout=8.0)
