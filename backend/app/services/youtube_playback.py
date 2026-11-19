@@ -36,8 +36,9 @@ _SLOTS = asyncio.Semaphore(2)
 _TTL = 60 * 60 * 3
 _RESOLVE_TIMEOUT = 15
 _SOURCE_TTL = 90
-_sources: OrderedDict[tuple[str, str, int], tuple[float, tuple]] = OrderedDict()
-_source_tasks: dict[tuple[tuple[str, str, int], str], asyncio.Task] = {}
+SourceKey = tuple[str, str, int] | tuple[str, str, int, bool]
+_sources: OrderedDict[SourceKey, tuple[float, tuple]] = OrderedDict()
+_source_tasks: dict[tuple[SourceKey, str], asyncio.Task] = {}
 
 
 @dataclass
@@ -289,14 +290,18 @@ def _is_dns_failure(error: BaseException) -> bool:
     return False
 
 
-async def _load_source(key: tuple[str, str, int], avoid: str = ""):
+async def _load_source(key: SourceKey, avoid: str = ""):
     try:
-        info = await _resolve(*key)
+        info = await _resolve(*key[:3])
         error = None
         failures = []
         # Validate a bounded number of candidates within the client's startup budget.
         # A manifest that fails to load or parse must not block another HD source.
         candidates = list(source_candidates(info, key[2]))
+        if len(key) == 4 and key[3]:
+            candidates = [row for row in candidates if (row[0].get('height') or 0) >= key[2]]
+            if not candidates:
+                raise HTTPException(422, f"This video has no compatible {key[2]}p source. Watch Together will not silently lower the quality.")
         if not candidates:
             raise HTTPException(422, "No compatible YouTube streams were available.")
         alternatives = [row for row in candidates if _source_id(row) != avoid]
@@ -359,7 +364,7 @@ async def _load_source(key: tuple[str, str, int], avoid: str = ""):
         _source_tasks.pop((key, avoid), None)
 
 
-async def _stream_source(key: tuple[str, str, int], fresh: bool = False, avoid: str = ""):
+async def _stream_source(key: SourceKey, fresh: bool = False, avoid: str = ""):
     if fresh or avoid:
         _sources.pop(key, None)
     cached = _sources.get(key)
@@ -478,12 +483,12 @@ async def _prepare_source(info: dict, formats: list):
     return direct, split, headers, tracks, ranges
 
 
-async def open_session(binary: str, video_id: str, owner: str, height: int = 1080, *, fresh: bool = False, avoid: str = "") -> dict:
+async def open_session(binary: str, video_id: str, owner: str, height: int = 1080, *, fresh: bool = False, avoid: str = "", strict: bool = False) -> dict:
     if not 144 <= height <= 2160:
         raise HTTPException(400, "Invalid playback quality.")
     if not VIDEO_ID.fullmatch(video_id):
         raise HTTPException(400, "Invalid YouTube video ID.")
-    info, formats, prepared = await _stream_source((binary, video_id, height), fresh, avoid)
+    info, formats, prepared = await _stream_source((binary, video_id, height, True) if strict else (binary, video_id, height), fresh, avoid)
     direct, split, headers, tracks, ranges = prepared
     master = ["#EXTM3U", "#EXT-X-VERSION:7" if split else "#EXT-X-VERSION:3"]
     attributes = ["BANDWIDTH=6500000"]

@@ -62,7 +62,7 @@ async function mount(page, backend, user, width = 1100) {
   await page.exposeFunction('roomCall', (method, arg) => backend.call(user, method, arg));
   await page.route(fixtureURL+'/**', route => {
     const url = new URL(route.request().url());
-    if (url.pathname === '/media.mp4') return route.continue();
+    if (url.pathname === '/media.mp4' || url.pathname.startsWith('/hls/')) return route.continue();
     if (url.pathname === '/fixture.wav') {
       const bytes = audio(), range = route.request().headers().range?.match(/bytes=(\d+)-(\d*)/);
       const start = range ? Number(range[1]) : 0, end = range?.[2] ? Number(range[2]) : bytes.length - 1;
@@ -84,7 +84,7 @@ async function mount(page, backend, user, width = 1100) {
       watchTogetherClock: () => call('clock'), watchTogetherReadiness: (_id,body) => call('readiness',body), watchTogetherRemove: (_id,member) => call('remove',member),
       watchTogetherPlayback: (_id, body) => call('playback', body), watchTogetherSelect: (_id, body) => call('select', body),
       watchTogetherLeave: () => call('leave'), watchProgress: async () => ({}), invalidateCache() {},
-      watchPlay: async (id, body) => ({ item: { id, type: 'movie', title: id[0] === 'b' ? 'Episode 2' : 'Test movie' }, token: 'stream', kind: 'file', url: window.fixtureMediaURL || '/fixture.wav', duration: 120, start_seconds: body.start_seconds || 0 }),
+      watchPlay: async (id, body) => ({ item: { id, type: 'movie', title: id[0] === 'b' ? 'Episode 2' : 'Test movie' }, token: 'stream', kind: window.fixtureMediaKind || 'file', url: window.fixtureMediaURL || '/fixture.wav', duration: 120, start_seconds: body.start_seconds || 0 }),
       ytPlay: async id => ({ token: 'yt-stream', kind: 'file', url: '/fixture.wav', duration: 120, title: 'Test YouTube', id }), ytStop: async () => ({}),
     });
     document.addEventListener('alpine:init', () => {
@@ -203,37 +203,51 @@ test('room dialog fits phone, tablet and desktop; closing stops discovery; accou
 
 test('weak Wi-Fi: real streamed video stalls, pauses both viewers, then resumes closely without a seek loop', async ({browser}, info) => {
   test.skip(!process.env.ATRIUM_TEST_MEDIA, 'Set ATRIUM_TEST_MEDIA to the generated 90-second MP4 fixture');
-  test.setTimeout(90000);
+  test.setTimeout(180000);
+  const hd = process.env.ATRIUM_TEST_HD === '1';
+  const slow = hd ? 650000 : 90000;
   const guestType=process.env.ATRIUM_TEST_GUEST_BROWSER;
   const guestBrowser=guestType ? await require('@playwright/test')[guestType].launch() : browser;
-  const backend=server(),host=await browser.newPage(),guest=await guestBrowser.newPage();
+  const backend=server(),host=await browser.newPage(),guest=await guestBrowser.newPage(process.env.ATRIUM_TEST_MOBILE_GUEST ? require('@playwright/test').devices['iPhone 13'] : {});
   let jitter=0;
   backend.delay.host=120; backend.delay.guest=() => [600,800,700,650][jitter++ % 4];
   await mount(host,backend,'host');await mount(guest,backend,'guest',390);
   const network = (user,settings) => fetch(fixtureURL+'/network/'+user,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings)});
-  await network('guest',{bytesPerSecond:90000});
+  await network('host',{bytesPerSecond:2000000});
+  await network('guest',{bytesPerSecond:slow});
   for(const [page,user] of [[host,'host'],[guest,'guest']]) await page.evaluate(url => {
-    window.fixtureMediaURL=url;window.syncSeeks=0;window.syncHistory=[];window.renderedFrames=0;
+    window.fixtureMediaURL=url;window.fixtureMediaKind=url.includes('/hls/')?'hls':'file';window.syncSeeks=0;window.syncHistory=[];window.renderedFrames=0;
     const video=document.querySelector('video');
     const frame=()=>{renderedFrames++;video.requestVideoFrameCallback(frame);};
     video.requestVideoFrameCallback(frame);
     window.syncSnapshot=()=>{const v=document.querySelector('video'),w=Alpine.store('watchTogether');return {phase:w.session?.phase,generation:w.session?.syncGeneration,target:w.position(),intent:w.session?.intentPlaying,members:w.session?.members,ready:v.readyState,network:v.networkState,seeking:v.seeking,time:v.currentTime,paused:v.paused,ahead:w.bufferAhead(v),error:Alpine.store('player').error,remoteSeek:w._remoteSeek,aligned:w._alignedGeneration};};
     setInterval(()=>{syncHistory.push(syncSnapshot());if(syncHistory.length>20)syncHistory.shift();},1000);
     document.querySelector('video').addEventListener('seeking',()=>window.syncSeeks++);
-  },fixtureURL+'/media.mp4?user='+user);
+  },process.env.ATRIUM_TEST_HLS ? fixtureURL+'/hls/'+user+'/index.m3u8' : fixtureURL+'/media.mp4?user='+user);
   try {
     await host.evaluate(id=>Alpine.store('player').play(id),movie);
     await host.evaluate(()=>Alpine.store('watchTogether').start());
     await guest.evaluate(async()=>{const{items}=await API.watchTogetherRooms();await Alpine.store('watchTogether').join(items[0].id);});
-    for(const page of [host,guest]) await expect.poll(()=>page.evaluate(()=>(!document.querySelector('video').paused && document.querySelector('video').playbackRate > 0)),{timeout:20000}).toBe(true);
+    for(const page of [host,guest]) await expect.poll(()=>page.evaluate(()=>(!document.querySelector('video').paused && document.querySelector('video').playbackRate > 0)),{timeout:60000}).toBe(true);
     const drift = async () => {
       const readings=await Promise.all([host,guest].map(p=>p.evaluate(()=>document.querySelector('video').currentTime)));
       return Math.abs(readings[0]-readings[1]);
     };
     await expect.poll(drift,{timeout:10000}).toBeLessThan(.3);
+    if(hd) {
+      for(const p of [host,guest]) expect(await p.evaluate(()=>document.querySelector('video').videoHeight)).toBe(1080);
+      const generation=await host.evaluate(()=>Alpine.store('watchTogether').session.syncGeneration);
+      const time=await guest.evaluate(()=>document.querySelector('video').currentTime);
+      await network('guest',{bytesPerSecond:slow,stalled:true});
+      await new Promise(resolve=>setTimeout(resolve,8000));
+      expect(await host.evaluate(()=>Alpine.store('watchTogether').session.syncGeneration)).toBe(generation);
+      expect(await guest.evaluate(()=>document.querySelector('video').currentTime)-time).toBeGreaterThan(6);
+      await network('guest',{bytesPerSecond:slow});
+      await new Promise(resolve=>setTimeout(resolve,3000));
+    }
     const before=await guest.evaluate(()=>syncSeeks);
-    await network('guest',{bytesPerSecond:90000,stalled:true});
-    for(const page of [host,guest]) await expect.poll(()=>page.evaluate(()=>Alpine.store('watchTogether').session.phase),{timeout:25000}).toBe('buffering');
+    await network('guest',{bytesPerSecond:slow,stalled:true});
+    for(const page of [host,guest]) await expect.poll(()=>page.evaluate(()=>Alpine.store('watchTogether').session.phase),{timeout:60000}).toBe('buffering');
     for(const page of [host,guest]) await expect.poll(()=>page.evaluate(()=>document.querySelector('video').paused || document.querySelector('video').playbackRate === 0)).toBe(true);
     // The frozen destination must remain unchanged through a sustained outage.
     const frozen=await host.evaluate(()=>Alpine.store('watchTogether').position());
@@ -243,12 +257,13 @@ test('weak Wi-Fi: real streamed video stalls, pauses both viewers, then resumes 
     expect(await host.evaluate(()=>Alpine.store('watchTogether').position())).toBeCloseTo(frozen,2);
     expect(await guest.evaluate(()=>syncSeeks)-before).toBeLessThanOrEqual(1);
     for(const [i,page] of [host,guest].entries()) expect(Math.abs(await page.evaluate(()=>document.querySelector('video').currentTime)-heldTimes[i])).toBeLessThan(.05);
-    await network('guest',{bytesPerSecond:110000});
-    for(const page of [host,guest]) await expect.poll(()=>page.evaluate(()=>(!document.querySelector('video').paused && document.querySelector('video').playbackRate > 0)),{timeout:25000}).toBe(true);
+    await network('guest',{bytesPerSecond:hd ? 900000 : 110000});
+    for(const page of [host,guest]) await expect.poll(()=>page.evaluate(()=>(!document.querySelector('video').paused && document.querySelector('video').playbackRate > 0)),{timeout:60000}).toBe(true);
     const initialFrames=await Promise.all([host,guest].map(p=>p.evaluate(()=>renderedFrames)));
     const samples=[];
     for(let i=0;i<12;i++){samples.push(await drift());await new Promise(resolve=>setTimeout(resolve,250));}
     expect(Math.max(...samples)).toBeLessThan(.35);
+    if(hd) for(const p of [host,guest]) expect(await p.evaluate(()=>document.querySelector('video').videoHeight)).toBe(1080);
     for(const [i,page] of [host,guest].entries()) expect(await page.evaluate(()=>renderedFrames)-initialFrames[i]).toBeGreaterThan(10);
     expect(backend.commands.length).toBe(1); // only the host's start, never automatic corrections
     console.log('Weak Wi-Fi maximum measured drift:', Math.max(...samples).toFixed(3), 'seconds');
@@ -280,4 +295,87 @@ test('lost control connection pauses the room, rejoins, and reaches the natural 
   for(const page of [host,guest]) await expect.poll(()=>page.evaluate(()=>Alpine.store('watchTogether').session.intentPlaying),{timeout:8000}).toBe(false);
   expect(backend.commands.length).toBeLessThanOrEqual(4); // start, explicit seek, natural end (possibly simultaneous)
   await host.close();await guest.close();
+});
+
+for (const width of [390,900,1440]) test(`player controls give immediate feedback at ${width}px`, async ({browser}, info) => {
+  test.setTimeout(60000);
+  const backend=server(), page=await browser.newPage();
+  await mount(page,backend,'host',width);
+  await page.evaluate(id=>Alpine.store('player').play(id),movie);
+  await page.evaluate(()=>Alpine.store('watchTogether').start());
+  await expect.poll(()=>page.evaluate(()=>Alpine.store('watchTogether').session.phase)).toBe('playing');
+  backend.delay.host=800;
+  const toggle=page.locator('.pmPCtl > button').first();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-busy','true');
+  await expect(page.locator('.pmPActionStatus')).toHaveText('Pausing…');
+  await expect(toggle).toHaveAttribute('aria-busy','false',{timeout:10000});
+  await expect(page.locator('.pmPActionStatus')).toHaveText('Paused');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-busy','true');
+  await expect(page.locator('.pmPActionStatus')).toHaveText('Starting playback…');
+  await expect(toggle).toHaveAttribute('aria-busy','false',{timeout:10000});
+  await page.evaluate(()=>{Alpine.store('player').segments=[{type:'intro',start:0,end:30}];Alpine.store('player').poke();});
+  await page.locator('.pmPSkip').click();
+  await expect(page.locator('.pmPSkip')).toHaveAttribute('aria-busy','true');
+  await expect(page.locator('.pmPActionStatus')).toHaveText('Skipping intro…');
+  await expect.poll(()=>page.evaluate(()=>Alpine.store('player').actionPending),{timeout:12000}).toBe(false);
+  await page.evaluate(id=>{Alpine.store('player').next={id,title:'Next episode'};Alpine.store('player').poke();},episode);
+  const next=page.locator('.pmPCtl button[aria-label="Next episode"]');
+  await next.click();
+  await expect(next).toHaveAttribute('aria-busy','true');
+  await expect(page.locator('.pmPActionStatus')).toHaveText('Loading next episode…');
+  await page.screenshot({path:info.outputPath(`control-feedback-${width}.png`)});
+  await expect.poll(()=>page.evaluate(()=>Alpine.store('player').actionPending),{timeout:12000}).toBe(false);
+  expect(await page.evaluate(()=>Alpine.store('player').item.id)).toBe(episode);
+  if(width>=700) {
+    const button=await page.locator('.watch-together-button').boundingBox();
+    expect(button.x+button.width).toBeGreaterThan(width-60);
+  }
+  await page.close();
+});
+
+test('Watch Together opens inside fullscreen and closing it keeps fullscreen', async ({page}) => {
+  const backend=server();await mount(page,backend,'host');
+  await page.evaluate(id=>Alpine.store('player').play(id),movie);
+  await page.getByRole('button',{name:'Full screen',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>Alpine.store('player').fullscreen)).toBe(true);
+  await page.mouse.move(100, 100);
+  await page.locator('.watch-together-button').click();
+  await expect(page.locator('#watchTogetherDialog')).toBeVisible();
+  expect(await page.evaluate(()=>Alpine.store('player').fullscreen)).toBe(true);
+  expect(await page.evaluate(()=>document.querySelector('#pmPlayer').contains(document.querySelector('#watchTogetherDialog')))).toBe(true);
+  await page.getByRole('button',{name:'Close Watch Together'}).click();
+  expect(await page.evaluate(()=>Alpine.store('player').fullscreen)).toBe(true);
+});
+
+test('standalone player also acknowledges pause, skip and next without a room', async ({page}) => {
+  const backend=server();await mount(page,backend,'host',900);
+  await page.evaluate(id=>Alpine.store('player').play(id),movie);
+  const toggle=page.locator('.pmPCtl > button').first();
+  await toggle.click();await expect(page.locator('.pmPActionStatus')).toHaveText('Paused');
+  await toggle.click();await expect(page.locator('.pmPActionStatus')).toHaveText(/Starting playback|Playing/);
+  await page.evaluate(()=>{const p=Alpine.store('player');p.segments=[{type:'intro',start:0,end:30}];p.poke();});
+  await page.locator('.pmPSkip').click();
+  await expect(page.locator('.pmPActionStatus')).toHaveText(/Skipping intro|Skipped/);
+  await page.evaluate(id=>{
+    const original=API.watchPlay;API.watchPlay=async(...args)=>{await new Promise(r=>setTimeout(r,800));return original(...args);};
+    Alpine.store('player').next={id,title:'Next episode'};
+  },episode);
+  const next=page.locator('.pmPCtl button[aria-label="Next episode"]');await next.click();
+  await expect(next).toHaveAttribute('aria-busy','true');
+  await expect(page.locator('.pmPActionStatus')).toHaveText('Loading next episode…');
+  await expect.poll(()=>page.evaluate(()=>Alpine.store('player').actionPending)).toBe(false);
+});
+
+test('a cancelled play request cannot overwrite the latest pause feedback', async ({page}) => {
+  await mount(page,server(),'host');await page.evaluate(id=>Alpine.store('player').play(id),movie);
+  await page.evaluate(()=>{
+    const p=Alpine.store('player'),v=p.video();p.toggle();
+    const play=v.play.bind(v);
+    v.play=()=>{play().catch(()=>{});return new Promise((resolve,reject)=>window.rejectOldPlay=reject);};
+    p.toggle();p.toggle();rejectOldPlay(new DOMException('Cancelled','AbortError'));
+  });
+  await expect(page.locator('.pmPActionStatus')).toHaveText('Paused');
+  expect(await page.evaluate(()=>Alpine.store('player').actionPending)).toBe(false);
 });

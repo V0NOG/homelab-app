@@ -575,3 +575,12 @@ html.pm3-on .watch-mini-controls .watch-mini-playback { width: 44px; height: 44p
 .pmSeriesResults { margin-top: 14px; }
 .pmSeriesResults button { display: grid; justify-content: stretch; gap: 4px; text-align: left; white-space: normal; }
 .pmSeriesDanger, .pmSeriesError { color: var(--red, #e46e69) !important; }
+
+/* Shared by phone, tablet, desktop and the floating video controls. */
+.pmPControlSpin { display: inline-block; width: 18px; height: 18px; border: 2px solid #ffffff45; border-top-color: white; border-radius: 50%; animation: pmPControlTurn .8s linear infinite; }
+@keyframes pmPControlTurn { to { transform: rotate(360deg); } }
+.pmPlayer :is(.pmPIcon, .pmPSkip, .pmPBtn):active { transform: scale(.94); }
+.pmPlayer [aria-busy="true"] { background-color: #ffffff24; }
+.pmPActionStatus { position: absolute; z-index: 12; bottom: 165px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 16px; background: #20232bee; color: white; text-align: center; pointer-events: none; }
+.pmPMinimized .pmPActionStatus { display: none; }
+@media (prefers-reduced-motion: reduce) { .pmPControlSpin { animation: none; } .pmPlayer :is(.pmPIcon, .pmPSkip, .pmPBtn):active { transform: none; } }

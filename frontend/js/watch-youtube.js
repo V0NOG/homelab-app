@@ -2289,10 +2289,11 @@
           if (this.isConnected && !this.query && ['ended', 'stop'].includes(event)) this.renderBrowse();
         },
         resolve: async (position, fresh = false, avoid = '') => {
-          const height = external.quality ?? Number(localStorage.getItem('pimedia.youtube.playback-height') || 1080);
+          const together = !!Alpine.store('watchTogether')?.session;
+          const height = together ? Math.max(1080, external.quality || 1080) : external.quality ?? Number(localStorage.getItem('pimedia.youtube.playback-height') || 1080);
           let data;
           try {
-            data = await API.ytPlay(item.id, height, fresh, avoid);
+            data = await API.ytPlay(item.id, height, fresh, avoid, together);
           } catch (error) {
             try {
               const reason = error.data?.detail?.code;
@@ -2300,7 +2301,7 @@
                   || ![502, 503, 504].includes(error.status) || watch.watchCurrent !== current || player.closing) throw error;
               await new Promise(resolve => setTimeout(resolve, 500));
               if (watch.watchCurrent !== current || player.closing) throw error;
-              data = await API.ytPlay(item.id, height, true, avoid);
+              data = await API.ytPlay(item.id, height, true, avoid, together);
             } catch (failure) {
               if (failure.data?.detail?.code === 'YOUTUBE_RESTRICTED') {
                 if (player.external?.resolve === external.resolve) player.external.unavailable = true;

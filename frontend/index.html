@@ -65,8 +65,8 @@
   <link rel="stylesheet" href="/css/glass-pages.css?v=764" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=3" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=764" />
-  <link rel="stylesheet" href="/css/watch.css?v=736" />
-  <link rel="stylesheet" href="/css/watch-together.css?v=769" />
+  <link rel="stylesheet" href="/css/watch.css?v=770" />
+  <link rel="stylesheet" href="/css/watch-together.css?v=770" />
   <link rel="stylesheet" href="/css/streaming.css?v=764" />
   <link rel="stylesheet" href="/css/library.css?v=742" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
@@ -78,7 +78,7 @@
   <link rel="stylesheet" href="/css/music-lyrics.css?v=764" />
   <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '769';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '770';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -9422,7 +9422,7 @@
           <div class="watch-together-members">
             <template x-for="member in (w.session?.members || [])" :key="member.id"><div class="watch-together-member"><span x-text="member.name"></span><small x-text="!member.connected ? 'Reconnecting' : !member.ready ? 'Buffering' : member.isHost ? 'Host · ready' : 'Ready'"></small><button type="button" x-show="w.session?.isHost && !member.isHost && !member.ready" @click="w.remove(member)" :aria-label="'Continue without ' + member.name">Remove</button></div></template>
           </div>
-          <button type="button" @click="w.lowerQuality()">Use less data on this device · 480p</button>
+          <p>Keeping your video quality. We prepare more ahead when the connection struggles.</p>
           <button class="primary" type="button" @click="w.hide(); $store.player.expandVideo()">Back to video</button>
           <p x-show="w.session?.isHost">Ending your session disconnects everyone.</p>
           <button type="button" @click="w.leave()" x-text="w.session?.isHost ? 'End session' : 'Leave session'"></button>
@@ -9463,9 +9463,9 @@
             @click="if (!p.miniClosing && !p._miniDragClick) { p.miniControls=!p.miniControls; if (p.miniControls) $nextTick(() => $refs.miniPlayback.focus()) }"></button>
     <div class="watch-mini-controls" :inert="!p.miniControls">
       <button type="button" class="watch-mini-expand" aria-label="Expand video" @click="p.expandVideo()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5v3m11-3h3v3M5 16v3h3m11-3v3h-3"/></svg></button>
-      <button type="button" class="watch-mini-playback" x-ref="miniPlayback" :aria-label="p.paused ? 'Play' : 'Pause'" @click="p.toggle()">
-        <svg x-show="p.paused" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" style="fill:currentColor;stroke:none"/></svg>
-        <svg x-show="!p.paused" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12m6-12v12"/></svg>
+      <button type="button" class="watch-mini-playback" x-ref="miniPlayback" :aria-label="p.playbackPaused() ? 'Play' : 'Pause'" :aria-busy="p.controlBusy('playback') ? 'true' : 'false'" @click="p.toggle()">
+        <span class="pmPControlSpin" x-show="p.controlBusy('playback')" aria-hidden="true"></span><svg x-show="p.playbackPaused() && !p.controlBusy('playback')" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" style="fill:currentColor;stroke:none"/></svg>
+        <svg x-show="!p.playbackPaused() && !p.controlBusy('playback')" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12m6-12v12"/></svg>
       </button>
       <button type="button" class="watch-mini-close" aria-label="Close mini player" @click="p.closeMiniVideo()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8"/></svg></button>
     </div>
@@ -9477,6 +9477,7 @@
 
   <div class="pmPCaption" x-show="p.caption" :style="{ bottom: p.controls ? '128px' : '56px' }"><span x-text="p.caption"></span></div>
 
+  <div class="pmPActionStatus" role="status" aria-live="polite" x-show="p.actionText" x-cloak x-text="p.actionText"></div>
   <div class="pmPCenter">
     <template x-if="(p.loading || p.waiting) &amp;&amp; !(p.error || p.notice || p.closing)">
       <svg class="pmPSpin" viewBox="0 0 54 54" role="img" aria-label="Loading video">
@@ -9522,7 +9523,7 @@
   <section class="pmPUpNext" x-show="p.upNextVisible()" x-cloak>
     <img :src="p.next?.thumb || p.next?.backdrop || p.next?.poster" alt="">
     <div><small>Up next<span x-show="p.upNext > 0" x-text="' in ' + p.upNext"></span></small><b x-text="p.next?.code ? p.next.code + ' · ' + p.next.title : p.next?.title"></b>
-      <div class="pmPUpNextActs"><button type="button" class="pmPBtn primary" @click="p.playNext()"><svg viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg>Play now</button><button type="button" class="pmPBtn" @click="p.cancelUpNext()">Cancel</button></div></div>
+      <div class="pmPUpNextActs"><button type="button" class="pmPBtn primary" @click="p.playNext()" :disabled="p.controlBusy('next') || p.advancing" :aria-busy="p.controlBusy('next') ? 'true' : 'false'"><svg viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg>Play now</button><button type="button" class="pmPBtn" @click="p.cancelUpNext()">Cancel</button></div></div>
   </section>
 
   <section class="pmPEnded" x-show="p.ended && !p.upNextVisible()" x-cloak>
@@ -9539,13 +9540,13 @@
       <span class="pmPBubble" :class="{ 'has-thumbnail': p.hover?.thumb }" x-show="p.hover" :style="{ '--seek-position': (p.hover?.left || 0) + '%' }"><i class="pmPThumb" x-show="p.hover?.thumb" :style="p.thumbStyle()"></i><span x-text="p.hover?.time"></span></span>
     </div>
     <div class="pmPCtl">
-      <button type="button" class="pmPIcon" @click="p.toggle()" :aria-label="p.paused ? 'Play' : 'Pause'">
-        <svg x-show="p.paused" viewBox="0 0 24 24" class="fill"><path d="M7 5v14l11-7z"/></svg>
-        <svg x-show="!p.paused" viewBox="0 0 24 24" class="fill"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+      <button type="button" class="pmPIcon" @click="p.toggle()" :aria-label="p.playbackPaused() ? 'Play' : 'Pause'" :aria-busy="p.controlBusy('playback') ? 'true' : 'false'">
+        <span class="pmPControlSpin" x-show="p.controlBusy('playback')" aria-hidden="true"></span><svg x-show="p.playbackPaused() && !p.controlBusy('playback')" viewBox="0 0 24 24" class="fill"><path d="M7 5v14l11-7z"/></svg>
+        <svg x-show="!p.playbackPaused() && !p.controlBusy('playback')" viewBox="0 0 24 24" class="fill"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
       </button>
       <button type="button" class="pmPIcon" @click="p.seekBy(-10)" aria-label="Back 10 seconds"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"/><text x="12" y="15.5" text-anchor="middle">10</text></svg></button>
       <button type="button" class="pmPIcon" @click="p.seekBy(10)" aria-label="Forward 10 seconds"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/><text x="12" y="15.5" text-anchor="middle">10</text></svg></button>
-      <button type="button" class="pmPIcon" x-show="p.next" @click="p.playNext()" :aria-label="p.external ? 'Next video' : 'Next episode'"><svg viewBox="0 0 24 24" class="fill"><path d="M6 5v14l9-7zM16 5h2.5v14H16z"/></svg></button>
+      <button type="button" class="pmPIcon" x-show="p.next || p.controlBusy('next')" @click="p.playNext()" :disabled="p.controlBusy('next') || p.advancing" :aria-busy="p.controlBusy('next') ? 'true' : 'false'" :aria-label="p.external ? 'Next video' : 'Next episode'"><span class="pmPControlSpin" x-show="p.controlBusy('next')" aria-hidden="true"></span><svg x-show="!p.controlBusy('next')" viewBox="0 0 24 24" class="fill"><path d="M6 5v14l9-7zM16 5h2.5v14H16z"/></svg></button>
       <div class="pmPVol">
         <button type="button" class="pmPIcon" @click="p.toggleMute()" :aria-label="p.muted ? 'Unmute' : 'Mute'">
           <svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path x-show="!p.muted && p.volume > 0" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path x-show="p.muted || p.volume === 0" d="M17 9l5 6M22 9l-5 6"/></svg>
@@ -9576,10 +9577,10 @@
 
   <section class="pmPMenu settings" x-show="p.menu === 'settings'" x-cloak @click.outside="p.menu=''">
     <div class="col" x-show="p.external?.qualities?.length"><h6>Quality</h6>
-      <template x-for="height in (p.external?.qualities || [])" :key="height"><button type="button" :class="{ on: p.external?.height === height }" @click="p.setYoutubeQuality(height)"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span x-text="height + 'p'"></span></button></template>
+      <template x-for="height in (p.external?.qualities || []).filter(height => !$store.watchTogether.session || height >= 1080)" :key="height"><button type="button" :class="{ on: p.external?.height === height }" @click="p.setYoutubeQuality(height)"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span x-text="height + 'p'"></span></button></template>
     </div>
     <div class="col" x-show="!p.local && !p.external"><h6>Quality</h6>
-      <template x-for="q in p.QUALITIES" :key="q[0]"><button type="button" :class="{ on: p.quality === q[0] }" @click="p.setQuality(q[0])"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span x-text="q[1]"></span></button></template>
+      <template x-for="q in p.QUALITIES.filter(q => !$store.watchTogether.session || ['auto','1080p'].includes(q[0]))" :key="q[0]"><button type="button" :class="{ on: p.quality === q[0] }" @click="p.setQuality(q[0])"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span x-text="q[1]"></span></button></template>
     </div>
     <div class="col"><h6>Speed</h6>
       <template x-for="s in p.SPEEDS" :key="s"><button type="button" :class="{ on: p.speed === s }" @click="p.setSpeed(s)"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span x-text="s === 1 ? 'Normal' : s + '×'"></span></button></template>
@@ -9678,15 +9679,15 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script defer src="/js/api.js?v=769"></script>
+<script defer src="/js/api.js?v=770"></script>
 <script defer src="/js/music-lyrics.js?v=763"></script>
 <script defer src="/js/offline.js?v=736"></script>
 <script defer src="/js/app.js?v=767"></script>
 <script defer src="/js/nav-history.js?v=716"></script>
 <script defer src="/js/views/activity.js?v=764"></script>
 <script defer src="/js/views/torrents.js?v=737"></script>
-<script defer src="/js/views/watch.js?v=769"></script>
-<script defer src="/js/watch-together.js?v=769"></script>
+<script defer src="/js/views/watch.js?v=770"></script>
+<script defer src="/js/watch-together.js?v=770"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=711"></script>
 <script defer src="/js/views/podcasts.js?v=732"></script>
@@ -9707,7 +9708,7 @@
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
 <script defer src="/js/youtube-recommendations.js?v=13"></script>
 <script defer src="/js/youtube-profile.js?v=5"></script>
-<script defer src="/js/watch-youtube.js?v=736"></script>
+<script defer src="/js/watch-youtube.js?v=770"></script>
 <script defer src="/js/music-player-motion.js?v=763"></script>
 <script defer src="/js/phone/pm3.js?v=768"></script>
 <script defer src="/js/page-motion.js?v=716"></script>

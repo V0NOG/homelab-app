@@ -270,3 +270,29 @@ async def test_media_error_reports_upstream_status_without_signed_url():
             await playback._get(client, url, {}, stream=True)
     assert error.value.status_code == 502
     assert error.value.detail == "YouTube's media server returned HTTP 403."
+
+
+@pytest.mark.asyncio
+async def test_strict_hd_never_reuses_sd_cache_or_falls_back_after_hd_failure(monkeypatch):
+    from collections import OrderedDict
+    hd = {'height':1080, 'protocol':'https', 'vcodec':'avc1.640028', 'acodec':'mp4a.40.2', 'url':'https://media.googlevideo.com/hd'}
+    sd = {**hd, 'height':360, 'url':'https://media.googlevideo.com/sd'}
+    healthy = [False]
+    async def resolve(*args):
+        return {**sd, 'formats':[sd, hd]}
+    async def prepare(info, formats):
+        if formats[0]['height']==1080 and not healthy[0]:
+            raise HTTPException(502, 'HD unavailable')
+        return formats[0]['url'], False, {}, {}, {}
+    monkeypatch.setattr(playback, '_resolve', resolve)
+    monkeypatch.setattr(playback, '_prepare_source', prepare)
+    monkeypatch.setattr(playback, '_sources', OrderedDict())
+    monkeypatch.setattr(playback, '_source_tasks', {})
+    monkeypatch.setattr(playback, '_sessions', {})
+    assert (await playback.open_session('yt-dlp','aqz-KE-bpKQ','viewer'))['height']==360
+    with pytest.raises(HTTPException) as err:
+        await playback.open_session('yt-dlp','aqz-KE-bpKQ','viewer',strict=True)
+    assert err.value.status_code==502
+    healthy[0]=True
+    assert (await playback.open_session('yt-dlp','aqz-KE-bpKQ','viewer',strict=True))['height']==1080
+    assert (await playback.open_session('yt-dlp','aqz-KE-bpKQ','viewer'))['height']==360

@@ -35,6 +35,7 @@ class Room:
     transport_revision: int = 1
     generation: int = 1
     buffering: bool = False
+    buffer_target: int = 20
     changed: float = field(default_factory=time.monotonic)
     touched: float = field(default_factory=time.monotonic)
     event: asyncio.Event = field(default_factory=asyncio.Event)
@@ -52,7 +53,7 @@ def identity(claims: dict) -> str:
 
 def _member(claims: dict) -> dict:
     return {"id": secrets.token_hex(8), "name": str(claims.get("name") or claims.get("sub") or "Viewer")[:80],
-            "seen": time.monotonic(), "reported": 0, "ready": False, "generation": 0, "rtt": 0}
+            "seen": time.monotonic(), "reported": 0, "ready": False, "generation": 0, "rtt": 0, "buffer_ahead": 0, "buffer_limit": 60}
 
 
 def _prune() -> None:
@@ -84,8 +85,10 @@ def _position(room: Room) -> float:
                             if room.playing and not room.buffering else 0)
 
 
-def _hold(room: Room) -> None:
+def _hold(room: Room, *, rebuffer: bool = False) -> None:
     """Freeze the destination once; never make a stalled viewer chase it."""
+    if rebuffer:
+        room.buffer_target = min(60, room.buffer_target + 20)
     room.position = _position(room)
     room.changed = time.monotonic()
     room.buffering = True
@@ -124,11 +127,11 @@ def _state(room: Room, claims: dict) -> dict:
             "transportRevision": room.transport_revision, "syncGeneration": room.generation,
             "serverTime": now, "clockAt": room.changed, "clockPosition": room.position,
             "position": _position(room), "playing": room.playing and not room.buffering, "rate": room.rate,
-            "intentPlaying": room.playing,
+            "intentPlaying": room.playing, "bufferTarget": room.buffer_target,
             "phase": "paused" if not room.playing else "buffering" if room.buffering else "scheduled" if now < room.changed else "playing",
             "isHost": identity(claims) == room.host,
             "members": [{"id": m["id"], "name": m["name"], "isHost": uid == room.host,
-                         "ready": m["ready"], "connected": now - m["reported"] < 12}
+                         "ready": m["ready"], "bufferAhead": round(m["buffer_ahead"], 1), "bufferTarget": min(room.buffer_target, m["buffer_limit"]), "connected": now - m["reported"] < 12}
                         for uid, m in room.members.items()]}
 
 
@@ -226,15 +229,18 @@ def playback(sid: str, claims: dict, *, revision: int, position: float, playing:
 
 
 def report(sid: str, claims: dict, *, generation: int, ready: bool, position: float,
-           buffer_ahead: float, duration: float, rtt: float) -> dict:
+           buffer_ahead: float, duration: float, rtt: float, buffer_limit: float = 60) -> dict:
     room = _room(sid, claims)
     member = room.members[identity(claims)]
     now = time.monotonic()
     if generation != room.generation:
         return _state(room, claims)
     member["reported"] = member["seen"] = room.touched = now
+    member["buffer_ahead"] = buffer_ahead
+    member["buffer_limit"] = min(60, max(1, buffer_limit))
     member["rtt"] = min(10, max(0, rtt / 1000))
-    ahead_needed = min(5, max(0, duration - position - .1)) if duration else 5
+    target_buffer = min(room.buffer_target, member["buffer_limit"])
+    ahead_needed = min(target_buffer, max(0, duration - position - .1)) if duration else target_buffer
     # While running only starvation is a hold signal. While preparing, insist
     # on a useful buffer at the fixed room position, not a stale buffered range.
     is_ready = ready and (not room.buffering or
@@ -242,7 +248,7 @@ def report(sid: str, claims: dict, *, generation: int, ready: bool, position: fl
     previous = member["ready"]
     member["ready"], member["generation"] = is_ready, generation
     if room.playing and not room.buffering and not is_ready:
-        _hold(room)
+        _hold(room, rebuffer=now >= room.changed)
         _changed(room)
     elif previous != is_ready:
         _changed(room)
@@ -257,6 +263,7 @@ async def select(sid: str, claims: dict, media: dict, revision: int, transport_r
     if (transport_revision is not None and transport_revision != room.transport_revision) or (transport_revision is None and room.revision != revision):
         raise HTTPException(409, "The session changed; try selecting the video again")
     room.media, room.position, room.playing, room.rate = media, 0, True, 1
+    room.buffer_target = 20
     room.changed = time.monotonic()
     room.transport_revision += 1
     _hold(room)

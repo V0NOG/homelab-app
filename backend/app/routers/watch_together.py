@@ -29,6 +29,7 @@ class Playback(BaseModel):
 
 
 class Readiness(BaseModel):
+    buffer_limit: float = Field(default=60, ge=1, le=60, allow_inf_nan=False)
     generation: StrictInt
     ready: StrictBool
     position: float = Field(ge=0, le=604800, allow_inf_nan=False)

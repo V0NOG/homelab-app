@@ -91,6 +91,9 @@
       buffered: 0,
       paused: true,
       waiting: false,
+      actionName: '',
+      actionText: '',
+      actionPending: false,
       volume: Number(prefs.volume ?? 1),
       muted: !!prefs.muted,
       audio: [],
@@ -456,6 +459,7 @@
         this._bindKeys();
         this.poke();
         try {
+          if (together?.session && ['480p','720p'].includes(this.quality)) this.quality = 'auto';
           const body = { quality: this.quality };
           if (opts.audio_index != null) body.audio_index = opts.audio_index;
           if (opts.start != null) body.start_seconds = opts.start;
@@ -597,6 +601,18 @@
         this._local = null;
       },
 
+      configureTogetherBuffer(enabled) {
+        const hls = this._hls;
+        if (!hls) return;
+        const fields = ['maxBufferLength', 'maxMaxBufferLength', 'maxBufferSize', 'backBufferLength'];
+        if (enabled) {
+          hls._atriumBufferDefaults ||= Object.fromEntries(fields.map(k => [k, hls.config[k]]));
+          Object.assign(hls.config, {maxBufferLength:90, maxMaxBufferLength:120, maxBufferSize:64*1024*1024, backBufferLength:15});
+        } else if (hls._atriumBufferDefaults) {
+          Object.assign(hls.config, hls._atriumBufferDefaults); delete hls._atriumBufferDefaults;
+        }
+      },
+
       async _attach(url, kind, start) {
         const v = this.video();
         if (!v) throw new Error('Player is not ready');
@@ -606,9 +622,9 @@
         v.muted = this.muted;
         v.playbackRate = this.speed;
         const nativeHls = v.canPlayType('application/vnd.apple.mpegurl');
-        // Prefer the MSE path for YouTube's separate HLS renditions where
-        // supported. Safari can still use its native HLS stack.
-        const preferMse = kind !== 'file' && this.external && !!window.MediaSource && !(appleMobile && nativeHls && !this._youtubeRecovered);
+        // Use controllable buffering for HLS where MSE is available.
+        // Mobile Safari keeps its native HLS stack.
+        const preferMse = kind !== 'file' && !!window.MediaSource && !(appleMobile && nativeHls && !this._youtubeRecovered);
         let Hls = preferMse ? await loadHls().catch(() => null) : null;
         if (attachment !== this._attachSerial) return;
         if (this._youtubeRecovered) this._youtubeRecovering = false;
@@ -622,6 +638,7 @@
           if (!Hls?.isSupported()) throw new Error('This browser cannot play streamed video.');
           const hls = new Hls({ startPosition: start > 1 ? start : -1, enableWorker: false, maxBufferLength: 40, backBufferLength: 60 });
           this._hls = hls;
+          this.configureTogetherBuffer(!!Alpine.store('watchTogether')?.session);
           hls.on(Hls.Events.ERROR, (_e, d) => {
             if (!d.fatal || attachment !== this._attachSerial) return;
             if (this.item?.type === 'youtube' && this.external) { this.recoverYoutube(); return; }
@@ -859,6 +876,7 @@
       },
 
       async setQuality(q) {
+        if (Alpine.store('watchTogether')?.session && ['480p','720p'].includes(q)) return;
         this.quality = q;
         const p = readPrefs(); p.quality = q; writePrefs(p);
         const pos = this.video()?.currentTime || this.current;
@@ -867,6 +885,7 @@
       },
 
       async setYoutubeQuality(height) {
+        if (Alpine.store('watchTogether')?.session) height = Math.max(1080, height);
         const external = this.external;
         this.menu = '';
         if (!external || this.loading || external.height === height) return;
@@ -883,13 +902,54 @@
       setSubSize(s) { this.subSize = s; const p = readPrefs(); p.subSize = s; writePrefs(p); },
       nudgeSubDelay(d) { this.subDelay = Math.round((this.subDelay + d) * 10) / 10; this._tickCaption(); },
 
+      beginAction(name, text) {
+        clearTimeout(this._actionTimer);
+        this._actionSerial = (this._actionSerial || 0) + 1;
+        this._actionOrigin = this.item?.id;
+        this.actionName = name; this.actionText = text; this.actionPending = true;
+        this.poke();
+        this._actionTimer = setTimeout(() => {
+          this.actionText = 'Still preparing the video…';
+        }, 60000);
+      },
+      finishAction(text = '') {
+        this._actionSerial = (this._actionSerial || 0) + 1;
+        clearTimeout(this._actionTimer);
+        this.actionPending = false; this.actionText = text;
+        this._actionTimer = setTimeout(() => { this.actionName = ''; this.actionText = ''; }, 1200);
+      },
+      controlBusy(name) { return this.actionPending && this.actionName === name; },
+      playbackPaused() {
+        if (this.controlBusy('playback')) return !this._actionPlaying;
+        const room = Alpine.store('watchTogether')?.session;
+        return room ? !room.intentPlaying : this.paused;
+      },
+      settleAction() {
+        if (!this.actionPending) return;
+        if (this.actionName !== 'next' && this.item?.id !== this._actionOrigin) { this.finishAction('Video changed'); return; }
+        const w = Alpine.store('watchTogether'), v = this.video();
+        if (!v || v.seeking || this.loading || this.error || w?._sending || w?._pending) return;
+        const held = w?.session && (w.session.phase === 'buffering' || w.session.playing && w.serverNow() < w.session.clockAt);
+        if (this.actionName === 'playback') {
+          if (!this._actionPlaying && (w?.session ? !w.session.intentPlaying : v.paused)) this.finishAction('Paused');
+          else if (this._actionPlaying && !held && !v.paused && v.playbackRate > 0 && v.readyState >= 3) this.finishAction('Playing');
+        } else if (this.actionName === 'skip' && !held && Math.abs(v.currentTime - this._actionTarget) < 1) {
+          this.clearSkip(); this.finishAction('Skipped');
+        } else if (this.actionName === 'next' && !held && this.item?.id === this._actionMedia && v.readyState >= 3) {
+          this.finishAction('Next video ready');
+        }
+      },
       toggle() {
         const together = Alpine.store('watchTogether');
-        if (together?.session) { together.command({playing:!together.session.intentPlaying, ...(this.ended ? {position:0} : {})}); return; }
+        const playing = this.playbackPaused();
+        this._actionPlaying = playing;
+        this.beginAction('playback', playing ? 'Starting playback…' : 'Pausing…');
+        if (together?.session) { together.command({playing, ...(this.ended ? {position:0} : {})}); return; }
         const v = this.activeMedia(); if (!v) return;
         if (this.ended) { this.ended = false; v.currentTime = 0; }
-        if (v.paused) v.play().catch(() => {});
-        else { this.paused = true; v.pause(); }
+        const action = this._actionSerial;
+        if (playing) v.play().then(() => { if (action === this._actionSerial) this.settleAction(); }).catch(() => { if (action === this._actionSerial) this.finishAction('Tap again to play'); });
+        else { this.paused = true; v.pause(); this.finishAction('Paused'); }
         this.poke();
       },
       seekBy(d) {
@@ -1031,10 +1091,12 @@
         if (!video || this.skipPending) return;
         const segment = this.activeSegment(video.currentTime);
         if (!segment) return;
+        this._actionTarget = segment.end;
+        this.beginAction('skip', this.skipLabel().replace(/^Skip/, 'Skipping') + '…');
         this.skipPending = true;
-        this._skipTimer = setTimeout(() => this.clearSkip(), 12000);
+        this._skipTimer = setTimeout(() => this.clearSkip(), 60000);
         try { this.seekTo(segment.end); }
-        catch { this.clearSkip(); }
+        catch { this.clearSkip(); this.finishAction('Could not skip'); }
       },
       clearSkip() {
         clearTimeout(this._skipTimer);
@@ -1043,7 +1105,8 @@
       onSeeked() {
         this.resetPlaybackClock();
         this.onTime();
-        this.clearSkip();
+        if (!Alpine.store('watchTogether')?.session) this.clearSkip();
+        this.settleAction();
       },
       setVolume(v) {
         this.volume = Math.max(0, Math.min(1, Number(v)));
@@ -1160,8 +1223,10 @@
       canPip() { return !!document.pictureInPictureEnabled; },
 
       async playNext() {
-        if (!this.next || this.advancing || this.closing) return;
+        if (!this.next || this.advancing || this.controlBusy('next') || this.closing) return;
         const next = this.next;
+        this._actionMedia = next.id;
+        this.beginAction('next', this.external ? 'Loading next video…' : 'Loading next episode…');
         this.advancing = true;
         this.cancelUpNext();
         try {
@@ -1172,6 +1237,8 @@
           });
         } finally {
           this.advancing = false;
+          if (this.error) this.finishAction('Could not load the next video');
+          else this.settleAction();
         }
       },
       cancelUpNext() { this.upNextDismissed = true; this.upNext = 0; clearInterval(this._upNextTimer); this._upNextTimer = null; },
@@ -1226,7 +1293,7 @@
         if (v.buffered.length) this.buffered = v.buffered.end(v.buffered.length - 1);
         this._tickCaption();
         // Keep the lock screen scrubber honest after seeks and stalls.
-        if (!v.paused && Date.now() - (this._msPosAt || 0) > 5000) { this._msPosAt = Date.now(); this._setSessionState('playing'); }
+        if (!v.paused && v.playbackRate > 0 && Date.now() - (this._msPosAt || 0) > 5000) { this._msPosAt = Date.now(); this._setSessionState('playing'); }
         if (this.upNextVisible() && !this._upNextTimer && !this.ended) this._startUpNext();
       },
       onPlay() {
@@ -1368,6 +1435,7 @@
         this.clearYoutubeStall();
         this.waiting = false;
         this.loading = false;
+        this.settleAction();
       },
       onEnded() {
         this.clearSkip();
@@ -1382,6 +1450,7 @@
         if (!v?.error) return;
         if (this.item?.type === 'youtube' && this.external) { this.recoverYoutube(); return; }
         this.loading = false;
+        if (this.actionPending) this.finishAction('Could not play the video');
         const notice = this.local && this._localFailed ? this._localFailed(v.error.code) : null;
         if (notice) {
           this._saveLocalPosition();
@@ -1399,7 +1468,8 @@
         clearInterval(this._upNextTimer);
         this._upNextTimer = setInterval(() => {
           if (this.upNextDismissed || !this.open) { clearInterval(this._upNextTimer); this._upNextTimer = null; return; }
-          if (this.paused && !this.ended) return;
+          const together = Alpine.store('watchTogether');
+          if (!this.ended && (this.paused || this.video()?.playbackRate === 0 || together?.session && (!together.session.playing || together.serverNow() < together.session.clockAt))) return;
           this.upNext -= 1;
           if (this.upNext <= 0) { clearInterval(this._upNextTimer); this._upNextTimer = null; this.playNext(); }
         }, 1000);
@@ -1421,7 +1491,7 @@
         }
         return API.watchProgress({
           token: this.token, event, position: this.video()?.currentTime || this.current,
-          paused: this.paused, subtitle_index: this.subIndex >= 0 ? this.subIndex : null,
+          paused: this.paused || this.video()?.playbackRate === 0, subtitle_index: this.subIndex >= 0 ? this.subIndex : null,
         }).catch(() => {});
       },
 
@@ -1450,6 +1520,7 @@
       async close() {
         if (this.closing || !this.open) return;
         if (Alpine.store('watchTogether')?.session && !await Alpine.store('watchTogether').leave()) return;
+        this.finishAction();
         this.closing = true;
         const onClose = this.external?.onClose;
         this.controls = true;

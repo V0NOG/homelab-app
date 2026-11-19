@@ -11,7 +11,7 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, FileResponse
 
 from app.routers import watch_together as router
 from app.services import watch_together as rooms
@@ -51,7 +51,20 @@ async def network(user: str, req: Request):
 
 @app.get("/media.mp4")
 async def media(req: Request, user: str):
-    path = Path(os.environ["ATRIUM_TEST_MEDIA"])
+    return await stream_file(Path(os.environ["ATRIUM_TEST_MEDIA"]), req, user)
+
+
+@app.get("/hls/{user}/{name}")
+async def hls(req: Request, user: str, name: str):
+    if not re.fullmatch(r"index\.m3u8|segment\d+\.ts", name):
+        raise HTTPException(404)
+    path = Path(os.environ["ATRIUM_TEST_HLS"]) / name
+    if name.endswith(".m3u8"):
+        return FileResponse(path, media_type="application/vnd.apple.mpegurl")
+    return await stream_file(path, req, user)
+
+
+async def stream_file(path: Path, req: Request, user: str):
     size = path.stat().st_size
     match = re.fullmatch(r"bytes=(\d+)-(\d*)", req.headers.get("range", ""))
     start, end = (int(match[1]), int(match[2]) if match[2] else size - 1) if match else (0, size - 1)
@@ -75,7 +88,7 @@ async def media(req: Request, user: str):
     headers = {"Accept-Ranges": "bytes", "Content-Length": str(end - start + 1)}
     if match:
         headers["Content-Range"] = f"bytes {start}-{end}/{size}"
-    return StreamingResponse(chunks(), status_code=206 if match else 200, headers=headers, media_type="video/webm" if path.suffix == ".webm" else "video/mp4")
+    return StreamingResponse(chunks(), status_code=206 if match else 200, headers=headers, media_type={".webm":"video/webm", ".ts":"video/mp2t"}.get(path.suffix, "video/mp4"))
 
 
 if __name__ == "__main__":

@@ -499,10 +499,10 @@ async def youtube_save_offline(req: Request, video_id: str, height: int = 1080):
 
 
 @router.post("/playback/{video_id}")
-async def youtube_play(req: Request, video_id: str, height: int = 1080, fresh: bool = False,
+async def youtube_play(req: Request, video_id: str, height: int = 1080, fresh: bool = False, strict: bool = False,
                        avoid: str = Query("", pattern=r"^(?:[a-f0-9]{24})?$")):
     owner = account.user_key(require_auth(req))
-    data = await playback.open_session(_ytdlp(), video_id, owner, height, fresh=fresh, avoid=avoid)
+    data = await playback.open_session(_ytdlp(), video_id, owner, height, fresh=fresh, avoid=avoid, strict=strict)
     return JSONResponse(data, headers={"Cache-Control": "no-store"})
 
 

@@ -35,17 +35,22 @@ and choose Rejoin after refreshing the app.
 
 If any viewer runs short of video, the room freezes its shared position. Each
 player pauses and aligns once to that fixed point, keeping its existing stream
-open to refill. Everyone must report roughly five seconds buffered (or the
-remaining video near its end) before the server schedules a common restart.
+open to refill. The room starts with a 20-second buffer target, increasing to
+40 and then 60 seconds after starvation, before scheduling a common restart.
+Near the end, only the remaining video is required. Native file players can
+suspend preloading at a browser-owned limit; after three stable seconds in
+can-play-through state with fetching suspended, that measured ceiling is used
+(minimum one second). This prevents waiting forever for an unreachable target.
+The session sheet shows each viewer’s actual buffer and effective target.
 The lead time accounts for the slowest recently measured round trip. Small drift
 is corrected with up to 3% playback-speed adjustment, without repeated seeks.
 Safari keeps a stable selected speed because its native clock behaved poorly
 with rate adjustments in the interrupted-stream test; drift over 750 ms starts
 a shared alignment. Other browsers use a 2.5-second threshold.
 
-Safari can stop exposing buffer growth while paused. During preparation its
-native decoder is kept active at zero playback speed: the picture stays still,
-audio does not advance, and the same five-second readiness target applies.
+Native file players can stop exposing buffer growth while paused. During preparation the
+decoder is kept active at zero playback speed: the picture stays still,
+audio does not advance, and the room’s buffer target applies.
 The selected playback speed is restored for the coordinated restart. A browser
 that blocks this preparation shows the existing tap-to-enable button.
 See [Apple's media guidance](https://developer.apple.com/documentation/webkit/delivering-video-content-for-safari)
@@ -57,8 +62,9 @@ playback commands have a separate revision from readiness/membership changes;
 a late readiness message cannot undo a newer pause or seek. Loading and automatic
 seek events are not treated as user commands.
 
-The session sheet shows who is buffering or reconnecting and offers **Use less
-data on this device · 480p** through the existing quality selector. The host can
+The session sheet shows who is buffering or reconnecting and shows how much video has loaded ahead. HLS.js aims to reserve 90 seconds ahead
+(with a 120-second maximum and a 15-second back buffer); previous settings are
+restored on leaving. These buffers live on viewing devices, not on the Pi. The host can
 remove a waiting viewer; closing/leaving still works during an outage. A missing
 readiness heartbeat pauses the room after about 12 seconds, plus polling and
 network delay. It does not silently remove someone who lost Wi-Fi.
@@ -128,3 +134,39 @@ simulate every home Wi-Fi, HLS, codec or mobile background behavior.
 Set `ATRIUM_TEST_GUEST_BROWSER=webkit` with the default Chromium runner to test
 a mixed desktop/Safari pair. The streamed test also checks rendered video frames
 after recovery and stationary device positions throughout the pause.
+
+## HD quality and player controls
+
+Watch Together does not automatically lower quality on poor Wi-Fi. YouTube
+requests 1080p or the viewer’s higher selection and uses a separate strict
+source cache: a failed HD source cannot silently fall back to a cached SD one.
+Unavailable HD is reported clearly; lower-resolution source material cannot be
+made genuinely 1080p. Library playback preserves original quality (including
+direct play) instead of forcing extra Pi encoding work. Existing lower-quality
+preferences are lifted to original quality when joining; low-resolution choices
+are hidden during the room. Normal solo playback keeps its existing choices.
+
+Keeping resolution is not a guarantee of uninterrupted playback: if sustained
+throughput is below the video bitrate, viewers must wait for more data. A larger
+buffer absorbs temporary outages but cannot create bandwidth. No new background
+transcoder or full-video RAM cache is introduced.
+
+The Watch Together button sits at the right of the header on tablet/desktop.
+Opening its dialog reparents it inside the fullscreen player without exiting
+fullscreen; closing restores its original location. Phone layout is preserved.
+Play/pause, Skip Intro and Next Episode show immediate loading states plus
+completion/error feedback in shared and solo playback. Preparation at zero speed
+never advances the automatic next-episode countdown.
+
+For the HD dropout check, generate 150 seconds of 1920×1080 video at 4 Mbit/s
+(with `ffmpeg -f lavfi -i 'testsrc2=size=1920x1080:rate=24' -t 150 -c:v libx264
+-preset ultrafast -b:v 4000k -minrate 4000k -maxrate 4000k -bufsize 8000k
+-x264-params nal-hrd=cbr -g 48 -an -movflags +faststart /tmp/watch-hd.mp4`).
+Set `ATRIUM_TEST_HD=1`, `ATRIUM_TEST_MEDIA=/tmp/watch-hd.mp4` and optionally
+`ATRIUM_TEST_GUEST_BROWSER=webkit`. The test limits the slower media connection
+to 5.2 Mbit/s, absorbs an eight-second total interruption, then exercises a
+longer outage, shared hold and recovery. It verifies actual decoded 1080p
+before and after recovery. To exercise HLS.js, remux the same file to a VOD
+`index.m3u8` with `segment%03d.ts` files and set `ATRIUM_TEST_HLS` to that folder.
+Add `ATRIUM_TEST_MOBILE_GUEST=1` with the WebKit guest to exercise native
+iPhone-style HLS and the mobile fullscreen layout.

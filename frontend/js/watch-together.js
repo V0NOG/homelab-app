@@ -26,11 +26,16 @@ document.addEventListener('alpine:init', () => {
       A.store('app')?.toast?.(message, 'info');
     },
     async show() {
-      if (player()?.fullscreen) await player().exitFullscreen();
       this.open = true; this.error = '';
       await A.nextTick();
       if (!this.open) return;
-      document.getElementById('watchTogetherDialog')?.showModal();
+      const dialog = document.getElementById('watchTogetherDialog');
+      if (dialog) {
+        this._dialogHome ||= dialog.parentNode;
+        const target = player()?.fullscreen ? player().root() : this._dialogHome;
+        if (target && dialog.parentNode !== target) A.mutateDom(() => target.appendChild(dialog));
+        dialog.showModal();
+      }
       if (!this.session) this.refreshRooms();
       clearInterval(this._roomTimer);
       this._roomTimer = setInterval(() => { if (!this.session) this.refreshRooms(); }, 5000);
@@ -38,7 +43,10 @@ document.addEventListener('alpine:init', () => {
     hide() {
       this.open = false;
       clearInterval(this._roomTimer); this._roomTimer = null;
-      document.getElementById('watchTogetherDialog')?.close();
+      const dialog = document.getElementById('watchTogetherDialog');
+      dialog?.close();
+      if (dialog && this._dialogHome && dialog.parentNode !== this._dialogHome)
+        A.mutateDom(() => this._dialogHome.appendChild(dialog));
     },
     async refreshRooms() {
       if (this.loadingRooms) return;
@@ -64,7 +72,7 @@ document.addEventListener('alpine:init', () => {
       if (this.needsTap) return 'Tap to enable playback on this device';
       if (this._clockOffset == null) return 'Measuring connection timing…';
       if (this.session.phase === 'buffering') {
-        const names = this.session.members.filter(m => !m.ready).map(m => m.name);
+        const names = this.session.members.filter(m => !m.ready).map(m => `${m.name} (${Math.floor(m.bufferAhead || 0)}/${m.bufferTarget || this.session.bufferTarget || 20}s)`);
         return names.length ? 'Buffering together · waiting for ' + names.join(', ') : 'Preparing to resume together…';
       }
       if (this.session.playing && this.serverNow() < this.session.clockAt) return 'Ready · starting together…';
@@ -93,6 +101,22 @@ document.addEventListener('alpine:init', () => {
           return v.buffered.end(i) - position;
       return 0;
     },
+    bufferTarget(v = player()?.video()) {
+      const s = this.session;
+      if (!s) return 20;
+      const ahead = this.bufferAhead(v), end = (v?.currentTime || 0) + ahead, now = performance.now();
+      const probeKey = `${key(s.media)}:${s.syncGeneration}`;
+      if (this._bufferProbe?.key !== probeKey || Math.abs(this._bufferProbe.end - end) > .1) {
+        this._bufferProbe = {key:probeKey,end,at:now}; this._nativeBufferLimit = 60;
+      }
+      // Native file players have browser-owned preload ceilings. If fetching
+      // has actually suspended at a stable, usable buffer, don't wait forever
+      // for a target the decoder cannot reach. HLS.js has its own larger buffer.
+      if (!player()?._hls && v?.networkState === 1 && v.readyState === 4 && !v.seeking &&
+          ahead >= 1 && now - this._bufferProbe.at >= 3000)
+        this._nativeBufferLimit = Math.min(60, Math.floor(ahead));
+      return Math.min(s.bufferTarget || 20, this._nativeBufferLimit || 60);
+    },
     pauseLocal(v) {
       if (v && !v.paused) { this._expectedPause = true; v.pause(); }
     },
@@ -111,7 +135,7 @@ document.addEventListener('alpine:init', () => {
       }).finally(() => { if (epoch === this._epoch) this._playAttempt = false; });
     },
     command(change) {
-      if (!this.session || !this.connected) return;
+      if (!this.session || !this.connected) { player()?.finishAction?.('Reconnecting…'); return; }
       const v = player()?.video();
       this._pending = { position: v?.currentTime || 0,
         playing: this.session.intentPlaying ?? this.session.playing, rate: this.session.rate, ...change };
@@ -126,7 +150,7 @@ document.addEventListener('alpine:init', () => {
       const preparing = s.phase === 'buffering' || (s.playing && this.serverNow() < s.clockAt);
       const ahead = this.bufferAhead(v), duration = Number.isFinite(v?.duration) ? v.duration : 0;
       const remaining = duration ? Math.max(0, duration - (v?.currentTime || 0) - .05) : Infinity;
-      const enough = ahead >= Math.min(preparing ? 5 : .3, remaining);
+      const enough = ahead >= Math.min(preparing ? this.bufferTarget(v) : .3, remaining);
       const ready = !!(v && key(this.currentMedia()) === key(s.media) && this._clockOffset != null &&
         v.readyState >= 3 && !v.seeking && !this._opening && !p._togetherReload && !p.error && !this.needsTap &&
         enough && Math.abs(v.currentTime - this.position()) < (preparing ? .7 : driftLimit));
@@ -136,17 +160,11 @@ document.addEventListener('alpine:init', () => {
       try {
         const {session} = await API.watchTogetherReadiness(s.id, {
           generation: s.syncGeneration, ready, position: v?.currentTime || 0, buffer_ahead: ahead,
-          duration, rtt: Math.min(30000, this._rtt || 0),
+          duration, buffer_limit: this._nativeBufferLimit || 60, rtt: Math.min(30000, this._rtt || 0),
         });
         if (epoch === this._epoch && !this._sending && !this._pending) this.accept(session);
       } catch { if (epoch === this._epoch) { this._lastReadiness = ''; this.connected = false; this.pauseLocal(v); } }
       finally { if (epoch === this._epoch) this._reporting = false; }
-    },
-    async lowerQuality() {
-      const p = player();
-      if (!p || p.loading) return;
-      this.feedback('Switching this device to 480p to reduce buffering');
-      if (p.external) await p.setYoutubeQuality(480); else await p.setQuality('480p');
     },
     async remove(member) {
       if (!this.session?.isHost) return;
@@ -196,9 +214,12 @@ document.addEventListener('alpine:init', () => {
       finally { this.busy = false; }
     },
     begin(s) {
-      this._epoch++; this._account = account(); this.accept(s);
+      this._epoch++; this._account = account(); this.accept(s); player()?.configureTogetherBuffer?.(true);
       clearInterval(this._timer);
       this._timer = setInterval(() => { this.sync(); this.report(); }, 250);
+      const p = player();
+      if (p?.external && p.external.height < 1080) p.setYoutubeQuality(1080);
+      else if (p && ['480p','720p'].includes(p.quality)) p.setQuality('auto');
       this.calibrate();
       this._clockTimer = setInterval(() => this.calibrate(), 10000);
       this.poll(this._epoch);
@@ -239,7 +260,7 @@ document.addEventListener('alpine:init', () => {
           if (s.media.kind === 'youtube' && !opts.external) {
             const external = {
               resolve: async (position, fresh, avoid) => {
-                const data = await API.ytPlay(s.media.id, external.quality || 1080, fresh, avoid);
+                const data = await API.ytPlay(s.media.id, Math.max(1080, external.quality || 1080), fresh, avoid, true);
                 return { ...data, item: { id: s.media.id, type: 'youtube', title: data.title || s.media.title },
                   start_seconds: position, release: () => API.ytStop(data.token).catch(() => {}) };
               },
@@ -265,10 +286,10 @@ document.addEventListener('alpine:init', () => {
           this._startTimer = setTimeout(() => { this._startTimer = null; this.sync(); },
             Math.max(5, (s.clockAt - this.serverNow()) * 1000));
         } else if (!s.playing) { clearTimeout(this._startTimer); this._startTimer = null; }
-        // A paused native Safari decoder may stop exposing buffer growth.
+        // A paused native decoder may stop exposing buffer growth.
         // Zero speed keeps loading active with a stationary, silent picture.
-        const primeNative = !smoothRate && !p._hls && s.intentPlaying && s.phase === 'buffering' &&
-          !v.seeking && this.bufferAhead(v) < Math.min(5, Math.max(0, v.duration - v.currentTime - .05));
+        const primeNative = !p._hls && s.intentPlaying && s.phase === 'buffering' &&
+          !v.seeking && this.bufferAhead(v) < Math.min(this.bufferTarget(v), Math.max(0, v.duration - v.currentTime - .05));
         if (primeNative) { this.rateLocal(v, 0); this.playLocal(v); }
         else { this.pauseLocal(v); this.rateLocal(v, nominal); }
         // One seek to a stationary, shared destination per buffering cycle.
@@ -277,6 +298,7 @@ document.addEventListener('alpine:init', () => {
           this._alignedGeneration = s.syncGeneration;
           if (Math.abs(v.currentTime - target) > .01) { this._remoteSeek = true; p.ended = false; v.currentTime = target; }
         }
+        p.settleAction?.();
         return;
       }
       const remaining = Number.isFinite(v.duration) ? Math.max(0, v.duration - v.currentTime - .05) : Infinity;
@@ -286,7 +308,7 @@ document.addEventListener('alpine:init', () => {
       // Small corrections preserve the loaded buffer, and preserve pitch.
       const correction = !smoothRate || Math.abs(drift) < .08 ? 0 : Math.max(-.03, Math.min(.03, drift * .1));
       this.rateLocal(v, nominal * (1 + correction));
-      this.playLocal(v);
+      this.playLocal(v); p.settleAction?.();
     },
     resume() {
       this.needsTap = false;
@@ -320,6 +342,7 @@ document.addEventListener('alpine:init', () => {
       } catch (e) {
         if (epoch !== this._epoch) return;
         this.error = e.status === 409 ? '' : e.message;
+        player()?.finishAction?.(e.status === 409 ? 'Playback changed on another device' : e.message);
         try { const { session } = await API.watchTogetherState(id); if (epoch === this._epoch) this.accept(session); } catch {}
       } finally {
         if (epoch === this._epoch) { this._sending = false; if (this._pending) this.send(); else this.sync(); }
@@ -333,17 +356,19 @@ document.addEventListener('alpine:init', () => {
       try {
         const { session } = await API.watchTogetherSelect(this.session.id, { media, revision: this.session.revision, transport_revision: this.session.transportRevision });
         if (epoch === this._epoch) { this._selecting = false; this.accept(session); await this.sync(); }
-      } catch (e) { if (epoch === this._epoch) { this.error = e.message; this.feedback(e.message); } }
+      } catch (e) { if (epoch === this._epoch) { this.error = e.message; this.feedback(e.message); player()?.finishAction?.(e.message); } }
       finally { this.busy = false; this._selecting = false; }
     },
     reset() {
       this._epoch++; clearInterval(this._timer); clearTimeout(this._commandTimer); clearInterval(this._clockTimer); clearTimeout(this._startTimer); this._startTimer = null;
       this._clockOffset = null; this._clockSamples = []; this._calibrating = false;
       this._reporting = false; this._lastReadiness = ''; this._alignedGeneration = null;
+      this._bufferProbe = null; this._nativeBufferLimit = 60;
       this._expectedPause = this._expectedPlay = this._remoteSeek = this._playAttempt = false;
       const video = player()?.video(); if (video) video.playbackRate = player().speed || 1;
       clearTimeout(this._noticeTimer); this.notice = ''; this.error = ''; this._account = '';
       this._timer = this._commandTimer = null;
+      player()?.configureTogetherBuffer?.(false);
       this.session = null; this._pending = null; this._sending = false; this.needsTap = false;
       this._failedMedia = '';
       this._selecting = false; this._playOptions = null;

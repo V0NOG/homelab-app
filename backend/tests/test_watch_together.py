@@ -40,7 +40,7 @@ def test_discover_join_everyone_controls_clock_and_leave(monkeypatch):
         assert s['phase'] == 'buffering'
         for viewer in (HOST, GUEST):
             s = rooms.report(sid, viewer, generation=s['syncGeneration'], ready=True, position=35,
-                             buffer_ahead=10, duration=200, rtt=200)
+                             buffer_ahead=90, duration=200, rtt=200)
         assert s['phase'] == 'scheduled' and s['position'] == 35
         now[0] = s['clockAt'] + 4
         s = await rooms.state(sid, HOST)
@@ -169,7 +169,7 @@ def test_routes_require_sign_in_and_validate_commands(monkeypatch):
     client = TestClient(app)
     assert client.get('/rooms').status_code == 401
     assert client.get('/rooms/clock').status_code == 401
-    assert client.post('/rooms/unknown/readiness', json=dict(generation=1, ready=True, position=0, buffer_ahead=10, duration=120, rtt=100)).status_code == 401
+    assert client.post('/rooms/unknown/readiness', json=dict(generation=1, ready=True, position=0, buffer_ahead=90, duration=120, rtt=100)).status_code == 401
     assert client.delete('/rooms/unknown/members/anyone').status_code == 401
     monkeypatch.setattr(router, "require_auth", lambda req: HOST)
     response = client.post('/rooms', json=YOUTUBE)
@@ -179,7 +179,7 @@ def test_routes_require_sign_in_and_validate_commands(monkeypatch):
         res = client.post(f'/rooms/{s["id"]}/playback', json={"revision": s["revision"], **data})
         assert res.status_code in (400, 422)
     assert client.post('/rooms', json={**YOUTUBE, "url": "http://private"}).status_code == 422
-    report = dict(generation=s['syncGeneration'], ready=True, position=0, buffer_ahead=10, duration=120, rtt=100)
+    report = dict(generation=s['syncGeneration'], ready=True, position=0, buffer_ahead=90, duration=120, rtt=100)
     assert client.post(f'/rooms/{s["id"]}/readiness', json=report).status_code == 200
     for change in ({'ready': 'true'}, {'buffer_ahead': -1}, {'rtt': 30001}, {'position': 'NaN'}, {'generation': True}):
         assert client.post(f'/rooms/{s["id"]}/readiness', json={**report, **change}).status_code == 422
@@ -194,7 +194,7 @@ def test_buffering_freezes_clock_until_everyone_ready_and_stale_reports_cannot_r
         s = await rooms.create(HOST, YOUTUBE)
         s = await rooms.join(s['id'], GUEST)
         s = rooms.playback(s['id'], HOST, revision=s['revision'], position=20, playing=True, rate=1)
-        def ready(viewer, state, yes=True, ahead=10, generation=None):
+        def ready(viewer, state, yes=True, ahead=90, generation=None):
             return rooms.report(s['id'], viewer, generation=generation or state['syncGeneration'], ready=yes,
                                 position=state['position'], buffer_ahead=ahead, duration=120, rtt=800)
         s = ready(HOST, s)
@@ -234,12 +234,12 @@ def test_readiness_does_not_invalidate_user_commands_and_lost_connections_pause(
         s = await rooms.create(HOST, YOUTUBE)
         original_revision, transport = s['revision'], s['transportRevision']
         s = rooms.report(s['id'], HOST, generation=s['syncGeneration'], ready=True, position=0,
-                         buffer_ahead=10, duration=120, rtt=400)
+                         buffer_ahead=90, duration=120, rtt=400)
         assert s['revision'] != original_revision
         s = rooms.playback(s['id'], HOST, revision=original_revision, transport_revision=transport,
                            position=5, playing=True, rate=1)
         s = rooms.report(s['id'], HOST, generation=s['syncGeneration'], ready=True, position=5,
-                         buffer_ahead=10, duration=120, rtt=400)
+                         buffer_ahead=90, duration=120, rtt=400)
         assert s['phase'] == 'scheduled'
         now[0] += 13
         s = await rooms.state(s['id'], HOST)
@@ -272,4 +272,39 @@ def test_near_end_readiness_requires_only_the_remaining_video():
                                 position=119.8, buffer_ahead=ahead, duration=120, rtt=100)
         assert report(.05)['phase'] == 'buffering'
         assert report(.2)['phase'] == 'scheduled'
+    asyncio.run(run())
+
+
+def test_rebuffer_increases_reserve_without_changing_quality(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(rooms.time, 'monotonic', lambda: now[0])
+    async def run():
+        s = await rooms.create(HOST, YOUTUBE)
+        assert s['bufferTarget'] == 20
+        s = rooms.playback(s['id'], HOST, revision=s['revision'], position=0, playing=True, rate=1)
+        for target in (20, 40, 60, 60):
+            assert s['bufferTarget'] == target
+            s = rooms.report(s['id'], HOST, generation=s['syncGeneration'], ready=True,
+                             position=s['position'], buffer_ahead=target-1, duration=500, rtt=100)
+            assert s['phase'] == 'buffering'
+            s = rooms.report(s['id'], HOST, generation=s['syncGeneration'], ready=True,
+                             position=s['position'], buffer_ahead=target+1, duration=500, rtt=100)
+            now[0] = s['clockAt'] + 2
+            s = rooms.report(s['id'], HOST, generation=s['syncGeneration'], ready=False,
+                             position=s['position'], buffer_ahead=0, duration=500, rtt=100)
+        s = await rooms.select(s['id'], HOST, YOUTUBE, s['revision'])
+        assert s['bufferTarget'] == 20
+    asyncio.run(run())
+
+
+def test_browser_preload_ceiling_does_not_bypass_actual_readiness():
+    async def run():
+        s = await rooms.create(HOST, YOUTUBE)
+        s = rooms.playback(s['id'], HOST, revision=s['revision'], position=0, playing=True, rate=1)
+        def report(ahead, ready=True):
+            return rooms.report(s['id'], HOST, generation=s['syncGeneration'], ready=ready,
+                                position=0, buffer_ahead=ahead, duration=100, rtt=100, buffer_limit=3)
+        assert report(2)['phase']=='buffering'
+        assert report(3,False)['phase']=='buffering'
+        assert report(3)['phase']=='scheduled'
     asyncio.run(run())
