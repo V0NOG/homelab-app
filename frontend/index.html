@@ -66,7 +66,7 @@
   <link rel="stylesheet" href="/css/glass-feedback.css?v=3" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=764" />
   <link rel="stylesheet" href="/css/watch.css?v=736" />
-  <link rel="stylesheet" href="/css/watch-together.css?v=768" />
+  <link rel="stylesheet" href="/css/watch-together.css?v=769" />
   <link rel="stylesheet" href="/css/streaming.css?v=764" />
   <link rel="stylesheet" href="/css/library.css?v=742" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
@@ -78,7 +78,7 @@
   <link rel="stylesheet" href="/css/music-lyrics.css?v=764" />
   <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '768';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '769';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -9418,10 +9418,11 @@
       <template x-if="w.session">
         <div class="watch-together-rooms">
           <strong x-text="w.session?.media?.title"></strong>
-          <p class="watch-together-status" x-text="w.connected ? 'Connected · everyone has playback controls' : 'Reconnecting…'"></p>
+          <p class="watch-together-status" x-text="w.syncStatus"></p>
           <div class="watch-together-members">
-            <template x-for="member in (w.session?.members || [])" :key="member.id"><div class="watch-together-member"><span x-text="member.name"></span><small x-text="!member.connected ? 'Away' : member.isHost ? 'Host' : 'Watching'"></small></div></template>
+            <template x-for="member in (w.session?.members || [])" :key="member.id"><div class="watch-together-member"><span x-text="member.name"></span><small x-text="!member.connected ? 'Reconnecting' : !member.ready ? 'Buffering' : member.isHost ? 'Host · ready' : 'Ready'"></small><button type="button" x-show="w.session?.isHost && !member.isHost && !member.ready" @click="w.remove(member)" :aria-label="'Continue without ' + member.name">Remove</button></div></template>
           </div>
+          <button type="button" @click="w.lowerQuality()">Use less data on this device · 480p</button>
           <button class="primary" type="button" @click="w.hide(); $store.player.expandVideo()">Back to video</button>
           <p x-show="w.session?.isHost">Ending your session disconnects everyone.</p>
           <button type="button" @click="w.leave()" x-text="w.session?.isHost ? 'End session' : 'Leave session'"></button>
@@ -9471,6 +9472,7 @@
   </div>
   <div class="pmPShade"></div>
   <div class="watch-together-notice" role="status" x-show="$store.watchTogether.notice && p.fullscreen" x-cloak x-text="$store.watchTogether.notice"></div>
+  <div class="watch-together-buffering" role="status" x-show="$store.watchTogether.session && (!$store.watchTogether.connected || $store.watchTogether.session.phase === 'buffering')" x-cloak x-text="$store.watchTogether.syncStatus"></div>
   <button class="watch-together-tap" type="button" x-show="$store.watchTogether.needsTap" x-cloak @click="$store.watchTogether.resume()">Tap to watch together</button>
 
   <div class="pmPCaption" x-show="p.caption" :style="{ bottom: p.controls ? '128px' : '56px' }"><span x-text="p.caption"></span></div>
@@ -9676,15 +9678,15 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script defer src="/js/api.js?v=768"></script>
+<script defer src="/js/api.js?v=769"></script>
 <script defer src="/js/music-lyrics.js?v=763"></script>
 <script defer src="/js/offline.js?v=736"></script>
 <script defer src="/js/app.js?v=767"></script>
 <script defer src="/js/nav-history.js?v=716"></script>
 <script defer src="/js/views/activity.js?v=764"></script>
 <script defer src="/js/views/torrents.js?v=737"></script>
-<script defer src="/js/views/watch.js?v=768"></script>
-<script defer src="/js/watch-together.js?v=768"></script>
+<script defer src="/js/views/watch.js?v=769"></script>
+<script defer src="/js/watch-together.js?v=769"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=711"></script>
 <script defer src="/js/views/podcasts.js?v=732"></script>

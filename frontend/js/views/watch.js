@@ -635,6 +635,14 @@
         this._playbackClock = v.currentTime;
         this.armYoutubeStall();
         this.observePlaybackFrame();
+        if (Alpine.store('watchTogether')?.session) {
+          // Loading a room stream is preparation, not an instruction to play.
+          // In particular, don't block readiness reporting on a pending play().
+          this.clearYoutubeStall();
+          this.loading = false;
+          this._startProgress();
+          return;
+        }
         if (this.item?.type === 'youtube') {
           try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
         }
@@ -868,11 +876,16 @@
         await this.play(this.item.id, { item: this.item, start, external, keepSub: this.subIndex, subDelay: this.subDelay });
       },
 
-      setSpeed(s) { this.speed = s; const v = this.video(); if (v) v.playbackRate = s; },
+      setSpeed(s) {
+        if (Alpine.store('watchTogether')?.session) { Alpine.store('watchTogether').command({rate:s}); return; }
+        this.speed = s; const v = this.video(); if (v) v.playbackRate = s;
+      },
       setSubSize(s) { this.subSize = s; const p = readPrefs(); p.subSize = s; writePrefs(p); },
       nudgeSubDelay(d) { this.subDelay = Math.round((this.subDelay + d) * 10) / 10; this._tickCaption(); },
 
       toggle() {
+        const together = Alpine.store('watchTogether');
+        if (together?.session) { together.command({playing:!together.session.intentPlaying, ...(this.ended ? {position:0} : {})}); return; }
         const v = this.activeMedia(); if (!v) return;
         if (this.ended) { this.ended = false; v.currentTime = 0; }
         if (v.paused) v.play().catch(() => {});
@@ -881,6 +894,7 @@
       },
       seekBy(d) {
         const v = this.video(); if (!v) return;
+        if (Alpine.store('watchTogether')?.session) { this.seekTo(Math.max(0, Math.min((this.duration || v.duration || 0) - 1, v.currentTime + d))); return; }
         v.currentTime = Math.max(0, Math.min((this.duration || v.duration || 0) - 1, v.currentTime + d));
         this.poke();
         // Skipping with buttons or keys shows where it landed on the timeline.
@@ -893,7 +907,10 @@
           this._skipPreviewTimer = setTimeout(() => { if (this.hover?.skip) this.hover = null; }, 1100);
         }
       },
-      seekTo(sec) { const v = this.video(); if (v) { v.currentTime = Math.max(0, sec); this.ended = false; } },
+      seekTo(sec) {
+        if (Alpine.store('watchTogether')?.session) { Alpine.store('watchTogether').command({position:Math.max(0,sec)}); return; }
+        const v = this.video(); if (v) { v.currentTime = Math.max(0, sec); this.ended = false; }
+      },
       seekFromEvent(e) {
         const r = e.currentTarget.getBoundingClientRect();
         this.seekTo((Math.min(Math.max(e.clientX - r.left, 0), r.width) / r.width) * this.duration);
@@ -1294,6 +1311,7 @@
         this._youtubeStall = null;
       },
       armYoutubeStall() {
+        if (Alpine.store('watchTogether')?.session) return; // Keep fetching during a shared buffering pause.
         if (!this.external || this.item?.type !== 'youtube' || this._youtubeStall || this.error) return;
         const attachment = this._attachSerial;
         this._youtubeStall = setTimeout(() => {

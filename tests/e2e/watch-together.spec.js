@@ -5,6 +5,19 @@ const root = path.resolve(__dirname, '../..');
 const html = fs.readFileSync(path.join(root, 'frontend/index.html'), 'utf8');
 const ui = html.slice(html.indexOf('<dialog id="watchTogetherDialog"'), html.indexOf('<section class="jamOverlay"'));
 const movie = 'a'.repeat(32), episode = 'b'.repeat(32);
+const { spawn } = require('node:child_process');
+let fixtureProcess, fixtureURL;
+test.beforeAll(async () => {
+  const python = process.env.ATRIUM_TEST_PYTHON || (fs.existsSync(path.join(root,'.venv/bin/python')) ? path.join(root,'.venv/bin/python') : 'python3');
+  fixtureProcess = spawn(python, [path.join(root,'tests/fixtures/watch_together_server.py')], { env: {...process.env,PYTHONPATH:path.join(root,'backend')}, stdio:['ignore','pipe','pipe'] });
+  fixtureURL = await new Promise((resolve,reject) => {
+    const timer = setTimeout(() => reject(Error('Watch fixture did not start; set ATRIUM_TEST_PYTHON to the backend test Python')), 10000);
+    fixtureProcess.stdout.on('data', chunk => { const match=String(chunk).match(/ATRIUM_FIXTURE_PORT=(\d+)/); if(match){clearTimeout(timer);resolve('http://127.0.0.1:'+match[1]);} });
+    fixtureProcess.on('error', reject); fixtureProcess.on('exit', code => {clearTimeout(timer);reject(Error('Watch fixture exited '+code));});
+  });
+});
+test.beforeEach(async () => { await fetch(fixtureURL+'/reset',{method:'POST'}); });
+test.afterAll(() => { fixtureProcess?.kill(); });
 
 function audio() {
   const data = Buffer.alloc(44 + 8000 * 2 * 120);
@@ -16,37 +29,40 @@ function audio() {
 }
 
 function server() {
-  let room;
   const commands = [];
-  const state = user => ({ ...room, isHost: room.host === user,
-    position: room.position + (room.playing ? (Date.now() - room.changed) / 1000 * room.rate : 0) });
-  return { commands, async call(user, method, arg) {
-    if (method === 'rooms') return { items: room ? [{ id: room.id, hostName: 'Host', kind: room.media.kind, members: room.members.length }] : [] };
-    if (method === 'create') room = { id: 'room1', host: user, media: arg, members: [{ id: user, name: 'Host', isHost: true, connected: true }], revision: 1, position: 0, playing: false, rate: 1, changed: Date.now() };
-    if (!room) return { error: 'Session ended', status: 410 };
-    if (method === 'join') { room.members.push({ id: user, name: 'Guest', connected: true }); room.revision++; }
-    if (method === 'state') await new Promise(resolve => setTimeout(resolve, 120));
-    if (!room) return { error: 'Session ended', status: 410 };
-    if (method === 'playback' || method === 'select') {
-      if (arg.revision !== room.revision) return { error: 'Conflict', status: 409 };
-      if (method === 'playback') { commands.push({ user, ...arg }); Object.assign(room, arg); }
-      else Object.assign(room, { media: arg.media, position: 0, playing: true, rate: 1 });
-      room.changed = Date.now(); room.revision++;
+  let id;
+  const backend = {commands, delay: {}, async call(user, method, arg) {
+    const delay = typeof backend.delay[user] === 'function' ? backend.delay[user]() : backend.delay[user] || 0;
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay / 2));
+    let url='/rooms', verb='GET', body;
+    if(method==='clock') url+='/clock';
+    else if(method==='create') {verb='POST';body=arg;}
+    else if(method!=='rooms') {
+      url+='/'+id;
+      if(method==='join') {url+='/join';verb='POST';}
+      if(method==='state') url+='?after='+arg;
+      if(method==='playback'||method==='select'||method==='readiness') {
+        url+='/'+({select:'media'}[method]||method);verb='POST';body=arg;
+        if(method==='playback') commands.push({user,...arg});
+      }
+      if(method==='leave') verb='DELETE';
+      if(method==='remove') {url+='/members/'+arg;verb='DELETE';}
     }
-    if (method === 'leave') {
-      if (room.host === user) room = null;
-      else { room.members = room.members.filter(m => m.id !== user); room.revision++; }
-      return {};
-    }
-    return { session: state(user) };
-  } };
+    const response=await fetch(fixtureURL+url,{method:verb,headers:{Authorization:'Bearer '+user,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
+    const result=await response.json();
+    if(method==='create' && result.session) id=result.session.id;
+    if(delay) await new Promise(resolve => setTimeout(resolve, delay/2));
+    return response.ok?result:{error:result.detail,status:response.status};
+  }};
+  return backend;
 }
 
 async function mount(page, backend, user, width = 1100) {
   await page.setViewportSize({ width, height: 850 });
   await page.exposeFunction('roomCall', (method, arg) => backend.call(user, method, arg));
-  await page.route('http://atrium.test/**', route => {
+  await page.route(fixtureURL+'/**', route => {
     const url = new URL(route.request().url());
+    if (url.pathname === '/media.mp4') return route.continue();
     if (url.pathname === '/fixture.wav') {
       const bytes = audio(), range = route.request().headers().range?.match(/bytes=(\d+)-(\d*)/);
       const start = range ? Number(range[1]) : 0, end = range?.[2] ? Number(range[2]) : bytes.length - 1;
@@ -56,7 +72,7 @@ async function mount(page, backend, user, width = 1100) {
     if (url.pathname.startsWith('/vendor/') || url.pathname.startsWith('/css/')) return route.fulfill({ body: fs.readFileSync(path.join(root, 'frontend', url.pathname)), contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript' });
     return route.fulfill({ body: '<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/css/watch.css"><link rel="stylesheet" href="/css/watch-together.css"><style>[x-cloak]{display:none!important}body{background:#111;color:white;font:16px system-ui}</style></head><body><button id="browse" onclick="Alpine.store(\'watchTogether\').show()">Watch Together</button>' + ui + '</body></html>', contentType: 'text/html' });
   });
-  await page.goto('http://atrium.test/');
+  await page.goto(fixtureURL+'/');
   await page.evaluate(user => {
     localStorage.setItem('hl_token', user);
     window.feedback = [];
@@ -64,10 +80,11 @@ async function mount(page, backend, user, width = 1100) {
     const call = async (method, arg) => { const result = await window.roomCall(method, arg); if (result.error) throw Object.assign(new Error(result.error), { status: result.status }); return result; };
     Object.assign(API, {
       watchTogetherRooms: () => call('rooms'), watchTogetherCreate: media => call('create', media),
-      watchTogetherJoin: () => call('join'), watchTogetherState: () => call('state'),
+      watchTogetherJoin: () => call('join'), watchTogetherState: (_id,after=-1) => call('state',after),
+      watchTogetherClock: () => call('clock'), watchTogetherReadiness: (_id,body) => call('readiness',body), watchTogetherRemove: (_id,member) => call('remove',member),
       watchTogetherPlayback: (_id, body) => call('playback', body), watchTogetherSelect: (_id, body) => call('select', body),
       watchTogetherLeave: () => call('leave'), watchProgress: async () => ({}), invalidateCache() {},
-      watchPlay: async (id, body) => ({ item: { id, type: 'movie', title: id[0] === 'b' ? 'Episode 2' : 'Test movie' }, token: 'stream', kind: 'file', url: '/fixture.wav', duration: 120, start_seconds: body.start_seconds || 0 }),
+      watchPlay: async (id, body) => ({ item: { id, type: 'movie', title: id[0] === 'b' ? 'Episode 2' : 'Test movie' }, token: 'stream', kind: 'file', url: window.fixtureMediaURL || '/fixture.wav', duration: 120, start_seconds: body.start_seconds || 0 }),
       ytPlay: async id => ({ token: 'yt-stream', kind: 'file', url: '/fixture.wav', duration: 120, title: 'Test YouTube', id }), ytStop: async () => ({}),
     });
     document.addEventListener('alpine:init', () => {
@@ -91,12 +108,13 @@ test('two viewers share movie, episode and YouTube controls; departure and host 
   await expect.poll(() => host.evaluate(() => document.querySelector('video').readyState)).toBeGreaterThan(0);
   await host.evaluate(() => Alpine.store('watchTogether').show());
   await host.getByRole('button', { name: 'Start with this video' }).click();
-  await expect(host.getByText('Connected · everyone has playback controls')).toBeVisible();
+  await expect.poll(() => host.evaluate(() => Alpine.store('watchTogether').session?.intentPlaying)).toBe(true);
   await guest.locator('#browse').click();
   await guest.getByRole('button', { name: /Host’s session/ }).click();
   await expect.poll(() => guest.evaluate(() => Alpine.store('player').item?.id)).toBe(movie);
   await expect.poll(() => guest.evaluate(() => document.querySelector('video').readyState)).toBeGreaterThan(0);
-  await guest.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 35; v.pause(); });
+  await expect.poll(() => guest.evaluate(() => Alpine.store('watchTogether')._opening)).toBe(false);
+  await guest.evaluate(() => Alpine.store('watchTogether').command({position:35,playing:false}));
   await expect.poll(() => host.evaluate(() => Math.round(document.querySelector('video').currentTime))).toBe(35);
   await expect.poll(() => host.evaluate(() => document.querySelector('video').paused)).toBe(true);
   // Changing a local stream/quality must not broadcast its teardown pause or
@@ -105,7 +123,7 @@ test('two viewers share movie, episode and YouTube controls; departure and host 
   await host.evaluate(id => Alpine.store('player').play(id, { start: 35, audio_index: 1 }), movie);
   await expect.poll(() => host.evaluate(() => document.querySelector('video').paused)).toBe(true);
   expect(backend.commands.length).toBe(beforeReload);
-  await guest.evaluate(() => document.querySelector('video').play());
+  await guest.evaluate(() => Alpine.store('watchTogether').command({playing:true}));
   await expect.poll(() => host.evaluate(() => document.querySelector('video').paused)).toBe(false);
   await guest.evaluate(id => Alpine.store('player').play(id), episode);
   await expect.poll(() => host.evaluate(() => Alpine.store('player').item?.id)).toBe(episode);
@@ -114,7 +132,7 @@ test('two viewers share movie, episode and YouTube controls; departure and host 
   await guest.evaluate(() => Alpine.store('watchTogether').leave());
   await expect.poll(() => host.evaluate(() => feedback)).toContain('Guest left Watch Together');
   await expect.poll(() => guest.evaluate(() => feedback)).toContain('You left Watch Together');
-  await guest.evaluate(() => Alpine.store('watchTogether').join('room1'));
+  await guest.evaluate(async () => { const {items}=await API.watchTogetherRooms(); await Alpine.store('watchTogether').join(items[0].id); });
   await host.evaluate(() => Alpine.store('watchTogether').leave());
   await expect.poll(() => guest.evaluate(() => Alpine.store('watchTogether').session)).toBe(null);
   await expect.poll(() => guest.evaluate(() => feedback.some(m => m.includes('host ended Watch Together')))).toBe(true);
@@ -123,7 +141,7 @@ test('two viewers share movie, episode and YouTube controls; departure and host 
   await host.close(); await guest.close();
 });
 
-test('autoplay refusal asks only that viewer to tap, without pausing everyone', async ({browser}) => {
+test('autoplay refusal asks only that viewer to tap, without broadcasting a pause command', async ({browser}) => {
   const backend = server(), host = await browser.newPage(), guest = await browser.newPage();
   await mount(host, backend, 'host'); await mount(guest, backend, 'guest', 390);
   await host.evaluate(id => Alpine.store('player').play(id), movie);
@@ -132,9 +150,9 @@ test('autoplay refusal asks only that viewer to tap, without pausing everyone', 
     const video = document.querySelector('video'); window.realPlay = video.play.bind(video);
     video.play = () => Promise.reject(new DOMException('Tap required', 'NotAllowedError'));
   });
-  await guest.evaluate(() => Alpine.store('watchTogether').join('room1'));
+  await guest.evaluate(async () => { const {items}=await API.watchTogetherRooms(); await Alpine.store('watchTogether').join(items[0].id); });
   await expect(guest.getByRole('button', {name:'Tap to watch together'})).toBeVisible();
-  expect(await host.evaluate(() => Alpine.store('watchTogether').session.playing)).toBe(true);
+  expect(await host.evaluate(() => Alpine.store('watchTogether').session.intentPlaying)).toBe(true);
   expect(backend.commands.filter(c => c.user === 'guest')).toEqual([]);
   await guest.evaluate(() => { document.querySelector('video').play = window.realPlay; });
   await guest.getByRole('button', {name:'Tap to watch together'}).click();
@@ -171,7 +189,95 @@ test('room dialog fits phone, tablet and desktop; closing stops discovery; accou
   await page.evaluate(id => Alpine.store('player').play(id), movie);
   await expect.poll(() => page.evaluate(() => document.querySelector('video').readyState)).toBeGreaterThan(0);
   await page.evaluate(() => Alpine.store('watchTogether').start());
+  await page.evaluate(() => Alpine.store('watchTogether').show());
+  for (const width of [390,900,1100,1440]) {
+    await page.setViewportSize({width,height:850});
+    await page.screenshot({path:info.outputPath(`watch-active-${width}.png`)});
+    expect(await page.locator('#watchTogetherDialog').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+  }
   await page.evaluate(() => { localStorage.setItem('hl_token', 'another-user'); dispatchEvent(new Event('pimedia:auth-ready')); });
   expect(await page.evaluate(() => Alpine.store('watchTogether').session)).toBe(null);
   expect(errors).toEqual([]);
+});
+
+
+test('weak Wi-Fi: real streamed video stalls, pauses both viewers, then resumes closely without a seek loop', async ({browser}, info) => {
+  test.skip(!process.env.ATRIUM_TEST_MEDIA, 'Set ATRIUM_TEST_MEDIA to the generated 90-second MP4 fixture');
+  test.setTimeout(90000);
+  const guestType=process.env.ATRIUM_TEST_GUEST_BROWSER;
+  const guestBrowser=guestType ? await require('@playwright/test')[guestType].launch() : browser;
+  const backend=server(),host=await browser.newPage(),guest=await guestBrowser.newPage();
+  let jitter=0;
+  backend.delay.host=120; backend.delay.guest=() => [600,800,700,650][jitter++ % 4];
+  await mount(host,backend,'host');await mount(guest,backend,'guest',390);
+  const network = (user,settings) => fetch(fixtureURL+'/network/'+user,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings)});
+  await network('guest',{bytesPerSecond:90000});
+  for(const [page,user] of [[host,'host'],[guest,'guest']]) await page.evaluate(url => {
+    window.fixtureMediaURL=url;window.syncSeeks=0;window.syncHistory=[];window.renderedFrames=0;
+    const video=document.querySelector('video');
+    const frame=()=>{renderedFrames++;video.requestVideoFrameCallback(frame);};
+    video.requestVideoFrameCallback(frame);
+    window.syncSnapshot=()=>{const v=document.querySelector('video'),w=Alpine.store('watchTogether');return {phase:w.session?.phase,generation:w.session?.syncGeneration,target:w.position(),intent:w.session?.intentPlaying,members:w.session?.members,ready:v.readyState,network:v.networkState,seeking:v.seeking,time:v.currentTime,paused:v.paused,ahead:w.bufferAhead(v),error:Alpine.store('player').error,remoteSeek:w._remoteSeek,aligned:w._alignedGeneration};};
+    setInterval(()=>{syncHistory.push(syncSnapshot());if(syncHistory.length>20)syncHistory.shift();},1000);
+    document.querySelector('video').addEventListener('seeking',()=>window.syncSeeks++);
+  },fixtureURL+'/media.mp4?user='+user);
+  try {
+    await host.evaluate(id=>Alpine.store('player').play(id),movie);
+    await host.evaluate(()=>Alpine.store('watchTogether').start());
+    await guest.evaluate(async()=>{const{items}=await API.watchTogetherRooms();await Alpine.store('watchTogether').join(items[0].id);});
+    for(const page of [host,guest]) await expect.poll(()=>page.evaluate(()=>(!document.querySelector('video').paused && document.querySelector('video').playbackRate > 0)),{timeout:20000}).toBe(true);
+    const drift = async () => {
+      const readings=await Promise.all([host,guest].map(p=>p.evaluate(()=>document.querySelector('video').currentTime)));
+      return Math.abs(readings[0]-readings[1]);
+    };
+    await expect.poll(drift,{timeout:10000}).toBeLessThan(.3);
+    const before=await guest.evaluate(()=>syncSeeks);
+    await network('guest',{bytesPerSecond:90000,stalled:true});
+    for(const page of [host,guest]) await expect.poll(()=>page.evaluate(()=>Alpine.store('watchTogether').session.phase),{timeout:25000}).toBe('buffering');
+    for(const page of [host,guest]) await expect.poll(()=>page.evaluate(()=>document.querySelector('video').paused || document.querySelector('video').playbackRate === 0)).toBe(true);
+    // The frozen destination must remain unchanged through a sustained outage.
+    const frozen=await host.evaluate(()=>Alpine.store('watchTogether').position());
+    for(const page of [host,guest]) await expect.poll(()=>page.evaluate(()=>Math.abs(document.querySelector('video').currentTime-Alpine.store('watchTogether').position()))).toBeLessThan(.05);
+    const heldTimes=await Promise.all([host,guest].map(p=>p.evaluate(()=>document.querySelector('video').currentTime)));
+    await new Promise(resolve=>setTimeout(resolve,3500));
+    expect(await host.evaluate(()=>Alpine.store('watchTogether').position())).toBeCloseTo(frozen,2);
+    expect(await guest.evaluate(()=>syncSeeks)-before).toBeLessThanOrEqual(1);
+    for(const [i,page] of [host,guest].entries()) expect(Math.abs(await page.evaluate(()=>document.querySelector('video').currentTime)-heldTimes[i])).toBeLessThan(.05);
+    await network('guest',{bytesPerSecond:110000});
+    for(const page of [host,guest]) await expect.poll(()=>page.evaluate(()=>(!document.querySelector('video').paused && document.querySelector('video').playbackRate > 0)),{timeout:25000}).toBe(true);
+    const initialFrames=await Promise.all([host,guest].map(p=>p.evaluate(()=>renderedFrames)));
+    const samples=[];
+    for(let i=0;i<12;i++){samples.push(await drift());await new Promise(resolve=>setTimeout(resolve,250));}
+    expect(Math.max(...samples)).toBeLessThan(.35);
+    for(const [i,page] of [host,guest].entries()) expect(await page.evaluate(()=>renderedFrames)-initialFrames[i]).toBeGreaterThan(10);
+    expect(backend.commands.length).toBe(1); // only the host's start, never automatic corrections
+    console.log('Weak Wi-Fi maximum measured drift:', Math.max(...samples).toFixed(3), 'seconds');
+    await info.attach('wifi-measurements',{body:JSON.stringify({maxDriftSeconds:Math.max(...samples),samples,guestSeeks:await guest.evaluate(()=>syncSeeks)},null,2),contentType:'application/json'});
+  } finally {
+    await info.attach('buffering-diagnostics', {body:JSON.stringify({commands:backend.commands,
+      states:await Promise.all([host,guest].map(p=>p.evaluate(()=>({current:syncSnapshot(),history:syncHistory}))))},null,2),contentType:'application/json'});
+    await host.close();await guest.close();
+    if(guestBrowser!==browser) await guestBrowser.close();
+  }
+});
+
+test('lost control connection pauses the room, rejoins, and reaches the natural end', async ({browser}) => {
+  test.setTimeout(45000);
+  const backend=server(), original=backend.call, host=await browser.newPage(), guest=await browser.newPage();
+  await mount(host,backend,'host');await mount(guest,backend,'guest',390);
+  await host.evaluate(id=>Alpine.store('player').play(id),movie);
+  await host.evaluate(()=>Alpine.store('watchTogether').start());
+  await guest.evaluate(async()=>{const{items}=await API.watchTogetherRooms();await Alpine.store('watchTogether').join(items[0].id);});
+  for(const page of [host,guest]) await expect.poll(()=>page.evaluate(()=>(!document.querySelector('video').paused && document.querySelector('video').playbackRate > 0))).toBe(true);
+  let offline=true;
+  backend.call=(user,method,arg)=>offline&&user==='guest'?{error:'Connection lost',status:503}:original(user,method,arg);
+  await expect.poll(()=>guest.evaluate(()=>Alpine.store('watchTogether').connected)).toBe(false);
+  await expect.poll(()=>host.evaluate(()=>Alpine.store('watchTogether').session.phase),{timeout:18000}).toBe('buffering');
+  expect(await host.evaluate(()=>document.querySelector('video').paused)).toBe(true);
+  offline=false;
+  for(const page of [host,guest]) await expect.poll(()=>page.evaluate(()=>(!document.querySelector('video').paused && document.querySelector('video').playbackRate > 0)),{timeout:10000}).toBe(true);
+  await guest.evaluate(()=>Alpine.store('watchTogether').command({position:119,playing:true}));
+  for(const page of [host,guest]) await expect.poll(()=>page.evaluate(()=>Alpine.store('watchTogether').session.intentPlaying),{timeout:8000}).toBe(false);
+  expect(backend.commands.length).toBeLessThanOrEqual(4); // start, explicit seek, natural end (possibly simultaneous)
+  await host.close();await guest.close();
 });

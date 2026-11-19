@@ -218,3 +218,5 @@ Build 48 bundles web765: swipe a song to the right to add it to the local or
 active Jam queue, with scrolling and cancellation preserved. Saved songs use
 local audio. Discover filters library picks and recently imported songs with
 the same rule as desktop and tablet.
+
+Build 52 bundles web769 / SW786. Watch Together pauses the group while either viewer buffers, then schedules a shared restart. Native Safari prepares video at zero speed so it can refill without advancing. Reopen both clients after updating; the matching readiness-aware backend is required.

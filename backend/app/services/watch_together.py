@@ -32,6 +32,9 @@ class Room:
     playing: bool = False
     rate: float = 1
     revision: int = 1
+    transport_revision: int = 1
+    generation: int = 1
+    buffering: bool = False
     changed: float = field(default_factory=time.monotonic)
     touched: float = field(default_factory=time.monotonic)
     event: asyncio.Event = field(default_factory=asyncio.Event)
@@ -49,7 +52,7 @@ def identity(claims: dict) -> str:
 
 def _member(claims: dict) -> dict:
     return {"id": secrets.token_hex(8), "name": str(claims.get("name") or claims.get("sub") or "Viewer")[:80],
-            "seen": time.monotonic()}
+            "seen": time.monotonic(), "reported": 0, "ready": False, "generation": 0, "rtt": 0}
 
 
 def _prune() -> None:
@@ -77,16 +80,56 @@ def _changed(room: Room) -> None:
 
 
 def _position(room: Room) -> float:
-    return room.position + ((time.monotonic() - room.changed) * room.rate if room.playing else 0)
+    return room.position + (max(0, time.monotonic() - room.changed) * room.rate
+                            if room.playing and not room.buffering else 0)
+
+
+def _hold(room: Room) -> None:
+    """Freeze the destination once; never make a stalled viewer chase it."""
+    room.position = _position(room)
+    room.changed = time.monotonic()
+    room.buffering = True
+    room.generation += 1
+    for member in room.members.values():
+        member["ready"] = False
+
+
+def _check_health(room: Room) -> None:
+    # Losing the control connection also pauses the group. An absent member
+    # remains visible; only leaving/removing them stops waiting for them.
+    if room.playing and not room.buffering and any(
+        time.monotonic() - m["reported"] > 12 for m in room.members.values()
+    ):
+        _hold(room)
+        _changed(room)
+
+
+def _release(room: Room) -> None:
+    now = time.monotonic()
+    if room.playing and room.buffering and all(
+        m["ready"] and m["generation"] == room.generation and now - m["reported"] < 10
+        for m in room.members.values()
+    ):
+        # All clients schedule against this same server clock, after allowing
+        # time for the notification to reach the slowest recent connection.
+        lead = min(5, max(1.2, max(m["rtt"] for m in room.members.values()) * 1.5 + .75))
+        room.changed = now + lead
+        room.buffering = False
+        _changed(room)
 
 
 def _state(room: Room, claims: dict) -> dict:
     now = time.monotonic()
     return {"id": room.id, "media": dict(room.media), "revision": room.revision,
-            "position": _position(room), "playing": room.playing, "rate": room.rate,
+            "transportRevision": room.transport_revision, "syncGeneration": room.generation,
+            "serverTime": now, "clockAt": room.changed, "clockPosition": room.position,
+            "position": _position(room), "playing": room.playing and not room.buffering, "rate": room.rate,
+            "intentPlaying": room.playing,
+            "phase": "paused" if not room.playing else "buffering" if room.buffering else "scheduled" if now < room.changed else "playing",
             "isHost": identity(claims) == room.host,
             "members": [{"id": m["id"], "name": m["name"], "isHost": uid == room.host,
-                         "connected": now - m["seen"] < 70} for uid, m in room.members.items()]}
+                         "ready": m["ready"], "connected": now - m["reported"] < 12}
+                        for uid, m in room.members.items()]}
 
 
 async def validate_media(media: dict, claims: dict) -> dict:
@@ -140,6 +183,8 @@ async def join(sid: str, claims: dict) -> dict:
     if uid not in room.members and len(room.members) >= MAX_MEMBERS:
         raise HTTPException(409, "This session is full")
     room.members.setdefault(uid, _member(claims))["seen"] = time.monotonic()
+    if room.playing:
+        _hold(room)
     _changed(room)
     return _state(room, claims)
 
@@ -147,35 +192,74 @@ async def join(sid: str, claims: dict) -> dict:
 async def state(sid: str, claims: dict, after: int = -1) -> dict:
     room = _room(sid, claims)
     room.members[identity(claims)]["seen"] = room.touched = time.monotonic()
+    _check_health(room)
     if room.revision == after:
         try:
-            await asyncio.wait_for(room.event.wait(), 20)
+            await asyncio.wait_for(room.event.wait(), 3)
         except asyncio.TimeoutError:
             pass
-    return _state(_room(sid, claims), claims)
-
-
-def playback(sid: str, claims: dict, *, revision: int, position: float, playing: bool, rate: float) -> dict:
     room = _room(sid, claims)
-    if revision != room.revision:
+    _check_health(room)
+    return _state(room, claims)
+
+
+def playback(sid: str, claims: dict, *, revision: int, position: float, playing: bool, rate: float,
+             transport_revision: int | None = None) -> dict:
+    room = _room(sid, claims)
+    if (transport_revision is not None and transport_revision != room.transport_revision) or (transport_revision is None and revision != room.revision):
         raise HTTPException(409, "Playback changed on another device; synchronising")
     if not math.isfinite(position) or not 0 <= position <= 604800 or rate not in {0.5, 0.75, 1, 1.25, 1.5, 2}:
         raise HTTPException(400, "Invalid playback position or speed")
     room.position, room.playing, room.rate = position, playing, rate
     room.changed = time.monotonic()
+    room.transport_revision += 1
+    room.buffering = False
+    # A user seek/play is a new buffering barrier, even if the old stream was
+    # ready. Readiness reports from before the command cannot release it.
+    if playing:
+        _hold(room)
+    else:
+        room.generation += 1
     room.members[identity(claims)]["seen"] = room.changed
     _changed(room)
     return _state(room, claims)
 
 
-async def select(sid: str, claims: dict, media: dict, revision: int) -> dict:
+def report(sid: str, claims: dict, *, generation: int, ready: bool, position: float,
+           buffer_ahead: float, duration: float, rtt: float) -> dict:
+    room = _room(sid, claims)
+    member = room.members[identity(claims)]
+    now = time.monotonic()
+    if generation != room.generation:
+        return _state(room, claims)
+    member["reported"] = member["seen"] = room.touched = now
+    member["rtt"] = min(10, max(0, rtt / 1000))
+    ahead_needed = min(5, max(0, duration - position - .1)) if duration else 5
+    # While running only starvation is a hold signal. While preparing, insist
+    # on a useful buffer at the fixed room position, not a stale buffered range.
+    is_ready = ready and (not room.buffering or
+                         (abs(position - room.position) < .75 and buffer_ahead >= ahead_needed))
+    previous = member["ready"]
+    member["ready"], member["generation"] = is_ready, generation
+    if room.playing and not room.buffering and not is_ready:
+        _hold(room)
+        _changed(room)
+    elif previous != is_ready:
+        _changed(room)
+    _release(room)
+    return _state(room, claims)
+
+
+async def select(sid: str, claims: dict, media: dict, revision: int, transport_revision: int | None = None) -> dict:
     _room(sid, claims)
     media = await validate_media(media, claims)
     room = _room(sid, claims)
-    if room.revision != revision:
+    if (transport_revision is not None and transport_revision != room.transport_revision) or (transport_revision is None and room.revision != revision):
         raise HTTPException(409, "The session changed; try selecting the video again")
     room.media, room.position, room.playing, room.rate = media, 0, True, 1
     room.changed = time.monotonic()
+    room.transport_revision += 1
+    _hold(room)
     _changed(room)
     return _state(room, claims)
 
@@ -187,4 +271,18 @@ def leave(sid: str, claims: dict) -> None:
         del _rooms[sid]
     else:
         del room.members[uid]
+        _release(room)
     _changed(room)
+
+
+def remove(sid: str, claims: dict, member_id: str) -> dict:
+    room = _room(sid, claims)
+    if identity(claims) != room.host:
+        raise HTTPException(403, "Only the host can remove a disconnected viewer")
+    uid = next((uid for uid, m in room.members.items() if m["id"] == member_id and uid != room.host), None)
+    if uid is None:
+        raise HTTPException(404, "Viewer not found")
+    del room.members[uid]
+    _release(room)
+    _changed(room)
+    return _state(room, claims)

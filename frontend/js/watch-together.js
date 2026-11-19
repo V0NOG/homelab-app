@@ -4,6 +4,10 @@ document.addEventListener('alpine:init', () => {
   const A = window.Alpine;
   const player = () => A.store('player');
   const account = () => localStorage.getItem('hl_token') || '';
+  // WebKit's native media clock can jump when rates change during starvation.
+  // Keep its selected rate stable and realign through the shared barrier.
+  const smoothRate = !/^Apple/.test(navigator.vendor || '');
+  const driftLimit = smoothRate ? 2.5 : .75;
   const key = m => m ? `${m.kind}:${m.id}` : '';
   A.store('watchTogether', {
     open: false, busy: false, loadingRooms: false, rooms: [], session: null,
@@ -46,12 +50,113 @@ document.addEventListener('alpine:init', () => {
       } catch (e) { if (token === account()) this.error = e.message; }
       finally { this.loadingRooms = false; }
     },
+    serverNow() { return (performance.now() + (this._clockOffset || 0)) / 1000; },
     position() {
       const s = this.session;
-      return s ? s.position + (s.playing ? Math.max(0, performance.now() - this._received) / 1000 * s.rate : 0) : 0;
+      if (!s) return 0;
+      if (Number.isFinite(s.clockAt) && this._clockOffset != null)
+        return s.clockPosition + (s.playing ? Math.max(0, this.serverNow() - s.clockAt) * s.rate : 0);
+      return s.position + (s.playing ? Math.max(0, performance.now() - this._received) / 1000 * s.rate : 0);
+    },
+    get syncStatus() {
+      if (!this.session) return '';
+      if (!this.connected) return 'Connection interrupted · waiting to rejoin';
+      if (this.needsTap) return 'Tap to enable playback on this device';
+      if (this._clockOffset == null) return 'Measuring connection timing…';
+      if (this.session.phase === 'buffering') {
+        const names = this.session.members.filter(m => !m.ready).map(m => m.name);
+        return names.length ? 'Buffering together · waiting for ' + names.join(', ') : 'Preparing to resume together…';
+      }
+      if (this.session.playing && this.serverNow() < this.session.clockAt) return 'Ready · starting together…';
+      return this.session.playing ? 'Watching together' : 'Paused for everyone';
+    },
+    async calibrate() {
+      if (!this.session || this._calibrating || !API.watchTogetherClock) return;
+      this._calibrating = true;
+      const epoch = this._epoch, sent = performance.now();
+      try {
+        const data = await API.watchTogetherClock(), received = performance.now();
+        if (epoch !== this._epoch) return;
+        const rtt = received - sent;
+        if (!Number.isFinite(data.serverTime) || rtt > 10000) return;
+        const samples = (this._clockSamples || []).filter(x => received - x.at < 60000);
+        samples.push({ at: received, rtt, offset: data.serverTime * 1000 - (sent + received) / 2 });
+        this._clockSamples = samples.slice(-8);
+        const best = this._clockSamples.reduce((a,b) => a.rtt < b.rtt ? a : b);
+        this._clockOffset = best.offset; this._rtt = rtt;
+      } catch { /* The readiness barrier stays closed until timing is known. */ }
+      finally { if (epoch === this._epoch) this._calibrating = false; }
+    },
+    bufferAhead(v, position = v?.currentTime || 0) {
+      for (let i = 0; i < (v?.buffered?.length || 0); i++)
+        if (v.buffered.start(i) <= position + .1 && v.buffered.end(i) > position)
+          return v.buffered.end(i) - position;
+      return 0;
+    },
+    pauseLocal(v) {
+      if (v && !v.paused) { this._expectedPause = true; v.pause(); }
+    },
+    rateLocal(v, rate) {
+      if (v && Math.abs(v.playbackRate - rate) > .001) { this._expectedRate = rate; v.playbackRate = rate; }
+    },
+    async playLocal(v) {
+      if (!v?.paused || this._playAttempt || this.needsTap) return;
+      this._expectedPlay = true;
+      const epoch = this._epoch;
+      // Do not await a play promise in the synchroniser: it may stay pending
+      // throughout a network stall. Readiness reporting must continue.
+      this._playAttempt = true;
+      v.play().catch(e => {
+        if (epoch === this._epoch && e.name === 'NotAllowedError') this.needsTap = true;
+      }).finally(() => { if (epoch === this._epoch) this._playAttempt = false; });
+    },
+    command(change) {
+      if (!this.session || !this.connected) return;
+      const v = player()?.video();
+      this._pending = { position: v?.currentTime || 0,
+        playing: this.session.intentPlaying ?? this.session.playing, rate: this.session.rate, ...change };
+      clearTimeout(this._commandTimer);
+      this._commandTimer = setTimeout(() => this.send(), 60);
+    },
+    async report() {
+      const s = this.session, p = player(), v = p?.video();
+      if (!s || this._reporting || this._sending || this._pending || !API.watchTogetherReadiness) return;
+      const epoch = this._epoch, now = performance.now();
+      if (!this.connected && now - (this._reportedAt || 0) < 2500) return;
+      const preparing = s.phase === 'buffering' || (s.playing && this.serverNow() < s.clockAt);
+      const ahead = this.bufferAhead(v), duration = Number.isFinite(v?.duration) ? v.duration : 0;
+      const remaining = duration ? Math.max(0, duration - (v?.currentTime || 0) - .05) : Infinity;
+      const enough = ahead >= Math.min(preparing ? 5 : .3, remaining);
+      const ready = !!(v && key(this.currentMedia()) === key(s.media) && this._clockOffset != null &&
+        v.readyState >= 3 && !v.seeking && !this._opening && !p._togetherReload && !p.error && !this.needsTap &&
+        enough && Math.abs(v.currentTime - this.position()) < (preparing ? .7 : driftLimit));
+      const signature = `${s.syncGeneration}:${ready}`;
+      if (signature === this._lastReadiness && now - (this._reportedAt || 0) < 2000) return;
+      this._reporting = true; this._reportedAt = now; this._lastReadiness = signature;
+      try {
+        const {session} = await API.watchTogetherReadiness(s.id, {
+          generation: s.syncGeneration, ready, position: v?.currentTime || 0, buffer_ahead: ahead,
+          duration, rtt: Math.min(30000, this._rtt || 0),
+        });
+        if (epoch === this._epoch && !this._sending && !this._pending) this.accept(session);
+      } catch { if (epoch === this._epoch) { this._lastReadiness = ''; this.connected = false; this.pauseLocal(v); } }
+      finally { if (epoch === this._epoch) this._reporting = false; }
+    },
+    async lowerQuality() {
+      const p = player();
+      if (!p || p.loading) return;
+      this.feedback('Switching this device to 480p to reduce buffering');
+      if (p.external) await p.setYoutubeQuality(480); else await p.setQuality('480p');
+    },
+    async remove(member) {
+      if (!this.session?.isHost) return;
+      const epoch = this._epoch;
+      try { const {session} = await API.watchTogetherRemove(this.session.id, member.id); if (epoch === this._epoch) this.accept(session); }
+      catch (e) { if (epoch === this._epoch) this.error = e.message; }
     },
     accept(s) {
       if (this.session && s.id === this.session.id && s.revision < this.session.revision) return;
+      if (this.session?.id === s.id && Number.isFinite(s.serverTime) && s.serverTime < this.session.serverTime) return;
       const before = this.session;
       if (before?.id === s.id) {
         const remaining = new Set(s.members.map(m => m.id));
@@ -93,7 +198,9 @@ document.addEventListener('alpine:init', () => {
     begin(s) {
       this._epoch++; this._account = account(); this.accept(s);
       clearInterval(this._timer);
-      this._timer = setInterval(() => this.sync(), 1500);
+      this._timer = setInterval(() => { this.sync(); this.report(); }, 250);
+      this.calibrate();
+      this._clockTimer = setInterval(() => this.calibrate(), 10000);
       this.poll(this._epoch);
     },
     async poll(epoch) {
@@ -111,7 +218,7 @@ document.addEventListener('alpine:init', () => {
             const message = e.status === 410 ? 'The host ended Watch Together, or the session expired' : 'You are no longer connected to Watch Together';
             this.reset(); player()?.video()?.pause(); this.feedback(message); return;
           }
-          this.connected = false;
+          this.connected = false; this.pauseLocal(player()?.video());
           await new Promise(resolve => setTimeout(resolve, 2500));
         }
       }
@@ -146,43 +253,69 @@ document.addEventListener('alpine:init', () => {
       }
       if (this.session !== s) return;
       const v = p.video();
-      if (!v || p.loading || p.closing || p.scrubbing || this._applying || !v.readyState) return;
-      this._applying = true;
-      try {
-        const target = Math.min(this.position(), Number.isFinite(v.duration) ? Math.max(0, v.duration - .05) : Infinity);
-        if (Math.abs(v.currentTime - target) > 1.5) v.currentTime = target;
-        p.speed = s.rate; v.playbackRate = s.rate;
-        if (!s.playing) { v.pause(); this.needsTap = false; }
-        else if (v.paused && !this.needsTap) {
-          try { await v.play(); } catch (e) { if (e.name === 'NotAllowedError') this.needsTap = true; }
+      if (!v || p.closing || p.scrubbing || p._togetherReload || v.readyState < 1) return;
+      const nominal = s.rate;
+      p.speed = nominal;
+      if (this._clockOffset == null || !this.connected) { this.pauseLocal(v); return; }
+      const target = Math.min(this.position(), Number.isFinite(v.duration) ? Math.max(0, v.duration - .05) : Infinity);
+      const hold = !s.playing || this.serverNow() < s.clockAt;
+      if (hold) {
+        if (s.playing && (this._scheduledClockAt !== s.clockAt || !this._startTimer)) {
+          clearTimeout(this._startTimer); this._scheduledClockAt = s.clockAt;
+          this._startTimer = setTimeout(() => { this._startTimer = null; this.sync(); },
+            Math.max(5, (s.clockAt - this.serverNow()) * 1000));
+        } else if (!s.playing) { clearTimeout(this._startTimer); this._startTimer = null; }
+        // A paused native Safari decoder may stop exposing buffer growth.
+        // Zero speed keeps loading active with a stationary, silent picture.
+        const primeNative = !smoothRate && !p._hls && s.intentPlaying && s.phase === 'buffering' &&
+          !v.seeking && this.bufferAhead(v) < Math.min(5, Math.max(0, v.duration - v.currentTime - .05));
+        if (primeNative) { this.rateLocal(v, 0); this.playLocal(v); }
+        else { this.pauseLocal(v); this.rateLocal(v, nominal); }
+        // One seek to a stationary, shared destination per buffering cycle.
+        // Never keep seeking while media is trying to fetch/decode that point.
+        if (!v.seeking && this._alignedGeneration !== s.syncGeneration) {
+          this._alignedGeneration = s.syncGeneration;
+          if (Math.abs(v.currentTime - target) > .01) { this._remoteSeek = true; p.ended = false; v.currentTime = target; }
         }
-      } finally { this._applying = false; }
+        return;
+      }
+      const remaining = Number.isFinite(v.duration) ? Math.max(0, v.duration - v.currentTime - .05) : Infinity;
+      if (v.seeking || v.readyState < 3 || this.bufferAhead(v) < Math.min(.3, remaining)) { this.pauseLocal(v); return; }
+      const drift = target - v.currentTime;
+      if (Math.abs(drift) > driftLimit) { this.pauseLocal(v); return; } // readiness asks the group to hold
+      // Small corrections preserve the loaded buffer, and preserve pitch.
+      const correction = !smoothRate || Math.abs(drift) < .08 ? 0 : Math.max(-.03, Math.min(.03, drift * .1));
+      this.rateLocal(v, nominal * (1 + correction));
+      this.playLocal(v);
     },
     resume() {
       this.needsTap = false;
-      const v = player()?.video();
-      if (v && this.session?.playing) v.play().then(() => this.sync()).catch(() => { this.needsTap = true; });
+      this.playLocal(player()?.video());
     },
     changed(event) {
       const s = this.session, p = player(), v = p?.video();
-      if (!s || !v || !this.connected || this._opening || this._applying || p._togetherReload || p.loading || p.closing || p._backgroundActive || document.hidden ||
-          !v.readyState || key(this.currentMedia()) !== key(s.media)) return;
-      // Media events also fire for remote updates and buffering. Compare the
-      // resulting state to the shared clock to prevent command echo loops.
-      if (event === 'seeked' && (p.scrubbing || Math.abs(v.currentTime - this.position()) < 1.6)) return;
-      if (['play', 'pause'].includes(event) && !v.paused === s.playing) return;
-      if (event === 'ratechange' && v.playbackRate === s.rate) return;
-      this.needsTap = false;
-      this._pending = { position: v.currentTime, playing: !v.paused && !v.ended, rate: v.playbackRate };
-      clearTimeout(this._commandTimer);
-      this._commandTimer = setTimeout(() => this.send(), 80);
+      if (!s || !v) return;
+      // Suppression survives asynchronous DOM events, including a seek that
+      // takes several seconds over weak Wi-Fi. Elapsed time is not user intent.
+      if (event === 'seeked' && this._remoteSeek) { this._remoteSeek = false; return; }
+      if (event === 'pause' && this._expectedPause) { this._expectedPause = false; return; }
+      if (event === 'play' && this._expectedPlay) { this._expectedPlay = false; return; }
+      if (event === 'ratechange' && Math.abs(v.playbackRate - (this._expectedRate || 0)) < .001) return;
+      if (!this.connected || this._opening || p._togetherReload || p.loading || p.closing || p._backgroundActive || document.hidden || !v.readyState) return;
+      if (event === 'seeked' && (p.scrubbing || Math.abs(v.currentTime - this.position()) < .75)) return;
+      if (event === 'play') this.needsTap = false;
+      if (['play','pause'].includes(event) && !v.paused === (s.intentPlaying ?? s.playing)) return;
+      if (event === 'ended') this.command({position:v.currentTime,playing:false});
+      else if (event === 'seeked') this.command({position:v.currentTime});
+      else if (event === 'ratechange') this.command({rate:v.playbackRate});
+      else if (event === 'play' || event === 'pause') this.command({playing:!v.paused});
     },
     async send() {
       if (this._sending || !this._pending || !this.session) return;
       const epoch = this._epoch, id = this.session.id;
       const command = this._pending; this._pending = null; this._sending = true;
       try {
-        const { session } = await API.watchTogetherPlayback(id, { ...command, revision: this.session.revision });
+        const { session } = await API.watchTogetherPlayback(id, { ...command, revision: this.session.revision, transport_revision: this.session.transportRevision });
         if (epoch === this._epoch) this.accept(session);
       } catch (e) {
         if (epoch !== this._epoch) return;
@@ -198,13 +331,17 @@ document.addEventListener('alpine:init', () => {
       this.busy = true; this.error = ''; this._selecting = true;
       this._playOptions = options ? { key: key(media), options } : null;
       try {
-        const { session } = await API.watchTogetherSelect(this.session.id, { media, revision: this.session.revision });
+        const { session } = await API.watchTogetherSelect(this.session.id, { media, revision: this.session.revision, transport_revision: this.session.transportRevision });
         if (epoch === this._epoch) { this._selecting = false; this.accept(session); await this.sync(); }
       } catch (e) { if (epoch === this._epoch) { this.error = e.message; this.feedback(e.message); } }
       finally { this.busy = false; this._selecting = false; }
     },
     reset() {
-      this._epoch++; clearInterval(this._timer); clearTimeout(this._commandTimer);
+      this._epoch++; clearInterval(this._timer); clearTimeout(this._commandTimer); clearInterval(this._clockTimer); clearTimeout(this._startTimer); this._startTimer = null;
+      this._clockOffset = null; this._clockSamples = []; this._calibrating = false;
+      this._reporting = false; this._lastReadiness = ''; this._alignedGeneration = null;
+      this._expectedPause = this._expectedPlay = this._remoteSeek = this._playAttempt = false;
+      const video = player()?.video(); if (video) video.playbackRate = player().speed || 1;
       clearTimeout(this._noticeTimer); this.notice = ''; this.error = ''; this._account = '';
       this._timer = this._commandTimer = null;
       this.session = null; this._pending = null; this._sending = false; this.needsTap = false;

@@ -17,6 +17,7 @@ class Media(BaseModel):
 class Selection(BaseModel):
     media: Media
     revision: StrictInt
+    transport_revision: StrictInt | None = None
 
 
 class Playback(BaseModel):
@@ -24,6 +25,32 @@ class Playback(BaseModel):
     position: float = Field(ge=0, le=604800, allow_inf_nan=False)
     playing: StrictBool
     rate: float = 1
+    transport_revision: StrictInt | None = None
+
+
+class Readiness(BaseModel):
+    generation: StrictInt
+    ready: StrictBool
+    position: float = Field(ge=0, le=604800, allow_inf_nan=False)
+    buffer_ahead: float = Field(ge=0, le=604800, allow_inf_nan=False)
+    duration: float = Field(ge=0, le=604800, allow_inf_nan=False)
+    rtt: float = Field(ge=0, le=30000, allow_inf_nan=False)
+
+
+@router.get("/clock")
+async def clock(req: Request):
+    require_auth(req)
+    return {"serverTime": rooms.time.monotonic()}
+
+
+@router.post("/{sid}/readiness")
+async def readiness(req: Request, sid: str, body: Readiness):
+    return {"session": rooms.report(sid, require_auth(req), **body.model_dump())}
+
+
+@router.delete("/{sid}/members/{member_id}")
+async def remove(req: Request, sid: str, member_id: str):
+    return {"session": rooms.remove(sid, require_auth(req), member_id)}
 
 
 @router.get("")
@@ -53,7 +80,7 @@ async def playback(req: Request, sid: str, body: Playback):
 
 @router.post("/{sid}/media")
 async def select(req: Request, sid: str, body: Selection):
-    return {"session": await rooms.select(sid, require_auth(req), body.media.model_dump(), body.revision)}
+    return {"session": await rooms.select(sid, require_auth(req), body.media.model_dump(), body.revision, body.transport_revision)}
 
 
 @router.delete("/{sid}")

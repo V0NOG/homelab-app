@@ -14,8 +14,8 @@
 .watch-together-room span { display: grid; gap: 5px; min-width: 0; }
 .watch-together-room b { overflow-wrap: anywhere; }
 .watch-together-room small { opacity: .65; }
-.watch-together-member { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; }
-.watch-together-member span { overflow-wrap: anywhere; }
+.watch-together-member { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 8px 0; }
+.watch-together-member span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .watch-together-member small { opacity: .6; }
 .watch-together-status { font-size: 13px; color: #9fbaff; }
 .watch-together-error { color: #ffaaa5; }
@@ -23,3 +23,5 @@
 .pmPTop .watch-together-button { flex-shrink: 0; }
 .watch-together-notice { position: absolute; top: 84px; left: 24px; right: 24px; z-index: 12; width: fit-content; max-width: calc(100% - 48px); margin: auto; padding: 12px 18px; border-radius: 16px; background: #262a40ee; color: white; font-size: 14px; text-align: center; pointer-events: none; }
 @media (max-width: 600px) { .watch-together-panel { padding: 20px; gap: 16px; } .pmPTop .watch-together-button { font-size: 12px; padding: 8px 10px; } }
+
+.watch-together-buffering { position: absolute; left: 16px; right: 16px; top: 90px; z-index: 10; width: fit-content; margin: auto; padding: 10px 16px; border-radius: 18px; background: #20232bee; color: white; font-size: 14px; text-align: center; pointer-events: none; }
