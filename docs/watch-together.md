@@ -73,7 +73,11 @@ and [WebKit's rate-change issue](https://bugs.webkit.org/show_bug.cgi?id=163433)
 Clients estimate the server clock from short timing requests, retain the lowest
 round-trip sample from the last minute, and reject old state responses. Actual
 playback commands have a separate revision from readiness/membership changes;
-a late readiness message cannot undo a newer pause or seek. Loading and automatic
+a late readiness message cannot undo a newer pause or seek. A skip made while a
+pause is queued or being sent keeps that pause and uses the pending position.
+A retry after a failed preparation reopens a failed stream on either device and
+reuses healthy streams. One viewer’s audio change keeps their subtitle selection
+and aligns their new stream to the shared position. Loading and automatic
 seek events are not treated as user commands.
 
 The session sheet shows who is buffering or reconnecting and shows how much video has loaded ahead. HLS.js aims to reserve 90 seconds ahead

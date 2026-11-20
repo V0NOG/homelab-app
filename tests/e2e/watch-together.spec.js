@@ -20,13 +20,13 @@ test.beforeAll(async () => {
 test.beforeEach(async () => { await fetch(fixtureURL+'/reset',{method:'POST'}); });
 test.afterAll(() => { fixtureProcess?.kill(); });
 
-function audio(rate = 8000) {
+function audio(rate = 8000, hz = 440) {
   const data = Buffer.alloc(44 + rate * 2 * 120);
   data.write('RIFF'); data.writeUInt32LE(data.length - 8, 4); data.write('WAVEfmt ', 8);
   data.writeUInt32LE(16, 16); data.writeUInt16LE(1, 20); data.writeUInt16LE(1, 22);
   data.writeUInt32LE(rate, 24); data.writeUInt32LE(rate * 2, 28); data.writeUInt16LE(2, 32); data.writeUInt16LE(16, 34);
   data.write('data', 36); data.writeUInt32LE(data.length - 44, 40);
-  for(let i=44;i<data.length;i+=2) data.writeInt16LE(Math.round(300*Math.sin((i-44)/2*2*Math.PI*440/rate)),i);
+  for(let i=44;i<data.length;i+=2) data.writeInt16LE(Math.round(300*Math.sin((i-44)/2*2*Math.PI*hz/rate)),i);
   return data;
 }
 
@@ -65,8 +65,8 @@ async function mount(page, backend, user, width = 1100) {
   await page.route(fixtureURL+'/**', route => {
     const url = new URL(route.request().url());
     if (url.pathname === '/media.mp4' || url.pathname.startsWith('/hls/')) return route.continue();
-    if (url.pathname === '/fixture.wav') {
-      const bytes = audio(), range = route.request().headers().range?.match(/bytes=(\d+)-(\d*)/);
+    if (url.pathname === '/fixture.wav' || url.pathname === '/alternate.wav') {
+      const bytes = audio(8000, url.pathname === '/alternate.wav' ? 660 : 440), range = route.request().headers().range?.match(/bytes=(\d+)-(\d*)/);
       const start = range ? Number(range[1]) : 0, end = range?.[2] ? Number(range[2]) : bytes.length - 1;
       return route.fulfill({ status: range ? 206 : 200, body: bytes.subarray(start, end + 1), contentType: 'audio/wav',
         headers: { 'Accept-Ranges': 'bytes', ...(range ? { 'Content-Range': `bytes ${start}-${end}/${bytes.length}` } : {}) } });
@@ -390,23 +390,46 @@ test('a cancelled play request cannot overwrite the latest pause feedback', asyn
   expect(await page.evaluate(()=>Alpine.store('player').actionPending)).toBe(false);
 });
 
-test('unready viewer stops preparation within 30 seconds and can explicitly retry', async ({page}) => {
+test('an unready viewer times out and the host retry reopens only the failed stream', async ({browser}) => {
   test.setTimeout(50000);
-  await mount(page, server(), 'host');
-  await page.evaluate(async id => {
-    await Alpine.store('player').play(id);
-    // An unavailable decoder cannot truthfully report readiness.
-    Alpine.store('watchTogether').bufferAhead = () => 0;
-    await Alpine.store('watchTogether').start();
-    window.preparationBegan = performance.now();
-  }, movie);
-  await expect.poll(()=>page.evaluate(()=>Alpine.store('watchTogether').prepareTimedOut),{timeout:32500,intervals:[100]}).toBe(true);
-  expect(await page.evaluate(()=>performance.now()-preparationBegan)).toBeLessThan(31000);
-  expect(await page.evaluate(()=>document.querySelector('video').paused)).toBe(true);
-  await page.evaluate(()=>Alpine.store('watchTogether').show());
-  await page.getByRole('button',{name:'Try again together'}).first().click();
-  await expect.poll(()=>page.evaluate(()=>Alpine.store('watchTogether').prepareTimedOut)).toBe(false);
-  await expect.poll(()=>page.evaluate(()=>Alpine.store('watchTogether').session.phase)).toBe('buffering');
+  const backend = server();
+  const host = await browser.newPage();
+  const guest = await browser.newPage();
+  try {
+    await mount(host, backend, 'host');
+    await mount(guest, backend, 'guest', 390);
+    await guest.evaluate(() => {
+      const play = API.watchPlay;
+      window.streamRequests = 0;
+      API.watchPlay = async (...args) => {
+        if (++streamRequests === 1) throw Error('Fixture stream unavailable');
+        return play(...args);
+      };
+    });
+    await host.evaluate(async id => {
+      await Alpine.store('player').play(id);
+      await Alpine.store('watchTogether').start();
+      window.hostAttachment = Alpine.store('player')._attachSerial;
+    }, movie);
+    await guest.locator('#browse').click();
+    await guest.getByRole('button',{name:/Host’s session/}).click();
+    await host.evaluate(() => { window.preparationBegan = performance.now(); });
+    await expect.poll(()=>host.evaluate(()=>Alpine.store('watchTogether').prepareTimedOut),{timeout:32500,intervals:[100]}).toBe(true);
+    expect(await host.evaluate(()=>performance.now()-preparationBegan)).toBeLessThan(31000);
+    expect(await host.evaluate(()=>document.querySelector('video').paused)).toBe(true);
+    await expect.poll(()=>guest.evaluate(()=>Alpine.store('watchTogether').prepareTimedOut)).toBe(true);
+    await host.evaluate(()=>Alpine.store('watchTogether').show());
+    await host.getByRole('button',{name:'Try again together'}).first().click();
+    await expect.poll(()=>guest.evaluate(()=>streamRequests)).toBe(2);
+    for (const page of [host,guest]) await expect.poll(()=>page.evaluate(()=>{
+      const v=document.querySelector('video');
+      return !v.paused && v.playbackRate > 0 && !Alpine.store('player').error;
+    })).toBe(true);
+    expect(await host.evaluate(()=>Alpine.store('player')._attachSerial === hostAttachment)).toBe(true);
+  } finally {
+    await host.close();
+    await guest.close();
+  }
 });
 
 test('dialogue boost increases quiet audio, controls peaks and persists without room commands', async ({page}) => {
@@ -488,4 +511,113 @@ test('a buffered timing slip realigns the viewer without pausing the room', asyn
     return !v.paused && Math.abs(v.currentTime - w.position()) < .35;
   })).toBe(true);
   expect(await page.evaluate(() => Alpine.store('watchTogether').session.syncGeneration)).toBe(generation);
+});
+
+test('audio and captions stay local while pause, resume and short skips are shared', async ({browser}) => {
+  test.setTimeout(60000);
+  const backend = server();
+  const alternateHls = process.env.ATRIUM_TEST_AUDIO_HLS === '1';
+  if (alternateHls) {
+    await fetch(fixtureURL+'/network/host', {
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bytesPerSecond:2000000}),
+    });
+  }
+  const host = await browser.newPage();
+  const guest = await browser.newPage();
+  try {
+    await mount(host, backend, 'host');
+    await mount(guest, backend, 'guest', 390);
+    for (const page of [host, guest]) {
+      await page.route(fixtureURL + '/captions.vtt', route => route.fulfill({
+        contentType:'text/vtt', body:'WEBVTT\n\n00:00:00.000 --> 00:01:59.000\nFixture caption\n',
+      }));
+      await page.evaluate(alternateHls => {
+        const original = API.watchPlay;
+        window.audioRequests = [];
+        API.watchPlay = async (id, options) => {
+          audioRequests.push(options.audio_index ?? 0);
+          const data = await original(id, options);
+          const selected = options.audio_index === 1;
+          const source = selected && alternateHls ? {url:'/hls/host/index.m3u8', kind:'hls'} :
+            {url:selected ? '/alternate.wav' : data.url, kind:data.kind};
+          return {...data, ...source, audio:[
+            {index:0, label:'Original audio', selected:options.audio_index !== 1},
+            {index:1, label:'Alternate audio', selected:options.audio_index === 1},
+          ], subtitles:[{index:2, label:'English captions', language:'eng', url:'/captions.vtt'}]};
+        };
+      }, alternateHls);
+    }
+    await host.evaluate(async id => {
+      await Alpine.store('player').play(id, {start:3});
+      await Alpine.store('watchTogether').start();
+    }, movie);
+    await guest.locator('#browse').click();
+    await guest.getByRole('button',{name:/Host’s session/}).click();
+    const playing = page => page.evaluate(() => {
+      const v = document.querySelector('video');
+      const w = Alpine.store('watchTogether');
+      return w.session?.phase === 'playing' && !v.paused && v.playbackRate > 0;
+    });
+    for (const page of [host, guest]) await expect.poll(() => playing(page), {timeout:15000}).toBe(true);
+    const caption = host.locator('.pmPCaption');
+    await host.getByRole('button',{name:'Subtitles',exact:true}).click();
+    await host.getByRole('button',{name:'English captions'}).click();
+    await expect(caption).toHaveText('Fixture caption');
+    await expect(guest.locator('.pmPCaption')).toBeHidden();
+    const beforeReload = backend.commands.length;
+    await host.getByRole('button',{name:'Alternate audio'}).click();
+    await expect.poll(() => host.evaluate(() => Alpine.store('player').selectedAudio()?.index)).toBe(1);
+    await expect(caption).toHaveText('Fixture caption');
+    if (alternateHls) {
+      await expect.poll(() => host.evaluate(() => document.querySelector('video').videoHeight), {timeout:15000}).toBe(1080);
+    } else {
+      await expect.poll(() => host.evaluate(() => new URL(document.querySelector('video').currentSrc).pathname)).toBe('/alternate.wav');
+    }
+    for (const page of [host, guest]) await expect.poll(() => playing(page), {timeout:15000}).toBe(true);
+    expect(await guest.evaluate(() => audioRequests)).toEqual([0]);
+    expect(backend.commands).toHaveLength(beforeReload);
+    await host.getByRole('button',{name:'Subtitles',exact:true}).click();
+    await host.getByRole('button',{name:'Off',exact:true}).click();
+    await expect(caption).toBeHidden();
+    await host.getByRole('button',{name:'Subtitles',exact:true}).click();
+
+    // A skip while the pause is still queued must not turn playback back on.
+    await guest.evaluate(() => {
+      document.querySelector('.pmPCtl button[aria-label="Pause"]').click();
+      document.querySelector('.pmPCtl button[aria-label="Forward 10 seconds"]').click();
+    });
+    await expect.poll(() => guest.evaluate(() => Alpine.store('watchTogether').session.phase)).toBe('paused');
+    const destination = backend.commands.at(-1).position;
+    for (const page of [host, guest]) await expect.poll(() => page.evaluate(pos => {
+      const v = document.querySelector('video');
+      return v.paused && Math.abs(v.currentTime - pos) < .1;
+    }, destination)).toBe(true);
+    await host.getByRole('button',{name:'Back 10 seconds',exact:true}).click();
+    await expect.poll(() => guest.evaluate(pos => Math.abs(document.querySelector('video').currentTime - pos), destination - 10)).toBeLessThan(.15);
+    await host.keyboard.press('ArrowRight');
+    await expect.poll(() => guest.evaluate(pos => Math.abs(document.querySelector('video').currentTime - pos), destination - 5)).toBeLessThan(.15);
+    await guest.getByRole('button',{name:'Play',exact:true}).click();
+    for (const page of [host, guest]) await expect.poll(() => playing(page), {timeout:15000}).toBe(true);
+
+    await host.getByRole('button',{name:'Playback settings',exact:true}).click();
+    await host.getByRole('button',{name:'1.25×',exact:true}).click();
+    for (const page of [host, guest]) await expect.poll(() => page.evaluate(() => {
+      const w = Alpine.store('watchTogether');
+      const v = document.querySelector('video');
+      return w.session.phase === 'playing' && !v.paused && Math.abs(v.playbackRate - 1.25) < .05;
+    })).toBe(true);
+    await host.getByRole('button',{name:'Playback settings',exact:true}).click();
+    await host.evaluate(() => Alpine.store('watchTogether').command({position:.65,playing:false}));
+    await expect.poll(() => host.evaluate(() => Math.abs(document.querySelector('video').currentTime-.65))).toBeLessThan(.1);
+    await host.getByRole('button',{name:'Audio track',exact:true}).click();
+    await host.getByRole('button',{name:'Original audio'}).click();
+    await expect.poll(() => host.evaluate(() => Alpine.store('player').selectedAudio()?.index)).toBe(0);
+    await expect.poll(() => host.evaluate(() => {
+      const v = document.querySelector('video');
+      return v.paused && Math.abs(v.currentTime-.65) < .1;
+    })).toBe(true);
+  } finally {
+    await host.close();
+    await guest.close();
+  }
 });

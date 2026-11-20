@@ -132,16 +132,7 @@ document.addEventListener('alpine:init', () => {
     },
     retryPreparation() {
       if (!this.session || this._sending || this._pending) return;
-      this.error = ''; this.needsTap = false; this._failedMedia = '';
       this.command({position:this.session.clockPosition, playing:true});
-      // A broken local source needs reopening; a healthy buffered source stays.
-      const p = player();
-      if (p?.error && p.item?.id) {
-        p.error = ''; p._togetherReload = true;
-        p.play(p.item.id, {item:p.item, external:p.external, together:true, start:this.session.clockPosition, fresh:true})
-          .catch(() => { this.error = 'Could not reopen this video. Try again.'; })
-          .finally(() => { p._togetherReload = false; });
-      }
     },
     pauseLocal(v) {
       if (v && !v.paused) { this._expectedPause = true; v.pause(); }
@@ -160,12 +151,18 @@ document.addEventListener('alpine:init', () => {
         if (epoch === this._epoch && e.name === 'NotAllowedError') this.needsTap = true;
       }).finally(() => { if (epoch === this._epoch) this._playAttempt = false; });
     },
+    controlPosition() {
+      return this._pending?.position ?? this._inflight?.position ?? this.position();
+    },
     command(change) {
       if (!this.session || !this.connected) { player()?.finishAction?.('Reconnecting…'); return; }
-      const v = player()?.video();
-      if (change.playing === false) this.pauseLocal(v);
-      this._pending = { position: v?.currentTime || 0,
-        playing: this.session.intentPlaying ?? this.session.playing, rate: this.session.rate, ...change };
+      if (change.playing === false) this.pauseLocal(player()?.video());
+      // A skip or speed change can arrive while a pause is queued or in flight.
+      // Carry the user's latest intent forward until the server acknowledges it.
+      const outstanding = this._pending ?? this._inflight;
+      this._pending = { position: this.controlPosition(),
+        playing: outstanding?.playing ?? this.session.intentPlaying ?? this.session.playing,
+        rate: outstanding?.rate ?? this.session.rate, ...change };
       clearTimeout(this._commandTimer);
       this._commandTimer = setTimeout(() => this.send(), 60);
     },
@@ -210,6 +207,11 @@ document.addEventListener('alpine:init', () => {
       if (this.session && s.id === this.session.id && s.revision < this.session.revision) return;
       if (this.session?.id === s.id && Number.isFinite(s.serverTime) && s.serverTime < this.session.serverTime) return;
       const before = this.session;
+      if (before?.id === s.id && (before.prepareTimedOut || this.prepareTimedOut) &&
+          s.intentPlaying && !s.prepareTimedOut && before.transportRevision !== s.transportRevision) {
+        this._retryMedia = true;
+        this.error = ''; this.needsTap = false; this._failedMedia = '';
+      }
       const preparing = s.phase === 'buffering' || s.phase === 'scheduled';
       if (preparing) {
         const now = this._clockOffset == null ? s.serverTime : Math.max(s.serverTime, this.serverNow());
@@ -297,7 +299,10 @@ document.addEventListener('alpine:init', () => {
       if (this.prepareTimedOut) { this.pauseLocal(p?.video()); return; }
       if (!s || !p || this._opening || this._sending || this._pending || this._selecting || !this.connected || document.hidden) return;
       if (account() !== this._account) { this.reset(); return; }
-      if (key(this.currentMedia()) !== key(s.media)) {
+      const retrySource = this._retryMedia && p.error;
+      this._retryMedia = false;
+      const sameMedia = key(this.currentMedia()) === key(s.media);
+      if (!sameMedia || retrySource) {
         if (this._failedMedia === key(s.media)) return;
         const epoch = this._epoch;
         this._opening = true;
@@ -306,6 +311,10 @@ document.addEventListener('alpine:init', () => {
           this._playOptions = null;
           const opts = { item: { id: s.media.id, title: s.media.title, type: s.media.kind === 'youtube' ? 'youtube' : 'movie' },
             ...ownOptions, together: true, start: this.position() };
+          if (sameMedia && retrySource) Object.assign(opts, {
+            item: p.item, external: p.external, audio_index: p.selectedAudio()?.index,
+            keepSub: p.subIndex, subDelay: p.subDelay, fresh: true,
+          });
           if (s.media.kind === 'youtube' && !opts.external) {
             const external = {
               resolve: async (position, fresh, avoid) => {
@@ -343,8 +352,10 @@ document.addEventListener('alpine:init', () => {
         else { this.pauseLocal(v); this.rateLocal(v, nominal); }
         // One seek to a stationary, shared destination per buffering cycle.
         // Never keep seeking while media is trying to fetch/decode that point.
-        if (!v.seeking && this._alignedGeneration !== s.syncGeneration) {
+        const needsAlignment = this._alignedGeneration !== s.syncGeneration || this._alignedAttachment !== p._attachSerial;
+        if (!v.seeking && needsAlignment) {
           this._alignedGeneration = s.syncGeneration;
+          this._alignedAttachment = p._attachSerial;
           if (Math.abs(v.currentTime - target) > .01) { this._remoteSeek = true; p.ended = false; v.currentTime = target; }
         }
         p.settleAction?.();
@@ -385,7 +396,13 @@ document.addEventListener('alpine:init', () => {
       if (event === 'play' && this._expectedPlay) { this._expectedPlay = false; return; }
       if (event === 'ratechange' && Math.abs(v.playbackRate - (this._expectedRate || 0)) < .001) return;
       if (!this.connected || this._opening || p._togetherReload || p.loading || p.closing || p._backgroundActive || document.hidden || !v.readyState) return;
-      if (event === 'seeked' && (p.scrubbing || Math.abs(v.currentTime - this.position()) < .75)) return;
+      if (event === 'seeked') {
+        // Atrium's seek controls send commands directly. Inline decoder seeks
+        // (including HLS startup and track switches) are never user commands.
+        const nativeControls = v.controls || v.webkitDisplayingFullscreen ||
+          document.pictureInPictureElement === v || v.remote?.state === 'connected';
+        if (!nativeControls || p.scrubbing || Math.abs(v.currentTime - this.position()) < .75) return;
+      }
       if (event === 'play') this.needsTap = false;
       if (['play','pause'].includes(event) && !v.paused === (s.intentPlaying ?? s.playing)) return;
       if (event === 'ended') this.command({position:v.currentTime,playing:false});
@@ -396,7 +413,7 @@ document.addEventListener('alpine:init', () => {
     async send() {
       if (this._sending || !this._pending || !this.session) return;
       const epoch = this._epoch, id = this.session.id;
-      const command = this._pending; this._pending = null; this._sending = true;
+      const command = this._inflight = this._pending; this._pending = null; this._sending = true;
       try {
         const { session } = await API.watchTogetherPlayback(id, { ...command, revision: this.session.revision, transport_revision: this.session.transportRevision });
         if (epoch === this._epoch) this.accept(session);
@@ -406,7 +423,7 @@ document.addEventListener('alpine:init', () => {
         player()?.finishAction?.(e.status === 409 ? 'Playback changed on another device' : e.message);
         try { const { session } = await API.watchTogetherState(id); if (epoch === this._epoch) this.accept(session); } catch {}
       } finally {
-        if (epoch === this._epoch) { this._sending = false; if (this._pending) this.send(); else this.sync(); }
+        if (epoch === this._epoch) { this._sending = false; this._inflight = null; if (this._pending) this.send(); else this.sync(); }
       }
     },
     async select(media, options = null) {
@@ -424,15 +441,15 @@ document.addEventListener('alpine:init', () => {
       this.prepareTimedOut = false; this._prepareDeadline = null;
       this._epoch++; clearInterval(this._timer); clearTimeout(this._commandTimer); clearInterval(this._clockTimer); clearTimeout(this._startTimer); this._startTimer = null;
       this._clockOffset = null; this._clockSamples = []; this._calibrating = false;
-      this._reporting = false; this._lastReadiness = ''; this._alignedGeneration = null; this._realign = null;
+      this._reporting = false; this._lastReadiness = ''; this._alignedGeneration = null; this._alignedAttachment = null; this._realign = null;
       this._bufferProbe = null; this._nativeBufferLimit = 60;
       this._expectedPause = this._expectedPlay = this._remoteSeek = this._playAttempt = false;
       const video = player()?.video(); if (video) video.playbackRate = player().speed || 1;
       clearTimeout(this._noticeTimer); this.notice = ''; this.error = ''; this._account = '';
       this._timer = this._commandTimer = null;
       player()?.configureTogetherBuffer?.(false);
-      this.session = null; this._pending = null; this._sending = false; this.needsTap = false;
-      this._failedMedia = '';
+      this.session = null; this._pending = this._inflight = null; this._sending = false; this.needsTap = false;
+      this._failedMedia = ''; this._retryMedia = false;
       this._selecting = false; this._playOptions = null;
       this._leaving = false;
       this._opening = this._applying = false; this.connected = true;

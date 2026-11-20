@@ -975,11 +975,14 @@
       },
       seekBy(d) {
         const v = this.video(); if (!v) return;
-        if (Alpine.store('watchTogether')?.session) { this.seekTo(Math.max(0, Math.min((this.duration || v.duration || 0) - 1, v.currentTime + d))); return; }
-        v.currentTime = Math.max(0, Math.min((this.duration || v.duration || 0) - 1, v.currentTime + d));
+        const room = Alpine.store('watchTogether');
+        const position = room?.session ? room.controlPosition() : v.currentTime;
+        const target = Math.max(0, Math.min((this.duration || v.duration || 0) - 1, position + d));
+        if (room?.session) this.seekTo(target);
+        else v.currentTime = target;
         this.poke();
         // Skipping with buttons or keys shows where it landed on the timeline.
-        this.showSkip(v.currentTime);
+        this.showSkip(target);
       },
       showSkip(sec) {
         if (this.duration && !this.scrubbing) {
@@ -1396,9 +1399,19 @@
             this.activeMedia()?.pause?.();
           });
           set('stop', () => this.close());
-          set('seekbackward', d => { const media = this.activeMedia(); if (media) media.currentTime = Math.max(0, media.currentTime - (d?.seekOffset || 10)); });
-          set('seekforward', d => { const media = this.activeMedia(); if (media) media.currentTime = Math.min(media.duration || this.duration, media.currentTime + (d?.seekOffset || 10)); });
-          set('seekto', d => { const v = this.activeMedia(); if (v && d?.seekTime != null) v.currentTime = d.seekTime; });
+          const seekRelative = offset => {
+            if (Alpine.store('watchTogether')?.session) return this.seekBy(offset);
+            const media = this.activeMedia();
+            if (media) media.currentTime = Math.max(0, Math.min(media.duration || this.duration, media.currentTime + offset));
+          };
+          set('seekbackward', d => seekRelative(-(d?.seekOffset || 10)));
+          set('seekforward', d => seekRelative(d?.seekOffset || 10));
+          set('seekto', d => {
+            if (d?.seekTime == null) return;
+            if (Alpine.store('watchTogether')?.session) return this.seekTo(d.seekTime);
+            const media = this.activeMedia();
+            if (media) media.currentTime = d.seekTime;
+          });
           set('previoustrack', null);
           set('nexttrack', this.next ? () => this.playNext() : null);
           this._setSessionState('playing');
@@ -1597,7 +1610,8 @@
       previewKeyboardSeek(delta) {
         const video = this.video();
         if (!video || !Number.isFinite(this.duration) || this.duration <= 0) return;
-        const position = this._keyboardSeek ?? video.currentTime;
+        const room = Alpine.store('watchTogether');
+        const position = this._keyboardSeek ?? (room?.session ? room.controlPosition() : video.currentTime);
         this._keyboardSeek = Math.max(0, Math.min(this.duration - Math.min(0.1, this.duration), position + delta));
         this.showSkip(this._keyboardSeek);
       },
