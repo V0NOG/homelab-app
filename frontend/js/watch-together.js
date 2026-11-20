@@ -8,6 +8,7 @@ document.addEventListener('alpine:init', () => {
   // Keep its selected rate stable and realign through the shared barrier.
   const smoothRate = !/^Apple/.test(navigator.vendor || '');
   const driftLimit = smoothRate ? 2.5 : .75;
+  const bufferedGraceMs = 750;
   const realignGraceMs = 1250;
   const realignCooldownMs = 8000;
   const key = m => m ? `${m.kind}:${m.id}` : '';
@@ -171,6 +172,25 @@ document.addEventListener('alpine:init', () => {
         performance.now() - this._realign.at < realignGraceMs &&
         this.bufferAhead(v, this.position()) >= .5;
     },
+    runningIssue(v, target, ahead = this.bufferAhead(v)) {
+      const remaining = Number.isFinite(v.duration) ? Math.max(0, v.duration - v.currentTime - .05) : Infinity;
+      if (ahead < Math.min(.3, remaining)) return 'low-buffer';
+      if (v.seeking || v.readyState < 3) return 'decoder';
+      return Math.abs(v.currentTime - target) >= driftLimit ? 'drift' : '';
+    },
+    tolerateBufferedIssue(v, s, target, issue, ahead = this.bufferAhead(v)) {
+      // An individual decoder can briefly report waiting despite a usable
+      // buffer. Avoid pausing everyone while that local signal settles.
+      if ((issue !== 'decoder' && issue !== 'drift') || ahead < 2 ||
+          Math.abs(v.currentTime - target) > 5 || this.bufferAhead(v, target) < 2) {
+        this._bufferedIssue = null;
+        return false;
+      }
+      const attachment = player()._attachSerial, now = performance.now();
+      if (this._bufferedIssue?.generation !== s.syncGeneration || this._bufferedIssue.attachment !== attachment)
+        this._bufferedIssue = {generation:s.syncGeneration, attachment, since:now};
+      return now - this._bufferedIssue.since < bufferedGraceMs;
+    },
     async report() {
       const s = this.session, p = player(), v = p?.video();
       if (!s || this._reporting || this._sending || this._pending || !API.watchTogetherReadiness) return;
@@ -179,18 +199,27 @@ document.addEventListener('alpine:init', () => {
       const preparing = s.phase === 'buffering' || (s.playing && this.serverNow() < s.clockAt);
       const ahead = this.bufferAhead(v), duration = Number.isFinite(v?.duration) ? v.duration : 0;
       const remaining = duration ? Math.max(0, duration - (v?.currentTime || 0) - .05) : Infinity;
-      const enough = ahead >= Math.min(preparing ? this.bufferTarget(v) : .3, remaining);
-      const aligned = v?.readyState >= 3 && !v.seeking && enough &&
-        Math.abs(v.currentTime - this.position()) < (preparing ? .7 : driftLimit);
-      const ready = !!(v && key(this.currentMedia()) === key(s.media) && this._clockOffset != null &&
-        !this._opening && !p._togetherReload && !p.error && !this.needsTap &&
-        (aligned || (!preparing && this.realigning(v, s))));
+      const roomPosition = this.position();
+      const target = duration ? Math.min(roomPosition, Math.max(0, duration - .05)) : roomPosition;
+      let reason = '';
+      if (!v || key(this.currentMedia()) !== key(s.media) || this._opening || p._togetherReload || p.error) reason = 'source';
+      else if (this.needsTap) reason = 'autoplay';
+      else if (this._clockOffset == null) reason = 'clock';
+      else if (s.playing && !preparing) {
+        const issue = this.runningIssue(v, target, ahead);
+        if (issue && !this.tolerateBufferedIssue(v, s, target, issue, ahead) &&
+            !(issue !== 'low-buffer' && this.realigning(v, s))) reason = issue;
+        if (!issue) this._bufferedIssue = null;
+      } else if (ahead < Math.min(preparing ? this.bufferTarget(v) : .3, remaining)) reason = 'low-buffer';
+      else if (v.seeking || v.readyState < 3) reason = 'decoder';
+      else if (Math.abs(v.currentTime - target) >= (preparing ? .7 : driftLimit)) reason = 'drift';
+      const ready = !reason;
       const signature = `${s.syncGeneration}:${ready}`;
       if (signature === this._lastReadiness && now - (this._reportedAt || 0) < 2000) return;
       this._reporting = true; this._reportedAt = now; this._lastReadiness = signature;
       try {
         const {session} = await API.watchTogetherReadiness(s.id, {
-          generation: s.syncGeneration, ready, position: v?.currentTime || 0, buffer_ahead: ahead,
+          generation: s.syncGeneration, ready, reason: reason || undefined, position: v?.currentTime || 0, buffer_ahead: ahead,
           duration, buffer_limit: this._nativeBufferLimit || 60, rtt: Math.min(30000, this._rtt || 0),
         });
         if (epoch === this._epoch && !this._sending && !this._pending) this.accept(session);
@@ -361,20 +390,22 @@ document.addEventListener('alpine:init', () => {
         p.settleAction?.();
         return;
       }
-      const remaining = Number.isFinite(v.duration) ? Math.max(0, v.duration - v.currentTime - .05) : Infinity;
-      if (this.realigning(v, s) && (v.seeking || v.readyState < 3)) return;
-      if (v.seeking || v.readyState < 3 || this.bufferAhead(v) < Math.min(.3, remaining)) { this.pauseLocal(v); return; }
+      const issue = this.runningIssue(v, target);
+      const tolerated = this.tolerateBufferedIssue(v, s, target, issue);
       const drift = target - v.currentTime;
-      if (Math.abs(drift) >= driftLimit) {
-        // A delayed decoder can be out of sync even with plenty of downloaded
-        // video. Correct locally before asking the entire room to stop again.
-        const now = performance.now();
-        const canSeek = this._realign?.generation !== s.syncGeneration || now - this._realign.at >= realignCooldownMs;
-        if (canSeek && Math.abs(drift) <= 5 && this.bufferAhead(v, target) >= .5) {
-          this._realign = {generation:s.syncGeneration, at:now};
-          this._remoteSeek = true;
-          v.currentTime = target;
-        } else if (!this.realigning(v, s)) this.pauseLocal(v);
+      if (issue) {
+        if (issue === 'drift') {
+          // Correct within downloaded video before asking everyone to stop.
+          const now = performance.now();
+          const canSeek = this._realign?.generation !== s.syncGeneration || now - this._realign.at >= realignCooldownMs;
+          if (canSeek && Math.abs(drift) <= 5 && this.bufferAhead(v, target) >= .5) {
+            this._realign = {generation:s.syncGeneration, at:now};
+            this._remoteSeek = true;
+            v.currentTime = target;
+            return;
+          }
+        }
+        if (!tolerated && !(issue !== 'low-buffer' && this.realigning(v, s))) this.pauseLocal(v);
         return;
       }
       // Small corrections preserve the loaded buffer, and preserve pitch.
@@ -441,7 +472,7 @@ document.addEventListener('alpine:init', () => {
       this.prepareTimedOut = false; this._prepareDeadline = null;
       this._epoch++; clearInterval(this._timer); clearTimeout(this._commandTimer); clearInterval(this._clockTimer); clearTimeout(this._startTimer); this._startTimer = null;
       this._clockOffset = null; this._clockSamples = []; this._calibrating = false;
-      this._reporting = false; this._lastReadiness = ''; this._alignedGeneration = null; this._alignedAttachment = null; this._realign = null;
+      this._reporting = false; this._lastReadiness = ''; this._alignedGeneration = null; this._alignedAttachment = null; this._realign = null; this._bufferedIssue = null;
       this._bufferProbe = null; this._nativeBufferLimit = 60;
       this._expectedPause = this._expectedPlay = this._remoteSeek = this._playAttempt = false;
       const video = player()?.video(); if (video) video.playbackRate = player().speed || 1;

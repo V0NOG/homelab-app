@@ -57,9 +57,13 @@ Safari keeps a stable selected speed because its native clock behaved poorly
 with rate adjustments in the interrupted-stream test. Drift beyond 750 ms in
 Safari or 2.5 seconds elsewhere first gets a local correction when the target
 is already buffered and within five seconds. That correction is limited to
-once every eight seconds per start. Sustained drift or actual starvation still
-pauses the room together. After three interruptions without ten seconds of
-stable playback between them, the room stays paused and offers an explicit
+once every eight seconds per start. A brief decoder or timing signal can
+settle locally for up to 750 ms when at least two seconds remain buffered at
+both the local and shared positions.
+Sustained problems and actual low buffers still pause the room together.
+Interruption logs include the reported cause (such as low buffer, decoder, or
+drift) alongside the available buffer. After three interruptions without ten
+seconds of stable playback between them, the room stays paused and offers an explicit
 retry, so brief starts cannot produce an endless play and buffer cycle.
 
 Native file players can stop exposing buffer growth while paused. During preparation the

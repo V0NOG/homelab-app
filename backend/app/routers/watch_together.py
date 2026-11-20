@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
@@ -32,6 +34,7 @@ class Readiness(BaseModel):
     buffer_limit: float = Field(default=60, ge=1, le=60, allow_inf_nan=False)
     generation: StrictInt
     ready: StrictBool
+    reason: Literal["source", "autoplay", "clock", "low-buffer", "decoder", "drift"] | None = None
     position: float = Field(ge=0, le=604800, allow_inf_nan=False)
     buffer_ahead: float = Field(ge=0, le=604800, allow_inf_nan=False)
     duration: float = Field(ge=0, le=604800, allow_inf_nan=False)

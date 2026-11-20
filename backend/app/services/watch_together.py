@@ -131,15 +131,16 @@ def _stop_preparation(room: Room, reason: str) -> None:
     _changed(room)
 
 
-def _interrupt(room: Room, now: float, *, buffer_ahead: float | None = None) -> None:
+def _interrupt(room: Room, now: float, *, buffer_ahead: float | None = None, reason: str | None = None) -> None:
     """Hold together, with a limit on repeated starts that fail within seconds."""
     scheduled = now < room.changed
     if not scheduled:
         if now - room.changed >= RAPID_REBUFFER_WINDOW:
             room.rapid_rebuffers = 0
         room.rapid_rebuffers += 1
-        logger.info("watch-together interrupted buffer_seconds=%s rapid_rebuffers=%s",
-                    round(buffer_ahead, 1) if buffer_ahead is not None else "offline", room.rapid_rebuffers)
+        logger.info("watch-together interrupted buffer_seconds=%s rapid_rebuffers=%s reason=%s",
+                    round(buffer_ahead, 1) if buffer_ahead is not None else "offline", room.rapid_rebuffers,
+                    reason or ("unreported" if buffer_ahead is not None else "offline"))
     _hold(room, rebuffer=not scheduled and buffer_ahead is not None, continuing=scheduled)
     if room.rapid_rebuffers >= MAX_RAPID_REBUFFERS:
         _stop_preparation(room, "repeated-buffering")
@@ -290,7 +291,8 @@ def playback(sid: str, claims: dict, *, revision: int, position: float, playing:
 
 
 def report(sid: str, claims: dict, *, generation: int, ready: bool, position: float,
-           buffer_ahead: float, duration: float, rtt: float, buffer_limit: float = 60) -> dict:
+           buffer_ahead: float, duration: float, rtt: float, buffer_limit: float = 60,
+           reason: str | None = None) -> dict:
     room = _room(sid, claims)
     _check_health(room)
     member = room.members[identity(claims)]
@@ -310,7 +312,7 @@ def report(sid: str, claims: dict, *, generation: int, ready: bool, position: fl
     previous = member["ready"]
     member["ready"], member["generation"] = is_ready, generation
     if room.playing and not room.buffering and not is_ready:
-        _interrupt(room, now, buffer_ahead=buffer_ahead)
+        _interrupt(room, now, buffer_ahead=buffer_ahead, reason=reason)
     elif previous != is_ready:
         _changed(room)
     _release(room)

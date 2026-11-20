@@ -621,3 +621,64 @@ test('audio and captions stay local while pause, resume and short skips are shar
     await guest.close();
   }
 });
+
+
+test('a brief buffered decoder hiccup stays local, but a sustained hiccup pauses both viewers', async ({browser}) => {
+  const backend = server();
+  const host = await browser.newPage();
+  const guest = await browser.newPage();
+  const state = page => page.evaluate(() => {
+    const w = Alpine.store('watchTogether');
+    const v = document.querySelector('video');
+    return {phase:w.session?.phase, generation:w.session?.syncGeneration, paused:v.paused, time:v.currentTime};
+  });
+  try {
+    await mount(host, backend, 'host');
+    await mount(guest, backend, 'guest', 390);
+    await host.evaluate(async id => {
+      await Alpine.store('player').play(id, {start:5});
+      await Alpine.store('watchTogether').start();
+    }, movie);
+    await guest.locator('#browse').click();
+    await guest.getByRole('button',{name:/Host’s session/}).click();
+    for (const page of [host,guest]) await expect.poll(async () => (await state(page)).phase).toBe('playing');
+    const before = await state(host);
+    await guest.evaluate(async () => {
+      const w = Alpine.store('watchTogether');
+      const v = document.querySelector('video');
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'readyState');
+      window.decoderHiccup = true;
+      Object.defineProperty(v, 'readyState', {get() { return decoderHiccup ? 2 : descriptor.get.call(this); }});
+      w.sync();
+      await w.report();
+      await new Promise(resolve => setTimeout(resolve, 400));
+      window.decoderHiccup = false;
+    });
+    const recovered = await state(guest);
+    expect(recovered.generation).toBe(before.generation);
+    expect(recovered.paused).toBe(false);
+    expect(recovered.time).toBeGreaterThan(before.time);
+    expect((await state(host)).generation).toBe(before.generation);
+
+    await guest.evaluate(() => { window.decoderHiccup = true; });
+    await expect.poll(async () => (await state(host)).phase).toBe('buffering');
+    await expect.poll(async () => (await state(host)).paused).toBe(true);
+    await guest.evaluate(() => { window.decoderHiccup = false; });
+    for (const page of [host,guest]) await expect.poll(async () => (await state(page)).phase).toBe('playing');
+
+    await guest.evaluate(() => {
+      const w = Alpine.store('watchTogether');
+      w.originalAhead = w.bufferAhead;
+      w.bufferAhead = () => 0;
+      w.sync();
+    });
+    await expect.poll(async () => (await state(host)).phase).toBe('buffering');
+    await expect.poll(async () => (await state(host)).paused).toBe(true);
+    await guest.evaluate(() => { const w = Alpine.store('watchTogether'); w.bufferAhead = w.originalAhead; });
+    for (const page of [host,guest]) await expect.poll(async () => (await state(page)).phase).toBe('playing');
+    expect(backend.commands).toHaveLength(1);
+  } finally {
+    await host.close();
+    await guest.close();
+  }
+});
