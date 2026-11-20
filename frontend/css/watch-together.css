@@ -20,13 +20,10 @@
 .watch-together-status { font-size: 13px; color: #9fbaff; }
 .watch-together-error { color: #ffaaa5; }
 .watch-together-tap { position: absolute; bottom: 160px; left: 50%; transform: translateX(-50%); z-index: 12; border: 1px solid #ffffff50; border-radius: 30px; background: #262a40ee; color: white; padding: 14px 22px; font: inherit; white-space: nowrap; }
-.pmPTop .watch-together-button { flex-shrink: 0; }
 .watch-together-notice { position: absolute; top: 84px; left: 24px; right: 24px; z-index: 12; width: fit-content; max-width: calc(100% - 48px); margin: auto; padding: 12px 18px; border-radius: 16px; background: #262a40ee; color: white; font-size: 14px; text-align: center; pointer-events: none; }
 @media (max-width: 600px) { .watch-together-panel { padding: 20px; gap: 16px; } .pmPTop .watch-together-button { font-size: 12px; padding: 8px 10px; } }
 
 .watch-together-buffering { position: absolute; left: 16px; right: 16px; top: 90px; z-index: 10; width: fit-content; margin: auto; padding: 10px 16px; border-radius: 18px; background: #20232bee; color: white; font-size: 14px; text-align: center; pointer-events: none; }
-
-@media (min-width: 700px) { .pmPTop .watch-together-button { margin-left: auto; order: 10; } }
 
 .watch-together-retry { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; pointer-events: auto; }
 .watch-together-retry button { min-height: 44px; border: 1px solid #ffffff38; border-radius: 16px; padding: 9px 14px; color: white; background: #ffffff18; font: inherit; cursor: pointer; }

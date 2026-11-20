@@ -65,8 +65,8 @@
   <link rel="stylesheet" href="/css/glass-pages.css?v=764" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=3" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=764" />
-  <link rel="stylesheet" href="/css/watch.css?v=772" />
-  <link rel="stylesheet" href="/css/watch-together.css?v=772" />
+  <link rel="stylesheet" href="/css/watch.css?v=776" />
+  <link rel="stylesheet" href="/css/watch-together.css?v=776" />
   <link rel="stylesheet" href="/css/streaming.css?v=764" />
   <link rel="stylesheet" href="/css/library.css?v=742" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
@@ -9546,10 +9546,12 @@
       <span x-show="p.closing" x-cloak class="pmPExitSpin" aria-hidden="true"></span>
     </button>
     <div class="pmPTitle"><b x-text="p.title()"></b><small x-text="p.subtitle()"></small></div>
-    <button type="button" class="pmPPill watch-together-button" x-show="!p.local" @click="$store.watchTogether.show()" :aria-label="$store.watchTogether.session ? 'Watch Together session' : 'Start or join Watch Together'" x-text="$store.watchTogether.session ? 'Together · ' + $store.watchTogether.session.members.length : 'Watch Together'"></button>
-    <span class="pmPChip" :class="{ local: p.local }" x-show="p.kind && !p.notice" x-text="p.chipLabel()"></span>
-    <button type="button" class="pmPPill" x-show="p.external?.upcoming && p.fullscreen" x-cloak @click="p.openMenu('youtube-next')"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Up next</button>
-    <button type="button" class="pmPPill" x-show="p.item?.series_id && !p.local" @click="p.openMenu('episodes')"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Episodes</button>
+    <div class="pmPHeaderActions">
+      <span class="pmPChip" :class="{ local: p.local }" x-show="p.kind && !p.notice" x-text="p.chipLabel()"></span>
+      <button type="button" class="pmPPill" x-show="p.external?.upcoming && p.fullscreen" x-cloak @click="p.openMenu('youtube-next')"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Up next</button>
+      <button type="button" class="pmPPill watch-together-button" x-show="!p.local" @click="$store.watchTogether.show()" :aria-label="$store.watchTogether.session ? 'Watch Together session' : 'Start or join Watch Together'" x-text="$store.watchTogether.session ? 'Together · ' + $store.watchTogether.session.members.length : 'Watch Together'"></button>
+      <button type="button" class="pmPPill" x-show="p.item?.series_id && !p.local" @click="p.openMenu('episodes')"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Episodes</button>
+    </div>
   </header>
 
   <button type="button" class="pmPSkip" x-show="(p.skipPending || p.skipLabel()) && !p.upNextVisible() && !p.error" x-cloak @click="p.skipSegment()" :disabled="p.skipPending" :aria-busy="p.skipPending"><span aria-live="polite" x-text="p.skipPending ? 'Skipping…' : p.skipLabel()"></span><span class="pmPSkipSpin" x-show="p.skipPending" aria-hidden="true"></span><svg x-show="!p.skipPending" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>

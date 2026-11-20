@@ -682,3 +682,44 @@ test('a brief buffered decoder hiccup stays local, but a sustained hiccup pauses
     await guest.close();
   }
 });
+
+test('Watch Together sits immediately left of Episodes at the top right', async ({page}) => {
+  await mount(page, server(), 'host');
+  await page.evaluate(async id => {
+    const play = API.watchPlay;
+    API.watchPlay = async (...args) => {
+      const data = await play(...args);
+      return {...data, item:{...data.item, type:'episode', series_id:'series',
+        series_title:'A long series name to test the player header at compact widths'}};
+    };
+    API.watchItem = async () => ({episodes:[]});
+    await Alpine.store('player').play(id);
+  }, episode);
+  const together = page.getByRole('button',{name:'Start or join Watch Together'});
+  const episodes = page.getByRole('button',{name:'Episodes',exact:true});
+  const checkOrder = async () => {
+    await expect(together).toBeVisible();
+    await expect(episodes).toBeVisible();
+    const header = await page.locator('.pmPTop').boundingBox();
+    const left = await together.boundingBox(), right = await episodes.boundingBox();
+    const gap = right.x - (left.x + left.width);
+    expect(gap).toBeGreaterThan(0);
+    expect(gap).toBeLessThanOrEqual(14);
+    expect(Math.abs(left.y + left.height / 2 - right.y - right.height / 2)).toBeLessThan(1);
+    expect(right.x + right.width).toBeCloseTo(header.x + header.width, 0);
+  };
+  for (const width of [320,390,900,1440]) {
+    await page.setViewportSize({width,height:850});
+    await checkOrder();
+  }
+  await page.getByRole('button',{name:'Full screen',exact:true}).click();
+  await expect.poll(() => page.evaluate(() => Alpine.store('player').fullscreen)).toBe(true);
+  await page.mouse.move(100, 100); // Reveal the controls after the fullscreen transition.
+  await checkOrder();
+  await episodes.click();
+  await expect(page.getByRole('button',{name:'Close episodes'})).toBeVisible();
+  await page.getByRole('button',{name:'Close episodes'}).click();
+  await together.click();
+  await expect(page.locator('#watchTogetherDialog')).toBeVisible();
+  expect(await page.evaluate(() => Alpine.store('player').fullscreen)).toBe(true);
+});

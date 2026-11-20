@@ -177,7 +177,8 @@ throughput is below the video bitrate, viewers must wait for more data. A larger
 buffer absorbs temporary outages but cannot create bandwidth. No new background
 transcoder or full-video RAM cache is introduced.
 
-The Watch Together button sits at the right of the header on tablet/desktop.
+The Watch Together button sits immediately to the left of Episodes in the player
+header’s right-hand controls.
 Opening its dialog reparents it inside the fullscreen player without exiting
 fullscreen; closing restores its original location. Phone layout is preserved.
 Play/pause, Skip Intro and Next Episode show immediate loading states plus
