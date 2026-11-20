@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import logging
 import re
 import secrets
 import time
@@ -20,6 +21,8 @@ from app.services.media import jellyfin
 TTL = 1800
 MAX_ROOMS = 64
 MAX_MEMBERS = 32
+PREPARE_LIMIT = 30
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -35,7 +38,9 @@ class Room:
     transport_revision: int = 1
     generation: int = 1
     buffering: bool = False
-    buffer_target: int = 20
+    buffer_target: int = 6
+    prepare_started: float = 0
+    prepare_timed_out: bool = False
     changed: float = field(default_factory=time.monotonic)
     touched: float = field(default_factory=time.monotonic)
     event: asyncio.Event = field(default_factory=asyncio.Event)
@@ -85,25 +90,46 @@ def _position(room: Room) -> float:
                             if room.playing and not room.buffering else 0)
 
 
-def _hold(room: Room, *, rebuffer: bool = False) -> None:
+def _hold(room: Room, *, rebuffer: bool = False, continuing: bool = False) -> None:
     """Freeze the destination once; never make a stalled viewer chase it."""
     if rebuffer:
-        room.buffer_target = min(60, room.buffer_target + 20)
+        room.buffer_target = min(20, room.buffer_target + 6)
     room.position = _position(room)
     room.changed = time.monotonic()
+    if not continuing:
+        room.prepare_started = room.changed
+    room.prepare_timed_out = False
     room.buffering = True
     room.generation += 1
     for member in room.members.values():
         member["ready"] = False
+    logger.info("watch-together preparing members=%s target_seconds=%s rebuffer=%s", len(room.members), room.buffer_target, rebuffer)
+
+
+def _buffer_target(room: Room) -> int:
+    # Reserve can keep growing during playback. Don't make it a startup gate
+    # once preparation has already consumed half the user's wait budget.
+    now = time.monotonic()
+    preparing = room.buffering or (room.playing and now < room.changed)
+    return 2 if preparing and now - room.prepare_started >= 15 else room.buffer_target
 
 
 def _check_health(room: Room) -> None:
+    if room.playing and room.buffering and time.monotonic() - room.prepare_started >= PREPARE_LIMIT:
+        logger.info("watch-together preparation-timeout members=%s ready=%s buffer_min_seconds=%.1f", len(room.members), sum(m['ready'] for m in room.members.values()), min(m['buffer_ahead'] for m in room.members.values()))
+        room.playing = room.buffering = False
+        room.prepare_timed_out = True
+        room.changed = time.monotonic()
+        room.generation += 1
+        room.transport_revision += 1
+        _changed(room)
+        return
     # Losing the control connection also pauses the group. An absent member
     # remains visible; only leaving/removing them stops waiting for them.
     if room.playing and not room.buffering and any(
         time.monotonic() - m["reported"] > 12 for m in room.members.values()
     ):
-        _hold(room)
+        _hold(room, continuing=time.monotonic() < room.changed)
         _changed(room)
 
 
@@ -116,6 +142,11 @@ def _release(room: Room) -> None:
         # All clients schedule against this same server clock, after allowing
         # time for the notification to reach the slowest recent connection.
         lead = min(5, max(1.2, max(m["rtt"] for m in room.members.values()) * 1.5 + .75))
+        # Leave enough time for the shared start to arrive before the deadline.
+        # If it cannot, keep holding until the explicit timeout; never start late.
+        if now + lead > room.prepare_started + PREPARE_LIMIT:
+            return
+        logger.info("watch-together ready members=%s preparation_seconds=%.1f buffer_min_seconds=%.1f", len(room.members), now - room.prepare_started, min(m['buffer_ahead'] for m in room.members.values()))
         room.changed = now + lead
         room.buffering = False
         _changed(room)
@@ -127,11 +158,12 @@ def _state(room: Room, claims: dict) -> dict:
             "transportRevision": room.transport_revision, "syncGeneration": room.generation,
             "serverTime": now, "clockAt": room.changed, "clockPosition": room.position,
             "position": _position(room), "playing": room.playing and not room.buffering, "rate": room.rate,
-            "intentPlaying": room.playing, "bufferTarget": room.buffer_target,
+            "intentPlaying": room.playing, "bufferTarget": _buffer_target(room),
+            "prepareStarted": room.prepare_started, "prepareLimit": PREPARE_LIMIT, "prepareTimedOut": room.prepare_timed_out,
             "phase": "paused" if not room.playing else "buffering" if room.buffering else "scheduled" if now < room.changed else "playing",
             "isHost": identity(claims) == room.host,
             "members": [{"id": m["id"], "name": m["name"], "isHost": uid == room.host,
-                         "ready": m["ready"], "bufferAhead": round(m["buffer_ahead"], 1), "bufferTarget": min(room.buffer_target, m["buffer_limit"]), "connected": now - m["reported"] < 12}
+                         "ready": m["ready"], "bufferAhead": round(m["buffer_ahead"], 1), "bufferTarget": min(_buffer_target(room), m["buffer_limit"]), "connected": now - m["reported"] < 12}
                         for uid, m in room.members.items()]}
 
 
@@ -214,6 +246,7 @@ def playback(sid: str, claims: dict, *, revision: int, position: float, playing:
     if not math.isfinite(position) or not 0 <= position <= 604800 or rate not in {0.5, 0.75, 1, 1.25, 1.5, 2}:
         raise HTTPException(400, "Invalid playback position or speed")
     room.position, room.playing, room.rate = position, playing, rate
+    room.prepare_timed_out = False
     room.changed = time.monotonic()
     room.transport_revision += 1
     room.buffering = False
@@ -231,6 +264,7 @@ def playback(sid: str, claims: dict, *, revision: int, position: float, playing:
 def report(sid: str, claims: dict, *, generation: int, ready: bool, position: float,
            buffer_ahead: float, duration: float, rtt: float, buffer_limit: float = 60) -> dict:
     room = _room(sid, claims)
+    _check_health(room)
     member = room.members[identity(claims)]
     now = time.monotonic()
     if generation != room.generation:
@@ -239,7 +273,7 @@ def report(sid: str, claims: dict, *, generation: int, ready: bool, position: fl
     member["buffer_ahead"] = buffer_ahead
     member["buffer_limit"] = min(60, max(1, buffer_limit))
     member["rtt"] = min(10, max(0, rtt / 1000))
-    target_buffer = min(room.buffer_target, member["buffer_limit"])
+    target_buffer = min(_buffer_target(room), member["buffer_limit"])
     ahead_needed = min(target_buffer, max(0, duration - position - .1)) if duration else target_buffer
     # While running only starvation is a hold signal. While preparing, insist
     # on a useful buffer at the fixed room position, not a stale buffered range.
@@ -248,7 +282,7 @@ def report(sid: str, claims: dict, *, generation: int, ready: bool, position: fl
     previous = member["ready"]
     member["ready"], member["generation"] = is_ready, generation
     if room.playing and not room.buffering and not is_ready:
-        _hold(room, rebuffer=now >= room.changed)
+        _hold(room, rebuffer=now >= room.changed, continuing=now < room.changed)
         _changed(room)
     elif previous != is_ready:
         _changed(room)
@@ -263,7 +297,7 @@ async def select(sid: str, claims: dict, media: dict, revision: int, transport_r
     if (transport_revision is not None and transport_revision != room.transport_revision) or (transport_revision is None and room.revision != revision):
         raise HTTPException(409, "The session changed; try selecting the video again")
     room.media, room.position, room.playing, room.rate = media, 0, True, 1
-    room.buffer_target = 20
+    room.buffer_target = 6
     room.changed = time.monotonic()
     room.transport_revision += 1
     _hold(room)

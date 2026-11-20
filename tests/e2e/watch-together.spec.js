@@ -9,6 +9,7 @@ const { spawn } = require('node:child_process');
 let fixtureProcess, fixtureURL;
 test.beforeAll(async () => {
   const python = process.env.ATRIUM_TEST_PYTHON || (fs.existsSync(path.join(root,'.venv/bin/python')) ? path.join(root,'.venv/bin/python') : 'python3');
+  if(process.env.ATRIUM_TEST_MEDIA && !fs.existsSync(process.env.ATRIUM_TEST_MEDIA)) throw Error('ATRIUM_TEST_MEDIA does not exist: regenerate the video fixture');
   fixtureProcess = spawn(python, [path.join(root,'tests/fixtures/watch_together_server.py')], { env: {...process.env,PYTHONPATH:path.join(root,'backend')}, stdio:['ignore','pipe','pipe'] });
   fixtureURL = await new Promise((resolve,reject) => {
     const timer = setTimeout(() => reject(Error('Watch fixture did not start; set ATRIUM_TEST_PYTHON to the backend test Python')), 10000);
@@ -19,12 +20,13 @@ test.beforeAll(async () => {
 test.beforeEach(async () => { await fetch(fixtureURL+'/reset',{method:'POST'}); });
 test.afterAll(() => { fixtureProcess?.kill(); });
 
-function audio() {
-  const data = Buffer.alloc(44 + 8000 * 2 * 120);
+function audio(rate = 8000) {
+  const data = Buffer.alloc(44 + rate * 2 * 120);
   data.write('RIFF'); data.writeUInt32LE(data.length - 8, 4); data.write('WAVEfmt ', 8);
   data.writeUInt32LE(16, 16); data.writeUInt16LE(1, 20); data.writeUInt16LE(1, 22);
-  data.writeUInt32LE(8000, 24); data.writeUInt32LE(16000, 28); data.writeUInt16LE(2, 32); data.writeUInt16LE(16, 34);
+  data.writeUInt32LE(rate, 24); data.writeUInt32LE(rate * 2, 28); data.writeUInt16LE(2, 32); data.writeUInt16LE(16, 34);
   data.write('data', 36); data.writeUInt32LE(data.length - 44, 40);
+  for(let i=44;i<data.length;i+=2) data.writeInt16LE(Math.round(300*Math.sin((i-44)/2*2*Math.PI*440/rate)),i);
   return data;
 }
 
@@ -220,15 +222,17 @@ test('weak Wi-Fi: real streamed video stalls, pauses both viewers, then resumes 
     const video=document.querySelector('video');
     const frame=()=>{renderedFrames++;video.requestVideoFrameCallback(frame);};
     video.requestVideoFrameCallback(frame);
-    window.syncSnapshot=()=>{const v=document.querySelector('video'),w=Alpine.store('watchTogether');return {phase:w.session?.phase,generation:w.session?.syncGeneration,target:w.position(),intent:w.session?.intentPlaying,members:w.session?.members,ready:v.readyState,network:v.networkState,seeking:v.seeking,time:v.currentTime,paused:v.paused,ahead:w.bufferAhead(v),error:Alpine.store('player').error,remoteSeek:w._remoteSeek,aligned:w._alignedGeneration};};
+    window.syncSnapshot=()=>{const v=document.querySelector('video'),w=Alpine.store('watchTogether');return {phase:w.session?.phase,generation:w.session?.syncGeneration,target:w.position(),intent:w.session?.intentPlaying,members:w.session?.members,ready:v.readyState,network:v.networkState,seeking:v.seeking,time:v.currentTime,paused:v.paused,ahead:w.bufferAhead(v),error:Alpine.store('player').error,remoteSeek:w._remoteSeek,aligned:w._alignedGeneration,frames:window.renderedFrames,decodedFrames:v.getVideoPlaybackQuality?.().totalVideoFrames,hidden:document.hidden};};
     setInterval(()=>{syncHistory.push(syncSnapshot());if(syncHistory.length>20)syncHistory.shift();},1000);
     document.querySelector('video').addEventListener('seeking',()=>window.syncSeeks++);
   },process.env.ATRIUM_TEST_HLS ? fixtureURL+'/hls/'+user+'/index.m3u8' : fixtureURL+'/media.mp4?user='+user);
   try {
     await host.evaluate(id=>Alpine.store('player').play(id),movie);
     await host.evaluate(()=>Alpine.store('watchTogether').start());
+    const started=Date.now();
     await guest.evaluate(async()=>{const{items}=await API.watchTogetherRooms();await Alpine.store('watchTogether').join(items[0].id);});
     for(const page of [host,guest]) await expect.poll(()=>page.evaluate(()=>(!document.querySelector('video').paused && document.querySelector('video').playbackRate > 0)),{timeout:60000}).toBe(true);
+    expect(Date.now()-started).toBeLessThan(30000);
     const drift = async () => {
       const readings=await Promise.all([host,guest].map(p=>p.evaluate(()=>document.querySelector('video').currentTime)));
       return Math.abs(readings[0]-readings[1]);
@@ -236,6 +240,8 @@ test('weak Wi-Fi: real streamed video stalls, pauses both viewers, then resumes 
     await expect.poll(drift,{timeout:10000}).toBeLessThan(.3);
     if(hd) {
       for(const p of [host,guest]) expect(await p.evaluate(()=>document.querySelector('video').videoHeight)).toBe(1080);
+      // The reserve fills during playback instead of blocking initial startup.
+      await expect.poll(()=>guest.evaluate(()=>Alpine.store('watchTogether').bufferAhead(document.querySelector('video'))),{timeout:30000}).toBeGreaterThan(10);
       const generation=await host.evaluate(()=>Alpine.store('watchTogether').session.syncGeneration);
       const time=await guest.evaluate(()=>document.querySelector('video').currentTime);
       await network('guest',{bytesPerSecond:slow,stalled:true});
@@ -259,18 +265,22 @@ test('weak Wi-Fi: real streamed video stalls, pauses both viewers, then resumes 
     for(const [i,page] of [host,guest].entries()) expect(Math.abs(await page.evaluate(()=>document.querySelector('video').currentTime)-heldTimes[i])).toBeLessThan(.05);
     await network('guest',{bytesPerSecond:hd ? 900000 : 110000});
     for(const page of [host,guest]) await expect.poll(()=>page.evaluate(()=>(!document.querySelector('video').paused && document.querySelector('video').playbackRate > 0)),{timeout:60000}).toBe(true);
-    const initialFrames=await Promise.all([host,guest].map(p=>p.evaluate(()=>renderedFrames)));
+    // Native WebKit HLS exposes decode counters but does not invoke frame
+    // callbacks in this harness (including before any simulated interruption).
+    const frameCount=page=>page.evaluate(()=>Math.max(renderedFrames,document.querySelector('video').getVideoPlaybackQuality?.().totalVideoFrames || 0));
+    const initialFrames=await Promise.all([host,guest].map(frameCount));
     const samples=[];
     for(let i=0;i<12;i++){samples.push(await drift());await new Promise(resolve=>setTimeout(resolve,250));}
     expect(Math.max(...samples)).toBeLessThan(.35);
     if(hd) for(const p of [host,guest]) expect(await p.evaluate(()=>document.querySelector('video').videoHeight)).toBe(1080);
-    for(const [i,page] of [host,guest].entries()) expect(await page.evaluate(()=>renderedFrames)-initialFrames[i]).toBeGreaterThan(10);
+    for(const [i,page] of [host,guest].entries()) await expect.poll(async()=>await frameCount(page)-initialFrames[i],{timeout:10000,message:'Decoded video continues for viewer '+i}).toBeGreaterThan(10);
     expect(backend.commands.length).toBe(1); // only the host's start, never automatic corrections
     console.log('Weak Wi-Fi maximum measured drift:', Math.max(...samples).toFixed(3), 'seconds');
     await info.attach('wifi-measurements',{body:JSON.stringify({maxDriftSeconds:Math.max(...samples),samples,guestSeeks:await guest.evaluate(()=>syncSeeks)},null,2),contentType:'application/json'});
   } finally {
-    await info.attach('buffering-diagnostics', {body:JSON.stringify({commands:backend.commands,
-      states:await Promise.all([host,guest].map(p=>p.evaluate(()=>({current:syncSnapshot(),history:syncHistory}))))},null,2),contentType:'application/json'});
+    const diagnostics=info.outputPath('buffering-diagnostics.json');
+    fs.writeFileSync(diagnostics,JSON.stringify({commands:backend.commands,states:await Promise.all([host,guest].map(p=>p.evaluate(()=>({current:syncSnapshot(),history:syncHistory}))))},null,2));
+    await info.attach('buffering-diagnostics',{path:diagnostics,contentType:'application/json'});
     await host.close();await guest.close();
     if(guestBrowser!==browser) await guestBrowser.close();
   }
@@ -378,4 +388,76 @@ test('a cancelled play request cannot overwrite the latest pause feedback', asyn
   });
   await expect(page.locator('.pmPActionStatus')).toHaveText('Paused');
   expect(await page.evaluate(()=>Alpine.store('player').actionPending)).toBe(false);
+});
+
+test('unready viewer stops preparation within 30 seconds and can explicitly retry', async ({page}) => {
+  test.setTimeout(50000);
+  await mount(page, server(), 'host');
+  await page.evaluate(async id => {
+    await Alpine.store('player').play(id);
+    // An unavailable decoder cannot truthfully report readiness.
+    Alpine.store('watchTogether').bufferAhead = () => 0;
+    await Alpine.store('watchTogether').start();
+    window.preparationBegan = performance.now();
+  }, movie);
+  await expect.poll(()=>page.evaluate(()=>Alpine.store('watchTogether').prepareTimedOut),{timeout:32500,intervals:[100]}).toBe(true);
+  expect(await page.evaluate(()=>performance.now()-preparationBegan)).toBeLessThan(31000);
+  expect(await page.evaluate(()=>document.querySelector('video').paused)).toBe(true);
+  await page.evaluate(()=>Alpine.store('watchTogether').show());
+  await page.getByRole('button',{name:'Try again together'}).first().click();
+  await expect.poll(()=>page.evaluate(()=>Alpine.store('watchTogether').prepareTimedOut)).toBe(false);
+  await expect.poll(()=>page.evaluate(()=>Alpine.store('watchTogether').session.phase)).toBe('buffering');
+});
+
+test('dialogue boost increases quiet audio, controls peaks and persists without room commands', async ({page}) => {
+  const backend=server();
+  await mount(page, backend, 'host');
+  await page.route(fixtureURL+'/fixture.wav',route=>route.fulfill({body:audio(48000),contentType:'audio/wav'}));
+  const result=await page.evaluate(async()=>{
+    async function render(level, boost) {
+      const ctx=new OfflineAudioContext(1,48000*2,48000), osc=ctx.createOscillator(), input=ctx.createGain();
+      osc.frequency.value=440;input.gain.value=level;osc.connect(input);
+      const graph=PiMediaDialogueGraph(ctx,input);graph.dry.gain.value=boost?0:1;graph.wet.gain.value=boost?1:0;
+      osc.start();const data=(await ctx.startRendering()).getChannelData(0);
+      let sum=0,peak=0;for(let i=48000;i<data.length;i++){sum+=data[i]*data[i];peak=Math.max(peak,Math.abs(data[i]));}
+      return {rms:Math.sqrt(sum/48000),peak};
+    }
+    return {quiet:await render(.01,false),boost:await render(.01,true),loud:await render(.95,true)};
+  });
+  expect(result.boost.rms/result.quiet.rms).toBeGreaterThan(2);
+  expect(result.loud.peak).toBeLessThan(1);
+  const ensurePlaying=async()=>{if(await page.evaluate(()=>document.querySelector('video').paused)) await page.locator('.pmPCtl > button').first().click();};
+  await page.evaluate(()=>{
+    const proto=(window.AudioContext||window.webkitAudioContext).prototype, original=proto.createMediaElementSource;
+    proto.createMediaElementSource=function(video){
+      const source=original.call(this,video), analyser=this.createAnalyser();
+      source.connect(analyser).connect(this.destination);
+      window.audioProbe=()=>{const data=new Float32Array(analyser.fftSize);analyser.getFloatTimeDomainData(data);return Math.max(...data.map(Math.abs));};
+      return source;
+    };
+    Alpine.store('player').muted=false;
+  });
+  await page.evaluate(id=>Alpine.store('player').play(id),movie);
+  await ensurePlaying();
+  await page.evaluate(()=>{Alpine.store('player').menu='settings';});
+  await page.getByRole('button',{name:'Dialogue boost',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Dialogue boost',exact:true})).toHaveAttribute('aria-pressed','true');
+  expect(await page.evaluate(()=>JSON.parse(localStorage.pm_player_prefs).dialogueBoost)).toBe(true);
+  await page.getByRole('button',{name:'Dialogue boost',exact:true}).click();
+  expect(await page.evaluate(()=>JSON.parse(localStorage.pm_player_prefs).dialogueBoost)).toBe(false);
+  await expect.poll(()=>page.evaluate(()=>audioProbe())).toBeGreaterThan(.001);
+  await page.getByRole('button',{name:'Dialogue boost',exact:true}).click();
+  await page.evaluate(id=>Alpine.store('player').play(id),movie);
+  await ensurePlaying();
+  await expect.poll(()=>page.evaluate(()=>audioProbe())).toBeGreaterThan(.001);
+  expect(await page.evaluate(()=>Alpine.store('player').dialogueBoost)).toBe(true);
+  for(const width of [390,800,900,1100,1440]) {
+    await page.setViewportSize({width,height:850});
+    await page.evaluate(()=>{Alpine.store('player').menu='settings';});
+    const box=await page.locator('.pmPMenu.settings').boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(width);
+  }
+  await page.screenshot({path:require('node:path').join(test.info().outputDir,'dialogue-boost-settings.png')});
+  expect(backend.commands).toHaveLength(0);
+  expect(await page.evaluate(()=>feedback)).toEqual([]);
 });

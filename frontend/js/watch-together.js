@@ -12,6 +12,7 @@ document.addEventListener('alpine:init', () => {
   A.store('watchTogether', {
     open: false, busy: false, loadingRooms: false, rooms: [], session: null,
     error: '', notice: '', needsTap: false, connected: true,
+    prepareTimedOut: false,
     _epoch: 0, _received: 0, _opening: false, _sending: false, _applying: false,
     _timer: null, _roomTimer: null, _commandTimer: null, _pending: null,
     currentMedia() {
@@ -68,11 +69,12 @@ document.addEventListener('alpine:init', () => {
     },
     get syncStatus() {
       if (!this.session) return '';
+      if (this.prepareTimedOut) return 'Could not get everyone ready within 30 seconds. Retry or review the waiting viewers.';
       if (!this.connected) return 'Connection interrupted · waiting to rejoin';
       if (this.needsTap) return 'Tap to enable playback on this device';
       if (this._clockOffset == null) return 'Measuring connection timing…';
       if (this.session.phase === 'buffering') {
-        const names = this.session.members.filter(m => !m.ready).map(m => `${m.name} (${Math.floor(m.bufferAhead || 0)}/${m.bufferTarget || this.session.bufferTarget || 20}s)`);
+        const names = this.session.members.filter(m => !m.ready).map(m => `${m.name} (${Math.floor(m.bufferAhead || 0)}/${m.bufferTarget || this.session.bufferTarget || 6}s)`);
         return names.length ? 'Buffering together · waiting for ' + names.join(', ') : 'Preparing to resume together…';
       }
       if (this.session.playing && this.serverNow() < this.session.clockAt) return 'Ready · starting together…';
@@ -103,7 +105,7 @@ document.addEventListener('alpine:init', () => {
     },
     bufferTarget(v = player()?.video()) {
       const s = this.session;
-      if (!s) return 20;
+      if (!s) return 6;
       const ahead = this.bufferAhead(v), end = (v?.currentTime || 0) + ahead, now = performance.now();
       const probeKey = `${key(s.media)}:${s.syncGeneration}`;
       if (this._bufferProbe?.key !== probeKey || Math.abs(this._bufferProbe.end - end) > .1) {
@@ -115,7 +117,27 @@ document.addEventListener('alpine:init', () => {
       if (!player()?._hls && v?.networkState === 1 && v.readyState === 4 && !v.seeking &&
           ahead >= 1 && now - this._bufferProbe.at >= 3000)
         this._nativeBufferLimit = Math.min(60, Math.floor(ahead));
-      return Math.min(s.bufferTarget || 20, this._nativeBufferLimit || 60);
+      return Math.min(s.bufferTarget || 6, this._nativeBufferLimit || 60);
+    },
+    tickPreparation() {
+      if (this.session?.playing && this.serverNow() >= this.session.clockAt) { this._prepareDeadline = null; return; }
+      if (!this.session || !this._prepareDeadline || this.prepareTimedOut || performance.now() < this._prepareDeadline) return;
+      this.prepareTimedOut = true;
+      this.pauseLocal(player()?.video());
+      player()?.finishAction?.('Preparation stopped after 30 seconds');
+    },
+    retryPreparation() {
+      if (!this.session || this._sending || this._pending) return;
+      this.error = ''; this.needsTap = false; this._failedMedia = '';
+      this.command({position:this.session.clockPosition, playing:true});
+      // A broken local source needs reopening; a healthy buffered source stays.
+      const p = player();
+      if (p?.error && p.item?.id) {
+        p.error = ''; p._togetherReload = true;
+        p.play(p.item.id, {item:p.item, external:p.external, together:true, start:this.session.clockPosition, fresh:true})
+          .catch(() => { this.error = 'Could not reopen this video. Try again.'; })
+          .finally(() => { p._togetherReload = false; });
+      }
     },
     pauseLocal(v) {
       if (v && !v.paused) { this._expectedPause = true; v.pause(); }
@@ -176,6 +198,19 @@ document.addEventListener('alpine:init', () => {
       if (this.session && s.id === this.session.id && s.revision < this.session.revision) return;
       if (this.session?.id === s.id && Number.isFinite(s.serverTime) && s.serverTime < this.session.serverTime) return;
       const before = this.session;
+      const preparing = s.phase === 'buffering' || s.phase === 'scheduled';
+      if (preparing) {
+        const now = this._clockOffset == null ? s.serverTime : Math.max(s.serverTime, this.serverNow());
+        const age = Number.isFinite(s.prepareStarted) ? Math.max(0, now - s.prepareStarted) : 0;
+        const deadline = performance.now() + Math.max(0, (s.prepareLimit || 30) - age) * 1000;
+        if (before?.id !== s.id || before?.syncGeneration !== s.syncGeneration || !this._prepareDeadline) {
+          this._prepareDeadline = deadline; this.prepareTimedOut = false;
+        } else this._prepareDeadline = Math.min(this._prepareDeadline, deadline);
+      } else {
+        this._prepareDeadline = null;
+        this.prepareTimedOut = !!s.prepareTimedOut;
+        if (this.prepareTimedOut && player()?.actionPending) player().finishAction('Preparation stopped after 30 seconds');
+      }
       if (before?.id === s.id) {
         const remaining = new Set(s.members.map(m => m.id));
         const left = before.members.filter(m => !remaining.has(m.id));
@@ -216,7 +251,7 @@ document.addEventListener('alpine:init', () => {
     begin(s) {
       this._epoch++; this._account = account(); this.accept(s); player()?.configureTogetherBuffer?.(true);
       clearInterval(this._timer);
-      this._timer = setInterval(() => { this.sync(); this.report(); }, 250);
+      this._timer = setInterval(() => { this.tickPreparation(); this.sync(); this.report(); }, 250);
       const p = player();
       if (p?.external && p.external.height < 1080) p.setYoutubeQuality(1080);
       else if (p && ['480p','720p'].includes(p.quality)) p.setQuality('auto');
@@ -246,6 +281,7 @@ document.addEventListener('alpine:init', () => {
     },
     async sync() {
       const s = this.session, p = player();
+      if (this.prepareTimedOut) { this.pauseLocal(p?.video()); return; }
       if (!s || !p || this._opening || this._sending || this._pending || this._selecting || !this.connected || document.hidden) return;
       if (account() !== this._account) { this.reset(); return; }
       if (key(this.currentMedia()) !== key(s.media)) {
@@ -360,6 +396,7 @@ document.addEventListener('alpine:init', () => {
       finally { this.busy = false; this._selecting = false; }
     },
     reset() {
+      this.prepareTimedOut = false; this._prepareDeadline = null;
       this._epoch++; clearInterval(this._timer); clearTimeout(this._commandTimer); clearInterval(this._clockTimer); clearTimeout(this._startTimer); this._startTimer = null;
       this._clockOffset = null; this._clockSamples = []; this._calibrating = false;
       this._reporting = false; this._lastReadiness = ''; this._alignedGeneration = null;

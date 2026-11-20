@@ -280,9 +280,9 @@ def test_rebuffer_increases_reserve_without_changing_quality(monkeypatch):
     monkeypatch.setattr(rooms.time, 'monotonic', lambda: now[0])
     async def run():
         s = await rooms.create(HOST, YOUTUBE)
-        assert s['bufferTarget'] == 20
+        assert s['bufferTarget'] == 6
         s = rooms.playback(s['id'], HOST, revision=s['revision'], position=0, playing=True, rate=1)
-        for target in (20, 40, 60, 60):
+        for target in (6, 12, 18, 20):
             assert s['bufferTarget'] == target
             s = rooms.report(s['id'], HOST, generation=s['syncGeneration'], ready=True,
                              position=s['position'], buffer_ahead=target-1, duration=500, rtt=100)
@@ -293,7 +293,7 @@ def test_rebuffer_increases_reserve_without_changing_quality(monkeypatch):
             s = rooms.report(s['id'], HOST, generation=s['syncGeneration'], ready=False,
                              position=s['position'], buffer_ahead=0, duration=500, rtt=100)
         s = await rooms.select(s['id'], HOST, YOUTUBE, s['revision'])
-        assert s['bufferTarget'] == 20
+        assert s['bufferTarget'] == 6
     asyncio.run(run())
 
 
@@ -307,4 +307,74 @@ def test_browser_preload_ceiling_does_not_bypass_actual_readiness():
         assert report(2)['phase']=='buffering'
         assert report(3,False)['phase']=='buffering'
         assert report(3)['phase']=='scheduled'
+    asyncio.run(run())
+
+
+def test_slow_preparation_uses_short_reserve_then_requires_explicit_retry(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(rooms.time, 'monotonic', lambda: now[0])
+    async def run():
+        s = await rooms.create(HOST, YOUTUBE)
+        s = await rooms.join(s['id'], GUEST)
+        def play(s):
+            return rooms.playback(s['id'], HOST, revision=s['revision'], position=0, playing=True, rate=1)
+        def report(s, user, ready=True, ahead=2, rtt=100):
+            return rooms.report(s['id'], user, generation=s['syncGeneration'], ready=ready,
+                                position=0, buffer_ahead=ahead, duration=120, rtt=rtt)
+        s = play(s)
+        assert report(s, HOST)['phase'] == 'buffering'
+        now[0] += 15
+        s = report(s, HOST)
+        assert s['bufferTarget'] == 2 and s['phase'] == 'buffering'
+        assert report(s, GUEST, False)['phase'] == 'buffering'
+        s = report(s, GUEST)
+        assert s['phase'] == 'scheduled' and s['clockAt'] <= 130
+        assert s['bufferTarget'] == 2
+        s = play(s)
+        now[0] += 30
+        s = report(s, HOST, ahead=90)
+        assert s['phase'] == 'paused' and s['prepareTimedOut']
+        s = report(s, GUEST, ahead=90)
+        assert not s['intentPlaying'] and s['prepareTimedOut']
+        s = play(s)
+        assert not s['prepareTimedOut'] and s['prepareStarted'] == now[0]
+        s = report(s, HOST, ahead=90)
+        s = report(s, GUEST, ahead=90)
+        assert s['phase'] == 'scheduled'
+    asyncio.run(run())
+
+
+def test_scheduled_start_must_fit_the_thirty_second_budget(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(rooms.time, 'monotonic', lambda: now[0])
+    async def run():
+        s = await rooms.create(HOST, YOUTUBE)
+        s = rooms.playback(s['id'], HOST, revision=s['revision'], position=0, playing=True, rate=1)
+        now[0] += 29
+        s = rooms.report(s['id'], HOST, generation=s['syncGeneration'], ready=True,
+                         position=0, buffer_ahead=90, duration=120, rtt=2500)
+        assert s['phase'] == 'buffering'
+        now[0] += 1
+        s = await rooms.state(s['id'], HOST)
+        assert s['prepareTimedOut'] and s['phase'] == 'paused'
+    asyncio.run(run())
+
+
+def test_interrupted_countdown_keeps_original_deadline(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(rooms.time, 'monotonic', lambda: now[0])
+    async def run():
+        s = await rooms.create(HOST, YOUTUBE)
+        s = rooms.playback(s['id'], HOST, revision=s['revision'], position=0, playing=True, rate=1)
+        for offset in (5, 10, 15, 20, 25):
+            now[0] = 100 + offset
+            s = rooms.report(s['id'], HOST, generation=s['syncGeneration'], ready=True,
+                             position=0, buffer_ahead=90, duration=120, rtt=100)
+            assert s['phase'] == 'scheduled'
+            s = rooms.report(s['id'], HOST, generation=s['syncGeneration'], ready=False,
+                             position=0, buffer_ahead=0, duration=120, rtt=100)
+            assert s['phase'] == 'buffering' and s['prepareStarted'] == 100
+        now[0] = 130
+        s = await rooms.state(s['id'], HOST)
+        assert s['phase'] == 'paused' and s['prepareTimedOut']
     asyncio.run(run())

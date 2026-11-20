@@ -27,3 +27,7 @@
 .watch-together-buffering { position: absolute; left: 16px; right: 16px; top: 90px; z-index: 10; width: fit-content; margin: auto; padding: 10px 16px; border-radius: 18px; background: #20232bee; color: white; font-size: 14px; text-align: center; pointer-events: none; }
 
 @media (min-width: 700px) { .pmPTop .watch-together-button { margin-left: auto; order: 10; } }
+
+.watch-together-retry { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; pointer-events: auto; }
+.watch-together-retry button { min-height: 44px; border: 1px solid #ffffff38; border-radius: 16px; padding: 9px 14px; color: white; background: #ffffff18; font: inherit; cursor: pointer; }
+.watch-together-retry button:disabled { opacity: .5; }

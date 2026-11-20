@@ -20,6 +20,23 @@
   const appleMobile = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const androidMobile = /Android/i.test(navigator.userAgent);
+  const soundGraphs = new WeakMap();
+  // Quiet dialogue gets makeup gain after compression; a second compressor
+  // restrains loud peaks. Processing stays on the viewing computer, not the Pi.
+  function dialogueGraph(context, source) {
+    const dry = context.createGain(), wet = context.createGain();
+    const speech = context.createDynamicsCompressor(), gain = context.createGain(), peaks = context.createDynamicsCompressor();
+    speech.threshold.value = -24; speech.knee.value = 24; speech.ratio.value = 4;
+    speech.attack.value = .003; speech.release.value = .25;
+    gain.gain.value = 3;
+    peaks.threshold.value = -2; peaks.knee.value = 0; peaks.ratio.value = 20;
+    peaks.attack.value = .003; peaks.release.value = .1;
+    dry.gain.value = 1; wet.gain.value = 0;
+    source.connect(dry).connect(context.destination);
+    source.connect(speech).connect(gain).connect(peaks).connect(wet).connect(context.destination);
+    return {context, source, dry, wet};
+  }
+  window.PiMediaDialogueGraph = dialogueGraph;
   window.PiMediaWarmVideoEngine = () => appleMobile ? Promise.resolve() : loadHls().catch(() => {});
   let hlsLoading = null;
   function loadHls() {
@@ -96,6 +113,7 @@
       actionPending: false,
       volume: Number(prefs.volume ?? 1),
       muted: !!prefs.muted,
+      dialogueBoost: !!prefs.dialogueBoost,
       audio: [],
       subtitles: [],
       subIndex: -1,
@@ -425,6 +443,7 @@
 
       async play(itemId, opts = {}) {
         if (!itemId || this.closing) return;
+        this.applyDialogueBoost(this.dialogueBoost);
         const together = Alpine.store('watchTogether');
         const media = { kind: opts.external ? 'youtube' : 'library', id: itemId, title: opts.item?.title || '' };
         if (together?.session && !opts.together &&
@@ -515,6 +534,7 @@
       // opts.retry() reopens the copy after an error; opts.onFailed(code)
       // may return a notice (see showNotice) that replaces the error.
       async playLocal(url, opts = {}) {
+        this.applyDialogueBoost(this.dialogueBoost);
         if (Alpine.store('watchTogether')?.session && !await Alpine.store('watchTogether').leave()) return;
         if (!url) return;
         this.minimized = false;
@@ -940,6 +960,7 @@
         }
       },
       toggle() {
+        this.applyDialogueBoost(this.dialogueBoost);
         const together = Alpine.store('watchTogether');
         const playing = this.playbackPaused();
         this._actionPlaying = playing;
@@ -1113,6 +1134,34 @@
         this.muted = this.volume === 0;
         const el = this.video(); if (el) { el.volume = this.volume; el.muted = this.muted; }
         const p = readPrefs(); p.volume = this.volume; p.muted = this.muted; writePrefs(p);
+      },
+      canDialogueBoost() { return !appleMobile && !!(window.AudioContext || window.webkitAudioContext); },
+      async applyDialogueBoost(enabled) {
+        const video = this.video();
+        if (!video || !this.canDialogueBoost()) return;
+        let graph = soundGraphs.get(video);
+        if (!graph && !enabled) return;
+        try {
+          if (!graph) {
+            const context = new (window.AudioContext || window.webkitAudioContext)();
+            graph = dialogueGraph(context, context.createMediaElementSource(video));
+            soundGraphs.set(video, graph);
+          }
+          await graph.context.resume();
+          enabled = this.dialogueBoost;
+          graph.dry.gain.setTargetAtTime(enabled ? 0 : 1, graph.context.currentTime, .02);
+          graph.wet.gain.setTargetAtTime(enabled ? 1 : 0, graph.context.currentTime, .02);
+        } catch {
+          this.dialogueBoost = false;
+          const p = readPrefs(); p.dialogueBoost = false; writePrefs(p);
+          if (graph) { graph.dry.gain.value = 1; graph.wet.gain.value = 0; }
+          Alpine.store('app')?.toast?.('Sound enhancement could not start. Tap Play and try again.', 'warn');
+        }
+      },
+      toggleDialogueBoost() {
+        this.dialogueBoost = !this.dialogueBoost;
+        const p = readPrefs(); p.dialogueBoost = this.dialogueBoost; writePrefs(p);
+        this.applyDialogueBoost(this.dialogueBoost);
       },
       toggleMute() {
         this.muted = !this.muted;

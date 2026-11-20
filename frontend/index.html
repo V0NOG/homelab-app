@@ -65,8 +65,8 @@
   <link rel="stylesheet" href="/css/glass-pages.css?v=764" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=3" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=764" />
-  <link rel="stylesheet" href="/css/watch.css?v=770" />
-  <link rel="stylesheet" href="/css/watch-together.css?v=770" />
+  <link rel="stylesheet" href="/css/watch.css?v=772" />
+  <link rel="stylesheet" href="/css/watch-together.css?v=772" />
   <link rel="stylesheet" href="/css/streaming.css?v=764" />
   <link rel="stylesheet" href="/css/library.css?v=742" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
@@ -78,7 +78,7 @@
   <link rel="stylesheet" href="/css/music-lyrics.css?v=764" />
   <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '771';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '772';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -9452,6 +9452,7 @@
         <div class="watch-together-rooms">
           <strong x-text="w.session?.media?.title"></strong>
           <p class="watch-together-status" x-text="w.syncStatus"></p>
+          <button type="button" x-show="w.prepareTimedOut" :disabled="w._sending || !!w._pending" @click="w.retryPreparation()">Try again together</button>
           <div class="watch-together-members">
             <template x-for="member in (w.session?.members || [])" :key="member.id"><div class="watch-together-member"><span x-text="member.name"></span><small x-text="!member.connected ? 'Reconnecting' : !member.ready ? 'Buffering' : member.isHost ? 'Host · ready' : 'Ready'"></small><button type="button" x-show="w.session?.isHost && !member.isHost && !member.ready" @click="w.remove(member)" :aria-label="'Continue without ' + member.name">Remove</button></div></template>
           </div>
@@ -9505,14 +9506,14 @@
   </div>
   <div class="pmPShade"></div>
   <div class="watch-together-notice" role="status" x-show="$store.watchTogether.notice && p.fullscreen" x-cloak x-text="$store.watchTogether.notice"></div>
-  <div class="watch-together-buffering" role="status" x-show="$store.watchTogether.session && (!$store.watchTogether.connected || $store.watchTogether.session.phase === 'buffering')" x-cloak x-text="$store.watchTogether.syncStatus"></div>
+  <div class="watch-together-buffering" role="status" x-show="$store.watchTogether.session && (!$store.watchTogether.connected || $store.watchTogether.session.phase === 'buffering' || $store.watchTogether.prepareTimedOut)" x-cloak><span x-text="$store.watchTogether.syncStatus"></span><div class="watch-together-retry" x-show="$store.watchTogether.prepareTimedOut"><button type="button" :disabled="$store.watchTogether._sending || !!$store.watchTogether._pending" @click="$store.watchTogether.retryPreparation()">Try again together</button><button type="button" @click="$store.watchTogether.show()">View session</button></div></div>
   <button class="watch-together-tap" type="button" x-show="$store.watchTogether.needsTap" x-cloak @click="$store.watchTogether.resume()">Tap to watch together</button>
 
   <div class="pmPCaption" x-show="p.caption" :style="{ bottom: p.controls ? '128px' : '56px' }"><span x-text="p.caption"></span></div>
 
   <div class="pmPActionStatus" role="status" aria-live="polite" x-show="p.actionText" x-cloak x-text="p.actionText"></div>
   <div class="pmPCenter">
-    <template x-if="(p.loading || p.waiting) &amp;&amp; !(p.error || p.notice || p.closing)">
+    <template x-if="(p.loading || p.waiting) &amp;&amp; !(p.error || p.notice || p.closing || $store.watchTogether.prepareTimedOut)">
       <svg class="pmPSpin" viewBox="0 0 54 54" role="img" aria-label="Loading video">
         <circle cx="27" cy="27" r="23" stroke="rgba(255,255,255,.2)" />
         <path class="pmPSpinStatic" d="M27 4a23 23 0 0 1 23 23" />
@@ -9614,6 +9615,10 @@
     </div>
     <div class="col" x-show="!p.local && !p.external"><h6>Quality</h6>
       <template x-for="q in p.QUALITIES.filter(q => !$store.watchTogether.session || ['auto','1080p'].includes(q[0]))" :key="q[0]"><button type="button" :class="{ on: p.quality === q[0] }" @click="p.setQuality(q[0])"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span x-text="q[1]"></span></button></template>
+    </div>
+    <div class="col" x-show="p.canDialogueBoost()"><h6>Sound</h6>
+      <button type="button" :class="{ on: p.dialogueBoost }" :aria-pressed="p.dialogueBoost" @click="p.toggleDialogueBoost()"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span>Dialogue boost</span></button>
+      <p>Raises quiet voices and softens loud peaks. Saved on this device.</p>
     </div>
     <div class="col"><h6>Speed</h6>
       <template x-for="s in p.SPEEDS" :key="s"><button type="button" :class="{ on: p.speed === s }" @click="p.setSpeed(s)"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span x-text="s === 1 ? 'Normal' : s + '×'"></span></button></template>
@@ -9719,8 +9724,8 @@
 <script defer src="/js/nav-history.js?v=771"></script>
 <script defer src="/js/views/activity.js?v=764"></script>
 <script defer src="/js/views/torrents.js?v=737"></script>
-<script defer src="/js/views/watch.js?v=770"></script>
-<script defer src="/js/watch-together.js?v=770"></script>
+<script defer src="/js/views/watch.js?v=772"></script>
+<script defer src="/js/watch-together.js?v=772"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=711"></script>
 <script defer src="/js/views/podcasts.js?v=771"></script>

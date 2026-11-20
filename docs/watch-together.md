@@ -35,8 +35,17 @@ and choose Rejoin after refreshing the app.
 
 If any viewer runs short of video, the room freezes its shared position. Each
 player pauses and aligns once to that fixed point, keeping its existing stream
-open to refill. The room starts with a 20-second buffer target, increasing to
-40 and then 60 seconds after starvation, before scheduling a common restart.
+open to refill. The room starts with a 6-second buffer target, increasing to
+12, 18 and then 20 seconds after starvation. After 15 seconds of preparation,
+the target drops to 2 seconds of playable video. Larger reserves continue filling
+during playback. Every viewer must still report ready and aligned.
+
+Preparation, including the scheduled start lead, has a 30-second budget. If the
+group cannot start within that time, it stays paused and shows an explicit
+“Try again together” action. It never silently removes a viewer or lowers quality.
+The client also stops its loading state at the deadline if the control connection
+is unavailable. Transition logs record preparation time, member/ready counts and
+minimum buffer, without usernames, media URLs or tokens.
 Near the end, only the remaining video is required. Native file players can
 suspend preloading at a browser-owned limit; after three stable seconds in
 can-play-through state with fetching suspended, that measured ceiling is used
@@ -170,3 +179,22 @@ before and after recovery. To exercise HLS.js, remux the same file to a VOD
 `index.m3u8` with `segment%03d.ts` files and set `ATRIUM_TEST_HLS` to that folder.
 Add `ATRIUM_TEST_MOBILE_GUEST=1` with the WebKit guest to exercise native
 iPhone-style HLS and the mobile fullscreen layout.
+
+## Quiet movie audio
+
+On supported computers, player settings → Sound → Dialogue boost raises quiet
+audio with compression and makeup gain, then softens loud peaks. It is opt-in,
+saved on this device and independent of the room: enabling it never changes a
+partner’s volume or playback. It uses Web Audio on the viewing device, with no
+extra server transcode. The ordinary volume and mute controls still apply.
+iPhone/iPad retain their native audio path. Equal volume percentages do not imply
+equal loudness across different music and film mixes; this is a playback aid,
+not measured per-title loudness normalisation.
+
+The November 20 session capture contained successful API requests and low server
+CPU (0.79–4.48%), but no client buffer payloads, so it cannot establish the exact
+cause of that session’s wait or measure its drift. The previous 20–60 second
+startup gate and unbounded preparation were found in code. The new budget covers
+room preparation, including the start countdown; media-source resolution before
+joining a room can still take additional time. Thirty seconds is a wait limit,
+not a guarantee that an unavailable or bandwidth-starved source can play.
