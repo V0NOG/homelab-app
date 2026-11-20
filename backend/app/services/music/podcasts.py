@@ -11,6 +11,7 @@ import time
 from collections import OrderedDict
 from contextlib import asynccontextmanager
 from xml.etree import ElementTree
+from html.parser import HTMLParser
 
 import httpx
 
@@ -186,6 +187,38 @@ async def load_artwork(url):
         return None
 
 
+class _EpisodeNotes(HTMLParser):
+    """Publisher HTML becomes bounded plain text, never executable markup."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+        self.hidden = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in {"script", "style"}:
+            self.hidden += 1
+        if not self.hidden and tag in {"p", "div", "br", "li", "h1", "h2", "h3"}:
+            self.parts.append("\n" + ("• " if tag == "li" else ""))
+
+    def handle_endtag(self, tag):
+        if tag in {"script", "style"}:
+            self.hidden = max(0, self.hidden - 1)
+        elif not self.hidden and tag in {"p", "div", "li", "h1", "h2", "h3"}:
+            self.parts.append("\n")
+
+    def handle_data(self, data):
+        if not self.hidden:
+            self.parts.append(data)
+
+
+def episode_notes(value):
+    parser = _EpisodeNotes()
+    parser.feed(value[:60000])
+    lines = [re.sub(r"[\t\r \xa0]+", " ", line).strip() for line in "".join(parser.parts).split("\n")]
+    return "\n\n".join(line for line in lines if line)[:12000].strip()
+
+
 def parse_feed(data, *, show=None):
     document = data.decode("utf-8-sig")
     if "<!DOCTYPE" in document or "<!ENTITY" in document:
@@ -210,6 +243,8 @@ def parse_feed(data, *, show=None):
             "id": ident, "title": title[:400], "published": (item.findtext("pubDate") or "")[:100],
             "duration": (item.findtext(f"{ITUNES}duration") or "")[:20],
             "artwork": _rss_artwork(item), "url": url,
+            "description": episode_notes(item.findtext("{http://purl.org/rss/1.0/modules/content/}encoded")
+                                         or item.findtext("description") or item.findtext(f"{ITUNES}summary") or ""),
         })
     return episodes
 

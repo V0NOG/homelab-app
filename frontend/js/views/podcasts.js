@@ -13,6 +13,11 @@ function podcastIsOffline() {
   return Alpine.store('app')?.offlineMode ?? (navigator.onLine === false);
 }
 
+function podcastEpisodePlaying(show, episode) {
+  const player = Alpine.store('previewPlayer');
+  return !!(player?.playing && player.openKey === `podcast:${show?.id}:${episode?.id}`);
+}
+
 function podcastArtwork(show, episode) {
   if (!show?.id || !(episode?.artwork || show.artwork)) return '';
   return API.podcastArtworkUrl(show.id, episode?.artwork ? episode.id : '');
@@ -147,6 +152,48 @@ function podcastsView() {
     downloads: [],
     transfer: '',
     episodeMenu: null,
+    episodeDetail: null,
+    openEpisode(show, episode, entries = [], nextOffset = null, anchor = null) {
+      this.closeEpisodeMenu();
+      this.error = '';
+      this.episodeDetail = { show, episode, entries, nextOffset, loading: false, error: '',
+        anchor, returnY: window.scrollY };
+      this.loadEpisode();
+      Alpine.nextTick(() => {
+        document.getElementById('podcast-episode-title')?.focus({ preventScroll: true });
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      });
+    },
+    async loadEpisode() {
+      const detail = this.episodeDetail, owner = API.cacheIdentity(true);
+      if (!detail || detail.loading || podcastIsOffline() || detail.episode.description != null) return;
+      detail.loading = true; detail.error = '';
+      try {
+        const data = await API.podcastEpisode(detail.show.id, detail.episode.id);
+        if (this.episodeDetail === detail && owner === API.cacheIdentity(true)) {
+          detail.show = data.show; detail.episode = data.episode;
+        }
+      } catch (error) {
+        if (this.episodeDetail === detail && owner === API.cacheIdentity(true)) detail.error = error.message || 'Could not load show notes';
+      } finally {
+        if (this.episodeDetail === detail) detail.loading = false;
+      }
+    },
+    closeEpisode() {
+      const detail = this.episodeDetail;
+      window.PiMediaNav?.check();
+      if (!window.PiMediaNav?.back()) this.episodeDetail = null;
+      Alpine.nextTick(() => {
+        detail?.anchor?.focus({ preventScroll: true });
+        window.scrollTo({ top: detail?.returnY || 0, behavior: 'instant' });
+      });
+    },
+    detailArtwork() {
+      const detail = this.episodeDetail;
+      if (!detail) return '';
+      const download = this.downloads.find(row => row.show.id === detail.show.id && row.episode.id === detail.episode.id);
+      return download?.cover || (podcastIsOffline() ? '' : podcastArtwork(detail.show, detail.episode));
+    },
     get tab() {
       return this.showingDownloads ? 'downloads' : this.showingLibrary ? 'library' : 'shows';
     },
@@ -178,6 +225,7 @@ function podcastsView() {
     },
     resetAccount() {
       this.closeEpisodeMenu();
+      this.episodeDetail = null;
       ++this.request;
       this.library = { following: {}, saved: {}, favorites: {} };
       this.saving = false;
@@ -200,6 +248,7 @@ function podcastsView() {
     },
     openDownloads() {
       this.closeEpisodeMenu();
+      this.episodeDetail = null;
       ++this.request;
       this.showingDownloads = true;
       this.showingLibrary = false;
@@ -256,6 +305,7 @@ function podcastsView() {
     },
     async openLibrary() {
       this.closeEpisodeMenu();
+      this.episodeDetail = null;
       const request = ++this.request;
       this.showingDownloads = false;
       this.showingLibrary = true;
@@ -288,6 +338,7 @@ function podcastsView() {
     },
     async search(top = false) {
       this.closeEpisodeMenu();
+      this.episodeDetail = null;
       this.showingLibrary = false;
       this.showingDownloads = false;
       if (top) this.query = '';
@@ -316,6 +367,7 @@ function podcastsView() {
     },
     async openShow(show, offset = 0) {
       this.closeEpisodeMenu();
+      this.episodeDetail = null;
       const request = ++this.request;
       this.show = show;
       if (!offset) {

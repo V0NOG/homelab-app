@@ -1443,7 +1443,7 @@
     const hero = typeof d.hero === 'function' ? d.hero(p) : d.hero;
     const root = !!d.root;
     let main;
-    const musicLibrary = ['music', 'musiclib', 'album', 'playlist', 'podcasts', 'podcastshow'].includes(r);
+    const musicLibrary = ['music', 'musiclib', 'album', 'playlist', 'podcasts', 'podcastshow', 'podcastdetail'].includes(r);
     const localKind = app()?.offlineMode && !musicLibrary && !d.imm && !['home', 'settings', 'account', 'youtube', 'offline', 'dl', 'bell'].includes(r) ? ({
       watch: 'video', music: 'music', read: 'read', search: 'all',
     })[S.tab] : '';
@@ -3132,8 +3132,8 @@
     return entries.map(({ show, episode, cover, id }, i) => {
       const p = { k: key, i, id: show.id, nextOffset: nextOffset ?? '' };
       const more = `<button type="button" class="ib sm" data-sheet="podcastepisode" data-p="${esc(enc(p))}" aria-label="Episode options">${ic('more')}</button>`;
-      return row({ img: (id ? cover : podcastArtwork(show, episode)), imgc: 'sq', icon: 'play', t: episode.title,
-        s: [show.title, podcastEpisodeMeta(episode), podcastSaves.has(podcastTransferKey(show, episode)) ? 'Downloading…' : ''].filter(Boolean).join(' · '), act: 'podcastplay', p, right: more });
+      return row({ img: (id ? cover : podcastArtwork(show, episode)), imgc: 'sq', t: episode.title,
+        s: [show.title, podcastEpisodeMeta(episode), podcastSaves.has(podcastTransferKey(show, episode)) ? 'Downloading…' : ''].filter(Boolean).join(' · '), act: 'podcastdetail', p, right: `<button type="button" class="ib sm" aria-label="${podcastEpisodePlaying(show, episode) ? 'Pause episode' : 'Play episode'}"${act('podcastplay', p)}>${ic(podcastEpisodePlaying(show, episode) ? 'pause' : 'play')}</button>` + more });
     });
   }
   function podcastLibraryPage() {
@@ -3338,6 +3338,38 @@
             act: pending?.status !== 'loading' ? 'podcastmore' : '', p: { id: p.id, offset: last.next_offset },
           })]) : '');
       });
+    },
+  };
+  R.podcastdetail = {
+    tab: 'music', title: 'Episode',
+    body(p) {
+      const original = p.entry;
+      if (!original?.show || !original?.episode) return empty({ic:'mic',t:'Episode unavailable',s:'Go back and choose another episode.'});
+      const offline = podcastIsOffline(), key = 'podcast-detail:' + original.show.id + ':' + original.episode.id;
+      if (!offline && original.episode.description == null) need(key, () => API.podcastEpisode(original.show.id, original.episode.id), 300000);
+      const detail = val(key) || original, {show, episode} = detail;
+      const downloadKey = podcastDownloadKey();
+      need(downloadKey, loadPodcastDownloads, 30000);
+      const downloaded = val(downloadKey)?.find(row => row.show.id === show.id && row.episode.id === episode.id);
+      if (!offline) need('podcast-library', API.podcastLibrary, 30000);
+      const library = val('podcast-library'), id = show.id + ':' + episode.id;
+      const busy = podcastSaves.has(podcastTransferKey(show, episode));
+      const art = downloaded?.cover || (offline ? '' : podcastArtwork(show, episode));
+      const playing = podcastEpisodePlaying(show, episode);
+      const button = (label, action, params = {}, disabled = false, primary = false, pressed = null) =>
+        `<button type="button" class="${primary ? 'primary' : ''}"${disabled ? ' disabled' : act(action, params)}${pressed == null ? '' : ` aria-pressed="${pressed}"`}>${esc(label)}</button>`;
+      let actions = button(playing ? 'Pause episode' : 'Play episode', 'podcastdetailplay', {}, false, true);
+      if (!offline && library) {
+        actions += button(library.saved[id] ? 'Saved' : 'Save episode', 'podcastlibrary', {collection:'saved',id:show.id,episode:episode.id}, S.ui.podcastSaving, false, !!library.saved[id]);
+        actions += button(library.favorites[id] ? 'Favorited' : 'Favorite', 'podcastlibrary', {collection:'favorites',id:show.id,episode:episode.id}, S.ui.podcastSaving, false, !!library.favorites[id]);
+      }
+      if (downloaded || !offline) actions += button(busy ? 'Downloading…' : downloaded ? 'Remove download' : 'Download episode', 'podcastdetaildownload', {remove:downloaded ? '1' : '0'}, busy || !val(downloadKey));
+      let notes = `<p>${esc(episode.description || downloaded?.episode.description || (offline ? 'Show notes aren’t saved for this download.' : 'No show notes were provided for this episode.'))}</p>`;
+      if (!offline && original.episode.description == null && D[key]?.status === 'loading') notes = '<p role="status">Loading show notes…</p>';
+      if (!offline && D[key]?.status === 'error') notes = '<p role="alert">Could not load show notes.</p>' + button('Try again','podcastdetailretry');
+      return `<article class="podcast-detail"><div class="podcast-detail-art">${art ? img(art, '', '', true) : ic('mic')}</div><small class="podcast-detail-eyebrow">PODCAST EPISODE</small><h1>${esc(episode.title)}</h1>` +
+        (offline ? `<p class="podcast-detail-show">${esc(show.title)}</p>` : `<button type="button" class="podcast-detail-show"${go('podcastshow',{id:show.id})}>${esc(show.title)}${ic('chev')}</button>`) +
+        `<p class="podcast-detail-meta">${esc(podcastEpisodeMeta(episode))}</p><div class="podcast-detail-actions">${actions}</div><section class="podcast-detail-notes" aria-label="Show notes"><h2>About this episode</h2>${notes}</section></article>`;
     },
   };
   R.musicfind = {
@@ -5579,6 +5611,26 @@
         changePodcastDownload(show, episode, p.remove === '1');
         break;
       }
+      case 'podcastdetail': {
+        const entry = LISTS[p.k]?.[+p.i];
+        if (entry) navTo('podcastdetail', {entry:{show:entry.show,episode:entry.episode},listKey:p.k,nextOffset:p.nextOffset});
+        break;
+      }
+      case 'podcastdetailplay': {
+        const {entry,listKey,nextOffset} = cur().p;
+        if (entry) playPodcastEpisode(entry.show, entry.episode, LISTS[listKey] || [entry], nextOffset ? Number(nextOffset) : null);
+        render(true); break;
+      }
+      case 'podcastdetaildownload': {
+        const {entry} = cur().p;
+        if (entry) changePodcastDownload(entry.show, entry.episode, p.remove === '1');
+        break;
+      }
+      case 'podcastdetailretry': {
+        const {entry} = cur().p;
+        if (entry) { delete D['podcast-detail:' + entry.show.id + ':' + entry.episode.id]; render(true); }
+        break;
+      }
       case 'podcastplay': {
         const {show, episode} = LISTS[p.k]?.[+p.i] || {};
         if (episode && show) playPodcastEpisode(show, episode, LISTS[p.k], p.nextOffset ? Number(p.nextOffset) : null);
@@ -7253,7 +7305,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
       if (event.detail.kind === 'podcast') {
         delete D[podcastDownloadKey()];
         refresh('offline');
-        if (['podcasts', 'podcastshow', 'dl', 'offline'].includes(cur().r)) render(true);
+        if (['podcasts', 'podcastshow', 'podcastdetail', 'dl', 'offline'].includes(cur().r)) render(true);
         return;
       }
       if (event.detail.kind === 'music' && event.detail.id) {

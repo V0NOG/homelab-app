@@ -61,13 +61,15 @@
     },
     music_cinema: {
       sel: '.musicCinemaPage',
-      get: (v) => ({ sec: v.section, sel: v.section === 'detail' ? v.selected : null, album: v.musicAlbum || null, pane: v.libraryMobilePane }),
-      key: (s) => [s.sec, idOf(s.sel), s.album ? idOf(s.album) || 'album' : '', s.pane].join('|'),
+      get: (v) => ({ sec: v.section, sel: v.section === 'detail' ? v.selected : null, album: v.musicAlbum || null, pane: v.libraryMobilePane,
+        podcast: v.section === 'podcasts' ? v.podcast?.episodeDetail : null }),
+      key: (s) => [s.sec, idOf(s.sel), s.album ? idOf(s.album) || 'album' : '', s.pane, s.podcast ? `${s.podcast.show.id}:${s.podcast.episode.id}` : ''].join('|'),
       set(v, s) {
         if (v.section !== s.sec) quiet(v, () => v.setSection(s.sec));
         if (s.sel) v.selected = s.sel;
         v.libraryMobilePane = s.pane;
         v.musicAlbum = s.album;
+        if (v.podcast) v.podcast.episodeDetail = s.podcast || null;
       },
     },
     manga_cinema: {

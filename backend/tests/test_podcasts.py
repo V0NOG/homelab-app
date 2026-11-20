@@ -131,3 +131,26 @@ def test_episode_artwork_proxies_publisher_and_falls_back_to_show(client, monkey
     assert fallback.history[0].status_code == 307
     assert fallback.content == b"show-image"
     assert client.get(base + "unknown/artwork").status_code == 404
+
+
+def test_episode_detail_loads_safe_notes_without_bloating_lists(client, monkeypatch):
+    episodes = podcasts.parse_feed(b'''<rss xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel>
+      <item><guid>notes</guid><title>A long conversation</title>
+      <description>Short summary</description>
+      <content:encoded><![CDATA[<p>First &amp; second.</p><script>bad()</script><style>hidden</style><ul><li>One</li><li>Two</li></ul><img src="https://tracker.example/pixel"><p>Last paragraph.</p>]]></content:encoded>
+      <enclosure type="audio/mpeg" url="https://audio.example/one.mp3"/></item>
+      <item><guid>summary</guid><title>Summary only</title><itunes:summary>Fallback text</itunes:summary>
+      <enclosure type="audio/mpeg" url="https://audio.example/two.mp3"/></item>
+    </channel></rss>''')
+    async def load(show_id):
+        return {"id": show_id, "title": "Show"}, episodes
+    monkeypatch.setattr(podcasts, "load_show", load)
+    listing = client.get('/api/v1/music/podcasts/123').json()['episodes']
+    assert all('description' not in row and 'url' not in row for row in listing)
+    data = client.get('/api/v1/music/podcasts/123/episodes/' + listing[0]['id']).json()
+    assert data['episode']['description'] == 'First & second.\n\n• One\n\n• Two\n\nLast paragraph.'
+    assert 'url' not in data['episode']
+    assert list(episodes.values())[1]['description'] == 'Fallback text'
+    assert client.get('/api/v1/music/podcasts/123/episodes/' + 'f' * 32).status_code == 404
+    assert client.get('/api/v1/music/podcasts/123/episodes/invalid').status_code == 404
+    assert len(podcasts.episode_notes('x' * 100000)) == 12000

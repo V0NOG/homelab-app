@@ -222,3 +222,5 @@ the same rule as desktop and tablet.
 Build 52 bundles web769 / SW786. Watch Together pauses the group while either viewer buffers, then schedules a shared restart. Native Safari prepares video at zero speed so it can refill without advancing. Reopen both clients after updating; the matching readiness-aware backend is required.
 
 Build 53 bundles web770 / SW787: Watch Together prepares larger HD buffers, protects YouTube quality, keeps its controls inside fullscreen, and places its button at the right on desktop/tablet. Play/pause, Skip Intro and Next Episode give immediate loading and completion feedback.
+
+Build 54 bundles web771 / SW788: responsive podcast episode pages with artwork, show notes, existing play/save/favorite/download actions, Back navigation, and show notes retained in new offline downloads.

@@ -74,11 +74,11 @@
   <link rel="stylesheet" href="/css/audiobooks.css?v=764" />
   <link rel="stylesheet" href="/css/polish.css?v=764" />
   <link rel="stylesheet" href="/css/settings-kit.css?v=711" />
-  <link rel="stylesheet" href="/css/music-motion.css?v=763" />
+  <link rel="stylesheet" href="/css/music-motion.css?v=771" />
   <link rel="stylesheet" href="/css/music-lyrics.css?v=764" />
   <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '770';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '771';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -2157,6 +2157,35 @@
             <section x-show="section==='podcasts'" x-cloak>
               <div x-data="{ get p() { return podcast }, init() { const sync = () => { if (this.section === 'podcasts') this.p.mountShows(this.$refs.podcastMore); else this.p.unmountShows() }; this.$watch('section', sync); this.$watch('$store.app.offlineMode', () => { if (this.section === 'podcasts') sync() }); this.$watch('$store.app.user', () => { this.p.resetAccount(); if (this.section === 'podcasts' && this.$store.app.user) sync() }); sync() }, destroy() { this.p.unmountShows(); this.p.resetAccount() } }"
                    @pimedia:offline-downloads-changed.window="if($event.detail?.kind==='podcast' && section==='podcasts') p.refreshDownloads().catch(() => {})">
+                <template x-if="p.episodeDetail">
+                  <article class="podcastEpisodeDetail" aria-labelledby="podcast-episode-title">
+                    <button class="pmAlbumBack" type="button" @click="p.closeEpisode()">← Back to episodes</button>
+                    <div class="podcastDetailHero">
+                      <div class="podcastDetailCover"><img x-show="p.detailArtwork()" :src="p.detailArtwork() || null" alt="" decoding="async"><span x-show="!p.detailArtwork()" aria-hidden="true">♫</span></div>
+                      <div class="podcastDetailInfo">
+                        <small class="podcastDetailEyebrow">PODCAST EPISODE</small>
+                        <h1 id="podcast-episode-title" tabindex="-1" x-text="p.episodeDetail.episode.title"></h1>
+                        <button type="button" class="podcastDetailShow" x-show="!$store.app.offlineMode" @click="p.openShow(p.episodeDetail.show)" x-text="p.episodeDetail.show.title"></button>
+                        <p x-show="$store.app.offlineMode" x-text="p.episodeDetail.show.title"></p>
+                        <p class="podcastDetailMeta" x-text="podcastEpisodeMeta(p.episodeDetail.episode)"></p>
+                        <div class="podcastDetailActions">
+                          <button type="button" class="podcastDetailPrimary" @click="playPodcastEpisode(p.episodeDetail.show, p.episodeDetail.episode, p.episodeDetail.entries, p.episodeDetail.nextOffset)" x-text="podcastEpisodePlaying(p.episodeDetail.show, p.episodeDetail.episode) ? 'Pause episode' : 'Play episode'"></button>
+                          <button type="button" x-show="!$store.app.offlineMode" :disabled="p.saving" :aria-pressed="!!p.library.saved[p.episodeDetail.show.id+':'+p.episodeDetail.episode.id]" @click="p.updateLibrary('saved', p.episodeDetail.show, p.episodeDetail.episode)" x-text="p.library.saved[p.episodeDetail.show.id+':'+p.episodeDetail.episode.id] ? 'Saved' : 'Save episode'"></button>
+                          <button type="button" x-show="!$store.app.offlineMode" :disabled="p.saving" :aria-pressed="!!p.library.favorites[p.episodeDetail.show.id+':'+p.episodeDetail.episode.id]" @click="p.updateLibrary('favorites', p.episodeDetail.show, p.episodeDetail.episode)" x-text="p.library.favorites[p.episodeDetail.show.id+':'+p.episodeDetail.episode.id] ? 'Favorited' : 'Favorite'"></button>
+                          <button type="button" x-show="p.isDownloaded(p.episodeDetail.show, p.episodeDetail.episode) || !$store.app.offlineMode" :disabled="!!p.transfer" @click="p.toggleDownload(p.episodeDetail.show, p.episodeDetail.episode)" x-text="p.transfer===p.episodeDetail.show.id+':'+p.episodeDetail.episode.id ? 'Downloading…' : p.isDownloaded(p.episodeDetail.show, p.episodeDetail.episode) ? 'Remove download' : 'Download episode'"></button>
+                        </div>
+                        <p role="alert" x-show="p.error" x-text="p.error"></p>
+                      </div>
+                    </div>
+                    <section class="podcastDetailNotes" aria-label="Show notes">
+                      <h2>About this episode</h2>
+                      <p role="status" x-show="p.episodeDetail.loading">Loading show notes…</p>
+                      <div x-show="p.episodeDetail.error"><p role="alert" x-text="p.episodeDetail.error"></p><button class="btn" type="button" @click="p.loadEpisode()">Try again</button></div>
+                      <p x-show="!p.episodeDetail.loading && !p.episodeDetail.error" x-text="p.episodeDetail.episode.description || ($store.app.offlineMode ? 'Show notes aren’t saved for this download.' : 'No show notes were provided for this episode.')"></p>
+                    </section>
+                  </article>
+                </template>
+                <div x-show="!p.episodeDetail">
                 <nav class="podcastTabs" aria-label="Podcast sections" x-show="!p.show">
                   <button type="button" x-show="!$store.app.offlineMode" :aria-current="p.tab==='shows' ? 'page' : null" @click="p.search(true)">Top shows</button>
                   <button type="button" x-show="!$store.app.offlineMode" :aria-current="p.tab==='library' ? 'page' : null" @click="p.openLibrary()">Library</button>
@@ -2219,11 +2248,12 @@
                       <div class="musicDesktopV2Tracks podcastEpisodeTracks">
                         <template x-for="(entry, index) in Object.values(p.library[collection])" :key="entry.show.id + ':' + entry.episode.id">
                           <div class="podcastTrack">
-                            <button class="podcastTrackPlay" type="button" @click="playPodcastEpisode(entry.show, entry.episode, Object.values(p.library[collection]))">
+                            <button class="podcastTrackPlay" type="button" @click="p.openEpisode(entry.show, entry.episode, Object.values(p.library[collection]), null, $el)">
                               <i x-text="index+1"></i><span><img :src="podcastArtwork(entry.show, entry.episode) || null" loading="lazy" alt=""></span>
                               <b><strong x-text="entry.episode.title"></strong><small x-text="entry.show.title"></small></b>
                               <small x-text="podcastEpisodeMeta(entry.episode)"></small>
                             </button>
+                        <button type="button" class="podcastEpisodePlay" :aria-label="podcastEpisodePlaying(entry.show, entry.episode) ? 'Pause episode' : 'Play episode'" @click="playPodcastEpisode(entry.show, entry.episode, Object.values(p.library[collection]))"><svg viewBox="0 0 24 24" aria-hidden="true"><path x-show="!podcastEpisodePlaying(entry.show, entry.episode)" d="m8 5 11 7-11 7z"/><path x-show="podcastEpisodePlaying(entry.show, entry.episode)" d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
                             <button type="button" class="podcastEpisodeMore" aria-label="Episode options" aria-controls="podcast-episode-menu"
                                     :aria-expanded="p.episodeMenu?.anchor===$el" @click.stop="p.openEpisodeMenu($el, entry.show, entry.episode)">
                               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
@@ -2240,11 +2270,12 @@
                   <div class="musicDesktopV2Tracks podcastEpisodeTracks">
                     <template x-for="(entry, index) in p.downloads" :key="entry.id">
                       <div class="podcastTrack">
-                        <button class="podcastTrackPlay" type="button" @click="playPodcastEpisode(entry.show, entry.episode, p.downloads)">
+                        <button class="podcastTrackPlay" type="button" @click="p.openEpisode(entry.show, entry.episode, p.downloads, null, $el)">
                           <i x-text="index+1"></i><span><img :src="entry.cover || null" loading="lazy" alt=""></span>
                           <b><strong x-text="entry.episode.title"></strong><small x-text="entry.show.title"></small></b>
                           <small x-text="podcastEpisodeMeta(entry.episode)"></small>
                         </button>
+                        <button type="button" class="podcastEpisodePlay" :aria-label="podcastEpisodePlaying(entry.show, entry.episode) ? 'Pause episode' : 'Play episode'" @click="playPodcastEpisode(entry.show, entry.episode, p.downloads)"><svg viewBox="0 0 24 24" aria-hidden="true"><path x-show="!podcastEpisodePlaying(entry.show, entry.episode)" d="m8 5 11 7-11 7z"/><path x-show="podcastEpisodePlaying(entry.show, entry.episode)" d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
                         <button type="button" class="podcastEpisodeMore" aria-label="Episode options" aria-controls="podcast-episode-menu"
                                 :aria-expanded="p.episodeMenu?.anchor===$el" @click.stop="p.openEpisodeMenu($el, entry.show, entry.episode)">
                           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
@@ -2265,10 +2296,11 @@
                   <div class="musicDesktopV2Tracks podcastEpisodeTracks">
                     <template x-for="(episode, index) in p.episodes" :key="episode.id">
                       <div class="podcastTrack">
-                        <button class="podcastTrackPlay" type="button" @click="playPodcastEpisode(p.show, episode, p.episodes.map(item => ({ show: p.show, episode: item })), p.nextOffset)">
+                        <button class="podcastTrackPlay" type="button" @click="p.openEpisode(p.show, episode, p.episodes.map(item => ({ show: p.show, episode: item })), p.nextOffset, $el)">
                           <i x-text="index+1"></i><span><img :src="podcastArtwork(p.show, episode) || null" loading="lazy" alt=""></span>
                           <b><strong x-text="episode.title"></strong></b><small x-text="podcastEpisodeMeta(episode)"></small>
                         </button>
+                        <button type="button" class="podcastEpisodePlay" :aria-label="podcastEpisodePlaying(p.show, episode) ? 'Pause episode' : 'Play episode'" @click="playPodcastEpisode(p.show, episode, p.episodes.map(item => ({ show: p.show, episode: item })), p.nextOffset)"><svg viewBox="0 0 24 24" aria-hidden="true"><path x-show="!podcastEpisodePlaying(p.show, episode)" d="m8 5 11 7-11 7z"/><path x-show="podcastEpisodePlaying(p.show, episode)" d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
                         <button type="button" class="podcastEpisodeMore" aria-label="Episode options" aria-controls="podcast-episode-menu"
                                 :aria-expanded="p.episodeMenu?.anchor===$el" @click.stop="p.openEpisodeMenu($el, p.show, episode)">
                           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
@@ -2278,6 +2310,7 @@
                   </div>
                   <button class="btn" type="button" x-show="p.nextOffset!=null" :disabled="p.loading" @click="p.openShow(p.show, p.nextOffset)" x-text="p.loading ? 'Loading…' : 'Load more episodes'"></button>
                 </section>
+                </div>
               </div>
             </section>
             <section class="pmAlbum" x-show="musicAlbum" x-cloak>
@@ -9679,18 +9712,18 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script defer src="/js/api.js?v=770"></script>
+<script defer src="/js/api.js?v=771"></script>
 <script defer src="/js/music-lyrics.js?v=763"></script>
-<script defer src="/js/offline.js?v=736"></script>
+<script defer src="/js/offline.js?v=771"></script>
 <script defer src="/js/app.js?v=767"></script>
-<script defer src="/js/nav-history.js?v=716"></script>
+<script defer src="/js/nav-history.js?v=771"></script>
 <script defer src="/js/views/activity.js?v=764"></script>
 <script defer src="/js/views/torrents.js?v=737"></script>
 <script defer src="/js/views/watch.js?v=770"></script>
 <script defer src="/js/watch-together.js?v=770"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=711"></script>
-<script defer src="/js/views/podcasts.js?v=732"></script>
+<script defer src="/js/views/podcasts.js?v=771"></script>
 <script defer src="/js/views/music-cinema.js?v=765"></script>
 <script defer src="/js/views/setup.js?v=689"></script>
 <script defer src="/js/views/files.js?v=764"></script>
@@ -9710,7 +9743,7 @@
 <script defer src="/js/youtube-profile.js?v=5"></script>
 <script defer src="/js/watch-youtube.js?v=770"></script>
 <script defer src="/js/music-player-motion.js?v=763"></script>
-<script defer src="/js/phone/pm3.js?v=768"></script>
+<script defer src="/js/phone/pm3.js?v=771"></script>
 <script defer src="/js/page-motion.js?v=716"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>

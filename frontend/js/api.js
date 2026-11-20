@@ -565,6 +565,9 @@ const API = (() => {
     podcastEpisodes: (id, offset = 0, fresh = false) =>
       cachedGet(`/api/v1/music/podcasts/${encodeURIComponent(id)}?${qs({ offset })}`, { fresh, timeoutMs: 24000, cacheMs: 300000 }),
     podcastLibrary: () => get('/api/v1/music/podcasts/library'),
+    podcastEpisode: (showId, episodeId, fresh = false) => cachedGet(
+      `/api/v1/music/podcasts/${encodeURIComponent(showId)}/episodes/${encodeURIComponent(episodeId)}`,
+      { fresh, timeoutMs: 24000, cacheMs: 300000 }),
     podcastLibrarySet: (collection, id, enabled, episodeId = '') =>
       put(`/api/v1/music/podcasts/library/${collection}/${encodeURIComponent(id)}?${qs({ enabled, episode_id: episodeId })}`, {}),
     podcastArtworkUrl: (showId, episodeId = '') => {

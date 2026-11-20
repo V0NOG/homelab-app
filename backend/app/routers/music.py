@@ -314,9 +314,21 @@ async def podcast_episodes(req: Request, show_id: str, offset: int = Query(0, ge
     page = list(episodes.values())[offset:offset + 40]
     return {
         "show": show,
-        "episodes": [{key: value for key, value in episode.items() if key != "url"} for episode in page],
+        "episodes": [{key: value for key, value in episode.items() if key not in {"url", "description"}} for episode in page],
         "next_offset": offset + 40 if offset + 40 < len(episodes) else None,
     }
+
+
+@router.get("/podcasts/{show_id}/episodes/{episode_id}")
+async def podcast_episode(req: Request, show_id: str, episode_id: str):
+    require_auth(req)
+    if not re.fullmatch(r"[0-9a-f]{32}", episode_id):
+        raise HTTPException(404, "Podcast episode not found")
+    show, episodes = await _podcast_show(show_id)
+    episode = episodes.get(episode_id)
+    if episode is None:
+        raise HTTPException(404, "Podcast episode not found")
+    return {"show": show, "episode": {key: value for key, value in episode.items() if key != "url"}}
 
 
 async def _podcast_show(show_id):

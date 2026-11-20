@@ -1241,6 +1241,12 @@ const PiMediaOffline = (() => {
         .catch(() => null) : null;
       if (owner !== API.cacheIdentity(true)) throw new Error('Your account changed');
       const record = { id, owner, show: plainJson(show), episode: plainJson(episode), saved_at: Date.now(), audio, image };
+      // Store show notes with new downloads; older downloads still work without them.
+      if (record.episode.description == null) {
+        const detail = await API.podcastEpisode(show.id, episode.id).catch(() => null);
+        if (detail?.episode) record.episode = plainJson(detail.episode);
+      }
+      if (owner !== API.cacheIdentity(true)) throw new Error('Your account changed');
       await storeOp(PODCAST_STORE, 'readwrite', store => store.put(record));
       window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'podcast', id } }));
     })();
