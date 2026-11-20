@@ -414,3 +414,39 @@ def test_repeated_buffering_stops_auto_restart_until_a_viewer_retries(monkeypatc
         assert s['phase'] == 'scheduled'
 
     asyncio.run(run())
+
+
+def test_drift_uses_short_alignment_and_a_separate_retry_limit(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(rooms.time, 'monotonic', lambda: now[0])
+
+    async def run():
+        s = await rooms.create(HOST, YOUTUBE)
+        s = await rooms.join(s['id'], GUEST)
+        s = rooms.playback(s['id'], HOST, revision=s['revision'], position=10, playing=True, rate=1)
+
+        def report(s, who, ahead, reason=None):
+            return rooms.report(s['id'], who, generation=s['syncGeneration'], ready=reason is None,
+                                position=s['position'], buffer_ahead=ahead, duration=120, rtt=200, reason=reason)
+
+        def start(s, ahead):
+            s = report(report(s, HOST, ahead), GUEST, ahead)
+            assert s['phase'] == 'scheduled'
+            now[0] = s['clockAt'] + 2
+            return s
+
+        s = report(start(s, 8), GUEST, .1, 'low-buffer')
+        assert s['bufferTarget'] == 12
+        s = report(start(s, 15), GUEST, 30, 'drift')
+        assert s['bufferTarget'] == 2
+        s = report(start(s, 3), GUEST, 30, 'drift')
+        assert s['phase'] == 'buffering' and s['bufferTarget'] == 2
+        s = report(start(s, 3), GUEST, 30, 'drift')
+        assert s['phase'] == 'paused' and s['prepareFailure'] == 'repeated-drift'
+        assert s['bufferTarget'] == 12  # Only the actual shortage grew the reserve.
+        s = rooms.playback(s['id'], HOST, revision=s['revision'], position=s['position'], playing=True, rate=1)
+        assert not s['prepareTimedOut'] and s['bufferTarget'] == 2
+        s = report(start(s, 3), GUEST, .1, 'low-buffer')
+        assert s['phase'] == 'buffering' and s['bufferTarget'] == 18
+
+    asyncio.run(run())

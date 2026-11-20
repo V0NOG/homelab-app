@@ -35,6 +35,7 @@ class Readiness(BaseModel):
     generation: StrictInt
     ready: StrictBool
     reason: Literal["source", "autoplay", "clock", "low-buffer", "decoder", "drift"] | None = None
+    clock_error_ms: StrictInt | None = Field(default=None, ge=-60000, le=60000)
     position: float = Field(ge=0, le=604800, allow_inf_nan=False)
     buffer_ahead: float = Field(ge=0, le=604800, allow_inf_nan=False)
     duration: float = Field(ge=0, le=604800, allow_inf_nan=False)

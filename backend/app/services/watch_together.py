@@ -44,6 +44,8 @@ class Room:
     prepare_started: float = 0
     prepare_failure: str = ""
     rapid_rebuffers: int = 0
+    rapid_resyncs: int = 0
+    resyncing: bool = False
     changed: float = field(default_factory=time.monotonic)
     touched: float = field(default_factory=time.monotonic)
     event: asyncio.Event = field(default_factory=asyncio.Event)
@@ -93,7 +95,7 @@ def _position(room: Room) -> float:
                             if room.playing and not room.buffering else 0)
 
 
-def _hold(room: Room, *, rebuffer: bool = False, continuing: bool = False) -> None:
+def _hold(room: Room, *, rebuffer: bool = False, continuing: bool = False, resync: bool = False) -> None:
     """Freeze the destination once; never make a stalled viewer chase it."""
     if rebuffer:
         room.buffer_target = min(20, room.buffer_target + 6)
@@ -101,12 +103,14 @@ def _hold(room: Room, *, rebuffer: bool = False, continuing: bool = False) -> No
     room.changed = time.monotonic()
     if not continuing:
         room.prepare_started = room.changed
+    room.resyncing = resync and (not continuing or room.resyncing)
     room.prepare_failure = ""
     room.buffering = True
     room.generation += 1
     for member in room.members.values():
         member["ready"] = False
-    logger.info("watch-together preparing members=%s target_seconds=%s rebuffer=%s", len(room.members), room.buffer_target, rebuffer)
+    logger.info("watch-together preparing members=%s target_seconds=%s rebuffer=%s resync=%s",
+                len(room.members), _buffer_target(room), rebuffer, room.resyncing)
 
 
 def _buffer_target(room: Room) -> int:
@@ -114,7 +118,7 @@ def _buffer_target(room: Room) -> int:
     # once preparation has already consumed half the user's wait budget.
     now = time.monotonic()
     preparing = room.buffering or (room.playing and now < room.changed)
-    return 2 if preparing and now - room.prepare_started >= 15 else room.buffer_target
+    return 2 if preparing and (room.resyncing or now - room.prepare_started >= 15) else room.buffer_target
 
 
 def _stop_preparation(room: Room, reason: str) -> None:
@@ -131,18 +135,28 @@ def _stop_preparation(room: Room, reason: str) -> None:
     _changed(room)
 
 
-def _interrupt(room: Room, now: float, *, buffer_ahead: float | None = None, reason: str | None = None) -> None:
-    """Hold together, with a limit on repeated starts that fail within seconds."""
+def _interrupt(room: Room, now: float, *, buffer_ahead: float | None = None,
+               reason: str | None = None, clock_error_ms: int | None = None) -> None:
+    """Realign buffered video without treating it as bandwidth starvation."""
     scheduled = now < room.changed
+    resync = reason == "drift"
     if not scheduled:
         if now - room.changed >= RAPID_REBUFFER_WINDOW:
-            room.rapid_rebuffers = 0
-        room.rapid_rebuffers += 1
-        logger.info("watch-together interrupted buffer_seconds=%s rapid_rebuffers=%s reason=%s",
+            room.rapid_rebuffers = room.rapid_resyncs = 0
+        if resync:
+            room.rapid_resyncs += 1
+        else:
+            room.rapid_rebuffers += 1
+        logger.info("watch-together interrupted buffer_seconds=%s rapid_rebuffers=%s rapid_resyncs=%s reason=%s clock_error_ms=%s",
                     round(buffer_ahead, 1) if buffer_ahead is not None else "offline", room.rapid_rebuffers,
-                    reason or ("unreported" if buffer_ahead is not None else "offline"))
-    _hold(room, rebuffer=not scheduled and buffer_ahead is not None, continuing=scheduled)
-    if room.rapid_rebuffers >= MAX_RAPID_REBUFFERS:
+                    room.rapid_resyncs, reason or ("unreported" if buffer_ahead is not None else "offline"),
+                    clock_error_ms)
+    # Clients predating the reason field keep the original reserve behavior.
+    starvation = reason == "low-buffer" or (reason is None and buffer_ahead is not None)
+    _hold(room, rebuffer=not scheduled and starvation, continuing=scheduled, resync=resync)
+    if room.rapid_resyncs >= MAX_RAPID_REBUFFERS:
+        _stop_preparation(room, "repeated-drift")
+    elif room.rapid_rebuffers >= MAX_RAPID_REBUFFERS:
         _stop_preparation(room, "repeated-buffering")
     else:
         _changed(room)
@@ -273,16 +287,17 @@ def playback(sid: str, claims: dict, *, revision: int, position: float, playing:
         raise HTTPException(409, "Playback changed on another device; synchronising")
     if not math.isfinite(position) or not 0 <= position <= 604800 or rate not in {0.5, 0.75, 1, 1.25, 1.5, 2}:
         raise HTTPException(400, "Invalid playback position or speed")
+    resync = room.prepare_failure == "repeated-drift"
     room.position, room.playing, room.rate = position, playing, rate
     room.prepare_failure = ""
-    room.rapid_rebuffers = 0
+    room.rapid_rebuffers = room.rapid_resyncs = 0
     room.changed = time.monotonic()
     room.transport_revision += 1
     room.buffering = False
     # A user seek/play is a new buffering barrier, even if the old stream was
     # ready. Readiness reports from before the command cannot release it.
     if playing:
-        _hold(room)
+        _hold(room, resync=resync)
     else:
         room.generation += 1
     room.members[identity(claims)]["seen"] = room.changed
@@ -292,7 +307,7 @@ def playback(sid: str, claims: dict, *, revision: int, position: float, playing:
 
 def report(sid: str, claims: dict, *, generation: int, ready: bool, position: float,
            buffer_ahead: float, duration: float, rtt: float, buffer_limit: float = 60,
-           reason: str | None = None) -> dict:
+           reason: str | None = None, clock_error_ms: int | None = None) -> dict:
     room = _room(sid, claims)
     _check_health(room)
     member = room.members[identity(claims)]
@@ -305,14 +320,13 @@ def report(sid: str, claims: dict, *, generation: int, ready: bool, position: fl
     member["rtt"] = min(10, max(0, rtt / 1000))
     target_buffer = min(_buffer_target(room), member["buffer_limit"])
     ahead_needed = min(target_buffer, max(0, duration - position - .1)) if duration else target_buffer
-    # While running only starvation is a hold signal. While preparing, insist
-    # on a useful buffer at the fixed room position, not a stale buffered range.
+    # While preparing, require a usable buffer at the frozen room position.
     is_ready = ready and (not room.buffering or
                          (abs(position - room.position) < .75 and buffer_ahead >= ahead_needed))
     previous = member["ready"]
     member["ready"], member["generation"] = is_ready, generation
     if room.playing and not room.buffering and not is_ready:
-        _interrupt(room, now, buffer_ahead=buffer_ahead, reason=reason)
+        _interrupt(room, now, buffer_ahead=buffer_ahead, reason=reason, clock_error_ms=clock_error_ms)
     elif previous != is_ready:
         _changed(room)
     _release(room)
@@ -327,7 +341,7 @@ async def select(sid: str, claims: dict, media: dict, revision: int, transport_r
         raise HTTPException(409, "The session changed; try selecting the video again")
     room.media, room.position, room.playing, room.rate = media, 0, True, 1
     room.buffer_target = 6
-    room.rapid_rebuffers = 0
+    room.rapid_rebuffers = room.rapid_resyncs = 0
     room.changed = time.monotonic()
     room.transport_revision += 1
     _hold(room)

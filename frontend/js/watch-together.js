@@ -11,6 +11,7 @@ document.addEventListener('alpine:init', () => {
   const bufferedGraceMs = 750;
   const realignGraceMs = 1250;
   const realignCooldownMs = 8000;
+  const maxBufferedDrift = 15;
   const key = m => m ? `${m.kind}:${m.id}` : '';
   A.store('watchTogether', {
     open: false, busy: false, loadingRooms: false, rooms: [], session: null,
@@ -72,6 +73,8 @@ document.addEventListener('alpine:init', () => {
     },
     get syncStatus() {
       if (!this.session) return '';
+      if (this.prepareTimedOut && this.session.prepareFailure === 'repeated-drift')
+        return 'Playback kept falling out of sync, so everyone is paused. Try again together.';
       if (this.prepareTimedOut && this.session.prepareFailure === 'repeated-buffering')
         return 'Playback kept buffering, so everyone is paused. Retry or check who is waiting.';
       if (this.prepareTimedOut) return 'Could not get everyone ready within 30 seconds. Retry or review the waiting viewers.';
@@ -218,9 +221,10 @@ document.addEventListener('alpine:init', () => {
       if (signature === this._lastReadiness && now - (this._reportedAt || 0) < 2000) return;
       this._reporting = true; this._reportedAt = now; this._lastReadiness = signature;
       try {
+        const clockErrorMs = reason === 'drift' ? Math.round(Math.max(-60000, Math.min(60000, (target - v.currentTime) * 1000))) : undefined;
         const {session} = await API.watchTogetherReadiness(s.id, {
           generation: s.syncGeneration, ready, reason: reason || undefined, position: v?.currentTime || 0, buffer_ahead: ahead,
-          duration, buffer_limit: this._nativeBufferLimit || 60, rtt: Math.min(30000, this._rtt || 0),
+          duration, clock_error_ms: clockErrorMs, buffer_limit: this._nativeBufferLimit || 60, rtt: Math.min(30000, this._rtt || 0),
         });
         if (epoch === this._epoch && !this._sending && !this._pending) this.accept(session);
       } catch { if (epoch === this._epoch) { this._lastReadiness = ''; this.connected = false; this.pauseLocal(v); } }
@@ -252,8 +256,10 @@ document.addEventListener('alpine:init', () => {
       } else {
         this._prepareDeadline = null;
         this.prepareTimedOut = !!s.prepareTimedOut;
-        if (this.prepareTimedOut && player()?.actionPending) player().finishAction(
-          s.prepareFailure === 'repeated-buffering' ? 'Paused after repeated buffering' : 'Preparation stopped after 30 seconds');
+        if (this.prepareTimedOut && player()?.actionPending) {
+          const messages = {'repeated-buffering':'Paused after repeated buffering', 'repeated-drift':'Paused after repeated sync problems'};
+          player().finishAction(messages[s.prepareFailure] || 'Preparation stopped after 30 seconds');
+        }
       }
       if (before?.id === s.id) {
         const remaining = new Set(s.members.map(m => m.id));
@@ -398,7 +404,8 @@ document.addEventListener('alpine:init', () => {
           // Correct within downloaded video before asking everyone to stop.
           const now = performance.now();
           const canSeek = this._realign?.generation !== s.syncGeneration || now - this._realign.at >= realignCooldownMs;
-          if (canSeek && Math.abs(drift) <= 5 && this.bufferAhead(v, target) >= .5) {
+          const neededAhead = Math.abs(drift) <= 5 ? .5 : 2;
+          if (canSeek && Math.abs(drift) <= maxBufferedDrift && this.bufferAhead(v, target) >= neededAhead) {
             this._realign = {generation:s.syncGeneration, at:now};
             this._remoteSeek = true;
             v.currentTime = target;

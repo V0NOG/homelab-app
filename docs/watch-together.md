@@ -56,15 +56,19 @@ is corrected with up to 3% playback-speed adjustment, without repeated seeks.
 Safari keeps a stable selected speed because its native clock behaved poorly
 with rate adjustments in the interrupted-stream test. Drift beyond 750 ms in
 Safari or 2.5 seconds elsewhere first gets a local correction when the target
-is already buffered and within five seconds. That correction is limited to
+is already buffered. For a slip over five seconds, a local correction requires
+at least two seconds buffered at the destination and has a 15-second limit.
+That correction is limited to
 once every eight seconds per start. A brief decoder or timing signal can
 settle locally for up to 750 ms when at least two seconds remain buffered at
 both the local and shared positions.
 Sustained problems and actual low buffers still pause the room together.
-Interruption logs include the reported cause (such as low buffer, decoder, or
-drift) alongside the available buffer. After three interruptions without ten
-seconds of stable playback between them, the room stays paused and offers an explicit
-retry, so brief starts cannot produce an endless play and buffer cycle.
+Timing-only recovery uses a two-second target without raising the buffer
+reserve. Actual starvation can still increase the reserve. Timing and
+buffering interruptions have separate retry limits. After three rapid failures
+of the same type, the room stays paused and offers an explicit retry.
+Interruption logs record the reason, available buffer and signed client clock
+error for timing holds, without media or user identifiers.
 
 Native file players can stop exposing buffer growth while paused. During preparation the
 decoder is kept active at zero playback speed: the picture stays still,

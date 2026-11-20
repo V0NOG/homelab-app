@@ -486,7 +486,7 @@ test('dialogue boost increases quiet audio, controls peaks and persists without 
 });
 
 
-test('a buffered timing slip realigns the viewer without pausing the room', async ({page}) => {
+test('a large buffered timing slip realigns the viewer without pausing the room', async ({page}) => {
   await mount(page, server(), 'host');
   await page.evaluate(async id => {
     await Alpine.store('player').play(id);
@@ -499,7 +499,7 @@ test('a buffered timing slip realigns the viewer without pausing the room', asyn
     const mediaTime = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
     let delayed = true;
     Object.defineProperty(v, 'currentTime', {
-      get() { return mediaTime.get.call(this) + (delayed ? 3 : 0); },
+      get() { return mediaTime.get.call(this) + (delayed ? 8 : 0); },
       set(time) { delayed = false; mediaTime.set.call(this, time); },
     });
     return w.session.syncGeneration;
