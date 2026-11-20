@@ -289,7 +289,7 @@ def test_rebuffer_increases_reserve_without_changing_quality(monkeypatch):
             assert s['phase'] == 'buffering'
             s = rooms.report(s['id'], HOST, generation=s['syncGeneration'], ready=True,
                              position=s['position'], buffer_ahead=target+1, duration=500, rtt=100)
-            now[0] = s['clockAt'] + 2
+            now[0] = s['clockAt'] + 10
             s = rooms.report(s['id'], HOST, generation=s['syncGeneration'], ready=False,
                              position=s['position'], buffer_ahead=0, duration=500, rtt=100)
         s = await rooms.select(s['id'], HOST, YOUTUBE, s['revision'])
@@ -377,4 +377,40 @@ def test_interrupted_countdown_keeps_original_deadline(monkeypatch):
         now[0] = 130
         s = await rooms.state(s['id'], HOST)
         assert s['phase'] == 'paused' and s['prepareTimedOut']
+    asyncio.run(run())
+
+
+def test_repeated_buffering_stops_auto_restart_until_a_viewer_retries(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(rooms.time, "monotonic", lambda: now[0])
+
+    async def run():
+        s = await rooms.create(HOST, YOUTUBE)
+        s = await rooms.join(s['id'], GUEST)
+
+        def play(state):
+            return rooms.playback(state['id'], GUEST, revision=state['revision'],
+                                  position=state['position'], playing=True, rate=1)
+
+        def report(state, viewer, ready=True):
+            return rooms.report(state['id'], viewer, generation=state['syncGeneration'], ready=ready,
+                                position=state['position'], buffer_ahead=48, duration=120, rtt=100)
+
+        s = play(s)
+        for count in range(3):
+            s = report(report(s, HOST), GUEST)
+            assert s['phase'] == 'scheduled'
+            now[0] = s['clockAt'] + 1
+            s = report(s, GUEST, False)
+            assert s['phase'] == ('buffering' if count < 2 else 'paused')
+        assert s['prepareFailure'] == 'repeated-buffering'
+        stopped = s['position']
+        now[0] += 4
+        s = report(report(s, HOST), GUEST)
+        assert not s['intentPlaying'] and s['position'] == stopped
+        s = play(s)
+        assert not s['prepareTimedOut'] and s['phase'] == 'buffering'
+        s = report(report(s, HOST), GUEST)
+        assert s['phase'] == 'scheduled'
+
     asyncio.run(run())

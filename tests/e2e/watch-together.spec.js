@@ -461,3 +461,31 @@ test('dialogue boost increases quiet audio, controls peaks and persists without 
   expect(backend.commands).toHaveLength(0);
   expect(await page.evaluate(()=>feedback)).toEqual([]);
 });
+
+
+test('a buffered timing slip realigns the viewer without pausing the room', async ({page}) => {
+  await mount(page, server(), 'host');
+  await page.evaluate(async id => {
+    await Alpine.store('player').play(id);
+    await Alpine.store('watchTogether').start();
+  }, movie);
+  await expect.poll(() => page.evaluate(() => Alpine.store('watchTogether').session.phase)).toBe('playing');
+  const generation = await page.evaluate(() => {
+    const w = Alpine.store('watchTogether');
+    const v = document.querySelector('video');
+    const mediaTime = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
+    let delayed = true;
+    Object.defineProperty(v, 'currentTime', {
+      get() { return mediaTime.get.call(this) + (delayed ? 3 : 0); },
+      set(time) { delayed = false; mediaTime.set.call(this, time); },
+    });
+    return w.session.syncGeneration;
+  });
+  await expect.poll(() => page.evaluate(() => Alpine.store('watchTogether')._realign?.generation)).toBe(generation);
+  await expect.poll(() => page.evaluate(() => {
+    const w = Alpine.store('watchTogether');
+    const v = document.querySelector('video');
+    return !v.paused && Math.abs(v.currentTime - w.position()) < .35;
+  })).toBe(true);
+  expect(await page.evaluate(() => Alpine.store('watchTogether').session.syncGeneration)).toBe(generation);
+});

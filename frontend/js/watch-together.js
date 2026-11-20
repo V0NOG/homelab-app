@@ -8,6 +8,8 @@ document.addEventListener('alpine:init', () => {
   // Keep its selected rate stable and realign through the shared barrier.
   const smoothRate = !/^Apple/.test(navigator.vendor || '');
   const driftLimit = smoothRate ? 2.5 : .75;
+  const realignGraceMs = 1250;
+  const realignCooldownMs = 8000;
   const key = m => m ? `${m.kind}:${m.id}` : '';
   A.store('watchTogether', {
     open: false, busy: false, loadingRooms: false, rooms: [], session: null,
@@ -69,6 +71,8 @@ document.addEventListener('alpine:init', () => {
     },
     get syncStatus() {
       if (!this.session) return '';
+      if (this.prepareTimedOut && this.session.prepareFailure === 'repeated-buffering')
+        return 'Playback kept buffering, so everyone is paused. Retry or check who is waiting.';
       if (this.prepareTimedOut) return 'Could not get everyone ready within 30 seconds. Retry or review the waiting viewers.';
       if (!this.connected) return 'Connection interrupted · waiting to rejoin';
       if (this.needsTap) return 'Tap to enable playback on this device';
@@ -159,10 +163,16 @@ document.addEventListener('alpine:init', () => {
     command(change) {
       if (!this.session || !this.connected) { player()?.finishAction?.('Reconnecting…'); return; }
       const v = player()?.video();
+      if (change.playing === false) this.pauseLocal(v);
       this._pending = { position: v?.currentTime || 0,
         playing: this.session.intentPlaying ?? this.session.playing, rate: this.session.rate, ...change };
       clearTimeout(this._commandTimer);
       this._commandTimer = setTimeout(() => this.send(), 60);
+    },
+    realigning(v, s) {
+      return this._realign?.generation === s.syncGeneration &&
+        performance.now() - this._realign.at < realignGraceMs &&
+        this.bufferAhead(v, this.position()) >= .5;
     },
     async report() {
       const s = this.session, p = player(), v = p?.video();
@@ -173,9 +183,11 @@ document.addEventListener('alpine:init', () => {
       const ahead = this.bufferAhead(v), duration = Number.isFinite(v?.duration) ? v.duration : 0;
       const remaining = duration ? Math.max(0, duration - (v?.currentTime || 0) - .05) : Infinity;
       const enough = ahead >= Math.min(preparing ? this.bufferTarget(v) : .3, remaining);
+      const aligned = v?.readyState >= 3 && !v.seeking && enough &&
+        Math.abs(v.currentTime - this.position()) < (preparing ? .7 : driftLimit);
       const ready = !!(v && key(this.currentMedia()) === key(s.media) && this._clockOffset != null &&
-        v.readyState >= 3 && !v.seeking && !this._opening && !p._togetherReload && !p.error && !this.needsTap &&
-        enough && Math.abs(v.currentTime - this.position()) < (preparing ? .7 : driftLimit));
+        !this._opening && !p._togetherReload && !p.error && !this.needsTap &&
+        (aligned || (!preparing && this.realigning(v, s))));
       const signature = `${s.syncGeneration}:${ready}`;
       if (signature === this._lastReadiness && now - (this._reportedAt || 0) < 2000) return;
       this._reporting = true; this._reportedAt = now; this._lastReadiness = signature;
@@ -209,7 +221,8 @@ document.addEventListener('alpine:init', () => {
       } else {
         this._prepareDeadline = null;
         this.prepareTimedOut = !!s.prepareTimedOut;
-        if (this.prepareTimedOut && player()?.actionPending) player().finishAction('Preparation stopped after 30 seconds');
+        if (this.prepareTimedOut && player()?.actionPending) player().finishAction(
+          s.prepareFailure === 'repeated-buffering' ? 'Paused after repeated buffering' : 'Preparation stopped after 30 seconds');
       }
       if (before?.id === s.id) {
         const remaining = new Set(s.members.map(m => m.id));
@@ -338,9 +351,21 @@ document.addEventListener('alpine:init', () => {
         return;
       }
       const remaining = Number.isFinite(v.duration) ? Math.max(0, v.duration - v.currentTime - .05) : Infinity;
+      if (this.realigning(v, s) && (v.seeking || v.readyState < 3)) return;
       if (v.seeking || v.readyState < 3 || this.bufferAhead(v) < Math.min(.3, remaining)) { this.pauseLocal(v); return; }
       const drift = target - v.currentTime;
-      if (Math.abs(drift) > driftLimit) { this.pauseLocal(v); return; } // readiness asks the group to hold
+      if (Math.abs(drift) >= driftLimit) {
+        // A delayed decoder can be out of sync even with plenty of downloaded
+        // video. Correct locally before asking the entire room to stop again.
+        const now = performance.now();
+        const canSeek = this._realign?.generation !== s.syncGeneration || now - this._realign.at >= realignCooldownMs;
+        if (canSeek && Math.abs(drift) <= 5 && this.bufferAhead(v, target) >= .5) {
+          this._realign = {generation:s.syncGeneration, at:now};
+          this._remoteSeek = true;
+          v.currentTime = target;
+        } else if (!this.realigning(v, s)) this.pauseLocal(v);
+        return;
+      }
       // Small corrections preserve the loaded buffer, and preserve pitch.
       const correction = !smoothRate || Math.abs(drift) < .08 ? 0 : Math.max(-.03, Math.min(.03, drift * .1));
       this.rateLocal(v, nominal * (1 + correction));
@@ -399,7 +424,7 @@ document.addEventListener('alpine:init', () => {
       this.prepareTimedOut = false; this._prepareDeadline = null;
       this._epoch++; clearInterval(this._timer); clearTimeout(this._commandTimer); clearInterval(this._clockTimer); clearTimeout(this._startTimer); this._startTimer = null;
       this._clockOffset = null; this._clockSamples = []; this._calibrating = false;
-      this._reporting = false; this._lastReadiness = ''; this._alignedGeneration = null;
+      this._reporting = false; this._lastReadiness = ''; this._alignedGeneration = null; this._realign = null;
       this._bufferProbe = null; this._nativeBufferLimit = 60;
       this._expectedPause = this._expectedPlay = this._remoteSeek = this._playAttempt = false;
       const video = player()?.video(); if (video) video.playbackRate = player().speed || 1;
