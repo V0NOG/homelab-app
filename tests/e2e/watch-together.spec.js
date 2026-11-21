@@ -543,7 +543,9 @@ test('dialogue boost increases quiet audio, controls peaks and persists without 
   for(const width of [390,800,900,1100,1440]) {
     await page.setViewportSize({width,height:850});
     await page.evaluate(()=>{Alpine.store('player').menu='settings';});
-    const box=await page.locator('.pmPMenu.settings').boundingBox();
+    const settings = page.locator('.pmPMenu.settings');
+    await expect(settings).toBeVisible();
+    const box = await settings.boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(width);
   }
   await page.screenshot({path:require('node:path').join(test.info().outputDir,'dialogue-boost-settings.png')});
