@@ -46,6 +46,7 @@ def library(tmp_path, monkeypatch):
     monkeypatch.setattr(tagger, '_mb_lookup', lookup)
     monkeypatch.setattr(tagger, '_fetch_art', cover)
     monkeypatch.setattr(tagger, '_itunes_metadata', none)
+    monkeypatch.setattr(tagger, '_deezer_metadata', none)
     monkeypatch.setattr(hires_art, 'album_art', none)
     monkeypatch.setattr(navidrome, 'start_scan', scan)
     return root, settings, calls, match, scans

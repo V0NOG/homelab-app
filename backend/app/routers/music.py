@@ -414,7 +414,7 @@ async def music_catalog_search(req: Request, q: str = "", limit: int = 18):
     except (httpx.HTTPError, ValueError) as e:
         logger.warning("music catalog search failed: %s", str(e)[:160])
         raise HTTPException(status_code=502, detail="Music catalog search failed")
-    return JSONResponse({"results": results, "provider": "itunes_catalog"})
+    return JSONResponse({"results": results, "provider": results[0].get("provider", "") if results else ""})
 
 
 @router.get("/resolve")

@@ -16,7 +16,7 @@ from dataclasses import replace
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Optional, TYPE_CHECKING
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
 import httpx
 
@@ -472,15 +472,65 @@ async def _itunes_metadata(artist: str, title: str, duration: float) -> Optional
     if not artist or not title or not duration:
         return None
     try:
-        async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
-            response = await client.get("https://itunes.apple.com/search", params={
-                "term": f"{artist} {title}", "entity": "song", "limit": 50,
-            })
-            response.raise_for_status()
-            return select_itunes_recording(response.json().get("results") or [], artist, title, duration)
-    except (httpx.HTTPError, ValueError, TypeError):
-        logger.info("Secondary music metadata lookup unavailable")
+        from app.services.music import catalog
+
+        async with httpx.AsyncClient(timeout=4, trust_env=False) as client:
+            rows = await catalog.itunes_rows(client, f"{artist} {title}", "song", 50)
+        return select_itunes_recording(rows, artist, title, duration)
+    except (ValueError, TypeError):
         return None
+
+
+async def _deezer_metadata(artist: str, title: str, duration: float) -> Optional[dict]:
+    if not artist or not title or not duration:
+        return None
+    from app.services.music import catalog
+
+    async with httpx.AsyncClient(timeout=4, trust_env=False) as client:
+        rows = await catalog.deezer_rows(client, f"{artist} {title}", 20)
+    candidates = []
+    for row in rows:
+        credit, album = row.get("artist"), row.get("album")
+        length = row.get("duration")
+        if not isinstance(credit, dict) or not isinstance(album, dict) or not isinstance(length, (int, float)):
+            continue
+        candidates.append({
+            "artistName": credit.get("name") or "", "trackName": row.get("title") or "",
+            "collectionName": album.get("title") or "", "trackTimeMillis": length * 1000,
+            "artworkUrl100": album.get("cover_xl") or album.get("cover_big") or "",
+        })
+    match = select_itunes_recording(candidates, artist, title, duration)
+    if match:
+        match["match_kind"] = "deezer"
+    return match
+
+
+async def recording_artwork(match: Optional[dict]) -> Optional[bytes]:
+    """Use artwork returned with the verified release before searching again."""
+    url = (match or {}).get("artwork_url") or ""
+    parts = urlsplit(url)
+    if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
+        return None
+    if parts.hostname.endswith(".mzstatic.com"):
+        url = _hires_itunes_art_url(url)
+    elif not parts.hostname.endswith(".dzcdn.net"):
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=4, trust_env=False) as client:
+            async with client.stream("GET", url) as response:
+                response.raise_for_status()
+                if response.headers.get("content-type", "").split(";")[0] not in {"image/jpeg", "image/png"}:
+                    return None
+                data = bytearray()
+                async for chunk in response.aiter_bytes():
+                    data.extend(chunk)
+                    if len(data) > 12_000_000:
+                        return None
+        if data.startswith((b"\xff\xd8", b"\x89PNG")):
+            return bytes(data)
+    except (httpx.HTTPError, ValueError):
+        pass
+    return None
 
 
 def _duration(path: Path) -> float:
@@ -847,9 +897,19 @@ async def prepare_youtube_audio(path: Path, *, artist: str = "", title: str = ""
                                 album: str = "", isrc: str = "", album_library: "AlbumIndex | None" = None) -> dict:
     """Resolve safe catalogue tags and replace video artwork while still in staging."""
     source_artist, source_title = await asyncio.to_thread(_read_artist_title, path)
+    source_tags = await asyncio.to_thread(_read_audio_metadata, path)
+    # Older clients could store the entire typeahead query as an artist.
+    # Such a hint cannot override the identity embedded by the source.
+    hint_words, source_words = _match_key(artist), _match_key(source_title)
+    if (source_words and hint_words not in {source_words, _match_key(source_artist)}
+            and f" {source_words} " in f" {hint_words} "):
+        artist = source_artist
     artist = artist or source_artist
     title = title or source_title
-    album = known_album(album)
+    source_version = canonicalize(title=source_tags["title"])["canonical_version"]
+    if source_version and title and not canonicalize(title=title)["canonical_version"]:
+        title = f"{title} ({source_version})"
+    album = known_album(album) or known_album(source_tags["album"])
     result = {"artist": artist, "title": title, "album": album, "recording_mbid": "", "artwork": False}
     if not title or not path.is_file() or path.suffix.lower() not in {".mp3", ".m4a", ".flac"}:
         return result
@@ -868,7 +928,12 @@ async def prepare_youtube_audio(path: Path, *, artist: str = "", title: str = ""
         else:
             match = await _mb_lookup(artist, title, album=album, duration=duration, isrc=isrc, prefer_original=True)
     if not match or match.get('release_rank', 0) > 0:
-        fallback = await _itunes_metadata(artist, title, await asyncio.to_thread(_duration, path))
+        duration = await asyncio.to_thread(_duration, path)
+        fallback = await _itunes_metadata(artist, title, duration)
+        if not fallback or fallback.get("release_rank", 0) > 0:
+            deezer = await _deezer_metadata(artist, title, duration)
+            if deezer and (not fallback or deezer["release_rank"] < fallback.get("release_rank", 0)):
+                fallback = deezer
         if fallback and (not match or fallback['release_rank'] < match.get('release_rank', 0)):
             match = fallback
     if match:
@@ -897,6 +962,8 @@ async def prepare_youtube_audio(path: Path, *, artist: str = "", title: str = ""
     await asyncio.to_thread(_write_tags, path, result["artist"], result["title"], result["album"])
     release_mbid = group.release_mbid if group else match["release_mbid"] if match else ""
     artwork = await _fetch_art(release_mbid) if release_mbid else None
+    if not artwork and match and _album_identity(result["album"]) == _album_identity(match["album"]):
+        artwork = await recording_artwork(match)
     if not artwork and result["artist"]:
         from app.services.music import hires_art
         cover = await hires_art.album_art(result["artist"], result["title"], result["album"], "large", wait=5)

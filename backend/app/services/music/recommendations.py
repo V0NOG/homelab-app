@@ -1207,6 +1207,7 @@ async def search_seed_candidates(
             "album": "",
             "label": query,
             "sub": "Use as artist seed",
+            "manual": True,
         })
     return out[:limit]
 

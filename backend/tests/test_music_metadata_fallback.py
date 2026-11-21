@@ -122,3 +122,50 @@ async def test_import_replaces_provider_compilation_hint_and_reuses_original_alb
                                                album='Their Law the Singles', album_library=album_groups.AlbumIndex(tmp_path))
     assert result['album'] == 'The Fat of the Land'
     assert album_groups.read(incoming) == original
+
+
+@pytest.mark.asyncio
+async def test_youtube_import_rejects_old_manual_artist_hint_and_matches_deezer(tmp_path, monkeypatch):
+    from mutagen.id3 import ID3, TALB, TIT2, TPE1
+    from app.services.music import catalog
+
+    incoming = tmp_path / "Things We Never Did.mp3"
+    incoming.write_bytes((bytes.fromhex("fffb9064") + bytes(413)) * 4)
+    tags = ID3()
+    tags.add(TPE1(encoding=3, text="Sad Lovers & Giants - Topic"))
+    tags.add(TIT2(encoding=3, text="Things We Never Did"))
+    tags.add(TALB(encoding=3, text="Epic Garden Music"))
+    tags.save(incoming)
+
+    async def unavailable(*args, **kwargs):
+        return None
+
+    async def deezer(_client, query, limit):
+        assert query == "Sad Lovers & Giants Things We Never Did"
+        artist = {"name": "Sad Lovers & Giants"}
+        return [
+            {"title": "Things We Never Did", "duration": 220, "artist": artist,
+             "album": {"title": "Unrelated Release"}},
+            {"title": "Things We Never Did (2016 Remix)", "duration": 248, "artist": artist,
+             "album": {"title": "Remix Album"}},
+            {"title": "Things We Never Did", "duration": 248, "artist": artist,
+             "album": {"title": "Epic Garden Music", "cover_xl": "https://cdn.dzcdn.net/album.jpg"}},
+        ]
+
+    async def artwork(match):
+        assert match["artwork_url"] == "https://cdn.dzcdn.net/album.jpg"
+        assert match["match_kind"] == "deezer"
+        return b"\xff\xd8verified-cover"
+
+    monkeypatch.setattr(tagger, "_duration", lambda _path: 248.56)
+    monkeypatch.setattr(tagger, "_mb_lookup", unavailable)
+    monkeypatch.setattr(tagger, "_itunes_metadata", unavailable)
+    monkeypatch.setattr(catalog, "deezer_rows", deezer)
+    monkeypatch.setattr(tagger, "recording_artwork", artwork)
+    result = await tagger.prepare_youtube_audio(
+        incoming, artist="things we never did sad lovers & giant", title="Things We Never Did",
+    )
+    assert result["artwork"]
+    assert tagger._read_audio_metadata(incoming) == {
+        "artist": "Sad Lovers & Giants", "title": "Things We Never Did", "album": "Epic Garden Music",
+    }

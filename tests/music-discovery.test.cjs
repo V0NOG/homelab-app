@@ -25,6 +25,35 @@ test('discovery still excludes a matching song already loaded from the library',
   assert.equal(view.recommendationItems().length,0);
 });
 
+test('an unmatched query remains a download search and uses the chosen source identity', async () => {
+  const { api, view } = setup();
+  const query = 'things we never did sad lovers & giant';
+  view.query = query;
+  view.localSuggestions = () => [];
+  view.setSection = () => {};
+  let searchQuery;
+  view.searchSources = async q => { searchQuery = q; };
+  api.musicRecommendationSeeds = async () => ({ seeds: [{ type: 'artist', label: query, artist: query, manual: true }] });
+  api.musicCatalogSearch = async () => ({ results: [] });
+  await view.loadSuggestions(query);
+  assert.equal(view.suggestions.length, 1);
+  assert.equal(view.suggestions[0].type, 'search');
+  await view.openSeed(view.suggestions[0]);
+  assert.equal(searchQuery, query);
+  const tagged = view.downloadIdentity({ uploader: 'Sad Lovers & Giants - Topic', title: 'Things We Never Did' });
+  assert.equal(tagged.artist, 'Sad Lovers & Giants');
+  assert.equal(tagged.track, 'Things We Never Did');
+  const unofficial = view.downloadIdentity({ uploader: 'Some fan channel', title: 'Things We Never Did' });
+  assert.equal(unofficial.artist, '');
+
+  api.musicCatalogSearch = async () => ({ results: [
+    { type: 'track', id: 'real', title: 'Things We Never Did', artist: 'Sad Lovers & Giants' },
+  ] });
+  await view.loadSuggestions(query);
+  assert.equal(view.suggestions[0].id, 'real');
+  assert.equal(view.suggestions.length, 1);
+});
+
 function offlineSetup() {
   let account='one',resolve;
   const revoked=[],queued=[];

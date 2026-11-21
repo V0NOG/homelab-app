@@ -1438,16 +1438,16 @@ function musicCinemaView() {
         return;
       }
       this.suggestionsOpen = true;
-      const local = this.localSuggestions(q);
-      if (local.length) this.suggestions = local;
+      this.suggestions = this.localSuggestions(q);
       const cacheKey = q.toLowerCase();
-      if (this.suggestionCache[cacheKey]) {
-        this.suggestions = this.suggestionCache[cacheKey];
+      const cached = this.suggestionCache[cacheKey];
+      if (cached?.expires > Date.now()) {
+        this.suggestions = cached.rows;
         this.suggestionsLoading = false;
         return;
       }
       this.suggestionsLoading = true;
-      this._suggestTimer = setTimeout(() => this.loadSuggestions(q), 90);
+      this._suggestTimer = setTimeout(() => this.loadSuggestions(q), 330);
     },
 
     async loadSuggestions(q) {
@@ -1475,19 +1475,24 @@ function musicCinemaView() {
           publish();
         }).catch(() => {});
         const seedTask = API.musicRecommendationSeeds(q, 10).then(data => {
-          seeds = data.seeds || data.items || [];
+          seeds = (data.seeds || data.items || []).filter(seed => !seed.manual);
           publish();
         }).catch(() => {});
         publish();
         await Promise.allSettled([catalogTask, seedTask]);
         if (seq !== this._suggestSeq || this.query.trim().toLowerCase() !== cacheKey) return;
         const rows = this.rankMusicResults(q, [...localRows, ...catalogRows, ...seeds]).slice(0, 18);
-        this.suggestionCache = { ...this.suggestionCache, [cacheKey]: rows };
+        if (!rows.length) {
+          rows.push({ id: `manual:${q}`, title: q, label: q, type: 'search', manual: true });
+        } else {
+          const recent = Object.entries(this.suggestionCache).filter(([key, entry]) => key !== cacheKey && entry.expires > Date.now());
+          this.suggestionCache = Object.fromEntries([...recent.slice(-47), [cacheKey, { rows, expires: Date.now() + 90000 }]]);
+        }
         this.suggestions = rows;
       } catch {
-        if (seq === this._suggestSeq) this.suggestions = localRows;
+        if (seq === this._suggestSeq && this.query.trim().toLowerCase() === cacheKey) this.suggestions = localRows;
       } finally {
-        if (seq === this._suggestSeq) this.suggestionsLoading = false;
+        if (seq === this._suggestSeq && this.query.trim().toLowerCase() === cacheKey) this.suggestionsLoading = false;
       }
     },
 
@@ -1511,7 +1516,8 @@ function musicCinemaView() {
       this.suggestionsOpen = false;
       this.suggestionsOwner = '';
       this.setSection('detail');
-      if (this.isArtistDetail()) await this.searchArtistSongs(this.itemArtist(this.selected) || this.selectedTitle());
+      if (seed.manual) await this.searchSources(this.selectedTitle());
+      else if (this.isArtistDetail()) await this.searchArtistSongs(this.itemArtist(this.selected) || this.selectedTitle());
       else await this.searchSources();
     },
 
@@ -3456,6 +3462,7 @@ function musicCinemaView() {
     sourceQuery(item) {
       if (!item) return this.query.trim();
       const artist = this.itemArtist(item);
+      if (item.type === 'artist') return artist || this.itemTitle(item);
       const track = item?.track?.name || (typeof item?.track === 'string' ? item.track : '') || this.itemTitle(item);
       const album = this.itemAlbum(item);
       if (this.type === 'album' && album) return [artist, album].filter(Boolean).join(' ');
@@ -3464,11 +3471,16 @@ function musicCinemaView() {
     },
 
     downloadIdentity(result = {}) {
-      const artist = this.itemArtist(this.selected || {}) || result.artist || result.uploader || '';
+      const manual = this.selected?.manual;
+      const topicArtist = /\s+-\s+Topic$/i.test(result.uploader || '') ? result.uploader.replace(/\s+-\s+Topic$/i, '') : '';
+      const artist = manual
+        ? (result.artist || topicArtist)
+        : (this.itemArtist(this.selected || {}) || result.artist || topicArtist || '');
       const album = this.selected?.album?.name || (typeof this.selected?.album === 'string' ? this.selected.album : this.selected?.album?.album) || this.selected?.albumName || '';
       const selectedType = String(this.selected?.type || this.type || 'track').toLowerCase();
       const explicitTrack = this.selected?.track?.name || this.selected?.track || '';
-      const track = explicitTrack || (selectedType === 'track' ? this.selected?.title : '') || result.title || this.selectedTitle();
+      const track = manual ? (result.track || result.clean_title || result.title || '')
+        : (explicitTrack || (selectedType === 'track' ? this.selected?.title : '') || result.track || result.title || this.selectedTitle());
       return {
         artist,
         album,
@@ -3569,6 +3581,7 @@ function musicCinemaView() {
     },
 
     seedSubtitle(seed) {
+      if (seed?.manual) return 'Search download sources';
       const bits = [];
       const title = this.itemTitle(seed);
       const artist = this.itemArtist(seed);

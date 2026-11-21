@@ -254,6 +254,8 @@ async def enrich(path: Path, root: Path, before_write=None) -> dict:
     if not match:
         match = await tagger._itunes_metadata(artist, title, duration)
     if not match:
+        match = await tagger._deezer_metadata(artist, title, duration)
+    if not match:
         return {"status": "retry", "reason": "No verified catalogue match; original retained"}
     reference = float(match.get("duration_seconds") or 0)
     if not reference or abs(reference - duration) > max(10, min(20, duration * .06)):
@@ -265,6 +267,8 @@ async def enrich(path: Path, root: Path, before_write=None) -> dict:
         return {"status": "review", "reason": "Catalogue suggests a different album edition"}
     metadata = {"artist": match['artist'], "title": match['recording_title'], "album": match['album'] or album}
     artwork = await tagger._fetch_art(match['release_mbid']) if match.get('release_mbid') else None
+    if not artwork:
+        artwork = await tagger.recording_artwork(match)
     artwork = await asyncio.to_thread(valid_artwork, artwork)
     if not artwork:
         from app.services.music import hires_art

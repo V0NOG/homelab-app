@@ -430,8 +430,11 @@ async def _import_staged_audio(request_id: str, staging_dir: Path, fields: dict)
         if not paths:
             _update_status(request_id, "FAILED", "No audio files were ready to import")
             return False
+        extra = {"navidromeScanStatus": "scan_pending"}
+        if is_youtube:
+            extra["coverArtAvailable"] = all(meta.get("artwork") for _, meta in tagged)
         _update_status(request_id, "DONE", "Imported to your music library", imported_paths=paths,
-                       extra={"navidromeScanStatus": "scan_pending"})
+                       extra=extra)
         await _trigger_navidrome_scan(request_id)
         return True
 
