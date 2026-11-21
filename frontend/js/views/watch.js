@@ -1474,11 +1474,19 @@
       seasons() { return this._seasons || []; },
       _seasons: [],
 
-      poke() {
+      poke(event) {
+        // Waking the timeline moves the floating buttons. Leave the target
+        // in place until its click handler can act and wake the controls.
+        if (!this.controls && event?.target?.closest?.('.pmPSkip, .pmPUpNext')) return;
         this.controls = true;
         clearTimeout(this._hideTimer);
         this._hideTimer = setTimeout(() => {
-          if (!this.paused && !this.menu && !this.loading && !this.scrubbing && !this.actionPending) this.controls = false;
+          if (this.paused || this.menu || this.loading || this.scrubbing || this.actionPending) return;
+          if (matchMedia('(any-hover: hover)').matches && this.root()?.querySelector('.pmPSkip:hover, .pmPUpNext:hover')) {
+            this.poke();
+            return;
+          }
+          this.controls = false;
         }, 3200);
       },
 

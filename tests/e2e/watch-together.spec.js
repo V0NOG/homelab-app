@@ -380,6 +380,43 @@ test('standalone player also acknowledges pause, skip and next without a room', 
   await expect.poll(()=>page.evaluate(()=>Alpine.store('player').actionPending)).toBe(false);
 });
 
+test('Skip Intro works on the first click when the timeline is hidden', async ({ page }) => {
+  await mount(page, server(), 'host', 900);
+  if (process.env.ATRIUM_TEST_HLS) {
+    await fetch(fixtureURL + '/network/host', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bytesPerSecond: 2000000 }),
+    });
+    await page.evaluate(url => {
+      window.fixtureMediaURL = url;
+      window.fixtureMediaKind = 'hls';
+    }, fixtureURL + '/hls/host/index.m3u8');
+  }
+  await page.evaluate(id => Alpine.store('player').play(id), movie);
+  await expect.poll(() => page.evaluate(() => Alpine.store('player').video().readyState)).toBeGreaterThanOrEqual(3);
+  await page.evaluate(() => {
+    const p = Alpine.store('player');
+    p.segments = [{ type: 'intro', start: 0, end: 25 }];
+    p.controls = false;
+  });
+  await expect(page.locator('.pmPBottom')).toHaveCSS('opacity', '0');
+  const skip = page.getByRole('button', { name: 'Skip intro' });
+  await expect(skip).toBeVisible();
+  await expect(skip).toHaveCSS('bottom', '60px');
+  const { x, y, width, height } = await skip.boundingBox();
+  const centerX = x + width / 2;
+  const centerY = y + height / 2;
+  await page.mouse.move(centerX, centerY);
+  // A viewer may hover briefly between aiming and pressing the button.
+  await page.waitForTimeout(350);
+  await page.mouse.click(centerX, centerY);
+  await expect.poll(() => page.evaluate(() => {
+    const p = Alpine.store('player'), video = p.video();
+    return { position: video.currentTime, paused: video.paused, seeking: video.seeking,
+      jumped: video.currentTime >= 25, skipPending: p.controlBusy('skip') };
+  }), { timeout: 10000 }).toMatchObject({ paused: false, seeking: false, jumped: true, skipPending: false });
+  await expect(page.locator('.pmPBottom')).toHaveCSS('opacity', '1');
+});
+
 for (const width of [320, 390, 900, 1440]) test(`the first skip or next click shows progress and Next keeps the player fullscreen at ${width}px`, async ({page}) => {
   await mount(page, server(), 'host', width);
   await page.evaluate(id => Alpine.store('player').play(id), movie);
