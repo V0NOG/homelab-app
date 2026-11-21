@@ -428,8 +428,22 @@ for (const width of [320, 390, 900, 1440]) test(`the first skip or next click sh
   await expect(nextPrompt).toHaveAccessibleName('Next episode');
   await expect(nextPrompt.locator('button')).toHaveCount(0);
   await expect(credits).toBeVisible();
-  const [nextBounds, creditsBounds] = await Promise.all([nextPrompt.boundingBox(), credits.boundingBox()]);
-  expect(creditsBounds.x + creditsBounds.width <= nextBounds.x || creditsBounds.y + creditsBounds.height <= nextBounds.y).toBe(true);
+  const cuePositions = () => page.evaluate(() => {
+    const next = document.querySelector('.pmPUpNext').getBoundingClientRect();
+    const skip = document.querySelector('.pmPSkip').getBoundingClientRect();
+    return { top: next.top, separation: next.left - skip.right, topDifference: next.top - skip.top,
+      nextHeight: next.height, skipHeight: skip.height };
+  });
+  const expanded = await cuePositions();
+  expect(expanded).toMatchObject({ topDifference: 0, nextHeight: 44, skipHeight: 44 });
+  expect(expanded.separation).toBeGreaterThan(0);
+  await page.evaluate(() => { Alpine.store('player').controls = false; });
+  await expect(page.locator('.pmPBottom')).toHaveCSS('opacity', '0');
+  await expect.poll(async () => (await cuePositions()).top).toBeGreaterThan(expanded.top);
+  expect(await cuePositions()).toMatchObject({ topDifference: 0, nextHeight: 44, skipHeight: 44 });
+  await page.evaluate(() => Alpine.store('player').poke());
+  await expect(page.locator('.pmPBottom')).toHaveCSS('opacity', '1');
+  await expect.poll(cuePositions).toEqual(expanded);
   await credits.click();
   await expect(status).toHaveText('Skipping credits…');
   await expect(credits.locator('.pmPControlSpin')).toBeVisible();

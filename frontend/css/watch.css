@@ -236,11 +236,19 @@ html.pm-player-open, html.pm-player-open body { overflow: hidden; }
 .pmPBtn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border-radius: 12px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.14); color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .pmPBtn.primary { background: var(--pm-blue); border-color: var(--pm-blue); }
 .pmPBtn svg { width: 15px; height: 15px; }
-.pmPSkip { position: absolute; right: 30px; bottom: 120px; z-index: 4; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 18px 0 22px; border-radius: 12px; border: 1px solid var(--pm-blue); background: var(--pm-blue); color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.pmPSkip, .pmPUpNext {
+  --pm-cue-inset: 30px;
+  position: absolute;
+  right: max(var(--pm-cue-inset), env(safe-area-inset-right, 0px));
+  bottom: calc(120px + env(safe-area-inset-bottom, 0px));
+  z-index: 4;
+  height: 44px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.45);
+}
+.pmPSkip { display: inline-flex; align-items: center; gap: 6px; padding: 0 18px 0 22px; border-radius: 12px; border: 1px solid var(--pm-blue); background: var(--pm-blue); color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
 .pmPSkip:disabled { cursor: wait; }
-.pmPlayer.idle .pmPSkip { bottom: 60px; }
-.pmPSkip.with-next { left: 30px; right: auto; border-color: rgba(255,255,255,.25); background: rgba(22,30,42,.9); }
-.pmPUpNext { position: absolute; right: 30px; bottom: 120px; z-index: 4; height: 44px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.pmPlayer.idle :is(.pmPSkip, .pmPUpNext) { bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
+.pmPSkip.with-next { left: max(var(--pm-cue-inset), env(safe-area-inset-left, 0px)); right: auto; border-color: rgba(255,255,255,.25); background: rgba(22,30,42,.9); }
 .pmPUpNextCountdown { padding: 2px 6px; border-radius: 6px; background: rgba(0,0,0,.24); font-size: 12px; font-variant-numeric: tabular-nums; }
 .pmPEnded { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 4; display: flex; gap: 12px; }
 .pmPMenu { position: absolute; right: 26px; bottom: 104px; z-index: 5; display: flex; gap: 6px; padding: 14px; border-radius: 18px; background: rgba(22,30,42,.88); border: 1px solid rgba(255,255,255,.14); -webkit-backdrop-filter: blur(28px); backdrop-filter: blur(28px); box-shadow: 0 24px 60px rgba(0,0,0,.55); max-height: calc(100% - 200px); }
@@ -288,8 +296,7 @@ html.pm-player-open, html.pm-player-open body { overflow: hidden; }
   .pmPMenu { left: max(10px, env(safe-area-inset-left, 0px)); right: max(10px, env(safe-area-inset-right, 0px)); bottom: calc(90px + env(safe-area-inset-bottom, 0px)); max-height: calc(100% - 160px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); flex-direction: column; overflow: auto; }
   .pmPMenu .col { max-width: none; }
   .pmPMenu .col + .col { border-left: 0; padding-left: 0; border-top: 1px solid rgba(255,255,255,.1); padding-top: 8px; }
-  .pmPSkip, .pmPUpNext { right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
-  .pmPSkip.with-next { left: max(12px, env(safe-area-inset-left, 0px)); right: auto; }
+  .pmPSkip, .pmPUpNext { --pm-cue-inset: 12px; bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
   .pmBill { margin: 0; border-radius: 18px; }
   .pmBill .txt { left: 18px; right: 18px; bottom: 22px; max-width: none; }
   .pmWatchTitle { margin: 0; }
@@ -299,7 +306,8 @@ html.pm-player-open, html.pm-player-open body { overflow: hidden; }
   .pmWEp .art { width: 112px; height: 63px; }
 }
 @media (max-width: 360px) {
-  .pmPlayer .pmPSkip.with-next { bottom: calc(152px + env(safe-area-inset-bottom, 0px)); }
+  .pmPSkip.with-next, .pmPUpNext { gap: 4px; padding-inline: 8px; font-size: 13px; }
+  .pmPUpNextCountdown { padding-inline: 4px; }
 }
 
 /* Watch › Find new: every rail is one horizontal row of up to 30 posters
@@ -579,7 +587,7 @@ html.pm3-on .watch-mini-controls .watch-mini-playback { width: 44px; height: 44p
 @keyframes pmPControlTurn { to { transform: rotate(360deg); } }
 .pmPlayer :is(.pmPIcon, .pmPSkip, .pmPBtn):active { transform: scale(.94); }
 .pmPlayer [aria-busy="true"] { background-color: #ffffff24; }
-.pmPActionButton { transition: background-color .18s ease-out, transform .15s ease-out; }
+.pmPActionButton { transition: bottom .3s ease-out, background-color .18s ease-out, transform .15s ease-out; }
 .pmPActionButton[aria-busy="true"] { background-color: #29446a; cursor: wait; }
 .pmPActionGlyph { display: inline-grid; place-items: center; flex: none; inline-size: 20px; block-size: 20px; }
 .pmPActionGlyph > * { grid-area: 1 / 1; }
