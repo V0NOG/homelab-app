@@ -78,7 +78,7 @@
   <link rel="stylesheet" href="/css/music-lyrics.css?v=764" />
   <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '783';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '784';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -9546,8 +9546,8 @@
     <span class="pmPActionPill" x-text="p.actionText"></span>
   </div>
   <div class="pmPCenter">
-    <template x-if="(p.loading || p.waiting) &amp;&amp; (!p.actionPending || p.minimized || p.controlBusy('audio') || p.controlBusy('quality')) &amp;&amp; !(p.error || p.notice || p.closing || $store.watchTogether.prepareTimedOut)">
-      <svg class="pmPSpin" viewBox="0 0 54 54" role="img" aria-label="Loading video">
+    <template x-if="(p.controlBusy('next') || (p.loading || p.waiting) &amp;&amp; (!p.actionPending || p.minimized || p.controlBusy('audio') || p.controlBusy('quality'))) &amp;&amp; !(p.error || p.notice || p.closing || $store.watchTogether.prepareTimedOut)">
+      <svg class="pmPSpin" viewBox="0 0 54 54" role="img" :aria-label="p.controlBusy('next') && !p.external ? 'Loading next episode' : 'Loading video'">
         <circle cx="27" cy="27" r="23" stroke="rgba(255,255,255,.2)" />
         <path class="pmPSpinStatic" d="M27 4a23 23 0 0 1 23 23" />
         <path class="pmPSpinMotion" d="M27 4a23 23 0 0 1 23 23"><animateTransform attributeName="transform" type="rotate" from="0 27 27" to="360 27 27" dur=".9s" repeatCount="indefinite" /></path>
@@ -9774,7 +9774,7 @@
 <script defer src="/js/nav-history.js?v=771"></script>
 <script defer src="/js/views/activity.js?v=764"></script>
 <script defer src="/js/views/torrents.js?v=737"></script>
-<script defer src="/js/views/watch.js?v=783"></script>
+<script defer src="/js/views/watch.js?v=784"></script>
 <script defer src="/js/watch-together.js?v=783"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=711"></script>

@@ -12,6 +12,7 @@
   const HLS_SRC = '/vendor/hls-1.5.17.min.js';
   const PREFS_KEY = 'pm_player_prefs';
   const LOCAL_POS_KEY = 'pm_offline_video_positions';
+  const NEXT_SPINNER_MIN_MS = 320;
   const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
   const SUB_SIZES = [['s', 'Small'], ['m', 'Medium'], ['l', 'Large'], ['xl', 'Extra large']];
   const QUALITIES = [['auto', 'Auto (best)'], ['1080p', '1080p'], ['720p', '720p'], ['480p', '480p (data saver)']];
@@ -1028,10 +1029,13 @@
 
       beginAction(name, text) {
         clearTimeout(this._actionTimer);
+        clearTimeout(this._nextSpinnerTimer);
+        this._nextSpinnerTimer = null;
         if (this.controlBusy('skip') && name !== 'skip') this.clearSkip();
         this._actionSerial = (this._actionSerial || 0) + 1;
         this._actionOrigin = this.item?.id;
         this._actionAttachment = this._attachSerial;
+        if (name === 'next') this._nextSpinnerUntil = Date.now() + NEXT_SPINNER_MIN_MS;
         this.actionName = name; this.actionText = text; this.actionPending = true; this.actionError = false;
         this.poke();
         this._actionTimer = setTimeout(() => {
@@ -1041,6 +1045,8 @@
       finishAction(text = '') {
         this._actionSerial = (this._actionSerial || 0) + 1;
         clearTimeout(this._actionTimer);
+        clearTimeout(this._nextSpinnerTimer);
+        this._nextSpinnerTimer = null;
         if (this.actionName === 'skip') this.clearSkip();
         this._upNextActionItem = null;
         this.actionPending = false; this.actionText = text; this.actionError = false;
@@ -1070,6 +1076,17 @@
           if ((this.actionName === 'skip' || this.actionName === 'seek') && Math.abs(v.currentTime - this._actionTarget) < 1) {
             this.finishAction(this.actionName === 'skip' ? 'Skipped' : `Jumped to ${fmt(this._actionTarget)}`);
           } else if (this.actionName === 'next' && this.item?.id === this._actionMedia) {
+            if (this._attachSerial === this._actionAttachment) return;
+            // A fast transition can finish before the browser paints a frame.
+            // Give the spinner time to appear without delaying playback.
+            const remaining = this._nextSpinnerUntil - Date.now();
+            if (remaining > 0) {
+              this._nextSpinnerTimer ??= setTimeout(() => {
+                this._nextSpinnerTimer = null;
+                this.settleAction();
+              }, remaining);
+              return;
+            }
             this.finishAction(this.external ? 'Video ready' : 'Episode ready');
           } else if (this._attachSerial !== this._actionAttachment && (this.actionName === 'audio' || this.actionName === 'quality')) {
             this.finishAction(this.actionName === 'audio' ? 'Audio track ready' : 'Video quality changed');

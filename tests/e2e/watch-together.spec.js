@@ -453,6 +453,7 @@ for (const width of [390, 1440]) test(`the first skip or next click shows progre
   await expect(status).toHaveCSS('clip-path', 'inset(50%)');
   await expect(nextButton).toHaveAttribute('aria-busy', 'true');
   await expect(nextButton.locator('.pmPControlSpin')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Loading next episode' })).toBeVisible();
   expect(await nextButton.evaluate(button => getComputedStyle(button, '::after').animationName)).toBe('pmPActionProgress');
   await expect.poll(() => page.evaluate(() => [stopStarted, nextStarts])).toEqual([true, 1]);
   expect(await page.evaluate(() => document.fullscreenElement?.id)).toBe('pmPlayer');

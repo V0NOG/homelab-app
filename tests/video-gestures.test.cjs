@@ -31,6 +31,29 @@ function scrubEvent(type, pointerId, clientX) {
   };
 }
 
+test('Next stays busy across the attachment change and can paint even when the new episode is ready immediately', () => {
+  const { player, timers } = playerForTest();
+  Object.assign(player, {
+    item: { id: 'first' },
+    video: () => ({ readyState: 4 }),
+    _actionMedia: 'second',
+  });
+  player.beginAction('next', 'Loading next episode…');
+  player.item = { id: 'second' };
+  player.settleAction();
+  assert.equal(player.controlBusy('next'), true);
+  assert.equal(player._nextSpinnerTimer, null);
+
+  player._attachSerial++;
+  player.settleAction();
+  assert.equal(player.controlBusy('next'), true);
+  const completion = timers.get(player._nextSpinnerTimer);
+  assert.ok(completion.delay > 0 && completion.delay <= 320);
+  player._nextSpinnerUntil = 0;
+  completion.fn();
+  assert.equal(player.controlBusy('next'), false);
+});
+
 test('holding the video timeline keeps its storyboard visible and commits only the active pointer on release', () => {
   const { player, timers } = playerForTest();
   const seeks = [];
