@@ -238,15 +238,6 @@ html.pm-player-open, html.pm-player-open body { overflow: hidden; }
 .pmPBtn svg { width: 15px; height: 15px; }
 .pmPSkip { position: absolute; right: 30px; bottom: 120px; z-index: 4; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 18px 0 22px; border-radius: 12px; border: 1px solid var(--pm-blue); background: var(--pm-blue); color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
 .pmPSkip:disabled { cursor: wait; }
-.pmPSkipSpin {
-  width: 16px;
-  height: 16px;
-  border: 2px solid #ffffff55;
-  border-top-color: currentColor;
-  border-radius: 50%;
-  animation: pmPExitRotate .7s linear infinite;
-}
-@media (prefers-reduced-motion: reduce) { .pmPSkipSpin { animation: none; } }
 .pmPlayer.idle .pmPSkip { bottom: 60px; }
 .pmPUpNext { position: absolute; right: 30px; bottom: 120px; z-index: 4; display: flex; gap: 14px; align-items: center; padding: 12px; width: min(440px, 90%); border-radius: 18px; background: rgba(22,30,42,.86); border: 1px solid rgba(255,255,255,.16); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); box-shadow: 0 20px 50px rgba(0,0,0,.55); }
 .pmPUpNext img { width: 150px; height: 84px; object-fit: cover; border-radius: 10px; flex: none; }
@@ -587,10 +578,32 @@ html.pm3-on .watch-mini-controls .watch-mini-playback { width: 44px; height: 44p
 @keyframes pmPControlTurn { to { transform: rotate(360deg); } }
 .pmPlayer :is(.pmPIcon, .pmPSkip, .pmPBtn):active { transform: scale(.94); }
 .pmPlayer [aria-busy="true"] { background-color: #ffffff24; }
+.pmPActionButton { overflow: hidden; transition: background-color .18s ease-out, transform .15s ease-out; }
+.pmPActionButton:not(.pmPSkip) { position: relative; }
+.pmPActionButton[aria-busy="true"] { background-color: #29446a; cursor: wait; }
+.pmPActionGlyph { display: inline-grid; place-items: center; flex: none; inline-size: 20px; block-size: 20px; }
+.pmPActionGlyph > * { grid-area: 1 / 1; }
+.pmPActionGlyph .pmPControlSpin { width: 16px; height: 16px; box-sizing: border-box; }
+.pmPActionButton[aria-busy="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto auto 0 0;
+  width: 42%;
+  height: 2px;
+  border-radius: 2px;
+  background: #cde4ff;
+  pointer-events: none;
+  animation: pmPActionProgress 1.24s ease-in-out infinite;
+}
+@keyframes pmPActionProgress { from { transform: translateX(-100%); } to { transform: translateX(245%); } }
 .pmPActionStatus { position: absolute; z-index: 12; inset: 0; display: grid; place-items: center; padding: 16px; pointer-events: none; }
 .pmPActionPill { display: flex; align-items: center; gap: 10px; max-width: 100%; padding: 10px 16px; border: 1px solid #ffffff2a; border-radius: 16px; background: #20232bf5; color: white; font-size: 14px; font-weight: 650; text-align: center; }
 .pmPActionPill .pmPControlSpin { flex: none; }
 .pmPMinimized .pmPActionStatus { align-items: start; padding: 6px; }
 .pmPMinimized .pmPActionPill { gap: 5px; padding: 5px 8px; font-size: 11px; }
 .pmPMinimized .pmPActionPill .pmPControlSpin { width: 10px; height: 10px; }
-@media (prefers-reduced-motion: reduce) { .pmPControlSpin { animation: none; } .pmPlayer :is(.pmPIcon, .pmPSkip, .pmPBtn):active { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .pmPControlSpin, .pmPActionButton[aria-busy="true"]::after { animation: none; }
+  .pmPActionButton { transition: none; }
+  .pmPlayer :is(.pmPIcon, .pmPSkip, .pmPBtn):active { transform: none; }
+}

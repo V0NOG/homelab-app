@@ -764,10 +764,17 @@ def _audio_role(stream: dict) -> str:
     return "main"
 
 
+def _subtitle_role(stream: dict) -> str:
+    label = f"{stream.get('Title') or ''} {stream.get('DisplayTitle') or ''}"
+    signs_only = r"\b(?:signs?\s*(?:&|and|/|\+)\s*songs?|(?:signs?|songs?)\s*only)\b"
+    return "signs" if re.search(signs_only, label, re.I) else "dialogue"
+
+
 def _tracks(source: dict, selected_audio: Optional[int]) -> tuple[list[dict], dict[int, dict]]:
     audio = [{
         "index": s["Index"], "label": s.get("DisplayTitle") or s.get("Title") or _lang(s.get("Language")) or f"Track {n + 1}",
-        "language": _lang(s.get("Language")), "channels": s.get("Channels"), "codec": s.get("Codec"),
+        "language": _lang(s.get("Language")), "title": s.get("Title"),
+        "channels": s.get("Channels"), "codec": s.get("Codec"),
         "default": bool(s.get("IsDefault")), "selected": s["Index"] == selected_audio, "role": _audio_role(s),
     } for n, s in enumerate(_audio_streams(source))]
     subs: dict[int, dict] = {}
@@ -780,7 +787,8 @@ def _tracks(source: dict, selected_audio: Optional[int]) -> tuple[list[dict], di
         subs[s["Index"]] = {
             "index": s["Index"], "codec": codec,
             "label": s.get("DisplayTitle") or s.get("Title") or _lang(s.get("Language")) or f"Subtitles {len(subs) + 1}",
-            "language": _lang(s.get("Language")), "default": bool(s.get("IsDefault")), "forced": bool(s.get("IsForced")),
+            "language": _lang(s.get("Language")), "title": s.get("Title"),
+            "default": bool(s.get("IsDefault")), "forced": bool(s.get("IsForced")), "role": _subtitle_role(s),
             "external": bool(s.get("IsExternal")),
             "hearing_impaired": bool(s.get("IsHearingImpaired") or re.search(
                 r"\b(?:sdh|cc|closed captions|hearing impaired)\b",
@@ -795,18 +803,22 @@ def _episode_track(tracks, preferred: Any, *, subtitles: bool = False) -> Option
         return None
     language = str(preferred.get("language") or "").casefold()
     label = str(preferred.get("label") or "").casefold()
-    if not language and (not label or re.fullmatch(r"(?:track|subtitles) \d+", label)):
+    title = str(preferred.get("title") or "").casefold()
+    if not (language or title) and (not label or re.fullmatch(r"(?:track|subtitles) \d+", label)):
         return None
     candidates = []
     for track in tracks:
         same_label = str(track["label"]).casefold() == label
+        same_title = bool(title and str(track.get("title") or "").casefold() == title)
         if language:
             if str(track["language"] or "").casefold() != language:
                 continue
-        elif not same_label:
+        elif not (same_label or same_title):
             continue
         if subtitles:
             if track["forced"] != bool(preferred.get("forced")):
+                continue
+            if preferred.get("role") and track["role"] != preferred["role"]:
                 continue
             variant = track["hearing_impaired"] == bool(preferred.get("hearing_impaired"))
             secondary = track["external"] == bool(preferred.get("external"))
@@ -815,8 +827,38 @@ def _episode_track(tracks, preferred: Any, *, subtitles: bool = False) -> Option
                 continue
             variant = track["channels"] == preferred.get("channels")
             secondary = track["codec"] == preferred.get("codec")
-        candidates.append(((variant, same_label, secondary, track["default"]), track["index"]))
+        same_codec = track["codec"] == preferred.get("codec")
+        candidates.append(((same_title, variant, same_label, secondary, same_codec, track["default"]), track["index"]))
     return max(candidates, key=lambda candidate: candidate[0])[1] if candidates else None
+
+
+def _series_track_key(uid: str, series_id: str) -> str:
+    key = hashlib.sha256(f"{uid}:{series_id}".encode()).hexdigest()[:48]
+    return f"watch-tracks-{key}"
+
+
+def _track_choice(track: dict) -> dict:
+    choice = {key: track[key].strip()[:256] for key in ("label", "title", "language", "codec", "role")
+              if isinstance(track.get(key), str)}
+    choice.update({key: track[key] for key in ("forced", "hearing_impaired", "external")
+                   if isinstance(track.get(key), bool)})
+    if type(track.get("channels")) is int and 0 < track["channels"] <= 64:
+        choice["channels"] = track["channels"]
+    return choice
+
+
+@router.post("/series/{series_id}/subtitle-preference")
+async def watch_remember_subtitle(series_id: str, req: Request):
+    uid = _user(require_auth(req))
+    _check_id(series_id)
+    body = await _json_body(req)
+    if "subtitle" not in body or (body["subtitle"] is not None and not isinstance(body["subtitle"], dict)):
+        raise HTTPException(status_code=400, detail="Choose a subtitle track or turn subtitles off")
+    subtitle = _track_choice(body["subtitle"]) if body["subtitle"] is not None else None
+    if subtitle is not None and not any(subtitle.get(key) for key in ("language", "title", "label")):
+        raise HTTPException(status_code=400, detail="The subtitle track has no identifying information")
+    user_preferences.update_preferences(_series_track_key(uid, series_id), {"subtitle": subtitle})
+    return {"ok": True}
 
 
 def _streamed_audio(source: dict) -> Optional[int]:
@@ -943,10 +985,20 @@ async def watch_play(item_id: str, req: Request):
     kind = str(row.get("Type") or "")
     if kind in {"Series", "Season"}:
         raise HTTPException(status_code=400, detail="Choose an episode to play")
-    episode_tracks = body.get("episode_tracks")
-    if (kind != "Episode" or not row.get("SeriesId") or not isinstance(episode_tracks, dict)
-            or episode_tracks.get("series_id") != row["SeriesId"]):
-        episode_tracks = None
+    series_id = str(row.get("SeriesId") or "") if kind == "Episode" else ""
+    episode_tracks = {}
+    if series_id:
+        saved = user_preferences.get_preferences(_series_track_key(uid, series_id))
+        prior = body.get("episode_tracks")
+        if isinstance(prior, dict) and prior.get("series_id") == series_id:
+            episode_tracks = {
+                key: _track_choice(prior[key]) if isinstance(prior[key], dict) else None
+                for key in ("audio", "subtitle") if key in prior
+            }
+            # A confirmed local choice may still be on its way to the server.
+            if prior.get("subtitle_pending") is True and "subtitle" in episode_tracks:
+                saved.pop("subtitle", None)
+        episode_tracks.update(saved)
     known = [s for s in row.get("MediaSources") or [] if isinstance(s, dict) and s.get("Id")]
     media_source_id = str(known[0]["Id"]) if known else item_id
 
@@ -983,6 +1035,15 @@ async def watch_play(item_id: str, req: Request):
         audio_tracks, subs = _tracks(source, selected)
         session_kind = "hls"
 
+    if series_id and body.get("remember_audio") is True and audio is not None and audio == selected:
+        track = next((track for track in audio_tracks if track["index"] == audio), None)
+        if track is not None:
+            episode_tracks["audio"] = _track_choice(track)
+            try:
+                user_preferences.update_preferences(_series_track_key(uid, series_id), {"audio": episode_tracks["audio"]})
+            except OSError:
+                logger.warning("Could not save Watch audio preference", exc_info=True)
+
     runtime = (row.get("RunTimeTicks") or source.get("RunTimeTicks") or 0) / TICKS
     session = StreamSession(
         token=secrets.token_urlsafe(24), user=uid, item_id=item_id,
@@ -1010,7 +1071,7 @@ async def watch_play(item_id: str, req: Request):
     card = _card(row)
     await _report(session, "/Sessions/Playing", position, paused=False)
     carried_subtitle = {}
-    if episode_tracks is not None and "subtitle" in episode_tracks:
+    if "subtitle" in episode_tracks:
         sub_index = _episode_track(subs.values(), episode_tracks["subtitle"], subtitles=True)
         carried_subtitle["episode_subtitle_index"] = sub_index if sub_index is not None else -1
     return JSONResponse({
@@ -1027,6 +1088,7 @@ async def watch_play(item_id: str, req: Request):
         "can_fetch_subtitles": not subs,
         "next": await _next_episode(uid, row),
         "quality": quality,
+        "episode_tracks": episode_tracks,
         **carried_subtitle,
     })
 

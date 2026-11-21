@@ -426,8 +426,8 @@
       selectedSub() { return this.subtitles.find(s => s.index === this.subIndex) || null; },
       trackChoice(track) {
         if (!track) return null;
-        const { language, label, role, channels, codec, forced, hearing_impaired, external } = track;
-        return { language, label, role, channels, codec, forced, hearing_impaired, external };
+        const { language, label, title, role, channels, codec, forced, hearing_impaired, external } = track;
+        return { language, label, title, role, channels, codec, forced, hearing_impaired, external };
       },
       audioLabel(a) { return [a.language && a.label && !a.label.toLowerCase().includes(String(a.language).toLowerCase()) ? a.language : '', a.label].filter(Boolean).join(' '); },
       speedLabel() { return this.speed === 1 ? 'Normal' : this.speed + '×'; },
@@ -440,6 +440,10 @@
         const outro = this.segments.find(s => s.type === 'outro');
         const at = outro ? outro.start : this.duration - 25;
         return this.current >= at && this.current < this.duration;
+      },
+      upNextItem() {
+        return this.controlBusy('next') && this._upNextActionItem
+          ? this._upNextActionItem : this.upNextVisible() ? this.next : null;
       },
       markers() {
         return this.duration ? this.segments.filter(s => s.start < this.duration).map(s => ({
@@ -493,9 +497,10 @@
           const prior = this._episodeTracks?.account === account ? this._episodeTracks : null;
           if (!opts.external && prior && opts.keepSub == null) {
             const { series_id, audio, subtitle } = prior;
-            body.episode_tracks = { series_id, audio, subtitle };
+            body.episode_tracks = { series_id, audio, subtitle, subtitle_pending: !!prior.subtitlePending };
           }
           if (opts.audio_index != null) body.audio_index = opts.audio_index;
+          if (opts.rememberAudio) body.remember_audio = true;
           if (opts.start != null) body.start_seconds = opts.start;
           if (opts.replace_token) body.replace_token = opts.replace_token;
           if (opts.external && window.MediaSource && !(appleMobile && this.video()?.canPlayType('application/vnd.apple.mpegurl'))) {
@@ -532,19 +537,23 @@
             if (audioUrl) this.prepareBackgroundAudio(audioUrl);
           }
           if (opts.keepSub != null) this.setSub(opts.keepSub, false);
-          else if (data.episode_subtitle_index != null) this.setSub(data.episode_subtitle_index, false);
+          else if (data.episode_subtitle_index != null) this.setSub(data.episode_subtitle_index, false, true);
           else this._autoSub(opts.subLanguage);
           const seriesId = this.item?.type === 'episode' ? this.item.series_id : '';
-          if (seriesId && prior?.series_id !== seriesId) {
-            this._episodeTracks = {
-              account, series_id: seriesId,
-              audio: this.trackChoice(this.selectedAudio()), subtitle: this.trackChoice(this.selectedSub()),
+          if (seriesId) {
+            const saved = data.episode_tracks || {};
+            const previous = prior?.series_id === seriesId ? prior : null;
+            const choices = {
+              audio: previous ? previous.audio : this.trackChoice(this.selectedAudio()),
+              subtitle: previous ? previous.subtitle : this.trackChoice(this.selectedSub()),
+              ...saved, account, series_id: seriesId, subtitlePending: previous?.subtitlePending,
             };
-          } else if (seriesId && opts.rememberAudio && this.selectedAudio()?.index === opts.audio_index) {
-            this._episodeTracks.audio = this.trackChoice(this.selectedAudio());
+            if (opts.rememberAudio && !Object.hasOwn(saved, 'audio')) choices.audio = this.trackChoice(this.selectedAudio());
+            if (choices.subtitlePending) choices.subtitle = previous.subtitle;
+            this._episodeTracks = choices;
           }
           if (!this.subtitles.length && data.can_fetch_subtitles) {
-            this._fetchMissingSubs(data.token, data.episode_subtitle_index == null ? undefined : prior?.subtitle);
+            this._fetchMissingSubs(data.token, data.episode_subtitle_index == null ? undefined : this._episodeTracks?.subtitle);
           }
         } catch (e) {
           if (load !== this._loadSerial || this.closing) return;
@@ -851,7 +860,32 @@
         this.setSub((embedded || initial)?.index ?? -1, false);
       },
 
-      async setSub(index, remember = true) {
+      rememberSubtitle(track, request) {
+        const prefs = readPrefs();
+        prefs.subLang = track?.language || '';
+        writePrefs(prefs);
+        const selection = this._episodeTracks;
+        if (this.local || this.external || !this.item?.series_id || selection?.series_id !== this.item.series_id) return;
+        const subtitle = this.trackChoice(track);
+        selection.subtitle = subtitle;
+        if (!API.watchRememberSubtitle) return;
+        selection.subtitlePending = request;
+        const save = (this._subtitlePreferenceSave || Promise.resolve()).then(() => {
+          const account = API.cacheIdentity?.(true) || localStorage.getItem('hl_token') || '';
+          if (account !== selection.account) return;
+          return API.watchRememberSubtitle(selection.series_id, subtitle);
+        });
+        this._subtitlePreferenceSave = save.catch(() => {});
+        save.then(() => {
+          if (this._episodeTracks?.subtitlePending === request) this._episodeTracks.subtitlePending = null;
+        }).catch(() => {
+          if (this._episodeTracks?.subtitlePending === request) {
+            Alpine.store('app')?.toast?.('Could not save the subtitle choice to your account.', 'warn');
+          }
+        });
+      },
+
+      async setSub(index, remember = true, allowFallback = false) {
         const request = this._subtitleRequest = (this._subtitleRequest || 0) + 1;
         this.subIndex = index;
         if (this.video()?.webkitDisplayingFullscreen) this.prepareNativeCaptions();
@@ -860,16 +894,11 @@
         });
         this.cues = [];
         this.caption = '';
-        if (remember) {
-          const p = readPrefs();
-          p.subLang = index < 0 ? '' : (this.selectedSub()?.language || '');
-          writePrefs(p);
-          if (!this.local && !this.external && this.item?.series_id && this._episodeTracks?.series_id === this.item.series_id) {
-            this._episodeTracks.subtitle = this.trackChoice(this.selectedSub());
-          }
-        }
         const sub = this.selectedSub();
-        if (!sub) return;
+        if (!sub) {
+          if (remember && index < 0) this.rememberSubtitle(null, request);
+          return;
+        }
         try {
           let text = sub.text;
           if (!text) {
@@ -881,8 +910,15 @@
           this.cues = parseVtt(text);
           if (!this.cues.length) throw new Error('No subtitle cues');
           this._tickCaption();
+          if (remember) this.rememberSubtitle(sub, request);
         } catch {
           if (request === this._subtitleRequest && this.subIndex === index) {
+            if (allowFallback && sub.language) {
+              const alternatives = this.subtitles.filter(track => track.index !== index && track.language === sub.language
+                && !!track.forced === !!sub.forced && (!sub.role || track.role === sub.role));
+              const alternative = alternatives.find(track => !!track.hearing_impaired === !!sub.hearing_impaired) || alternatives[0];
+              if (alternative) return this.setSub(alternative.index, false);
+            }
             this.subIndex = -1;
             Alpine.store('app')?.toast?.('Those subtitles could not be loaded.', 'warn');
           }
@@ -909,7 +945,8 @@
                 this._episodeTracks.subtitle = this.trackChoice(this.selectedSub());
               }
             } else {
-              const matches = this.subtitles.filter(s => s.language === language && !!s.forced === !!trackChoice.forced);
+              const matches = this.subtitles.filter(s => s.language === language && !!s.forced === !!trackChoice.forced
+                && (!trackChoice.role || s.role === trackChoice.role));
               const match = matches.find(s => !!s.hearing_impaired === !!trackChoice.hearing_impaired) || matches[0];
               if (match) this.setSub(match.index, false);
             }
@@ -985,6 +1022,7 @@
         this._actionSerial = (this._actionSerial || 0) + 1;
         clearTimeout(this._actionTimer);
         if (this.actionName === 'skip') this.clearSkip();
+        this._upNextActionItem = null;
         this.actionPending = false; this.actionText = text;
         this._actionTimer = setTimeout(() => { this.actionName = ''; this.actionText = ''; }, 1200);
         if (text && this.open) this.poke();
@@ -1335,12 +1373,13 @@
       },
       canPip() { return !!document.pictureInPictureEnabled; },
 
-      playNext() { return this.openNextVideo(this.next); },
-      async openNextVideo(next, fromList = false) {
+      playNext(fromCard = false) { return this.openNextVideo(this.next, { fromCard }); },
+      async openNextVideo(next, { fromList = false, fromCard = false } = {}) {
         if (!next?.id || this.advancing || this.controlBusy('next') || this.closing) return;
         this.menu = '';
         if (next.id === this.item?.id) return;
         this._actionMedia = next.id;
+        this._upNextActionItem = fromCard ? next : null;
         const label = this.external ? 'Loading next video…' : fromList ? 'Loading episode…' : 'Loading next episode…';
         this.beginAction('next', label);
         const action = this._actionSerial;

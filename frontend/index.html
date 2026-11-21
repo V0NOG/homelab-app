@@ -65,7 +65,7 @@
   <link rel="stylesheet" href="/css/glass-pages.css?v=764" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=3" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=764" />
-  <link rel="stylesheet" href="/css/watch.css?v=780" />
+  <link rel="stylesheet" href="/css/watch.css?v=781" />
   <link rel="stylesheet" href="/css/watch-together.css?v=776" />
   <link rel="stylesheet" href="/css/streaming.css?v=764" />
   <link rel="stylesheet" href="/css/library.css?v=742" />
@@ -78,7 +78,7 @@
   <link rel="stylesheet" href="/css/music-lyrics.css?v=764" />
   <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '780';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '781';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -9556,19 +9556,28 @@
     </div>
   </header>
 
-  <button type="button" class="pmPSkip" x-show="(p.skipPending || p.skipLabel()) && !p.upNextVisible() && !p.error" x-cloak @click="p.skipSegment()" :disabled="p.skipPending || p.controlBusy('next')" :aria-busy="p.skipPending"><span x-text="p.skipPending ? 'Skipping…' : p.skipLabel()"></span><span class="pmPSkipSpin" x-show="p.skipPending" aria-hidden="true"></span><svg x-show="!p.skipPending" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+  <button type="button" class="pmPSkip pmPActionButton" x-show="(p.skipPending || p.skipLabel()) && !p.upNextItem() && !p.error" x-cloak @click="p.skipSegment()" :disabled="p.skipPending || p.controlBusy('next')" :aria-busy="p.skipPending">
+    <span x-text="p.skipPending ? p.actionText : p.skipLabel()"></span>
+    <span class="pmPActionGlyph" aria-hidden="true"><span class="pmPControlSpin" x-show="p.skipPending"></span><svg x-show="!p.skipPending" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>
+  </button>
 
-  <section class="pmPUpNext" x-show="p.upNextVisible()" x-cloak>
-    <img :src="p.next?.thumb || p.next?.backdrop || p.next?.poster" alt="">
-    <div><small>Up next<span x-show="p.upNext > 0" x-text="' in ' + p.upNext"></span></small><b x-text="p.next?.code ? p.next.code + ' · ' + p.next.title : p.next?.title"></b>
+  <section class="pmPUpNext" x-data="{ get next() { return p.upNextItem() } }" x-show="next" x-cloak>
+    <img :src="next?.thumb || next?.backdrop || next?.poster" alt="">
+    <div><small>Up next<span x-show="p.upNext > 0" x-text="' in ' + p.upNext"></span></small><b x-text="next?.code ? next.code + ' · ' + next.title : next?.title"></b>
       <div class="pmPUpNextActs">
-        <button type="button" class="pmPBtn primary" @click="p.playNext()" :disabled="p.controlBusy('next') || p.advancing" :aria-busy="p.controlBusy('next') ? 'true' : 'false'"><svg viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg>Play now</button>
-        <button type="button" class="pmPBtn" x-show="p.skipPending || p.skipLabel()" @click="p.skipSegment()" :disabled="p.skipPending || p.controlBusy('next')" :aria-busy="p.skipPending"><span x-text="p.skipPending ? 'Skipping…' : p.skipLabel()"></span><span class="pmPSkipSpin" x-show="p.skipPending" aria-hidden="true"></span></button>
-        <button type="button" class="pmPBtn" @click="p.cancelUpNext()">Cancel</button>
+        <button type="button" class="pmPBtn primary pmPActionButton" @click="p.playNext(true)" :disabled="p.controlBusy('next') || p.advancing" :aria-busy="p.controlBusy('next')">
+          <span class="pmPActionGlyph" aria-hidden="true"><span class="pmPControlSpin" x-show="p.controlBusy('next')"></span><svg x-show="!p.controlBusy('next')" viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg></span>
+          <span x-text="p.controlBusy('next') ? 'Loading…' : 'Play now'"></span>
+        </button>
+        <button type="button" class="pmPBtn pmPActionButton" x-show="!p.controlBusy('next') && (p.skipPending || p.skipLabel())" @click="p.skipSegment()" :disabled="p.skipPending" :aria-busy="p.skipPending">
+          <span x-text="p.skipPending ? p.actionText : p.skipLabel()"></span>
+          <span class="pmPActionGlyph" aria-hidden="true"><span class="pmPControlSpin" x-show="p.skipPending"></span><svg x-show="!p.skipPending" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>
+        </button>
+        <button type="button" class="pmPBtn" x-show="!p.controlBusy('next')" @click="p.cancelUpNext()">Cancel</button>
       </div></div>
   </section>
 
-  <section class="pmPEnded" x-show="p.ended && !p.upNextVisible()" x-cloak>
+  <section class="pmPEnded" x-show="p.ended && !p.upNextItem()" x-cloak>
     <button type="button" class="pmPBtn primary" @click="p.toggle()"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"/></svg>Watch again</button>
     <button type="button" class="pmPBtn pmPExit" data-no-press @click="p.close()" :disabled="p.closing" :aria-busy="p.closing"><span :class="{'pmPExitHidden': p.closing}">Back to library</span><span class="pmPExitSpin" x-show="p.closing" x-cloak aria-hidden="true"></span></button>
   </section>
@@ -9588,7 +9597,9 @@
       </button>
       <button type="button" class="pmPIcon" @click="p.seekBy(-10)" :disabled="p.controlBusy('next')" :aria-busy="p.controlBusy('seek') && p.seekDirection === -1" aria-label="Back 10 seconds"><span class="pmPControlSpin" x-show="p.controlBusy('seek') && p.seekDirection === -1" aria-hidden="true"></span><svg x-show="!(p.controlBusy('seek') && p.seekDirection === -1)" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"/><text x="12" y="15.5" text-anchor="middle">10</text></svg></button>
       <button type="button" class="pmPIcon" @click="p.seekBy(10)" :disabled="p.controlBusy('next')" :aria-busy="p.controlBusy('seek') && p.seekDirection === 1" aria-label="Forward 10 seconds"><span class="pmPControlSpin" x-show="p.controlBusy('seek') && p.seekDirection === 1" aria-hidden="true"></span><svg x-show="!(p.controlBusy('seek') && p.seekDirection === 1)" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/><text x="12" y="15.5" text-anchor="middle">10</text></svg></button>
-      <button type="button" class="pmPIcon" x-show="p.next || p.controlBusy('next')" @click="p.playNext()" :disabled="p.controlBusy('next') || p.advancing" :aria-busy="p.controlBusy('next') ? 'true' : 'false'" :aria-label="p.external ? 'Next video' : 'Next episode'"><span class="pmPControlSpin" x-show="p.controlBusy('next')" aria-hidden="true"></span><svg x-show="!p.controlBusy('next')" viewBox="0 0 24 24" class="fill"><path d="M6 5v14l9-7zM16 5h2.5v14H16z"/></svg></button>
+      <button type="button" class="pmPIcon pmPActionButton" x-show="p.next || p.controlBusy('next')" @click="p.playNext()" :disabled="p.controlBusy('next') || p.advancing" :aria-busy="p.controlBusy('next')" :aria-label="p.external ? 'Next video' : 'Next episode'">
+        <span class="pmPActionGlyph" aria-hidden="true"><span class="pmPControlSpin" x-show="p.controlBusy('next')"></span><svg x-show="!p.controlBusy('next')" viewBox="0 0 24 24" class="fill"><path d="M6 5v14l9-7zM16 5h2.5v14H16z"/></svg></span>
+      </button>
       <div class="pmPVol">
         <button type="button" class="pmPIcon" @click="p.toggleMute()" :aria-label="p.muted ? 'Unmute' : 'Mute'">
           <svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path x-show="!p.muted && p.volume > 0" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path x-show="p.muted || p.volume === 0" d="M17 9l5 6M22 9l-5 6"/></svg>
@@ -9650,7 +9661,7 @@
     <header><b>Up next</b><button type="button" class="pmPIcon" @click="p.menu=''" aria-label="Close Up next">×</button></header>
     <div class="list">
       <template x-for="e in (p.external?.upcoming || [])" :key="e.id">
-        <button type="button" @click="p.openNextVideo(e, true)">
+        <button type="button" @click="p.openNextVideo(e, { fromList: true })">
           <span class="art"><img :src="e.thumb" alt="" loading="lazy"></span>
           <span class="txt"><b x-text="e.title"></b><small x-text="e.channel"></small></span>
         </button>
@@ -9664,7 +9675,7 @@
     <nav x-show="p.seasons().length > 1"><template x-for="s in p.seasons()" :key="s.id"><button type="button" :class="{ on: s.id === p.episodesSeason }" @click="p.loadEpisodes(s.id)" x-text="s.title"></button></template></nav>
     <div class="list">
       <template x-for="e in p.episodes" :key="e.id">
-        <button type="button" :class="{ on: e.id === p.item?.id }" @click="p.openNextVideo(e, true)">
+        <button type="button" :class="{ on: e.id === p.item?.id }" @click="p.openNextVideo(e, { fromList: true })">
           <span class="art"><img :src="e.thumb || e.backdrop" alt="" loading="lazy"><i x-show="e.progress_pct" :style="{ width: e.progress_pct + '%' }"></i></span>
           <span class="txt"><b x-text="(e.episode != null ? e.episode + '. ' : '') + e.title"></b><small x-text="p.runtimeLabel(e.runtime_seconds) + (e.played ? ' · Watched' : '')"></small></span>
         </button>
@@ -9725,14 +9736,14 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script defer src="/js/api.js?v=771"></script>
+<script defer src="/js/api.js?v=781"></script>
 <script defer src="/js/music-lyrics.js?v=763"></script>
 <script defer src="/js/offline.js?v=771"></script>
 <script defer src="/js/app.js?v=767"></script>
 <script defer src="/js/nav-history.js?v=771"></script>
 <script defer src="/js/views/activity.js?v=764"></script>
 <script defer src="/js/views/torrents.js?v=737"></script>
-<script defer src="/js/views/watch.js?v=780"></script>
+<script defer src="/js/views/watch.js?v=781"></script>
 <script defer src="/js/watch-together.js?v=780"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=711"></script>

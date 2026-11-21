@@ -378,8 +378,8 @@ test('standalone player also acknowledges pause, skip and next without a room', 
   await expect.poll(()=>page.evaluate(()=>Alpine.store('player').actionPending)).toBe(false);
 });
 
-test('the first skip or next click shows progress and Next keeps the player fullscreen', async ({page}) => {
-  await mount(page, server(), 'host', 390);
+for (const width of [390, 1440]) test(`the first skip or next click shows progress and Next keeps the player fullscreen at ${width}px`, async ({page}) => {
+  await mount(page, server(), 'host', width);
   await page.evaluate(id => Alpine.store('player').play(id), movie);
   await page.getByRole('button', { name: 'Full screen', exact: true }).click();
   await expect.poll(() => page.evaluate(() => document.fullscreenElement?.id)).toBe('pmPlayer');
@@ -399,6 +399,10 @@ test('the first skip or next click shows progress and Next keeps the player full
   await intro.click();
   await expect(status).toHaveText('Skipping intro…');
   await expect(status.locator('.pmPControlSpin')).toBeVisible();
+  const skipButton = page.locator('.pmPSkip');
+  await expect(skipButton).toHaveAttribute('aria-busy', 'true');
+  await expect(skipButton.locator('.pmPControlSpin')).toHaveCSS('animation-name', 'pmPControlTurn');
+  expect(await skipButton.evaluate(button => getComputedStyle(button, '::after').animationName)).toBe('pmPActionProgress');
   await expect.poll(() => page.evaluate(() => Math.round(document.querySelector('video').currentTime))).toBe(25);
   await expect(status).toHaveText('Skipping intro…');
   await page.evaluate(() => { blockReady = false; Alpine.store('player').settleAction(); });
@@ -413,6 +417,11 @@ test('the first skip or next click shows progress and Next keeps the player full
   const credits = page.locator('.pmPUpNext').getByRole('button', { name: 'Skip credits' });
   await credits.click();
   await expect(status).toHaveText('Skipping credits…');
+  const creditsButton = page.locator('.pmPUpNextActs .pmPActionButton').nth(1);
+  await expect(creditsButton.locator('.pmPControlSpin')).toBeVisible();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(creditsButton.locator('.pmPControlSpin')).toHaveCSS('animation-name', 'none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect.poll(() => page.evaluate(() => Math.round(document.querySelector('video').currentTime))).toBe(90);
   await page.evaluate(() => { blockReady = false; Alpine.store('player').settleAction(); });
   await expect(status).toHaveText('Skipped');
@@ -433,8 +442,14 @@ test('the first skip or next click shows progress and Next keeps the player full
       return play(...args);
     };
   });
-  await page.getByRole('button', { name: 'Next episode', exact: true }).click();
+  const fromCard = width === 1440;
+  const nextButton = fromCard ? page.locator('.pmPUpNextActs .primary')
+    : page.getByRole('button', { name: 'Next episode', exact: true });
+  await nextButton.click();
   await expect(status).toHaveText('Loading next episode…');
+  await expect(nextButton).toHaveAttribute('aria-busy', 'true');
+  await expect(nextButton.locator('.pmPControlSpin')).toBeVisible();
+  expect(await nextButton.evaluate(button => getComputedStyle(button, '::after').animationName)).toBe('pmPActionProgress');
   await expect.poll(() => page.evaluate(() => [stopStarted, nextStarts])).toEqual([true, 1]);
   expect(await page.evaluate(() => document.fullscreenElement?.id)).toBe('pmPlayer');
   await page.evaluate(() => finishNextLoad());
@@ -596,7 +611,9 @@ test('Episodes and Next preserve each viewer’s audio and captions across chang
       await page.evaluate(ids => {
         const items = ids.map((id, n) => ({ id, type: 'episode', series_id: 'fixture-show', title: `Episode ${n + 1}` }));
         window.episodeRequests = [];
+        window.savedSubtitles = [];
         API.watchItem = async () => ({ episodes: items, seasons: [] });
+        API.watchRememberSubtitle = async (series, subtitle) => { savedSubtitles.push({ series, subtitle }); };
         API.watchPlay = async (id, body) => {
           const ordinal = ids.indexOf(id), offset = 1 + ordinal * 10;
           episodeRequests.push(body);
@@ -629,6 +646,11 @@ test('Episodes and Next preserve each viewer’s audio and captions across chang
       await Alpine.store('watchTogether').start();
     });
     await guest.evaluate(() => Alpine.store('player').setSub(-1));
+    expect(await host.evaluate(() => episodeRequests.some(request => request.audio_index === 2 && request.remember_audio))).toBe(true);
+    await expect.poll(() => host.evaluate(() => savedSubtitles)).toMatchObject([
+      { series: 'fixture-show', subtitle: { language: 'eng', hearing_impaired: true } },
+    ]);
+    await expect.poll(() => guest.evaluate(() => savedSubtitles)).toEqual([{ series: 'fixture-show', subtitle: null }]);
     await guest.evaluate(() => Alpine.store('watchTogether').show());
     await guest.getByRole('button', { name: /Host’s session/ }).click();
 

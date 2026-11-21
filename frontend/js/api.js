@@ -911,6 +911,7 @@ const API = (() => {
     watchTogetherSelect: (id, body) => post(`/api/v1/watch-together/${encodeURIComponent(id)}/media`, body),
     watchTogetherLeave: id => del(`/api/v1/watch-together/${encodeURIComponent(id)}`),
     watchPlay:        (id, body = {}) => post(`/api/v1/watch/items/${encodeURIComponent(id)}/play`, body, { timeoutMs: 30000 }),
+    watchRememberSubtitle: (series, subtitle) => post(`/api/v1/watch/series/${encodeURIComponent(series)}/subtitle-preference`, { subtitle }),
     // Stopping changes Continue Watching / Next Up, so the cached home rails are dropped.
     watchProgress:    (body) => (['stop', 'ended'].includes(body?.event)
       ? invalidateAfter(post('/api/v1/watch/progress', body, { timeoutMs: 8000 }), '/api/v1/watch/home')

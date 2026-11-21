@@ -216,8 +216,9 @@ def test_other_audio_track_is_an_hls_stream_without_secrets(monkeypatch):
     assert "api_key" not in session.locator and "AudioStreamIndex=2" in session.locator
 
 
-def test_next_episode_matches_tracks_by_identity_instead_of_old_indexes(monkeypatch):
+def test_next_episode_matches_tracks_by_identity_instead_of_old_indexes(monkeypatch, tmp_path):
     monkeypatch.setattr(watch, "_SESSIONS", OrderedDict())
+    monkeypatch.setattr(watch.user_preferences, "get_settings", lambda: SimpleNamespace(app_user_data_dir=tmp_path))
     client, headers, calls = _client(monkeypatch, direct=False)
     show_id = "series01"
     streams = [
@@ -230,7 +231,7 @@ def test_next_episode_matches_tracks_by_identity_instead_of_old_indexes(monkeypa
     ]
 
     async def get(path, **params):
-        if path.startswith("/Users/viewer-1/Items/"):
+        if path.startswith(("/Users/viewer-1/Items/", "/Users/viewer-2/Items/")):
             return {"Id": path.rsplit("/", 1)[1], "Type": "Episode", "Name": "Second episode",
                     "SeriesId": show_id, "MediaSources": [{"Id": "source01"}], "RunTimeTicks": 600 * T}
         return {"Items": []}
@@ -270,12 +271,38 @@ def test_next_episode_matches_tracks_by_identity_instead_of_old_indexes(monkeypa
     assert "episode_subtitle_index" not in response.json()
     assert next(track["index"] for track in response.json()["audio"] if track["selected"]) == 1
 
+    # Explicit choices survive a fresh browser and even a server restart.
+    explicit = client.post(url, json={"audio_index": 7, "remember_audio": True}, headers=headers).json()
+    subtitle = next(track for track in explicit["subtitles"] if track["index"] == 9)
+    preference_url = f"/api/v1/watch/series/{show_id}/subtitle-preference"
+    assert client.post(preference_url, json={"subtitle": subtitle}, headers=headers).status_code == 200
+    watch._SESSIONS.clear()
+    for stream in streams:
+        if stream["Index"] in {7, 9}:
+            stream["Index"] += 10
+    streams.append({"Type": "Subtitle", "Index": 9, "Language": "eng", "Codec": "ass", "Title": "Signs & Songs"})
+    next_url = "/api/v1/watch/items/item0003/play"
+    restored = client.post(next_url, json={}, headers=headers).json()
+    assert restored["episode_subtitle_index"] == 19
+    assert next(track["index"] for track in restored["audio"] if track["selected"]) == 17
+    assert restored["episode_tracks"]["subtitle"]["title"] == "English SDH"
+    assert "url" not in restored["episode_tracks"]["subtitle"]
+
+    other_token = jwt.create_token({"sub": "someone-else", "jellyfin_id": "viewer-2"})
+    other_headers = {"Authorization": f"Bearer {other_token}"}
+    assert client.post(preference_url, json={"subtitle": None}, headers=other_headers).status_code == 200
+    other = client.post(next_url, json={}, headers=other_headers).json()
+    assert other["episode_subtitle_index"] == -1
+    assert next(track["index"] for track in other["audio"] if track["selected"]) == 1
+    assert client.post(next_url, json={}, headers=headers).json()["episode_subtitle_index"] == 19
+
     # A missing language may use native playback. Forced-only subtitles never
-    # replace a previous full caption track.
-    streams[:] = [stream for stream in streams if stream["Index"] in {1, 3}]
-    response = client.post(url, json={"episode_tracks": preferences}, headers=headers)
+    # replace a previous full caption track, even if the source omits a forced flag.
+    streams[:] = [stream for stream in streams if stream["Index"] in {1, 3, 9}]
+    response = client.post(next_url, json={}, headers=headers)
     assert response.json()["kind"] == "file"
     assert response.json()["episode_subtitle_index"] == -1
+    assert response.json()["episode_tracks"]["subtitle"]["title"] == "English SDH"
 
 
 def test_watch_together_shares_a_matching_encode_until_its_last_viewer_stops(monkeypatch):
