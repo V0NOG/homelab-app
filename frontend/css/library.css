@@ -724,3 +724,87 @@ html.gs-glass .lkSelbar {
 @media (max-width: 1023px) {
   .musicDesktopV2Toolbar { grid-template-columns: minmax(170px,1fr) 150px auto; }
 }
+
+/* Recommendations continue the playlist's track list. Keep the actions usable
+   even when the playlist rail leaves a narrow detail column on tablets. */
+.musicPlaylistRecommendations {
+  container: playlist-recommendations / inline-size;
+  margin-top: 20px; padding-top: 14px;
+  border-top: 1px solid var(--lk-line);
+}
+.musicPlaylistRecommendationsHead {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 10px 16px; padding: 0 10px 8px;
+}
+.musicPlaylistRecommendationsHead > div:first-child { min-width: 0; }
+.musicPlaylistRecommendationsHead h3 {
+  margin: 0 0 3px; color: var(--lk-ink);
+  font-size: 18px; font-weight: 700; letter-spacing: -.025em; line-height: 1.25;
+}
+.musicDesktopV2Playlists .musicPlaylistRecommendationsHead p { color: var(--lk-mute); font-size: 12px; line-height: 1.4; }
+.musicPlaylistRecommendationActions { display: flex; align-items: center; gap: 6px; }
+.musicPlaylistRecommendationActions svg {
+  width: 15px; height: 15px; flex: none; fill: none;
+  stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.musicPlaylistRecommendationList { margin: 0; padding: 0; list-style: none; }
+.musicPlaylistRecommendation {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(0, .65fr) auto;
+  grid-template-areas: "cover song reason actions"; align-items: center;
+  gap: 10px; min-height: 54px; padding: 6px 10px; border-radius: 12px;
+  background: linear-gradient(var(--lk-line), var(--lk-line)) 10px 100% / calc(100% - 20px) 1px no-repeat;
+}
+.musicPlaylistRecommendation:last-child { background: none; }
+.musicPlaylistRecommendation:is(:hover, :focus-within) { background: var(--lk-fill); }
+.musicPlaylistRecommendation.is-selected { background: var(--lk-fill2); }
+.musicPlaylistRecommendation > .musicPlaylistRecommendationActions { grid-area: actions; justify-content: flex-end; }
+.musicPlaylistRecommendationCover, .musicPlaylistRecommendationSong {
+  border: 0; background: none; color: var(--lk-ink); padding: 0; cursor: pointer;
+}
+.musicPlaylistRecommendationCover {
+  grid-area: cover; display: block; position: relative; overflow: hidden;
+  width: 40px; height: 40px; border-radius: 8px; background: var(--lk-fill2);
+}
+.musicPlaylistRecommendationCover > span:first-child { position: absolute; inset: 0; background-position: center; background-size: cover; }
+.musicPlaylistRecommendationPlay {
+  position: absolute; inset: auto 3px 3px auto; display: grid; place-items: center;
+  width: 18px; height: 18px; border-radius: 50%; color: white; background: #111820df;
+}
+.musicPlaylistRecommendationPlay svg { width: 13px; height: 13px; fill: currentColor; }
+.musicPlaylistRecommendationCover:is(:hover, :focus-visible) .musicPlaylistRecommendationPlay { color: var(--lk-on-ink); background: var(--lk-on); }
+.musicPlaylistRecommendationSong { grid-area: song; display: grid; gap: 2px; min-width: 0; text-align: left; }
+.musicPlaylistRecommendationSong strong { font-size: 13.5px; font-weight: 600; }
+.musicDesktopV2Playlists .musicPlaylistRecommendationSong small { color: var(--lk-mute); font-size: 12px; }
+.musicPlaylistRecommendationReason {
+  grid-area: reason; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; color: var(--lk-mute); font-size: 12px;
+}
+.musicPlaylistRecommendationSelect.lkBtn.sm { width: 34px; height: 34px; padding: 0; }
+.musicPlaylistRecommendationActions .musicPlaylistRecommendationSelect[aria-pressed="true"] {
+  background: var(--lk-on); color: var(--lk-on-ink); border-color: transparent;
+}
+.musicPlaylistRecommendationActions .musicPlaylistRecommendationSelect[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--lk-on); filter: brightness(.92);
+}
+.musicPlaylistRecommendations button:focus-visible { outline: 2px solid var(--lk-on); outline-offset: 2px; }
+@media (max-width: 1023px) {
+  .musicPlaylistRecommendationActions .lkBtn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 32px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--lk-edge);
+    background: var(--lk-fill2); color: var(--lk-ink);
+    font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  }
+  .musicPlaylistRecommendationActions .lkBtn:hover:not(:disabled) { background: rgba(255,255,255,.16); }
+  .musicPlaylistRecommendationActions .lkBtn:is(.main, [aria-pressed="true"]) {
+    background: var(--lk-on); color: var(--lk-on-ink); border-color: transparent;
+  }
+  .musicPlaylistRecommendationActions .lkBtn:disabled { opacity: .5; cursor: default; }
+  .musicPlaylistRecommendationActions .musicPlaylistRecommendationSelect { padding: 0; }
+}
+@container playlist-recommendations (max-width: 640px) {
+  .musicPlaylistRecommendation {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    grid-template-areas: "cover song actions" "cover reason actions"; row-gap: 2px;
+  }
+  .musicPlaylistRecommendationReason { font-size: 11px; }
+}

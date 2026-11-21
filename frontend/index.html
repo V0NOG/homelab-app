@@ -68,7 +68,7 @@
   <link rel="stylesheet" href="/css/watch.css?v=781" />
   <link rel="stylesheet" href="/css/watch-together.css?v=776" />
   <link rel="stylesheet" href="/css/streaming.css?v=764" />
-  <link rel="stylesheet" href="/css/library.css?v=742" />
+  <link rel="stylesheet" href="/css/library.css?v=782" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
   <link rel="stylesheet" href="/css/books.css?v=6" />
   <link rel="stylesheet" href="/css/audiobooks.css?v=764" />
@@ -78,7 +78,7 @@
   <link rel="stylesheet" href="/css/music-lyrics.css?v=764" />
   <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '781';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '782';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -2376,10 +2376,41 @@
                 </div>
               </div>
               <div class="musicDesktopV2Tracks"><template x-for="row in playlistTrackRows(currentPlaylist)" :key="row.key"><button type="button" @contextmenu.prevent="if(!$store.app.offlineMode) openSongMenu(row.track,$event,row.index)" @pointerdown="if(!$store.app.offlineMode) songMenuHoldStart($event,row.track,row.index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()) playPlaylistTrack(row.track,row.index)"><i x-text="row.index+1"></i><span :style="coverStyle(row.track)" x-effect="observeMusicArtwork($el, row.track)"></span><b><strong x-text="itemTitle(row.track)"></strong><small x-text="itemArtist(row.track)"></small></b><em x-text="itemAlbum(row.track)"></em><small x-text="fmtDuration(row.track.duration||0)"></small><i x-show="playlistCanEdit()" @click.stop="removePlaylistTrack(row.index)">×</i></button></template></div>
-              <section class="gsTools" x-show="!$store.app.offlineMode && playlistSelected && (playlistRecommendationLoading || playlistRecommendationStatus || playlistRecommendations.length)" x-cloak>
-                <header class="gsToolsHead"><span><strong>Recommended songs</strong><small x-text="playlistRecommendationStatus || 'Select songs to add, or preview before choosing'"></small></span><button type="button" class="gsBtn" @click="loadPlaylistRecommendations(true)" :disabled="playlistRecommendationLoading" x-text="playlistRecommendationLoading ? 'Matching…' : 'Refresh'"></button></header>
-                <button type="button" class="gsBtn is-lens" x-show="!(playlistSelected?.tracks || []).length" @click="loadPlaylistRecommendations(true)">Find songs for this playlist</button>
-                <div class="gsPickerList is-static"><template x-for="item in playlistRecommendations" :key="'desktop-playlist-rec-' + itemKey(item)"><div class="atriumRecRow"><button type="button" @click="openPlaylistRecommendation(item)"><span :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span><b><strong x-text="displayItemTitle(item)"></strong><small x-text="[itemArtist(item),item.reason].filter(Boolean).join(' · ')"></small></b></button><button type="button" @click="previewPlaylistRecommendation(item)" aria-label="Preview song">▶</button><button type="button" x-show="playlistCanEdit()" @click="togglePlaylistRecommendation(item)" :aria-pressed="!!playlistRecommendationSelected[itemKey(item)]" x-text="playlistRecommendationSelected[itemKey(item)] ? '✓' : '+'"></button><button type="button" x-show="!isInNavidrome(item)" @click="openPlaylistRecommendation(item)">Find</button></div></template></div><button type="button" class="gsBtn is-lens" x-show="playlistCanEdit() && Object.values(playlistRecommendationSelected).some(Boolean)" @click="addSelectedPlaylistRecommendations()" :disabled="playlistRecommendationBusy" x-text="playlistRecommendationBusy ? 'Adding…' : 'Add selected songs'"></button>
+              <section class="musicPlaylistRecommendations" aria-labelledby="desktop-playlist-recommendations" x-show="!$store.app.offlineMode && playlistSelected && (playlistRecommendationLoading || playlistRecommendationStatus || playlistRecommendations.length || !playlistSelected.tracks?.length)" x-cloak>
+                <header class="musicPlaylistRecommendationsHead">
+                  <div>
+                    <h3 id="desktop-playlist-recommendations">Recommended songs</h3>
+                    <p role="status" x-show="playlistRecommendationStatus" x-text="playlistRecommendationStatus"></p>
+                  </div>
+                  <div class="musicPlaylistRecommendationActions">
+                    <button type="button" class="lkBtn sm" @click="loadPlaylistRecommendations(true)" :disabled="playlistRecommendationLoading">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 8a7 7 0 0 1 11-2l3 4M4 14l3 4a7 7 0 0 0 11-2"/></svg>
+                      <span x-text="playlistRecommendationLoading ? 'Matching…' : (!(playlistSelected?.tracks || []).length && !playlistRecommendations.length ? 'Find songs' : 'Refresh')"></span>
+                    </button>
+                    <button type="button" class="lkBtn sm main" x-show="playlistCanEdit() && Object.values(playlistRecommendationSelected).some(Boolean)" @click="addSelectedPlaylistRecommendations()" :disabled="playlistRecommendationBusy" x-text="playlistRecommendationBusy ? 'Adding…' : 'Add selected songs'"></button>
+                  </div>
+                </header>
+                <ul class="musicPlaylistRecommendationList" x-show="playlistRecommendations.length" :aria-busy="playlistRecommendationLoading">
+                  <template x-for="item in playlistRecommendations" :key="'desktop-playlist-rec-' + itemKey(item)">
+                    <li class="musicPlaylistRecommendation" :class="{ 'is-selected': playlistRecommendationSelected[itemKey(item)] }">
+                      <button class="musicPlaylistRecommendationCover" type="button" @click="previewPlaylistRecommendation(item)" :aria-label="'Preview ' + displayItemTitle(item)">
+                        <span :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span>
+                        <span class="musicPlaylistRecommendationPlay" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 11 7-11 7Z"/></svg></span>
+                      </button>
+                      <button class="musicPlaylistRecommendationSong" type="button" @click="openPlaylistRecommendation(item)" :title="displayItemTitle(item)">
+                        <strong x-text="displayItemTitle(item)"></strong>
+                        <small x-text="itemArtist(item)"></small>
+                      </button>
+                      <span class="musicPlaylistRecommendationReason" x-show="item.reason" :title="item.reason" x-text="item.reason"></span>
+                      <div class="musicPlaylistRecommendationActions">
+                        <button type="button" class="lkBtn sm" x-show="!isInNavidrome(item)" @click="openPlaylistRecommendation(item)" :aria-label="'Find ' + displayItemTitle(item)">Find</button>
+                        <button type="button" class="lkBtn sm musicPlaylistRecommendationSelect" x-show="playlistCanEdit()" @click="togglePlaylistRecommendation(item)" :aria-pressed="!!playlistRecommendationSelected[itemKey(item)]" :aria-label="'Select ' + displayItemTitle(item)">
+                          <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="playlistRecommendationSelected[itemKey(item)] ? 'm5 12 4 4L19 6' : 'M12 5v14M5 12h14'"/></svg>
+                        </button>
+                      </div>
+                    </li>
+                  </template>
+                </ul>
               </section></main></div>
               <p class="lkEmpty" x-show="$store.app.offlineMode && !displayedPlaylists().length">No playlists with downloaded songs.</p>
               <section class="gsTools gsImport" x-show="!$store.app.offlineMode">
