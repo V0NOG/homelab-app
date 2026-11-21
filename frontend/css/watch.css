@@ -578,31 +578,18 @@ html.pm3-on .watch-mini-controls .watch-mini-playback { width: 44px; height: 44p
 @keyframes pmPControlTurn { to { transform: rotate(360deg); } }
 .pmPlayer :is(.pmPIcon, .pmPSkip, .pmPBtn):active { transform: scale(.94); }
 .pmPlayer [aria-busy="true"] { background-color: #ffffff24; }
-.pmPActionButton { overflow: hidden; transition: background-color .18s ease-out, transform .15s ease-out; }
-.pmPActionButton:not(.pmPSkip) { position: relative; }
+.pmPActionButton { transition: background-color .18s ease-out, transform .15s ease-out; }
 .pmPActionButton[aria-busy="true"] { background-color: #29446a; cursor: wait; }
 .pmPActionGlyph { display: inline-grid; place-items: center; flex: none; inline-size: 20px; block-size: 20px; }
 .pmPActionGlyph > * { grid-area: 1 / 1; }
 .pmPActionGlyph .pmPControlSpin { width: 16px; height: 16px; box-sizing: border-box; }
-.pmPActionButton[aria-busy="true"]::after {
-  content: "";
-  position: absolute;
-  inset: auto auto 0 0;
-  width: 42%;
-  height: 2px;
-  border-radius: 2px;
-  background: #cde4ff;
-  pointer-events: none;
-  animation: pmPActionProgress 1.24s ease-in-out infinite;
-}
-@keyframes pmPActionProgress { from { transform: translateX(-100%); } to { transform: translateX(245%); } }
 .pmPActionStatus:not(.is-error) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
 .pmPActionStatus.is-error { position: absolute; z-index: 12; inset: 0; display: grid; place-items: center; padding: 16px; pointer-events: none; }
 .pmPActionPill { display: flex; align-items: center; gap: 10px; max-width: 100%; padding: 10px 16px; border: 1px solid #ffffff2a; border-radius: 16px; background: #20232bf5; color: white; font-size: 14px; font-weight: 650; text-align: center; }
 .pmPMinimized .pmPActionStatus.is-error { align-items: start; padding: 6px; }
 .pmPMinimized .pmPActionPill { padding: 5px 8px; font-size: 11px; }
 @media (prefers-reduced-motion: reduce) {
-  .pmPControlSpin, .pmPActionButton[aria-busy="true"]::after { animation: none; }
+  .pmPControlSpin { animation: none; }
   .pmPActionButton { transition: none; }
   .pmPlayer :is(.pmPIcon, .pmPSkip, .pmPBtn):active { transform: none; }
 }

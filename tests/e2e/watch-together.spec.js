@@ -390,9 +390,9 @@ for (const width of [390, 1440]) test(`the first skip or next click shows progre
     v.pause();
     p.next = { id, title: 'Next episode' };
     p.segments = [{ type: 'intro', start: 0, end: 25 }, { type: 'outro', start: 60, end: 90 }];
-    window.blockReady = true;
+    window.seekReadyState = 1;
     const nativeReady = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'readyState').get;
-    Object.defineProperty(v, 'readyState', { get() { return blockReady ? 2 : nativeReady.call(v); } });
+    Object.defineProperty(v, 'readyState', { get() { return seekReadyState ?? nativeReady.call(v); } });
     p.poke();
   }, episode);
 
@@ -405,17 +405,23 @@ for (const width of [390, 1440]) test(`the first skip or next click shows progre
   await expect(skipButton).toHaveText('Skip intro');
   await expect(skipButton).toHaveAttribute('aria-busy', 'true');
   await expect(skipButton.locator('.pmPControlSpin')).toHaveCSS('animation-name', 'pmPControlTurn');
-  expect(await skipButton.evaluate(button => getComputedStyle(button, '::after').animationName)).toBe('pmPActionProgress');
+  expect(await skipButton.evaluate(button => getComputedStyle(button, '::after').content)).toBe('none');
   await expect.poll(() => page.evaluate(() => Math.round(document.querySelector('video').currentTime))).toBe(25);
   await expect(status).toHaveText('Skipping intro…');
-  await page.evaluate(() => { blockReady = false; Alpine.store('player').settleAction(); });
+  await page.evaluate(() => {
+    const p = Alpine.store('player');
+    // Safari can stay at HAVE_CURRENT_DATA after a seek while paused.
+    seekReadyState = 2;
+    p.settleAction();
+  });
   await expect(status).toHaveText('Skipped');
+  expect(await page.evaluate(() => Alpine.store('player').video().paused)).toBe(true);
 
   await page.evaluate(() => {
     const p = Alpine.store('player');
     p.video().currentTime = 65;
     p.onTime();
-    blockReady = true;
+    seekReadyState = 1;
   });
   const credits = page.locator('.pmPUpNext').getByRole('button', { name: 'Skip credits' });
   await credits.click();
@@ -426,7 +432,7 @@ for (const width of [390, 1440]) test(`the first skip or next click shows progre
   await expect(creditsButton.locator('.pmPControlSpin')).toHaveCSS('animation-name', 'none');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect.poll(() => page.evaluate(() => Math.round(document.querySelector('video').currentTime))).toBe(90);
-  await page.evaluate(() => { blockReady = false; Alpine.store('player').settleAction(); });
+  await page.evaluate(() => { seekReadyState = 2; Alpine.store('player').settleAction(); });
   await expect(status).toHaveText('Skipped');
 
   await page.evaluate(() => {
@@ -454,10 +460,10 @@ for (const width of [390, 1440]) test(`the first skip or next click shows progre
   await expect(nextButton).toHaveAttribute('aria-busy', 'true');
   await expect(nextButton.locator('.pmPControlSpin')).toBeVisible();
   await expect(page.getByRole('img', { name: 'Loading next episode' })).toBeVisible();
-  expect(await nextButton.evaluate(button => getComputedStyle(button, '::after').animationName)).toBe('pmPActionProgress');
+  expect(await nextButton.evaluate(button => getComputedStyle(button, '::after').content)).toBe('none');
   await expect.poll(() => page.evaluate(() => [stopStarted, nextStarts])).toEqual([true, 1]);
   expect(await page.evaluate(() => document.fullscreenElement?.id)).toBe('pmPlayer');
-  await page.evaluate(() => finishNextLoad());
+  await page.evaluate(() => { seekReadyState = null; finishNextLoad(); });
   await expect.poll(() => page.evaluate(() => Alpine.store('player').item?.id)).toBe(episode);
   await expect(status).toHaveText('Episode ready');
   expect(await page.evaluate(() => document.fullscreenElement?.id)).toBe('pmPlayer');

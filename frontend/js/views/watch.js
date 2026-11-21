@@ -1035,12 +1035,13 @@
         this._actionSerial = (this._actionSerial || 0) + 1;
         this._actionOrigin = this.item?.id;
         this._actionAttachment = this._attachSerial;
+        this._actionSeekLanded = false;
         if (name === 'next') this._nextSpinnerUntil = Date.now() + NEXT_SPINNER_MIN_MS;
         this.actionName = name; this.actionText = text; this.actionPending = true; this.actionError = false;
         this.poke();
         this._actionTimer = setTimeout(() => {
-          this.failAction('This is taking too long. Try again.');
-        }, 60000);
+          this.failAction(name === 'skip' ? 'Could not finish skipping. Try again.' : 'This is taking too long. Try again.');
+        }, name === 'skip' && !Alpine.store('watchTogether')?.session ? 10000 : 60000);
       },
       finishAction(text = '') {
         this._actionSerial = (this._actionSerial || 0) + 1;
@@ -1048,6 +1049,7 @@
         clearTimeout(this._nextSpinnerTimer);
         this._nextSpinnerTimer = null;
         if (this.actionName === 'skip') this.clearSkip();
+        this._actionSeekLanded = false;
         this._upNextActionItem = null;
         this.actionPending = false; this.actionText = text; this.actionError = false;
         this._actionTimer = setTimeout(() => { this.actionName = ''; this.actionText = ''; }, 1200);
@@ -1072,10 +1074,15 @@
         if (this.actionName === 'playback') {
           if (!this._actionPlaying && (w?.session ? !w.session.intentPlaying : v.paused)) this.finishAction('Paused');
           else if (this._actionPlaying && !held && !v.paused && v.playbackRate > 0 && v.readyState >= 3) this.finishAction('Playing');
-        } else if (!held && (v.ended || v.readyState >= 3 && (!this.waiting || v.paused))) {
-          if ((this.actionName === 'skip' || this.actionName === 'seek') && Math.abs(v.currentTime - this._actionTarget) < 1) {
+        } else if (this.actionName === 'skip' || this.actionName === 'seek') {
+          // A paused decoder may only expose the frame at the new position.
+          // A completed seek must also stay acknowledged as playback advances.
+          if (!held && (v.ended || v.readyState >= 2)
+              && (this._actionSeekLanded || Math.abs(v.currentTime - this._actionTarget) < 1)) {
             this.finishAction(this.actionName === 'skip' ? 'Skipped' : `Jumped to ${fmt(this._actionTarget)}`);
-          } else if (this.actionName === 'next' && this.item?.id === this._actionMedia) {
+          }
+        } else if (!held && (v.ended || v.readyState >= 3 && (!this.waiting || v.paused))) {
+          if (this.actionName === 'next' && this.item?.id === this._actionMedia) {
             if (this._attachSerial === this._actionAttachment) return;
             // A fast transition can finish before the browser paints a frame.
             // Give the spinner time to appear without delaying playback.
@@ -1262,14 +1269,21 @@
         if (!video || this.skipPending) return;
         const segment = this.activeSegment(video.currentTime) || this.activeSegment();
         if (!segment) return;
-        if (video.currentTime >= segment.end) { this.finishAction('Already past this section'); return; }
-        this.requestSeek(segment.end, 0, segment);
+        const end = Number.isFinite(video.duration) && video.duration > 0
+          ? Math.min(segment.end, video.duration) : segment.end;
+        if (video.currentTime >= end) { this.finishAction('Already past this section'); return; }
+        this.requestSeek(end, 0, segment);
       },
       clearSkip() {
         this.skipPending = false;
       },
       onSeeked() {
         this.resetPlaybackClock();
+        const v = this.video();
+        if (v && (this.controlBusy('skip') || this.controlBusy('seek')) &&
+            this._attachSerial === this._actionAttachment && Math.abs(v.currentTime - this._actionTarget) < 1) {
+          this._actionSeekLanded = true;
+        }
         this.onTime();
         this.settleAction();
       },
@@ -1488,6 +1502,7 @@
               Number.isFinite(previous) && v.currentTime > previous) this.onPlaying();
         }
         this.current = v.currentTime;
+        if (this._actionSeekLanded && (this.controlBusy('skip') || this.controlBusy('seek'))) this.settleAction();
         if (!this.duration && isFinite(v.duration)) this.duration = v.duration;
         if (v.buffered.length) this.buffered = v.buffered.end(v.buffered.length - 1);
         this._tickCaption();
@@ -1649,6 +1664,7 @@
       onEnded() {
         this.clearSkip();
         if (this.ended || this.closing || this.advancing) return;
+        if (this.controlBusy('skip') || this.controlBusy('seek')) this.finishAction();
         this.ended = true; this.paused = true; this.controls = true;
         this._report('ended');
         if (this.next && !this._upNextTimer && (!this.upNextDismissed || this.item?.type === 'episode')) {
