@@ -1696,6 +1696,7 @@
         clearInterval(this._upNextTimer);
         this._upNextTimer = setInterval(() => {
           if (this.upNextDismissed || !this.open) { clearInterval(this._upNextTimer); this._upNextTimer = null; return; }
+          if (this.menu === 'settings') return;
           const together = Alpine.store('watchTogether');
           if (!this.ended && (this.paused || this.video()?.playbackRate === 0 || together?.session && (!together.session.playing || together.serverNow() < together.session.clockAt))) return;
           this.upNext -= 1;

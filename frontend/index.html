@@ -65,7 +65,7 @@
   <link rel="stylesheet" href="/css/glass-pages.css?v=764" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=3" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=764" />
-  <link rel="stylesheet" href="/css/watch.css?v=785" />
+  <link rel="stylesheet" href="/css/watch.css?v=786" />
   <link rel="stylesheet" href="/css/watch-together.css?v=776" />
   <link rel="stylesheet" href="/css/streaming.css?v=764" />
   <link rel="stylesheet" href="/css/library.css?v=782" />
@@ -78,7 +78,7 @@
   <link rel="stylesheet" href="/css/music-lyrics.css?v=764" />
   <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '785';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '786';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -9587,26 +9587,18 @@
     </div>
   </header>
 
-  <button type="button" class="pmPSkip pmPActionButton" x-show="(p.skipPending || p.skipLabel()) && !p.upNextItem() && !p.error" x-cloak @click="p.skipSegment()" :disabled="p.skipPending || p.controlBusy('next')" :aria-busy="p.skipPending">
+  <button type="button" class="pmPSkip pmPActionButton" :class="{ 'with-next': !!p.upNextItem() }" x-show="(p.skipPending || p.skipLabel()) && !p.error && !p.controlBusy('next')" x-cloak @click="p.skipSegment()" :disabled="p.skipPending" :aria-busy="p.skipPending">
     <span x-text="p.skipLabel()"></span>
     <span class="pmPActionGlyph" aria-hidden="true"><span class="pmPControlSpin" x-show="p.skipPending"></span><svg x-show="!p.skipPending" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>
   </button>
 
-  <section class="pmPUpNext" x-data="{ get next() { return p.upNextItem() } }" x-show="next" x-cloak>
-    <img :src="next?.thumb || next?.backdrop || next?.poster" alt="">
-    <div><small>Up next<span x-show="p.upNext > 0" x-text="' in ' + p.upNext"></span></small><b x-text="next?.code ? next.code + ' · ' + next.title : next?.title"></b>
-      <div class="pmPUpNextActs">
-        <button type="button" class="pmPBtn primary pmPActionButton" @click="p.playNext(true)" :disabled="p.controlBusy('next') || p.advancing" :aria-busy="p.controlBusy('next')">
-          <span class="pmPActionGlyph" aria-hidden="true"><span class="pmPControlSpin" x-show="p.controlBusy('next')"></span><svg x-show="!p.controlBusy('next')" viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg></span>
-          <span>Play now</span>
-        </button>
-        <button type="button" class="pmPBtn pmPActionButton" x-show="!p.controlBusy('next') && (p.skipPending || p.skipLabel())" @click="p.skipSegment()" :disabled="p.skipPending" :aria-busy="p.skipPending">
-          <span x-text="p.skipLabel()"></span>
-          <span class="pmPActionGlyph" aria-hidden="true"><span class="pmPControlSpin" x-show="p.skipPending"></span><svg x-show="!p.skipPending" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>
-        </button>
-        <button type="button" class="pmPBtn" x-show="!p.controlBusy('next')" @click="p.cancelUpNext()">Cancel</button>
-      </div></div>
-  </section>
+  <button type="button" class="pmPBtn primary pmPUpNext pmPActionButton" x-show="p.upNextItem()" x-cloak
+          @click="p.playNext(true)" :title="p.upNextItem()?.title || ''" :disabled="p.controlBusy('next') || p.advancing"
+          :aria-busy="p.controlBusy('next')" :aria-description="p.upNext > 0 ? 'Plays in ' + p.upNext + ' seconds' : null">
+    <span class="pmPActionGlyph" aria-hidden="true"><span class="pmPControlSpin" x-show="p.controlBusy('next')"></span><svg x-show="!p.controlBusy('next')" viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg></span>
+    <span x-text="p.external ? 'Next video' : 'Next episode'"></span>
+    <span class="pmPUpNextCountdown" x-show="p.upNext > 0" x-text="p.upNext + 's'" aria-hidden="true"></span>
+  </button>
 
   <section class="pmPEnded" x-show="p.ended && !p.upNextItem()" x-cloak>
     <button type="button" class="pmPBtn primary" @click="p.toggle()"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"/></svg>Watch again</button>
@@ -9670,7 +9662,11 @@
       <button type="button" :class="{ on: p.dialogueBoost }" :aria-pressed="p.dialogueBoost" @click="p.toggleDialogueBoost()"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span>Dialogue boost</span></button>
       <p>Raises quiet voices and softens loud peaks. Saved on this device.</p>
     </div>
-    <div class="col"><h6>Speed</h6>
+    <div class="col">
+      <button type="button" class="pmPMenuDismiss" x-show="p.upNextVisible()" @click="p.cancelUpNext(); p.menu=''">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg><span>Dismiss Up Next</span>
+      </button>
+      <h6>Speed</h6>
       <template x-for="s in p.SPEEDS" :key="s"><button type="button" :class="{ on: p.speed === s }" @click="p.setSpeed(s)"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span x-text="s === 1 ? 'Normal' : s + '×'"></span></button></template>
     </div>
     <div class="col"><h6>Subtitles</h6>
@@ -9774,7 +9770,7 @@
 <script defer src="/js/nav-history.js?v=771"></script>
 <script defer src="/js/views/activity.js?v=764"></script>
 <script defer src="/js/views/torrents.js?v=737"></script>
-<script defer src="/js/views/watch.js?v=785"></script>
+<script defer src="/js/views/watch.js?v=786"></script>
 <script defer src="/js/watch-together.js?v=783"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=711"></script>
@@ -9796,7 +9792,7 @@
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
 <script defer src="/js/youtube-recommendations.js?v=13"></script>
 <script defer src="/js/youtube-profile.js?v=5"></script>
-<script defer src="/js/watch-youtube.js?v=770"></script>
+<script defer src="/js/watch-youtube.js?v=786"></script>
 <script defer src="/js/music-player-motion.js?v=763"></script>
 <script defer src="/js/phone/pm3.js?v=771"></script>
 <script defer src="/js/page-motion.js?v=716"></script>

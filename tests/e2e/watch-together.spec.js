@@ -380,7 +380,7 @@ test('standalone player also acknowledges pause, skip and next without a room', 
   await expect.poll(()=>page.evaluate(()=>Alpine.store('player').actionPending)).toBe(false);
 });
 
-for (const width of [390, 1440]) test(`the first skip or next click shows progress and Next keeps the player fullscreen at ${width}px`, async ({page}) => {
+for (const width of [320, 390, 900, 1440]) test(`the first skip or next click shows progress and Next keeps the player fullscreen at ${width}px`, async ({page}) => {
   await mount(page, server(), 'host', width);
   await page.evaluate(id => Alpine.store('player').play(id), movie);
   await page.getByRole('button', { name: 'Full screen', exact: true }).click();
@@ -423,13 +423,18 @@ for (const width of [390, 1440]) test(`the first skip or next click shows progre
     p.onTime();
     seekReadyState = 1;
   });
-  const credits = page.locator('.pmPUpNext').getByRole('button', { name: 'Skip credits' });
+  const nextPrompt = page.locator('button.pmPUpNext');
+  const credits = page.locator('.pmPSkip').filter({ hasText: 'Skip credits' });
+  await expect(nextPrompt).toHaveAccessibleName('Next episode');
+  await expect(nextPrompt.locator('button')).toHaveCount(0);
+  await expect(credits).toBeVisible();
+  const [nextBounds, creditsBounds] = await Promise.all([nextPrompt.boundingBox(), credits.boundingBox()]);
+  expect(creditsBounds.x + creditsBounds.width <= nextBounds.x || creditsBounds.y + creditsBounds.height <= nextBounds.y).toBe(true);
   await credits.click();
   await expect(status).toHaveText('Skipping credits…');
-  const creditsButton = page.locator('.pmPUpNextActs .pmPActionButton').nth(1);
-  await expect(creditsButton.locator('.pmPControlSpin')).toBeVisible();
+  await expect(credits.locator('.pmPControlSpin')).toBeVisible();
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect(creditsButton.locator('.pmPControlSpin')).toHaveCSS('animation-name', 'none');
+  await expect(credits.locator('.pmPControlSpin')).toHaveCSS('animation-name', 'none');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect.poll(() => page.evaluate(() => Math.round(document.querySelector('video').currentTime))).toBe(90);
   await page.evaluate(() => { seekReadyState = 2; Alpine.store('player').settleAction(); });
@@ -451,9 +456,8 @@ for (const width of [390, 1440]) test(`the first skip or next click shows progre
       return play(...args);
     };
   });
-  const fromCard = width === 1440;
-  const nextButton = fromCard ? page.locator('.pmPUpNextActs .primary')
-    : page.getByRole('button', { name: 'Next episode', exact: true });
+  const fromCard = width === 1440 || width === 320;
+  const nextButton = fromCard ? nextPrompt : page.locator('.pmPCtl').getByRole('button', { name: 'Next episode', exact: true });
   await nextButton.click();
   await expect(status).toHaveText('Loading next episode…');
   await expect(status).toHaveCSS('clip-path', 'inset(50%)');
@@ -730,14 +734,20 @@ test('Home and Watch resume with the saved tracks and the end restores a dismiss
     }
   }
   await page.evaluate(() => { document.querySelector('video').currentTime = 110; });
-  const next = page.locator('.pmPUpNext');
-  await expect(next).toContainText('Up next in');
-  await next.getByRole('button', { name: 'Cancel' }).click();
+  const next = page.locator('button.pmPUpNext');
+  const countdown = next.locator('.pmPUpNextCountdown');
+  const dismiss = async () => {
+    await page.getByRole('button', { name: 'Playback settings' }).click();
+    await page.getByRole('button', { name: 'Dismiss Up Next' }).click();
+  };
+  await expect(next).toHaveAccessibleName('Next episode');
+  await expect(countdown).toHaveText(/\d+s/);
+  await dismiss();
   await expect(next).toBeHidden();
   await page.evaluate(() => { document.querySelector('video').currentTime = 119.9; });
-  await expect(next).toContainText('Up next in');
-  await expect(next).toContainText('Episode two');
-  await next.getByRole('button', { name: 'Cancel' }).click();
+  await expect(countdown).toHaveText(/\d+s/);
+  await expect(next).toHaveAttribute('title', 'Episode two');
+  await dismiss();
   await expect(next).toBeHidden();
   expect(await page.evaluate(() => Alpine.store('player').ended)).toBe(true);
 });

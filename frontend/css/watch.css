@@ -239,12 +239,9 @@ html.pm-player-open, html.pm-player-open body { overflow: hidden; }
 .pmPSkip { position: absolute; right: 30px; bottom: 120px; z-index: 4; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 18px 0 22px; border-radius: 12px; border: 1px solid var(--pm-blue); background: var(--pm-blue); color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
 .pmPSkip:disabled { cursor: wait; }
 .pmPlayer.idle .pmPSkip { bottom: 60px; }
-.pmPUpNext { position: absolute; right: 30px; bottom: 120px; z-index: 4; display: flex; gap: 14px; align-items: center; padding: 12px; width: min(440px, 90%); border-radius: 18px; background: rgba(22,30,42,.86); border: 1px solid rgba(255,255,255,.16); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); box-shadow: 0 20px 50px rgba(0,0,0,.55); }
-.pmPUpNext img { width: 150px; height: 84px; object-fit: cover; border-radius: 10px; flex: none; }
-.pmPUpNext small { display: block; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: #8cc6ff; font-weight: 700; }
-.pmPUpNext b { display: block; font-size: 14px; margin: 4px 0 10px; }
-.pmPUpNextActs { display: flex; flex-wrap: wrap; gap: 8px; }
-.pmPUpNextActs .pmPBtn { height: 34px; padding: 0 12px; font-size: 13px; }
+.pmPSkip.with-next { left: 30px; right: auto; border-color: rgba(255,255,255,.25); background: rgba(22,30,42,.9); }
+.pmPUpNext { position: absolute; right: 30px; bottom: 120px; z-index: 4; height: 44px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.pmPUpNextCountdown { padding: 2px 6px; border-radius: 6px; background: rgba(0,0,0,.24); font-size: 12px; font-variant-numeric: tabular-nums; }
 .pmPEnded { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 4; display: flex; gap: 12px; }
 .pmPMenu { position: absolute; right: 26px; bottom: 104px; z-index: 5; display: flex; gap: 6px; padding: 14px; border-radius: 18px; background: rgba(22,30,42,.88); border: 1px solid rgba(255,255,255,.14); -webkit-backdrop-filter: blur(28px); backdrop-filter: blur(28px); box-shadow: 0 24px 60px rgba(0,0,0,.55); max-height: calc(100% - 200px); }
 .pmPMenu .col { min-width: 190px; max-width: 260px; display: flex; flex-direction: column; gap: 2px; overflow: auto; }
@@ -253,6 +250,7 @@ html.pm-player-open, html.pm-player-open body { overflow: hidden; }
 .pmPMenu button { display: grid; grid-template-columns: 16px 1fr; column-gap: 8px; align-items: center; text-align: left; border: 0; background: none; color: #fff; font: inherit; font-size: 14px; padding: 8px 10px; border-radius: 10px; cursor: pointer; }
 .pmPMenu button svg { width: 14px; height: 14px; opacity: 0; stroke-width: 2.6; }
 .pmPMenu button.on svg { opacity: 1; color: #4ea8ff; }
+.pmPMenu .pmPMenuDismiss svg { opacity: 1; }
 .pmPMenu button.on span { font-weight: 700; }
 .pmPMenu button:hover { background: rgba(255,255,255,.08); }
 .pmPMenu button small { grid-column: 2; font-size: 11.5px; color: rgba(255,255,255,.55); }
@@ -291,7 +289,7 @@ html.pm-player-open, html.pm-player-open body { overflow: hidden; }
   .pmPMenu .col { max-width: none; }
   .pmPMenu .col + .col { border-left: 0; padding-left: 0; border-top: 1px solid rgba(255,255,255,.1); padding-top: 8px; }
   .pmPSkip, .pmPUpNext { right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
-  .pmPUpNext img { width: 110px; height: 62px; }
+  .pmPSkip.with-next { left: max(12px, env(safe-area-inset-left, 0px)); right: auto; }
   .pmBill { margin: 0; border-radius: 18px; }
   .pmBill .txt { left: 18px; right: 18px; bottom: 22px; max-width: none; }
   .pmWatchTitle { margin: 0; }
@@ -299,6 +297,9 @@ html.pm-player-open, html.pm-player-open body { overflow: hidden; }
   .pmWEp { grid-template-columns: 112px minmax(0, 1fr); }
   .pmWEp .n, .pmWEp .side small { display: none; }
   .pmWEp .art { width: 112px; height: 63px; }
+}
+@media (max-width: 360px) {
+  .pmPlayer .pmPSkip.with-next { bottom: calc(152px + env(safe-area-inset-bottom, 0px)); }
 }
 
 /* Watch › Find new: every rail is one horizontal row of up to 30 posters
