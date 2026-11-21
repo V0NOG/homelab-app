@@ -513,6 +513,77 @@ test('a large buffered timing slip realigns the viewer without pausing the room'
   expect(await page.evaluate(() => Alpine.store('watchTogether').session.syncGeneration)).toBe(generation);
 });
 
+test('Episodes and Next preserve each viewer’s audio and captions across changing track numbers', async ({ browser }) => {
+  test.setTimeout(45000);
+  const backend = server();
+  const host = await browser.newPage(), guest = await browser.newPage();
+  const third = 'c'.repeat(32);
+  try {
+    await mount(host, backend, 'host');
+    await mount(guest, backend, 'guest', 390);
+    for (const page of [host, guest]) {
+      await page.route(fixtureURL + '/episode-captions.vtt', route => route.fulfill({
+        contentType: 'text/vtt', body: 'WEBVTT\n\n00:00:00.000 --> 00:01:59.000\nEnglish SDH caption\n',
+      }));
+      await page.evaluate(ids => {
+        const items = ids.map((id, n) => ({ id, type: 'episode', series_id: 'fixture-show', title: `Episode ${n + 1}` }));
+        window.episodeRequests = [];
+        API.watchItem = async () => ({ episodes: items, seasons: [] });
+        API.watchPlay = async (id, body) => {
+          const ordinal = ids.indexOf(id), offset = 1 + ordinal * 10;
+          episodeRequests.push(body);
+          const japanese = body.audio_index === offset + 1 || body.episode_tracks?.audio?.language === 'jpn';
+          const subtitle = body.episode_tracks?.subtitle;
+          return {
+            item: items[ordinal], token: 'stream-' + id, kind: 'file', url: '/fixture.wav', duration: 120,
+            start_seconds: body.start_seconds || 0, next: items[ordinal + 1],
+            audio: [
+              { index: offset, language: 'eng', label: 'English', role: 'main', selected: !japanese },
+              { index: offset + 1, language: 'jpn', label: 'Japanese', role: 'main', selected: japanese },
+            ],
+            subtitles: [
+              { index: offset + 2, language: 'eng', label: 'English Forced', forced: true, url: '/episode-captions.vtt' },
+              { index: offset + 4, language: 'eng', label: 'English SDH', hearing_impaired: true, url: '/episode-captions.vtt' },
+            ],
+            ...(body.episode_tracks ? { episode_subtitle_index: subtitle?.hearing_impaired ? offset + 4 : -1 } : {}),
+          };
+        };
+      }, [movie, episode, third]);
+    }
+    for (const page of [host, guest]) {
+      await page.evaluate(id => Alpine.store('player').play(id), movie);
+      await expect.poll(() => page.evaluate(() => Alpine.store('player').audio.length)).toBe(2);
+    }
+    await host.evaluate(async () => {
+      const p = Alpine.store('player');
+      await p.setAudio(2);
+      await p.setSub(5);
+      await Alpine.store('watchTogether').start();
+    });
+    await guest.evaluate(() => Alpine.store('player').setSub(-1));
+    await guest.evaluate(() => Alpine.store('watchTogether').show());
+    await guest.getByRole('button', { name: /Host’s session/ }).click();
+
+    await host.getByRole('button', { name: 'Episodes', exact: true }).click();
+    await host.locator('.pmPEpisodes').getByRole('button', { name: /Episode 2/ }).click();
+    const chosenTracks = page => page.evaluate(() => {
+      const p = Alpine.store('player');
+      return [p.selectedAudio()?.index, p.subIndex];
+    });
+    await expect.poll(() => chosenTracks(host)).toEqual([12, 15]);
+    await expect.poll(() => chosenTracks(guest)).toEqual([11, -1]);
+    expect(await host.evaluate(() => episodeRequests.at(-1).episode_tracks.subtitle)).toMatchObject({ language: 'eng', hearing_impaired: true });
+    expect(await guest.evaluate(() => episodeRequests.at(-1).episode_tracks.subtitle)).toBeNull();
+
+    await host.evaluate(() => Alpine.store('player').playNext());
+    await expect.poll(() => chosenTracks(host)).toEqual([22, 25]);
+    await expect.poll(() => chosenTracks(guest)).toEqual([21, -1]);
+  } finally {
+    await host.close();
+    await guest.close();
+  }
+});
+
 test('audio and captions stay local while pause, resume and short skips are shared', async ({browser}) => {
   test.setTimeout(60000);
   const backend = server();

@@ -755,11 +755,20 @@ def _lang(value: Any) -> Optional[str]:
     return value if value not in (None, "", "und") else None
 
 
+def _audio_role(stream: dict) -> str:
+    label = f"{stream.get('Title') or ''} {stream.get('DisplayTitle') or ''}"
+    if re.search(r"\bcommentary\b", label, re.I):
+        return "commentary"
+    if re.search(r"\b(?:audio description|descriptive audio|visually impaired|described video)\b", label, re.I):
+        return "descriptive"
+    return "main"
+
+
 def _tracks(source: dict, selected_audio: Optional[int]) -> tuple[list[dict], dict[int, dict]]:
     audio = [{
         "index": s["Index"], "label": s.get("DisplayTitle") or s.get("Title") or _lang(s.get("Language")) or f"Track {n + 1}",
         "language": _lang(s.get("Language")), "channels": s.get("Channels"), "codec": s.get("Codec"),
-        "default": bool(s.get("IsDefault")), "selected": s["Index"] == selected_audio,
+        "default": bool(s.get("IsDefault")), "selected": s["Index"] == selected_audio, "role": _audio_role(s),
     } for n, s in enumerate(_audio_streams(source))]
     subs: dict[int, dict] = {}
     for s in source.get("MediaStreams") or []:
@@ -773,8 +782,46 @@ def _tracks(source: dict, selected_audio: Optional[int]) -> tuple[list[dict], di
             "label": s.get("DisplayTitle") or s.get("Title") or _lang(s.get("Language")) or f"Subtitles {len(subs) + 1}",
             "language": _lang(s.get("Language")), "default": bool(s.get("IsDefault")), "forced": bool(s.get("IsForced")),
             "external": bool(s.get("IsExternal")),
+            "hearing_impaired": bool(s.get("IsHearingImpaired") or re.search(
+                r"\b(?:sdh|cc|closed captions|hearing impaired)\b",
+                f"{s.get('Title') or ''} {s.get('DisplayTitle') or ''}", re.I,
+            )),
         }
     return audio, subs
+
+
+def _episode_track(tracks, preferred: Any, *, subtitles: bool = False) -> Optional[int]:
+    if not isinstance(preferred, dict):
+        return None
+    language = str(preferred.get("language") or "").casefold()
+    label = str(preferred.get("label") or "").casefold()
+    if not language and (not label or re.fullmatch(r"(?:track|subtitles) \d+", label)):
+        return None
+    candidates = []
+    for track in tracks:
+        same_label = str(track["label"]).casefold() == label
+        if language:
+            if str(track["language"] or "").casefold() != language:
+                continue
+        elif not same_label:
+            continue
+        if subtitles:
+            if track["forced"] != bool(preferred.get("forced")):
+                continue
+            variant = track["hearing_impaired"] == bool(preferred.get("hearing_impaired"))
+            secondary = track["external"] == bool(preferred.get("external"))
+        else:
+            if track["role"] != preferred.get("role", "main"):
+                continue
+            variant = track["channels"] == preferred.get("channels")
+            secondary = track["codec"] == preferred.get("codec")
+        candidates.append(((variant, same_label, secondary, track["default"]), track["index"]))
+    return max(candidates, key=lambda candidate: candidate[0])[1] if candidates else None
+
+
+def _streamed_audio(source: dict) -> Optional[int]:
+    streamed = dict(parse_qsl(urlsplit(str(source.get("TranscodingUrl") or "")).query)).get("AudioStreamIndex")
+    return int(streamed) if streamed and streamed.lstrip("-").isdigit() else source.get("DefaultAudioStreamIndex")
 
 
 async def _playback_info(uid: str, item_id: str, media_source_id: str, *, direct: bool,
@@ -896,6 +943,10 @@ async def watch_play(item_id: str, req: Request):
     kind = str(row.get("Type") or "")
     if kind in {"Series", "Season"}:
         raise HTTPException(status_code=400, detail="Choose an episode to play")
+    episode_tracks = body.get("episode_tracks")
+    if (kind != "Episode" or not row.get("SeriesId") or not isinstance(episode_tracks, dict)
+            or episode_tracks.get("series_id") != row["SeriesId"]):
+        episode_tracks = None
     known = [s for s in row.get("MediaSources") or [] if isinstance(s, dict) and s.get("Id")]
     media_source_id = str(known[0]["Id"]) if known else item_id
 
@@ -905,13 +956,17 @@ async def watch_play(item_id: str, req: Request):
                                    audio=audio, bitrate=bitrate)
     sources = [s for s in payload.get("MediaSources") or [] if isinstance(s, dict)]
     direct = next((s for s in sources if s.get("SupportsDirectPlay")), None)
-    if direct is not None:
-        indexes = [s["Index"] for s in _audio_streams(direct)]
+    candidate = direct or next((s for s in sources if s.get("TranscodingUrl")), {})
+    indexes = [s["Index"] for s in _audio_streams(candidate)]
+    selected = (indexes[0] if indexes else None) if direct else _streamed_audio(candidate)
+    wanted = _episode_track(_tracks(candidate, None)[0], episode_tracks.get("audio")) if episode_tracks and audio is None else None
+    if wanted is None and direct:
         wanted = direct.get("DefaultAudioStreamIndex")
-        if len(indexes) > 1 and wanted in indexes and wanted != indexes[0]:
-            payload = await _playback_info(uid, item_id, media_source_id, direct=False, audio=wanted, bitrate=bitrate)
-            sources = [s for s in payload.get("MediaSources") or [] if isinstance(s, dict)]
-            direct = None
+    if wanted in indexes and wanted != selected:
+        allow_direct = bitrate is None and wanted == indexes[0]
+        payload = await _playback_info(uid, item_id, media_source_id, direct=allow_direct, audio=wanted, bitrate=bitrate)
+        sources = [s for s in payload.get("MediaSources") or [] if isinstance(s, dict)]
+        direct = next((s for s in sources if s.get("SupportsDirectPlay")), None) if allow_direct else None
     play_session_id = str(payload.get("PlaySessionId") or uuid.uuid4().hex)
     if direct is not None:
         indexes = [s["Index"] for s in _audio_streams(direct)]
@@ -924,8 +979,7 @@ async def watch_play(item_id: str, req: Request):
         if source is None:
             raise HTTPException(status_code=502, detail="Jellyfin returned no browser-playable stream")
         locator = _without_secrets(urljoin(f"{jf._base()}/", str(source["TranscodingUrl"]).lstrip("/")))
-        streamed = dict(parse_qsl(urlsplit(locator).query)).get("AudioStreamIndex")
-        selected = int(streamed) if streamed and streamed.lstrip("-").isdigit() else source.get("DefaultAudioStreamIndex")
+        selected = _streamed_audio(source)
         audio_tracks, subs = _tracks(source, selected)
         session_kind = "hls"
 
@@ -955,6 +1009,10 @@ async def watch_play(item_id: str, req: Request):
         position = 0
     card = _card(row)
     await _report(session, "/Sessions/Playing", position, paused=False)
+    carried_subtitle = {}
+    if episode_tracks is not None and "subtitle" in episode_tracks:
+        sub_index = _episode_track(subs.values(), episode_tracks["subtitle"], subtitles=True)
+        carried_subtitle["episode_subtitle_index"] = sub_index if sub_index is not None else -1
     return JSONResponse({
         "token": session.token,
         "kind": session_kind,
@@ -969,6 +1027,7 @@ async def watch_play(item_id: str, req: Request):
         "can_fetch_subtitles": not subs,
         "next": await _next_episode(uid, row),
         "quality": quality,
+        **carried_subtitle,
     })
 
 

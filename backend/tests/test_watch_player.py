@@ -216,6 +216,68 @@ def test_other_audio_track_is_an_hls_stream_without_secrets(monkeypatch):
     assert "api_key" not in session.locator and "AudioStreamIndex=2" in session.locator
 
 
+def test_next_episode_matches_tracks_by_identity_instead_of_old_indexes(monkeypatch):
+    monkeypatch.setattr(watch, "_SESSIONS", OrderedDict())
+    client, headers, calls = _client(monkeypatch, direct=False)
+    show_id = "series01"
+    streams = [
+        {"Type": "Audio", "Index": 1, "Language": "eng", "Channels": 2, "IsDefault": True},
+        {"Type": "Audio", "Index": 2, "Language": "jpn", "Channels": 2, "Title": "Commentary"},
+        {"Type": "Audio", "Index": 7, "Language": "jpn", "Channels": 6, "Codec": "eac3"},
+        {"Type": "Subtitle", "Index": 3, "Language": "eng", "Codec": "subrip", "IsForced": True},
+        {"Type": "Subtitle", "Index": 4, "Language": "eng", "Codec": "subrip"},
+        {"Type": "Subtitle", "Index": 9, "Language": "eng", "Codec": "ass", "Title": "English SDH"},
+    ]
+
+    async def get(path, **params):
+        if path.startswith("/Users/viewer-1/Items/"):
+            return {"Id": path.rsplit("/", 1)[1], "Type": "Episode", "Name": "Second episode",
+                    "SeriesId": show_id, "MediaSources": [{"Id": "source01"}], "RunTimeTicks": 600 * T}
+        return {"Items": []}
+
+    async def post(path, body=None, **params):
+        if path.endswith("/PlaybackInfo"):
+            calls.append(("POST", path, body))
+            audio = body.get("AudioStreamIndex", 1)
+            source = {"Id": "source01", "MediaStreams": streams, "DefaultAudioStreamIndex": 1}
+            if body["EnableDirectPlay"]:
+                source["SupportsDirectPlay"] = True
+            else:
+                source["TranscodingUrl"] = f"/Videos/item0002/master.m3u8?AudioStreamIndex={audio}&PlaySessionId=preview"
+            return 200, {"MediaSources": [source], "PlaySessionId": "preview"}
+        return 204, None
+
+    monkeypatch.setattr(watch.jf, "_get", get)
+    monkeypatch.setattr(watch, "_post", post)
+    preferences = {
+        "series_id": show_id,
+        "audio": {"index": 2, "label": "Japanese", "language": "jpn", "channels": 6, "role": "main"},
+        "subtitle": {"index": 3, "label": "English SDH", "language": "eng", "forced": False, "hearing_impaired": True},
+    }
+    url = "/api/v1/watch/items/item0002/play"
+    response = client.post(url, json={"episode_tracks": preferences, "quality": "1080p"}, headers=headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["episode_subtitle_index"] == 9
+    assert next(track["index"] for track in data["audio"] if track["selected"]) == 7
+    assert [row[2]["MaxStreamingBitrate"] for row in calls] == [10_000_000, 10_000_000]
+    assert calls[-1][2]["AudioStreamIndex"] == 7
+
+    response = client.post(url, json={"episode_tracks": {**preferences, "subtitle": None}}, headers=headers)
+    assert response.json()["episode_subtitle_index"] == -1
+    response = client.post(url, json={"episode_tracks": {**preferences, "series_id": "different"}}, headers=headers)
+    assert response.json()["kind"] == "file"
+    assert "episode_subtitle_index" not in response.json()
+    assert next(track["index"] for track in response.json()["audio"] if track["selected"]) == 1
+
+    # A missing language may use native playback. Forced-only subtitles never
+    # replace a previous full caption track.
+    streams[:] = [stream for stream in streams if stream["Index"] in {1, 3}]
+    response = client.post(url, json={"episode_tracks": preferences}, headers=headers)
+    assert response.json()["kind"] == "file"
+    assert response.json()["episode_subtitle_index"] == -1
+
+
 def test_watch_together_shares_a_matching_encode_until_its_last_viewer_stops(monkeypatch):
     monkeypatch.setattr(watch, "_SESSIONS", OrderedDict())
     monkeypatch.setattr(rooms, "_rooms", {})

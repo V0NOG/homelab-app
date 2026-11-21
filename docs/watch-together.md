@@ -5,6 +5,10 @@ with this video**. Other signed-in people on the same Atrium server open
 **Watch → Watch Together** and tap **Join**. There are no invitation links.
 Everyone can play, pause, seek, change speed and choose another video. Subtitle,
 audio-track, quality and volume choices remain local to each device.
+When the room moves to another episode of the same show, each viewer keeps
+their own matching audio and subtitle tracks. Subtitles stay off if the viewer
+turned them off. If a preferred track is missing, audio falls back to the
+episode's default and the viewer's preference can still match a later episode.
 
 The host's existing YouTube page/queue stays attached when they select another
 video. Other viewers use the shared Atrium video player. Only the host runs the

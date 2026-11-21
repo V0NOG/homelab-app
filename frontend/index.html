@@ -78,7 +78,7 @@
   <link rel="stylesheet" href="/css/music-lyrics.css?v=764" />
   <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '778';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '779';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -9658,7 +9658,7 @@
     <nav x-show="p.seasons().length > 1"><template x-for="s in p.seasons()" :key="s.id"><button type="button" :class="{ on: s.id === p.episodesSeason }" @click="p.loadEpisodes(s.id)" x-text="s.title"></button></template></nav>
     <div class="list">
       <template x-for="e in p.episodes" :key="e.id">
-        <button type="button" :class="{ on: e.id === p.item?.id }" @click="p.menu=''; p.play(e.id, { item: e, keepSub: p.subIndex })">
+        <button type="button" :class="{ on: e.id === p.item?.id }" @click="p.menu=''; if (e.id !== p.item?.id) p.play(e.id, { item: e })">
           <span class="art"><img :src="e.thumb || e.backdrop" alt="" loading="lazy"><i x-show="e.progress_pct" :style="{ width: e.progress_pct + '%' }"></i></span>
           <span class="txt"><b x-text="(e.episode != null ? e.episode + '. ' : '') + e.title"></b><small x-text="p.runtimeLabel(e.runtime_seconds) + (e.played ? ' · Watched' : '')"></small></span>
         </button>
@@ -9726,7 +9726,7 @@
 <script defer src="/js/nav-history.js?v=771"></script>
 <script defer src="/js/views/activity.js?v=764"></script>
 <script defer src="/js/views/torrents.js?v=737"></script>
-<script defer src="/js/views/watch.js?v=777"></script>
+<script defer src="/js/views/watch.js?v=779"></script>
 <script defer src="/js/watch-together.js?v=777"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=711"></script>

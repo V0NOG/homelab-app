@@ -136,6 +136,7 @@
       subsFetching: false,
       episodes: [],
       episodesSeason: '',
+      _episodeTracks: null,
       fullscreen: false,
       // A copy saved on this device is playing (or waiting to play).
       local: false,
@@ -423,6 +424,11 @@
       skipLabel() { const s = this.activeSegment(); return s ? (SEGMENT_LABELS[s.type] || 'Skip') : ''; },
       selectedAudio() { return this.audio.find(a => a.selected) || this.audio[0] || null; },
       selectedSub() { return this.subtitles.find(s => s.index === this.subIndex) || null; },
+      trackChoice(track) {
+        if (!track) return null;
+        const { language, label, role, channels, codec, forced, hearing_impaired, external } = track;
+        return { language, label, role, channels, codec, forced, hearing_impaired, external };
+      },
       audioLabel(a) { return [a.language && a.label && !a.label.toLowerCase().includes(String(a.language).toLowerCase()) ? a.language : '', a.label].filter(Boolean).join(' '); },
       speedLabel() { return this.speed === 1 ? 'Normal' : this.speed + '×'; },
       subSizeLabel() { return (SUB_SIZES.find(s => s[0] === this.subSize) || SUB_SIZES[1])[1]; },
@@ -482,6 +488,12 @@
           const body = { quality: this.quality };
           const room = together?.session;
           if (!opts.external && room?.media.kind === 'library' && room.media.id === itemId) body.room_id = room.id;
+          const account = API.cacheIdentity?.(true) || localStorage.getItem('hl_token') || '';
+          const prior = this._episodeTracks?.account === account ? this._episodeTracks : null;
+          if (!opts.external && prior && opts.keepSub == null) {
+            const { series_id, audio, subtitle } = prior;
+            body.episode_tracks = { series_id, audio, subtitle };
+          }
           if (opts.audio_index != null) body.audio_index = opts.audio_index;
           if (opts.start != null) body.start_seconds = opts.start;
           if (opts.replace_token) body.replace_token = opts.replace_token;
@@ -519,8 +531,20 @@
             if (audioUrl) this.prepareBackgroundAudio(audioUrl);
           }
           if (opts.keepSub != null) this.setSub(opts.keepSub, false);
+          else if (data.episode_subtitle_index != null) this.setSub(data.episode_subtitle_index, false);
           else this._autoSub(opts.subLanguage);
-          if (!this.subtitles.length && data.can_fetch_subtitles) this._fetchMissingSubs(data.token);
+          const seriesId = this.item?.type === 'episode' ? this.item.series_id : '';
+          if (seriesId && prior?.series_id !== seriesId) {
+            this._episodeTracks = {
+              account, series_id: seriesId,
+              audio: this.trackChoice(this.selectedAudio()), subtitle: this.trackChoice(this.selectedSub()),
+            };
+          } else if (seriesId && opts.rememberAudio && this.selectedAudio()?.index === opts.audio_index) {
+            this._episodeTracks.audio = this.trackChoice(this.selectedAudio());
+          }
+          if (!this.subtitles.length && data.can_fetch_subtitles) {
+            this._fetchMissingSubs(data.token, data.episode_subtitle_index == null ? undefined : prior?.subtitle);
+          }
         } catch (e) {
           if (load !== this._loadSerial || this.closing) return;
           this.loading = false;
@@ -836,6 +860,9 @@
           const p = readPrefs();
           p.subLang = index < 0 ? '' : (this.selectedSub()?.language || '');
           writePrefs(p);
+          if (!this.local && !this.external && this.item?.series_id && this._episodeTracks?.series_id === this.item.series_id) {
+            this._episodeTracks.subtitle = this.trackChoice(this.selectedSub());
+          }
         }
         const sub = this.selectedSub();
         if (!sub) return;
@@ -861,16 +888,28 @@
       // No subtitles on this title: ask the server to download the best match
       // (Jellyfin's OpenSubtitles plugin). It is saved to the library, so the
       // next play on any device (pios too) already has it.
-      async _fetchMissingSubs(token) {
+      async _fetchMissingSubs(token, trackChoice) {
         if (this.subsFetching) return;
         this.subsFetching = true;
         const p = readPrefs();
-        const language = /^[a-z]{3}$/.test(p.subLang || '') ? p.subLang : 'eng';
+        const wanted = trackChoice === undefined ? p.subLang : trackChoice?.language;
+        const language = /^[a-z]{3}$/.test(wanted || '') ? wanted : 'eng';
         try {
           const data = await API.watchFetchSubtitles(token, language);
           if (this.token !== token || !data?.subtitles?.length) return;
           this.subtitles = data.subtitles;
-          if (p.subLang && this.subIndex < 0) this._autoSub();
+          if (wanted && this.subIndex < 0) {
+            if (trackChoice === undefined) {
+              this._autoSub();
+              if (this.selectedSub() && this.item?.series_id && this._episodeTracks?.series_id === this.item.series_id) {
+                this._episodeTracks.subtitle = this.trackChoice(this.selectedSub());
+              }
+            } else {
+              const matches = this.subtitles.filter(s => s.language === language && !!s.forced === !!trackChoice.forced);
+              const match = matches.find(s => !!s.hearing_impaired === !!trackChoice.hearing_impaired) || matches[0];
+              if (match) this.setSub(match.index, false);
+            }
+          }
           Alpine.store('app')?.toast?.('Subtitles found for this title.', 'ok');
         } catch { /* optional: the title just stays without subtitles */ }
         finally { if (this.token === token) this.subsFetching = false; }
@@ -894,7 +933,7 @@
         if (this.selectedAudio()?.index === index) { this.menu = ''; return; }
         const pos = this.video()?.currentTime || this.current;
         this.menu = '';
-        await this.play(this.item.id, { item: this.item, audio_index: index, start: pos, replace_token: this.token, keepSub: this.subIndex, subDelay: this.subDelay });
+        await this.play(this.item.id, { item: this.item, audio_index: index, start: pos, replace_token: this.token, keepSub: this.subIndex, subDelay: this.subDelay, rememberAudio: true });
       },
 
       async setQuality(q) {
@@ -1285,10 +1324,7 @@
         this.cancelUpNext();
         try {
           if (this.external?.playNext) await this.external.playNext();
-          else await this.play(next.id, {
-            item: next, start: 0, keepSub: this.subIndex < 0 ? -1 : undefined,
-            subLanguage: this.selectedSub()?.language, keepMini: this.minimized,
-          });
+          else await this.play(next.id, { item: next, start: 0, keepMini: this.minimized });
         } finally {
           this.advancing = false;
           if (this.error) this.finishAction('Could not load the next video');
