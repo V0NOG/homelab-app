@@ -460,7 +460,8 @@
         Alpine.store('previewPlayer')?.pauseForVideo();
         if (this.open && (this.token || this.local || this.external)) {
           const keepInline = !!opts.external?.inlineSlot && opts.external.inlineSlot === this.external?.inlineSlot;
-          await this._stop('stop', keepInline);
+          const changingVideo = itemId !== this.item?.id;
+          await this._stop('stop', keepInline, changingVideo);
           if (!this.open || this.closing) { this._togetherReload = false; return; }
         }
         this._clearLocal();
@@ -479,7 +480,7 @@
         } else {
           this.minimized = false;
           this.miniControls = false;
-          this.presentExternal(opts.external?.inlineSlot?.isConnected ? opts.external.inlineSlot : null);
+          if (!this.fullscreen) this.presentExternal(opts.external?.inlineSlot?.isConnected ? opts.external.inlineSlot : null);
         }
         this._bindKeys();
         this.poke();
@@ -549,6 +550,7 @@
           if (load !== this._loadSerial || this.closing) return;
           this.loading = false;
           this.error = e?.message || 'This title could not be played.';
+          if (this.controlBusy('audio') || this.controlBusy('quality')) this.finishAction(this.error);
         } finally {
           this._togetherReload = false;
           if (together?.session) together.sync();
@@ -691,6 +693,7 @@
             if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
             this.error = d.type === Hls.ErrorTypes.NETWORK_ERROR ? 'The video stopped loading. Check the server and try again.' : 'This video could not be played.';
             this.loading = false;
+            if (this.actionPending) this.finishAction(this.error);
           });
           hls.loadSource(url);
           hls.attachMedia(v);
@@ -718,6 +721,7 @@
             if (error?.name === 'NotAllowedError') {
               this.loading = this.waiting = false;
               this.clearYoutubeStall();
+              if (this.controlBusy('next')) this.finishAction('Tap Play to start the episode');
             }
           }
         }
@@ -933,6 +937,7 @@
         if (this.selectedAudio()?.index === index) { this.menu = ''; return; }
         const pos = this.video()?.currentTime || this.current;
         this.menu = '';
+        this.beginAction('audio', 'Switching audio…');
         await this.play(this.item.id, { item: this.item, audio_index: index, start: pos, replace_token: this.token, keepSub: this.subIndex, subDelay: this.subDelay, rememberAudio: true });
       },
 
@@ -942,6 +947,7 @@
         const p = readPrefs(); p.quality = q; writePrefs(p);
         const pos = this.video()?.currentTime || this.current;
         this.menu = '';
+        this.beginAction('quality', 'Changing video quality…');
         await this.play(this.item.id, { item: this.item, audio_index: this.selectedAudio()?.index, start: pos, replace_token: this.token, keepSub: this.subIndex, subDelay: this.subDelay });
       },
 
@@ -965,19 +971,23 @@
 
       beginAction(name, text) {
         clearTimeout(this._actionTimer);
+        if (this.controlBusy('skip') && name !== 'skip') this.clearSkip();
         this._actionSerial = (this._actionSerial || 0) + 1;
         this._actionOrigin = this.item?.id;
+        this._actionAttachment = this._attachSerial;
         this.actionName = name; this.actionText = text; this.actionPending = true;
         this.poke();
         this._actionTimer = setTimeout(() => {
-          this.actionText = 'Still preparing the video…';
+          this.finishAction('This is taking too long. Try again.');
         }, 60000);
       },
       finishAction(text = '') {
         this._actionSerial = (this._actionSerial || 0) + 1;
         clearTimeout(this._actionTimer);
+        if (this.actionName === 'skip') this.clearSkip();
         this.actionPending = false; this.actionText = text;
         this._actionTimer = setTimeout(() => { this.actionName = ''; this.actionText = ''; }, 1200);
+        if (text && this.open) this.poke();
       },
       controlBusy(name) { return this.actionPending && this.actionName === name; },
       playbackPaused() {
@@ -989,15 +999,19 @@
         if (!this.actionPending) return;
         if (this.actionName !== 'next' && this.item?.id !== this._actionOrigin) { this.finishAction('Video changed'); return; }
         const w = Alpine.store('watchTogether'), v = this.video();
-        if (!v || v.seeking || this.loading || this.error || w?._sending || w?._pending) return;
+        if (!v || v.seeking || this.loading || this.error || w?._sending || w?._pending || w?._selecting) return;
         const held = w?.session && (w.session.phase === 'buffering' || w.session.playing && w.serverNow() < w.session.clockAt);
         if (this.actionName === 'playback') {
           if (!this._actionPlaying && (w?.session ? !w.session.intentPlaying : v.paused)) this.finishAction('Paused');
           else if (this._actionPlaying && !held && !v.paused && v.playbackRate > 0 && v.readyState >= 3) this.finishAction('Playing');
-        } else if (this.actionName === 'skip' && !held && Math.abs(v.currentTime - this._actionTarget) < 1) {
-          this.clearSkip(); this.finishAction('Skipped');
-        } else if (this.actionName === 'next' && !held && this.item?.id === this._actionMedia && v.readyState >= 3) {
-          this.finishAction('Next video ready');
+        } else if (!held && (v.ended || v.readyState >= 3 && (!this.waiting || v.paused))) {
+          if ((this.actionName === 'skip' || this.actionName === 'seek') && Math.abs(v.currentTime - this._actionTarget) < 1) {
+            this.finishAction(this.actionName === 'skip' ? 'Skipped' : `Jumped to ${fmt(this._actionTarget)}`);
+          } else if (this.actionName === 'next' && this.item?.id === this._actionMedia) {
+            this.finishAction(this.external ? 'Video ready' : 'Episode ready');
+          } else if (this._attachSerial !== this._actionAttachment && (this.actionName === 'audio' || this.actionName === 'quality')) {
+            this.finishAction(this.actionName === 'audio' ? 'Audio track ready' : 'Video quality changed');
+          }
         }
       },
       toggle() {
@@ -1019,9 +1033,7 @@
         const room = Alpine.store('watchTogether');
         const position = room?.session ? room.controlPosition() : v.currentTime;
         const target = Math.max(0, Math.min((this.duration || v.duration || 0) - 1, position + d));
-        if (room?.session) this.seekTo(target);
-        else v.currentTime = target;
-        this.poke();
+        this.requestSeek(target, d);
         // Skipping with buttons or keys shows where it landed on the timeline.
         this.showSkip(target);
       },
@@ -1036,9 +1048,23 @@
         if (Alpine.store('watchTogether')?.session) { Alpine.store('watchTogether').command({position:Math.max(0,sec)}); return; }
         const v = this.video(); if (v) { v.currentTime = Math.max(0, sec); this.ended = false; }
       },
+      requestSeek(target, direction = 0, segment = null) {
+        if (this.controlBusy('next')) return;
+        this._actionTarget = target;
+        this.seekDirection = Math.sign(direction);
+        const label = SEGMENT_LABELS[segment?.type] || 'Skip';
+        this.beginAction(segment ? 'skip' : 'seek', segment ? label.replace(/^Skip/, 'Skipping') + '…' : 'Seeking…');
+        this.skipPending = !!segment;
+        try {
+          this.seekTo(target);
+          this.settleAction();
+        } catch {
+          this.finishAction(segment ? 'Could not skip' : 'Could not seek');
+        }
+      },
       seekFromEvent(e) {
         const r = e.currentTarget.getBoundingClientRect();
-        this.seekTo((Math.min(Math.max(e.clientX - r.left, 0), r.width) / r.width) * this.duration);
+        this.requestSeek((Math.min(Math.max(e.clientX - r.left, 0), r.width) / r.width) * this.duration);
       },
       hoverFromEvent(e) {
         const r = e.currentTarget.getBoundingClientRect();
@@ -1073,7 +1099,7 @@
         this.hoverFromEvent(e);
         const preview = this.hover;
         this.clearScrub();
-        if (preview) this.seekTo(preview.sec);
+        if (preview) this.requestSeek(preview.sec);
         if (e.pointerType === 'mouse' && !preview?.thumb?.frame) this.hover = preview;
         this.poke();
       },
@@ -1154,23 +1180,17 @@
       skipSegment() {
         const video = this.video();
         if (!video || this.skipPending) return;
-        const segment = this.activeSegment(video.currentTime);
+        const segment = this.activeSegment(video.currentTime) || this.activeSegment();
         if (!segment) return;
-        this._actionTarget = segment.end;
-        this.beginAction('skip', this.skipLabel().replace(/^Skip/, 'Skipping') + '…');
-        this.skipPending = true;
-        this._skipTimer = setTimeout(() => this.clearSkip(), 60000);
-        try { this.seekTo(segment.end); }
-        catch { this.clearSkip(); this.finishAction('Could not skip'); }
+        if (video.currentTime >= segment.end) { this.finishAction('Already past this section'); return; }
+        this.requestSeek(segment.end, 0, segment);
       },
       clearSkip() {
-        clearTimeout(this._skipTimer);
         this.skipPending = false;
       },
       onSeeked() {
         this.resetPlaybackClock();
         this.onTime();
-        if (!Alpine.store('watchTogether')?.session) this.clearSkip();
         this.settleAction();
       },
       setVolume(v) {
@@ -1315,20 +1335,28 @@
       },
       canPip() { return !!document.pictureInPictureEnabled; },
 
-      async playNext() {
-        if (!this.next || this.advancing || this.controlBusy('next') || this.closing) return;
-        const next = this.next;
+      playNext() { return this.openNextVideo(this.next); },
+      async openNextVideo(next, fromList = false) {
+        if (!next?.id || this.advancing || this.controlBusy('next') || this.closing) return;
+        this.menu = '';
+        if (next.id === this.item?.id) return;
         this._actionMedia = next.id;
-        this.beginAction('next', this.external ? 'Loading next video…' : 'Loading next episode…');
+        const label = this.external ? 'Loading next video…' : fromList ? 'Loading episode…' : 'Loading next episode…';
+        this.beginAction('next', label);
+        const action = this._actionSerial;
         this.advancing = true;
         this.cancelUpNext();
         try {
-          if (this.external?.playNext) await this.external.playNext();
-          else await this.play(next.id, { item: next, start: 0, keepMini: this.minimized });
+          if (this.external?.playNext) await this.external.playNext(next.id);
+          else await this.play(next.id, { item: next, start: fromList ? undefined : 0, keepMini: this.minimized });
+        } catch {
+          if (this._actionSerial === action) this.finishAction('Could not open the next video');
         } finally {
           this.advancing = false;
-          if (this.error) this.finishAction('Could not load the next video');
-          else this.settleAction();
+          if (this._actionSerial === action) {
+            if (this.error) this.finishAction('Could not load the next video');
+            else this.settleAction();
+          }
         }
       },
       cancelUpNext() { this.upNextDismissed = true; this.upNext = 0; clearInterval(this._upNextTimer); this._upNextTimer = null; },
@@ -1355,12 +1383,12 @@
         this.controls = true;
         clearTimeout(this._hideTimer);
         this._hideTimer = setTimeout(() => {
-          if (!this.paused && !this.menu && !this.loading && !this.scrubbing) this.controls = false;
+          if (!this.paused && !this.menu && !this.loading && !this.scrubbing && !this.actionPending) this.controls = false;
         }, 3200);
       },
 
       leavePlayer(event) {
-        if (event.pointerType !== 'mouse' || this.paused || this.menu || this.loading || this.scrubbing ||
+        if (event.pointerType !== 'mouse' || this.paused || this.menu || this.loading || this.scrubbing || this.actionPending ||
             event.currentTarget.querySelector(':focus-visible')) return;
         clearTimeout(this._hideTimer);
         this.controls = false;
@@ -1595,16 +1623,25 @@
         }).catch(() => {});
       },
 
-      async _stop(event, keepInline = false) {
+      async _stop(event, keepInline = false, changingVideo = false) {
         this._keyboardSeek = null;
         this.clearScrub();
         clearInterval(this._progressTimer);
         clearInterval(this._upNextTimer); this._upNextTimer = null;
         this._loadSerial++;
         const token = this.token;
-        if ((token || this.external) && !this.ended) await this._report(event || 'stop');
+        if ((token || this.external) && !this.ended) {
+          const reported = this._report(event || 'stop');
+          // The new episode can open while the previous position is saved.
+          // A close still waits for the report before leaving the player.
+          if (!changingVideo) await reported;
+        }
         this._saveLocalPosition();
-        if (!keepInline && this.fullscreen) {
+        const v = this.video();
+        if (changingVideo && v?.webkitDisplayingFullscreen && v.webkitExitFullscreen) {
+          this.appFullscreen = true;
+          try { v.webkitExitFullscreen(); } catch {}
+        } else if (!keepInline && !changingVideo && this.fullscreen) {
           try { await this.exitFullscreen(); } catch {}
           this.fullscreen = false;
         }
@@ -1613,7 +1650,7 @@
         this.external = null;
         this._externalRelease = null;
         this._detach();
-        if (this.inline && !keepInline) this.presentExternal(null);
+        if (this.inline && !keepInline && !this.fullscreen) this.presentExternal(null);
         release?.();
       },
 
@@ -1657,7 +1694,7 @@
         const target = this._keyboardSeek;
         this._keyboardSeek = null;
         if (target == null || !this.open || this.closing) return;
-        this.seekTo(target);
+        this.requestSeek(target);
         this.showSkip(target);
       },
       _bindKeys() {

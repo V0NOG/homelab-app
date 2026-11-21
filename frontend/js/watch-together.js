@@ -466,7 +466,10 @@ document.addEventListener('alpine:init', () => {
       }
     },
     async select(media, options = null) {
-      if (!this.session || this.busy) return;
+      if (!this.session || this.busy) {
+        if (player()?.controlBusy?.('next')) player().finishAction('Another room change is in progress. Try again.');
+        return;
+      }
       const epoch = this._epoch;
       this.busy = true; this.error = ''; this._selecting = true;
       this._playOptions = options ? { key: key(media), options } : null;
