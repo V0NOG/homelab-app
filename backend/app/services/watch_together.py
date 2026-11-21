@@ -83,6 +83,13 @@ def _room(sid: str, claims: dict, *, member: bool = True) -> Room:
     return room
 
 
+def shares_library_title(sid: str, claims: dict, item_id: str) -> bool:
+    _prune()
+    room = _rooms.get(sid)
+    return bool(room and identity(claims) in room.members
+                and room.media["kind"] == "library" and room.media["id"] == item_id)
+
+
 def _changed(room: Room) -> None:
     room.revision += 1
     room.touched = time.monotonic()

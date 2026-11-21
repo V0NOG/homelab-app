@@ -275,7 +275,8 @@ document.addEventListener('alpine:init', () => {
       this.busy = true; this.error = '';
       try {
         const state = { position: player().video()?.currentTime || 0, playing: !player().paused, rate: player().speed || 1 };
-        const { session } = await API.watchTogetherCreate(media);
+        const streamToken = media.kind === 'library' ? player().token : '';
+        const { session } = await API.watchTogetherCreate(streamToken ? { ...media, stream_token: streamToken } : media);
         if (token !== account()) return;
         this.begin(session);
         this._pending = state;

@@ -22,8 +22,14 @@ and choose Rejoin after refreshing the app.
 - Room browsing, joining and controls require an Atrium sign-in. Playback and
   room state require membership; there is no anonymous playback or URL proxy.
 - A library title is checked against the joining viewer's Jellyfin library.
-  Each device requests its own playback session through the existing routes.
-  A session never grants access to the host's credentials or private streams.
+  Each device gets its own Atrium playback token, resume position and subtitles.
+  The backend shares a Jellyfin HLS encode within the room when viewers open the
+  same media source and Jellyfin selects the same audio and video settings.
+  Starting a room can reuse the host's already-playing stream. A shared encode
+  stays available until its last viewer closes or switches streams.
+- Direct playback still uses the original file. An audio change that requires
+  a different HLS rendition uses Jellyfin's normal track selection. Text
+  subtitles remain separate WebVTT tracks and never require another video encode.
 - Rooms live in the application process, like existing video stream sessions.
   An Atrium restart ends them. Idle rooms expire after 30 minutes with no member
   requests; limits are 64 rooms, one hosted room per account and 32 accounts per

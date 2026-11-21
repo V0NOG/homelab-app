@@ -534,8 +534,10 @@ test('audio and captions stay local while pause, resume and short skips are shar
       await page.evaluate(alternateHls => {
         const original = API.watchPlay;
         window.audioRequests = [];
+        window.streamRoomIds = [];
         API.watchPlay = async (id, options) => {
           audioRequests.push(options.audio_index ?? 0);
+          streamRoomIds.push(options.room_id ?? null);
           const data = await original(id, options);
           const selected = options.audio_index === 1;
           const source = selected && alternateHls ? {url:'/hls/host/index.m3u8', kind:'hls'} :
@@ -553,6 +555,8 @@ test('audio and captions stay local while pause, resume and short skips are shar
     }, movie);
     await guest.locator('#browse').click();
     await guest.getByRole('button',{name:/Host’s session/}).click();
+    const roomId = await host.evaluate(() => Alpine.store('watchTogether').session.id);
+    await expect.poll(() => guest.evaluate(() => streamRoomIds)).toEqual([roomId]);
     const playing = page => page.evaluate(() => {
       const v = document.querySelector('video');
       const w = Alpine.store('watchTogether');
@@ -567,6 +571,7 @@ test('audio and captions stay local while pause, resume and short skips are shar
     const beforeReload = backend.commands.length;
     await host.getByRole('button',{name:'Alternate audio'}).click();
     await expect.poll(() => host.evaluate(() => Alpine.store('player').selectedAudio()?.index)).toBe(1);
+    expect(await host.evaluate(() => streamRoomIds)).toEqual([null, roomId]);
     await expect(caption).toHaveText('Fixture caption');
     if (alternateHls) {
       await expect.poll(() => host.evaluate(() => document.querySelector('video').videoHeight), {timeout:15000}).toBe(1080);

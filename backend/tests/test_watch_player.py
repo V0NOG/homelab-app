@@ -1,17 +1,20 @@
 import asyncio
+from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 from types import SimpleNamespace
+from urllib.parse import urlencode
 
 import httpx
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.testclient import TestClient
 from starlette.requests import ClientDisconnect
 
 from app.auth import jwt
-from app.routers import watch
+from app.routers import watch, watch_together
+from app.services import watch_together as rooms
 from app.services.media import jellyfin as jf
 
 T = 10_000_000
@@ -24,7 +27,7 @@ STREAMS = [
 ]
 
 
-def _client(monkeypatch, *, direct: bool):
+def _client(monkeypatch, *, direct: bool, item_id="item0001", library_viewers=("viewer-1",)):
     settings = SimpleNamespace(jwt_secret="watch-test-secret", jwt_expire_minutes=60,
                                jellyfin_url="http://jf.local:8096", jellyfin_api_key="KEY")
     monkeypatch.setattr(jwt, "get_settings", lambda: settings)
@@ -34,35 +37,40 @@ def _client(monkeypatch, *, direct: bool):
 
     async def fake_get(path, **params):
         calls.append(("GET", path, params))
-        if path.startswith("/Users/viewer-1/Items/"):
-            return {"Id": "item0001", "Type": "Episode", "Name": "Pilot", "SeriesId": "series01", "SeriesName": "Show",
+        if path in {f"/Users/{uid}/Items/{item_id}" for uid in library_viewers}:
+            return {"Id": item_id, "Type": "Episode", "Name": "Pilot", "SeriesId": "series01", "SeriesName": "Show",
                     "RunTimeTicks": 3600 * T, "UserData": {"PlaybackPositionTicks": 600 * T},
                     "MediaSources": [{"Id": "source01"}]}
-        if path == "/MediaSegments/item0001":
+        if path == f"/MediaSegments/{item_id}":
             return {"Items": [{"Type": "Intro", "StartTicks": 30 * T, "EndTicks": 90 * T}, {"Type": "Unknown", "StartTicks": 0, "EndTicks": 9 * T}]}
         return {"Items": []}
 
     async def fake_post(path, body=None, **params):
         calls.append(("POST", path, body))
         if path.endswith("/PlaybackInfo"):
+            play_id = f"session-{len(calls)}"
             source = {"Id": "source01", "MediaStreams": STREAMS, "DefaultAudioStreamIndex": 1}
             if direct and body.get("EnableDirectPlay"):
                 source["SupportsDirectPlay"] = True
             else:
-                source["TranscodingUrl"] = f"/videos/item0001/master.m3u8?AudioStreamIndex={body.get('AudioStreamIndex', 1)}&api_key=KEY&PlaySessionId=abc"
-            return 200, {"MediaSources": [source], "PlaySessionId": "abc"}
+                query = urlencode({"AudioStreamIndex": body.get("AudioStreamIndex", 1), "api_key": "KEY",
+                                   "PlaySessionId": play_id, "DeviceId": "homelab-local", "MaxHeight": 1080,
+                                   "VideoBitrate": body["MaxStreamingBitrate"]})
+                source["TranscodingUrl"] = f"/videos/{item_id}/master.m3u8?{query}"
+            return 200, {"MediaSources": [source], "PlaySessionId": play_id}
         return 204, None
 
     monkeypatch.setattr(jf, "_get", fake_get)
     monkeypatch.setattr(watch, "_post", fake_post)
 
     async def fake_send(method, path, params, body=None):
-        calls.append((method, path, body))
+        calls.append((method, path, body if body is not None else params))
         return 204
 
     monkeypatch.setattr(watch, "_send", fake_send)
     app = FastAPI()
     app.include_router(watch.router, prefix="/api/v1/watch")
+    app.include_router(watch_together.router, prefix="/api/v1/watch-together")
     token = jwt.create_token({"sub": "viewer", "jellyfin_id": "viewer-1", "role": "user"})
     return TestClient(app), {"Authorization": f"Bearer {token}"}, calls
 
@@ -206,6 +214,87 @@ def test_other_audio_track_is_an_hls_stream_without_secrets(monkeypatch):
     assert [a["index"] for a in data["audio"] if a["selected"]] == [2]
     session = watch._SESSIONS[data["token"]]
     assert "api_key" not in session.locator and "AudioStreamIndex=2" in session.locator
+
+
+def test_watch_together_shares_a_matching_encode_until_its_last_viewer_stops(monkeypatch):
+    monkeypatch.setattr(watch, "_SESSIONS", OrderedDict())
+    monkeypatch.setattr(rooms, "_rooms", {})
+    item = "a" * 32
+    client, host, calls = _client(monkeypatch, direct=False, item_id=item,
+                                  library_viewers=("viewer-1", "guest", "outsider"))
+
+    def headers(uid):
+        return {"Authorization": "Bearer " + jwt.create_token({"sub": uid, "jellyfin_id": uid, "role": "user"})}
+
+    def play(who, **options):
+        response = client.post(f"/api/v1/watch/items/{item}/play", json=options, headers=who)
+        assert response.status_code == 200
+        data = response.json()
+        return data, watch._SESSIONS[data["token"]]
+
+    def progress(who, data, event, **options):
+        return client.post("/api/v1/watch/progress", headers=who,
+                           json={"token": data["token"], "event": event, "position": 55, **options})
+
+    guest = headers("guest")
+    original, host_stream = play(host, quality="1080p")
+    response = client.post("/api/v1/watch-together", headers=host,
+                           json={"kind": "library", "id": item, "stream_token": original["token"]})
+    assert response.status_code == 200
+    room_id = response.json()["session"]["id"]
+    join_url = f"/api/v1/watch-together/{room_id}/join"
+    assert client.post(join_url, headers=headers("forbidden")).status_code == 403
+    assert client.post(join_url, headers=guest).status_code == 200
+    _, outsider = play(headers("outsider"), room_id=room_id, quality="1080p")
+    joined, guest_stream = play(guest, room_id=room_id, quality="1080p")
+
+    assert guest_stream.token != host_stream.token
+    assert guest_stream.play_session_id != host_stream.play_session_id
+    assert guest_stream.locator == host_stream.locator and "MaxHeight=1080" in guest_stream.locator
+    assert guest_stream.encoding is host_stream.encoding
+    assert outsider.encoding is not host_stream.encoding and outsider.locator != host_stream.locator
+    assert progress(host, joined, "stop").status_code == 403
+
+    async def fetch(_request, url, what, timeout=None):
+        body = "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nTest caption\n"
+        if what == "playlist":
+            body = f"#EXTM3U\n#EXTINF:6,\nclip.ts?PlaySessionId={host_stream.encoding.play_session_id}\n"
+        return httpx.Response(200, text=body, request=httpx.Request("GET", url))
+
+    segment_urls = []
+
+    async def stream(_request, url, _headers, _content_type):
+        segment_urls.append(url)
+        return Response(b"1080p segment", media_type="video/mp2t")
+
+    monkeypatch.setattr(watch, "_fetch_text", fetch)
+    monkeypatch.setattr(watch, "_proxy_stream", stream)
+    for data in (original, joined):
+        assert client.get(data["subtitles"][0]["url"]).text.endswith("Test caption\n")
+        segment_url = data["url"].replace("master.m3u8", "seg/0.ts")
+        assert client.get(segment_url).content == b"1080p segment"
+    assert segment_urls[0] == segment_urls[1]
+    assert progress(guest, joined, "pause", subtitle_index=3).status_code == 200
+    caption_report = next(payload for _, path, payload in calls if path == "/Sessions/Playing/Progress")
+    assert caption_report["SubtitleStreamIndex"] == 3
+    assert caption_report["PlaySessionId"] == host_stream.encoding.play_session_id
+
+    changed, alternate = play(host, room_id=room_id, quality="1080p", audio_index=2, replace_token=original["token"])
+    assert [a["index"] for a in changed["audio"] if a["selected"]] == [2]
+    assert alternate.encoding is not host_stream.encoding and "AudioStreamIndex=2" in alternate.locator
+    assert not [call for call in calls if call[0] == "DELETE"]
+    assert client.get(joined["url"].replace("master.m3u8", "seg/0.ts")).status_code == 200
+    assert client.get(changed["subtitles"][0]["url"]).text.startswith("WEBVTT")
+    _, other_quality = play(guest, room_id=room_id, quality="auto")
+    assert other_quality.encoding is not host_stream.encoding
+
+    assert progress(guest, joined, "stop").status_code == 200
+    deletes = [payload for method, path, payload in calls if method == "DELETE" and path == "/Videos/ActiveEncodings"]
+    assert deletes == [{"DeviceId": "homelab-local", "PlaySessionId": host_stream.encoding.play_session_id}]
+    stopped = [payload for _, path, payload in calls if path == "/Sessions/Playing/Stopped"]
+    assert len(stopped) == 2 and all("PlaySessionId" not in payload for payload in stopped)
+    assert {(payload["UserId"], payload["SubtitleStreamIndex"]) for _, path, payload in calls
+            if path.endswith("/PlaybackInfo")} == {("viewer-1", -1), ("guest", -1), ("outsider", -1)}
 
 
 def test_stream_routes_need_a_live_token_and_progress_is_owner_only(monkeypatch):

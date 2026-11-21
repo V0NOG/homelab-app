@@ -4,6 +4,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from app.auth.deps import require_auth
+from app.routers.watch import adopt_room_stream
 from app.services import watch_together as rooms
 
 router = APIRouter()
@@ -14,6 +15,10 @@ class Media(BaseModel):
     kind: str = Field(max_length=16)
     id: str = Field(max_length=64)
     title: str = Field(default="", max_length=200)
+
+
+class RoomCreate(Media):
+    stream_token: str | None = Field(default=None, max_length=64)
 
 
 class Selection(BaseModel):
@@ -64,8 +69,12 @@ async def discover(req: Request):
 
 
 @router.post("")
-async def create(req: Request, media: Media):
-    return {"session": await rooms.create(require_auth(req), media.model_dump())}
+async def create(req: Request, body: RoomCreate):
+    claims = require_auth(req)
+    session = await rooms.create(claims, body.model_dump(exclude={"stream_token"}))
+    if body.stream_token and body.kind == "library":
+        adopt_room_stream(body.stream_token, claims, session["id"], body.id)
+    return {"session": session}
 
 
 @router.post("/{sid}/join")

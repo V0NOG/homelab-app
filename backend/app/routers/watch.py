@@ -38,7 +38,7 @@ from app.auth import user_preferences
 from app.auth.deps import require_auth
 from app.auth.jwt import verify_token
 from app.config import get_settings
-from app.services import events
+from app.services import events, watch_together
 from app.services.media import jellyfin as jf
 from app.services.media import tmdb
 
@@ -650,6 +650,14 @@ async def watch_image(item_id: str, kind: str, req: Request, w: int = 0):
 # ── playback ──────────────────────────────────────────────────────────────────
 
 @dataclass
+class HlsEncoding:
+    play_session_id: str
+    device_id: str
+    signature: str
+    room_id: str = ""
+
+
+@dataclass
 class StreamSession:
     token: str
     user: str
@@ -667,6 +675,7 @@ class StreamSession:
     caption_text: dict[int, str] = field(default_factory=dict)
     last_position: float = 0.0
     trickplay_width: Optional[int] = None
+    encoding: Optional[HlsEncoding] = None
 
 
 _SESSIONS: "OrderedDict[str, StreamSession]" = OrderedDict()
@@ -694,6 +703,47 @@ def _without_secrets(url: str) -> str:
     query = urlencode([(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
                        if k.casefold() not in {"api_key", "apikey", "token", "access_token"}])
     return urlunsplit((parts.scheme, parts.netloc, parts.path, query, parts.fragment))
+
+
+def _shareable_encoding(session: StreamSession, source: dict) -> Optional[HlsEncoding]:
+    if session.kind != "hls" or not session.runtime_seconds or session.audio_index is None or source.get("LiveStreamId"):
+        return None
+    parts = urlsplit(session.locator)
+    query = [(key.casefold(), value) for key, value in parse_qsl(parts.query, keep_blank_values=True)]
+    options = dict(query)
+    upstream_id = options.get("playsessionid")
+    if (not upstream_id or len(options) != len(query) or "params" in options
+            or options.get("livestreamid") or options.get("subtitlestreamindex", "-1") != "-1"):
+        return None
+    # Keep every negotiated output parameter, including bitrate and audio, in
+    # the signature. Only the identifier of the individual Jellyfin job varies.
+    rendition = sorted((key, value) for key, value in query if key != "playsessionid")
+    signature = parts._replace(query=urlencode(rendition)).geturl()
+    return HlsEncoding(upstream_id, options.get("deviceid") or "homelab-local", signature)
+
+
+def adopt_room_stream(token: str, claims: dict, room_id: str, item_id: str) -> None:
+    session = _SESSIONS.get(token)
+    if (session and session.user == claims.get("jellyfin_id") and session.item_id == item_id
+            and time.monotonic() - session.touched <= SESSION_IDLE_SECONDS
+            and session.encoding and not session.encoding.room_id):
+        session.encoding.room_id = room_id
+
+
+def _use_room_encoding(session: StreamSession, room_id: str) -> None:
+    encoding = session.encoding
+    if encoding is None:
+        return
+    now = time.monotonic()
+    for other in reversed(_SESSIONS.values()):
+        current = other.encoding
+        if (current and current.room_id == room_id and current.signature == encoding.signature
+                and other.item_id == session.item_id and other.media_source_id == session.media_source_id
+                and other.audio_index == session.audio_index and now - other.touched <= SESSION_IDLE_SECONDS):
+            session.encoding = current
+            session.locator = other.locator
+            return
+    encoding.room_id = room_id
 
 
 def _audio_streams(source: dict) -> list[dict]:
@@ -829,7 +879,13 @@ async def watch_play(item_id: str, req: Request):
     body = await _json_body(req)
     audio = body.get("audio_index")
     audio = int(audio) if isinstance(audio, (int, str)) and str(audio).lstrip("-").isdigit() else None
-    bitrate = QUALITY_BITRATES.get(str(body.get("quality") or "auto"))
+    quality = str(body.get("quality") or "auto")
+    room_id = body.get("room_id")
+    if not isinstance(room_id, str) or not watch_together.shares_library_title(room_id, claims, item_id):
+        room_id = ""
+    if room_id and quality in {"480p", "720p"}:
+        quality = "auto"
+    bitrate = QUALITY_BITRATES.get(quality)
     previous = body.get("replace_token")
     if isinstance(previous, str) and previous in _SESSIONS and _SESSIONS[previous].user == uid:
         await _stop_session(_SESSIONS.pop(previous))
@@ -881,6 +937,11 @@ async def watch_play(item_id: str, req: Request):
     )
     trickplay = _trickplay(row, session.media_source_id) or _trickplay(row, media_source_id)
     session.trickplay_width = trickplay["width"] if trickplay else None
+    session.encoding = _shareable_encoding(session, source)
+    # PlaybackInfo and the library access check both ran with this viewer's ID.
+    # Recheck membership after those calls; the room may have changed meanwhile.
+    if room_id and watch_together.shares_library_title(room_id, claims, item_id):
+        _use_room_encoding(session, room_id)
     _store(session)
     base = f"/api/v1/watch/stream/{session.token}"
     if trickplay:
@@ -907,15 +968,17 @@ async def watch_play(item_id: str, req: Request):
         "trickplay": trickplay,
         "can_fetch_subtitles": not subs,
         "next": await _next_episode(uid, row),
-        "quality": str(body.get("quality") or "auto"),
+        "quality": quality,
     })
 
 
 async def _report(session: StreamSession, path: str, position: float, *, paused: bool,
-                  subtitle: Optional[int] = None) -> None:
+                  subtitle: Optional[int] = None, omit_play_session_id: bool = False) -> None:
+    encoding = session.encoding
+    play_id = encoding.play_session_id if encoding and encoding.room_id else session.play_session_id
     await _post(path, {
         "ItemId": session.item_id, "MediaSourceId": session.media_source_id,
-        "PlaySessionId": session.play_session_id, "PositionTicks": int(max(0, position) * TICKS),
+        **({} if omit_play_session_id else {"PlaySessionId": play_id}), "PositionTicks": int(max(0, position) * TICKS),
         "IsPaused": paused, "AudioStreamIndex": session.audio_index,
         "SubtitleStreamIndex": subtitle if subtitle is not None else -1,
         "PlayMethod": "DirectPlay" if session.kind == "file" else "Transcode",
@@ -923,9 +986,19 @@ async def _report(session: StreamSession, path: str, position: float, *, paused:
 
 
 async def _stop_session(session: StreamSession) -> None:
-    await _report(session, "/Sessions/Playing/Stopped", session.last_position, paused=True)
-    if session.kind == "hls":
-        await _send("DELETE", "/Videos/ActiveEncodings", {"DeviceId": "homelab-local", "PlaySessionId": session.play_session_id})
+    encoding = session.encoding
+    shared = bool(encoding and encoding.room_id)
+    now = time.monotonic()
+    has_viewers = shared and any(s.encoding is encoding and now - s.touched <= SESSION_IDLE_SECONDS
+                                 for s in _SESSIONS.values())
+    # Jellyfin stops the job identified by a Stopped event. For a room, release
+    # the encoder explicitly once the last stream token has been removed.
+    await _report(session, "/Sessions/Playing/Stopped", session.last_position, paused=True, omit_play_session_id=shared)
+    if session.kind == "hls" and not has_viewers:
+        await _send("DELETE", "/Videos/ActiveEncodings", {
+            "DeviceId": encoding.device_id if encoding else "homelab-local",
+            "PlaySessionId": encoding.play_session_id if encoding else session.play_session_id,
+        })
 
 
 @router.post("/progress")

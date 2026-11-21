@@ -480,6 +480,8 @@
         try {
           if (together?.session && ['480p','720p'].includes(this.quality)) this.quality = 'auto';
           const body = { quality: this.quality };
+          const room = together?.session;
+          if (!opts.external && room?.media.kind === 'library' && room.media.id === itemId) body.room_id = room.id;
           if (opts.audio_index != null) body.audio_index = opts.audio_index;
           if (opts.start != null) body.start_seconds = opts.start;
           if (opts.replace_token) body.replace_token = opts.replace_token;
