@@ -91,12 +91,13 @@ data.
 
 ## Updates
 
-Dad's VM tracks the separate `dad-stable` branch rather than deploying an
-untested commit directly. Every push to `main` starts the **Promote Dad
-deployment** workflow automatically. The workflow runs the backend tests,
-verifies the PiMedia and OctaRep Docker images, and advances `dad-stable` only
-when every check succeeds. It can also be started manually from GitHub Actions
-if a rerun is needed.
+Dad's VM tracks the separate `dad-stable` branch. Ordinary pushes to `main`
+run **Atrium checks**. To roll out a release, wait for those checks to pass
+on `main`, then push a `v*` version tag on that commit or run **Publish PiMedia
+image** on `main` from GitHub Actions. The release checks the exact commit's
+result, validates both OctaRep images, and publishes PiMedia before moving
+`dad-stable` forward. Tags on historical commits publish versioned images
+without changing `latest` or `dad-stable`.
 
 The VM checks that branch every 15 minutes. `update-pimedia.sh` builds and
 deploys PiMedia and OctaRep, checks both APIs and the Workout web proxy, and

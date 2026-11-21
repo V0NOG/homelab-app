@@ -86,11 +86,14 @@ your secrets, your service choices and any lines you added to
 
 ## Publishing (maintainers)
 
-`.github/workflows/publish-image.yml` builds `ghcr.io/v0nog/pimedia` for
-amd64 and arm64 on every push to `main` and on `v*` tags. Tags are `latest`,
-the version and the commit. The package must be set to **Public** once, under
-GitHub → Packages → pimedia → Package settings, before people outside the
-repository can pull it.
+Pushes to `main` run **Atrium checks** once. When checks pass, publish a release
+by pushing a `v*` version tag on that commit, or manually run **Publish PiMedia
+image** on `main` from GitHub Actions. The release verifies the checks for its
+exact commit, then builds the Homeport APK and `ghcr.io/v0nog/pimedia` for amd64
+and arm64. The image gets a commit tag and version tags when applicable. A
+release of the current `main` also updates `latest` and `dad-stable`. Keep the
+package **Public** in GitHub → Packages → pimedia → Package settings so people
+outside the repository can pull it.
 
 ## Ports
 

@@ -43,12 +43,12 @@ backend/app/main.py (FastAPI factory, lifespan starts pollers and workers)
   8096/4533/13378. Don't stop either set. Media lives in `~/HomeLabData`, old library in
   `~/octo-test`. Secrets are in `ops/mac/.env` (gitignored, names in `ops/mac/env.example`).
 - **Published image:** `ghcr.io/v0nog/pimedia` (amd64+arm64, public), built by
-  `.github/workflows/publish-image.yml` on main. It also builds the signed Homeport APK and
-  serves it at `/downloads/homeport.apk`.
+  `.github/workflows/publish-image.yml` for deliberate releases. It reuses passing checks for
+  the exact commit, builds the signed Homeport APK, and serves it at `/downloads/homeport.apk`.
 - **Self-host installer:** `ops/install/` (one command, then a first-run wizard using an
   8-char setup code from `docker logs pimedia`, valid 24h).
 - Older targets: Raspberry Pi `pimedia.local` (`ops/pimedia/`, see `CLAUDE.md`) and Dad's
-  server (`ops/dad/`, `promote-dad.yml`).
+  server (`ops/dad/`, promoted by `publish-image.yml` on a current-main release).
 
 ## Deploying a change (important)
 Merging a PR does **not** redeploy anything. On the Mac:

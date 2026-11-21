@@ -7,34 +7,71 @@ name: Publish PiMedia image
 # offers the APK at /downloads/homeport.apk.
 on:
   push:
-    branches:
-      - main
-    tags:
-      - 'v*'
-  # Pull requests only check that the APK builds; nothing is published.
-  pull_request:
-    paths:
-      - 'mobile/**'
-      - '.github/workflows/publish-image.yml'
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
   contents: read
-  packages: write
 
+# Serialize publication of the moving :latest tag and dad-stable branch.
 concurrency:
-  group: publish-image-${{ github.ref }}
-  cancel-in-progress: true
+  group: atrium-release
+  cancel-in-progress: false
 
 env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/pimedia
 
 jobs:
-  android:
+  package:
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    outputs:
+      current-main: ${{ steps.verify.outputs.current-main }}
     steps:
-      - name: Check out
+      - name: Check out release commit
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Require passing checks on the release commit
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/main|refs/tags/v*) ;;
+            *) echo 'Release main or a v* tag.' >&2; exit 1 ;;
+          esac
+          commit=$(git rev-parse HEAD)
+          main=$(git rev-parse origin/main)
+          if ! git merge-base --is-ancestor "$commit" "$main"; then
+            echo 'Release commit must be in main.' >&2
+            exit 1
+          fi
+          checks=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f head_sha="$commit" -f branch=main -f status=success \
+            --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")] | length')
+          if [ "$checks" -eq 0 ]; then
+            echo 'Run Atrium checks on this exact main commit before releasing.' >&2
+            exit 1
+          fi
+          if [ "$commit" = "$main" ]; then
+            echo 'current-main=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'current-main=false' >> "$GITHUB_OUTPUT"
+          fi
+
+      # These images are built on Dad's server from the released source. Keep
+      # release validation here without rebuilding Atrium a second time.
+      - name: Validate Workout images for promotion
+        if: steps.verify.outputs.current-main == 'true'
+        run: |
+          docker build --file ops/workout/Dockerfile.api --tag workout-api-promotion-check ops/workout
+          docker build --file ops/workout/Dockerfile.web --tag workout-web-promotion-check ops/workout
 
       - name: Set up Node
         uses: actions/setup-node@v5
@@ -86,70 +123,39 @@ jobs:
           path: dist/homeport.apk
           retention-days: 30
 
-      # Build on the same runner so release delivery does not depend on Actions
-      # artifact storage or an upload/download round trip.
-      - if: github.event_name != 'pull_request'
-        name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: |
-            backend/requirements.txt
-            backend/requirements-dev.txt
-
-      - if: github.event_name != 'pull_request'
-        name: Install audio test tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg
-
-      - if: github.event_name != 'pull_request'
-        name: Run backend tests
-        run: |
-          python -m pip install -r backend/requirements-dev.txt
-          cd backend && python -m pytest tests
-
-      - if: github.event_name != 'pull_request'
-        name: Run frontend unit tests
-        run: node --test tests/*.test.cjs
-
-      - if: github.event_name != 'pull_request'
-        name: Put the APK where PiMedia serves it
+      # Keep the APK on this runner through image assembly so artifact quota
+      # cannot block delivery.
+      - name: Put the APK where PiMedia serves it
         run: |
           mkdir -p frontend/downloads
           cp dist/homeport.apk frontend/downloads/homeport.apk
 
-      - if: github.event_name != 'pull_request'
-        name: Set up QEMU
+      - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
 
-      - if: github.event_name != 'pull_request'
-        name: Set up Docker Buildx
+      - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - if: github.event_name != 'pull_request'
-        name: Log in to GitHub Container Registry
+      - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - if: github.event_name != 'pull_request'
-        name: Image tags
+      - name: Image tags
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE }}
+          flavor: latest=false
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=latest,enable=${{ steps.verify.outputs.current-main }}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=sha,format=short
 
-      - if: github.event_name != 'pull_request'
-        name: Build and push
+      - name: Build and push
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -160,3 +166,16 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  promote:
+    needs: package
+    if: needs.package.outputs.current-main == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - name: Promote the tested release
+        run: git push origin HEAD:refs/heads/dad-stable
