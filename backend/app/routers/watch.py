@@ -22,14 +22,17 @@ import secrets
 import time
 import uuid
 from collections import OrderedDict
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any, Optional
 from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit, urlunsplit
 
+import anyio
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
+from starlette.types import Receive, Scope, Send
 
 from app.auth import user_preferences
 from app.auth.deps import require_auth
@@ -41,7 +44,25 @@ from app.services.media import tmdb
 
 logger = logging.getLogger("routers.watch")
 
-router = APIRouter()
+
+class _BorrowedStreamTransport(httpx.AsyncBaseTransport):
+    """Share sockets while each request retains its own HTTPX client state."""
+
+    def __init__(self, pool: httpx.AsyncHTTPTransport) -> None:
+        self._pool = pool
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        return await self._pool.handle_async_request(request)
+
+
+@asynccontextmanager
+async def _stream_lifespan(_app: Any):
+    limits = httpx.Limits(max_connections=100, max_keepalive_connections=16, keepalive_expiry=15)
+    async with httpx.AsyncHTTPTransport(limits=limits, trust_env=False) as pool:
+        yield {"watch_stream_transport": _BorrowedStreamTransport(pool)}
+
+
+router = APIRouter(lifespan=_stream_lifespan)
 
 TICKS = 10_000_000
 SESSION_IDLE_SECONDS = 6 * 3600
@@ -944,9 +965,14 @@ async def watch_progress(req: Request):
 _SEGMENT_TIMEOUT = httpx.Timeout(60, connect=6)
 
 
-async def _fetch_text(url: str, what: str, timeout: Any = 20.0) -> httpx.Response:
+def _stream_client(req: Request, timeout: float | httpx.Timeout) -> httpx.AsyncClient:
+    return httpx.AsyncClient(timeout=timeout, follow_redirects=True, trust_env=False,
+                             transport=getattr(req.state, "watch_stream_transport", None))
+
+
+async def _fetch_text(req: Request, url: str, what: str, timeout: float | httpx.Timeout = 20.0) -> httpx.Response:
     try:
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, trust_env=False) as client:
+        async with _stream_client(req, timeout) as client:
             r = await client.get(url, headers=jf._headers())
     except httpx.HTTPError:
         raise HTTPException(status_code=502, detail="The video source could not be reached")
@@ -966,18 +992,18 @@ async def stream_master(token: str):
 
 
 @router.get("/stream/{token}/main.m3u8")
-async def stream_playlist(token: str):
+async def stream_playlist(token: str, req: Request):
     session = _session(token)
     if session.kind != "hls":
         raise HTTPException(status_code=404, detail="Not an HLS stream")
     upstream = session.variant or session.locator
-    r = await _fetch_text(upstream, "playlist")
+    r = await _fetch_text(req, upstream, "playlist")
     if "#EXT-X-STREAM-INF" in r.text:
         variant = next((ln.strip() for ln in r.text.splitlines() if ln.strip() and not ln.startswith("#")), None)
         if not variant:
             raise HTTPException(status_code=502, detail="The video source returned an empty playlist")
         session.variant = upstream = _without_secrets(str(r.url.join(variant)))
-        r = await _fetch_text(upstream, "playlist")
+        r = await _fetch_text(req, upstream, "playlist")
     base = r.url
     lines, segments = [], []
     for raw in r.text.splitlines():
@@ -994,44 +1020,60 @@ async def stream_playlist(token: str):
                              headers={"Cache-Control": "no-store"})
 
 
-async def _proxy_stream(url: str, extra: dict, content_type: Optional[str] = None) -> StreamingResponse:
-    client = httpx.AsyncClient(timeout=_SEGMENT_TIMEOUT, follow_redirects=True, trust_env=False)
+class _WatchStreamResponse(StreamingResponse):
+    def __init__(self, upstream: httpx.Response, client: httpx.AsyncClient, **kwargs) -> None:
+        self._upstream = upstream
+        self._client = client
+        super().__init__(upstream.aiter_bytes(64 * 1024), **kwargs)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            # A seek or closed player can cancel delivery between chunks. Return
+            # the upstream connection even if the iterator never resumes.
+            with anyio.CancelScope(shield=True):
+                try:
+                    await self._upstream.aclose()
+                finally:
+                    await self._client.aclose()
+
+
+async def _proxy_stream(req: Request, url: str, extra: dict, content_type: Optional[str] = None) -> StreamingResponse:
+    client = _stream_client(req, _SEGMENT_TIMEOUT)
     try:
         upstream = await client.send(client.build_request("GET", url, headers={**jf._headers(), **extra}), stream=True)
-    except httpx.HTTPError:
-        await client.aclose()
-        raise HTTPException(status_code=502, detail="The video source could not be reached")
+    except BaseException as exc:
+        with anyio.CancelScope(shield=True):
+            await client.aclose()
+        if isinstance(exc, httpx.HTTPError):
+            raise HTTPException(status_code=502, detail="The video source could not be reached") from exc
+        raise
     if upstream.status_code >= 400:
         status = 416 if upstream.status_code == 416 else 502
-        await upstream.aclose()
-        await client.aclose()
+        with anyio.CancelScope(shield=True):
+            try:
+                await upstream.aclose()
+            finally:
+                await client.aclose()
         raise HTTPException(status_code=status, detail="The video source refused the request")
     headers = {k: upstream.headers[k] for k in ("content-length", "content-range", "accept-ranges") if k in upstream.headers}
     headers.setdefault("accept-ranges", "bytes")
     headers["Cache-Control"] = "no-store"
-
-    async def body():
-        try:
-            async for chunk in upstream.aiter_bytes(64 * 1024):
-                yield chunk
-        finally:
-            await upstream.aclose()
-            await client.aclose()
-
-    return StreamingResponse(body(), status_code=upstream.status_code, headers=headers,
-                             media_type=content_type or upstream.headers.get("content-type") or "application/octet-stream")
+    return _WatchStreamResponse(upstream, client, status_code=upstream.status_code, headers=headers,
+                                media_type=content_type or upstream.headers.get("content-type") or "application/octet-stream")
 
 
 @router.get("/stream/{token}/seg/{index}.ts")
-async def stream_segment(token: str, index: int):
+async def stream_segment(token: str, index: int, req: Request):
     session = _session(token)
     if session.kind != "hls":
         raise HTTPException(status_code=404, detail="Not an HLS stream")
     if not session.segments:
-        await stream_playlist(token)
+        await stream_playlist(token, req)
     if not 0 <= index < len(session.segments):
         raise HTTPException(status_code=404, detail="Unknown segment")
-    return await _proxy_stream(session.segments[index], {}, "video/mp2t")
+    return await _proxy_stream(req, session.segments[index], {}, "video/mp2t")
 
 
 @router.get("/stream/{token}/file")
@@ -1040,11 +1082,11 @@ async def stream_file(token: str, req: Request):
     if session.kind != "file":
         raise HTTPException(status_code=404, detail="Not a file stream")
     extra = {"Range": req.headers["range"]} if req.headers.get("range") else {}
-    return await _proxy_stream(session.locator, extra)
+    return await _proxy_stream(req, session.locator, extra)
 
 
 @router.get("/stream/{token}/subs/{index}.vtt")
-async def stream_subtitle(token: str, index: int):
+async def stream_subtitle(token: str, index: int, req: Request):
     session = _session(token)
     sub = session.subtitles.get(index)
     if sub is None:
@@ -1052,7 +1094,7 @@ async def stream_subtitle(token: str, index: int):
     text = session.caption_text.get(index)
     if text is None:
         url = f"{jf._base()}/Videos/{session.item_id}/{session.media_source_id}/Subtitles/{index}/0/Stream.vtt"
-        text = (await _fetch_text(url, "subtitle", timeout=httpx.Timeout(120, connect=6))).text
+        text = (await _fetch_text(req, url, "subtitle", timeout=httpx.Timeout(120, connect=6))).text
         if sub.get("codec") in {"ass", "ssa"}:
             text = ASS_BRACES.sub("", text)
         session.caption_text[index] = text

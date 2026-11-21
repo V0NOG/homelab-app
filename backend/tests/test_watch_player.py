@@ -1,9 +1,14 @@
+import asyncio
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from starlette.requests import ClientDisconnect
 
 from app.auth import jwt
 from app.routers import watch
@@ -394,3 +399,116 @@ def test_next_episode_uses_episode_order_and_skips_duplicate_versions(monkeypatc
 
     monkeypatch.setattr(watch.jf, "_get", fake_get)
     assert asyncio.run(watch._next_episode("viewer", current))["id"] == "episode-three"
+
+
+def test_stream_proxy_reuses_connections_without_sharing_request_state(monkeypatch):
+    requests = []
+    sockets = []
+
+    class Upstream(ThreadingHTTPServer):
+        def get_request(self):
+            connection, address = super().get_request()
+            sockets.append(address)
+            return connection, address
+
+    class Media(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self):
+            requests.append((self.path, self.headers.get("Range"), self.headers.get("Cookie")))
+            fields = {}
+            if self.path == "/main.m3u8":
+                status, body = 200, b"#EXTM3U\n#EXTINF:3,\nsegment.ts\n#EXT-X-ENDLIST\n"
+            elif self.path == "/segment.ts":
+                status, body = 200, b"video segment"
+            elif self.path.endswith("/Stream.vtt"):
+                status, body = 200, b"WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nCaption\n"
+            elif self.headers.get("Range") == "bytes=2-4":
+                status, body, fields = 206, b"cde", {"Content-Range": "bytes 2-4/6"}
+            else:
+                status, body = 416, b""
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Set-Cookie", "upstream=private; Path=/")
+            for name, value in fields.items():
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_):
+            pass
+
+    with Upstream(("127.0.0.1", 0), Media) as upstream:
+        worker = Thread(target=upstream.serve_forever, daemon=True)
+        worker.start()
+        try:
+            base = f"http://127.0.0.1:{upstream.server_port}"
+            sessions = {
+                "hls": SimpleNamespace(kind="hls", variant=None, locator=base + "/main.m3u8", segments=[],
+                                       item_id="item", media_source_id="source",
+                                       subtitles={3: {"codec": "subrip"}}, caption_text={}),
+                "file": SimpleNamespace(kind="file", locator=base + "/file"),
+            }
+            monkeypatch.setattr(watch, "_session", sessions.__getitem__)
+            monkeypatch.setattr(jf, "_headers", lambda: {})
+            monkeypatch.setattr(jf, "_base", lambda: base)
+            app = FastAPI()
+            app.include_router(watch.router)
+            with TestClient(app) as client:
+                playlist = client.get("/stream/hls/main.m3u8")
+                assert playlist.status_code == 200 and "seg/0.ts" in playlist.text
+                segment = client.get("/stream/hls/seg/0.ts")
+                assert segment.content == b"video segment"
+                assert segment.headers["content-type"] == "video/mp2t"
+                part = client.get("/stream/file/file", headers={"Range": "bytes=2-4"})
+                assert part.status_code == 206 and part.content == b"cde"
+                assert part.headers["content-range"] == "bytes 2-4/6"
+                assert part.headers["cache-control"] == "no-store"
+                captions = client.get("/stream/hls/subs/3.vtt")
+                assert captions.status_code == 200 and "Caption" in captions.text
+                assert len(sockets) == 1  # All four valid requests shared one connection.
+                bad_range = client.get("/stream/file/file", headers={"Range": "bytes=8-9"})
+                assert bad_range.status_code == 416
+            assert requests == [
+                ("/main.m3u8", None, None), ("/segment.ts", None, None),
+                ("/file", "bytes=2-4", None),
+                ("/Videos/item/source/Subtitles/3/0/Stream.vtt", None, None),
+                ("/file", "bytes=8-9", None),
+            ]
+            previous_sockets = len(sockets)
+            with TestClient(app) as client:
+                assert client.get("/stream/hls/seg/0.ts").status_code == 200
+            assert len(sockets) == previous_sockets + 1  # A new lifespan owns its own pool.
+        finally:
+            upstream.shutdown()
+            worker.join(timeout=5)
+
+
+def test_stream_proxy_closes_upstream_when_viewer_disconnects():
+    class Media(httpx.AsyncByteStream):
+        closed = False
+
+        async def __aiter__(self):
+            yield bytes(64 * 1024)
+            yield bytes(64 * 1024)
+
+        async def aclose(self):
+            self.closed = True
+
+    async def run():
+        media = Media()
+        transport = httpx.MockTransport(lambda request: httpx.Response(200, stream=media))
+        client = httpx.AsyncClient(transport=transport)
+        upstream = await client.send(client.build_request("GET", "http://jellyfin.test/segment"), stream=True)
+        response = watch._WatchStreamResponse(upstream, client)
+
+        async def send(message):
+            if message["type"] == "http.response.body":
+                raise OSError("Viewer disconnected during send")
+
+        scope = {"type": "http", "asgi": {"spec_version": "2.4"}}
+        with pytest.raises(ClientDisconnect):
+            await response(scope, None, send)
+        assert media.closed and upstream.is_closed and client.is_closed
+
+    asyncio.run(run())

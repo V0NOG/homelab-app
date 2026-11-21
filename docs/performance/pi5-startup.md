@@ -129,3 +129,18 @@ devices. The browser fixture tests do not establish real playback or NAS latency
 - Release publishing keeps the signed APK on the build runner through image
   assembly; optional Actions artifact storage cannot block delivery. Frontend
   unit tests now run alongside backend tests before image publication.
+
+## Watch stream connection reuse
+
+The Watch proxy reuses a bounded pool of connections to Jellyfin for HLS
+playlists and segments, direct-file ranges, and WebVTT subtitles. Each
+request still has its own HTTPX client state, including headers, cookies and
+redirect handling. The application closes the pool on shutdown and releases
+each response when a viewer finishes, disconnects or seeks.
+
+A local HTTP/1.1 integration test sends a playlist, segment, range request and
+subtitle request. The four responses share one upstream TCP connection and
+preserve media bytes, range status and cookie isolation. This reduces
+connection setup on supporting servers. It does not change Jellyfin's
+codec, bitrate or transcode decisions, and it has not been benchmarked on
+the physical Pi.
