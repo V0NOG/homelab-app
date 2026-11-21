@@ -459,7 +459,7 @@ document.addEventListener('alpine:init', () => {
       } catch (e) {
         if (epoch !== this._epoch) return;
         this.error = e.status === 409 ? '' : e.message;
-        player()?.finishAction?.(e.status === 409 ? 'Playback changed on another device' : e.message);
+        player()?.failAction?.(e.status === 409 ? 'Playback changed on another device' : e.message);
         try { const { session } = await API.watchTogetherState(id); if (epoch === this._epoch) this.accept(session); } catch {}
       } finally {
         if (epoch === this._epoch) { this._sending = false; this._inflight = null; if (this._pending) this.send(); else this.sync(); }
@@ -467,7 +467,7 @@ document.addEventListener('alpine:init', () => {
     },
     async select(media, options = null) {
       if (!this.session || this.busy) {
-        if (player()?.controlBusy?.('next')) player().finishAction('Another room change is in progress. Try again.');
+        if (player()?.controlBusy?.('next')) player().failAction('Another room change is in progress. Try again.');
         return;
       }
       const epoch = this._epoch;

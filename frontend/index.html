@@ -65,7 +65,7 @@
   <link rel="stylesheet" href="/css/glass-pages.css?v=764" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=3" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=764" />
-  <link rel="stylesheet" href="/css/watch.css?v=781" />
+  <link rel="stylesheet" href="/css/watch.css?v=783" />
   <link rel="stylesheet" href="/css/watch-together.css?v=776" />
   <link rel="stylesheet" href="/css/streaming.css?v=764" />
   <link rel="stylesheet" href="/css/library.css?v=782" />
@@ -78,7 +78,7 @@
   <link rel="stylesheet" href="/css/music-lyrics.css?v=764" />
   <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '782';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '783';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -9542,11 +9542,11 @@
 
   <div class="pmPCaption" x-show="p.caption" :style="{ bottom: p.controls ? '128px' : '56px' }"><span x-text="p.caption"></span></div>
 
-  <div class="pmPActionStatus" role="status" aria-live="polite" x-show="p.actionText" x-cloak>
-    <span class="pmPActionPill"><i class="pmPControlSpin" x-show="p.actionPending" aria-hidden="true"></i><span x-text="p.actionText"></span></span>
+  <div class="pmPActionStatus" :class="{ 'is-error': p.actionError }" role="status" aria-live="polite" x-show="p.actionText" x-cloak>
+    <span class="pmPActionPill" x-text="p.actionText"></span>
   </div>
   <div class="pmPCenter">
-    <template x-if="(p.loading || p.waiting) &amp;&amp; !(p.actionPending || p.error || p.notice || p.closing || $store.watchTogether.prepareTimedOut)">
+    <template x-if="(p.loading || p.waiting) &amp;&amp; (!p.actionPending || p.minimized || p.controlBusy('audio') || p.controlBusy('quality')) &amp;&amp; !(p.error || p.notice || p.closing || $store.watchTogether.prepareTimedOut)">
       <svg class="pmPSpin" viewBox="0 0 54 54" role="img" aria-label="Loading video">
         <circle cx="27" cy="27" r="23" stroke="rgba(255,255,255,.2)" />
         <path class="pmPSpinStatic" d="M27 4a23 23 0 0 1 23 23" />
@@ -9588,7 +9588,7 @@
   </header>
 
   <button type="button" class="pmPSkip pmPActionButton" x-show="(p.skipPending || p.skipLabel()) && !p.upNextItem() && !p.error" x-cloak @click="p.skipSegment()" :disabled="p.skipPending || p.controlBusy('next')" :aria-busy="p.skipPending">
-    <span x-text="p.skipPending ? p.actionText : p.skipLabel()"></span>
+    <span x-text="p.skipLabel()"></span>
     <span class="pmPActionGlyph" aria-hidden="true"><span class="pmPControlSpin" x-show="p.skipPending"></span><svg x-show="!p.skipPending" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>
   </button>
 
@@ -9598,10 +9598,10 @@
       <div class="pmPUpNextActs">
         <button type="button" class="pmPBtn primary pmPActionButton" @click="p.playNext(true)" :disabled="p.controlBusy('next') || p.advancing" :aria-busy="p.controlBusy('next')">
           <span class="pmPActionGlyph" aria-hidden="true"><span class="pmPControlSpin" x-show="p.controlBusy('next')"></span><svg x-show="!p.controlBusy('next')" viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg></span>
-          <span x-text="p.controlBusy('next') ? 'Loading…' : 'Play now'"></span>
+          <span>Play now</span>
         </button>
         <button type="button" class="pmPBtn pmPActionButton" x-show="!p.controlBusy('next') && (p.skipPending || p.skipLabel())" @click="p.skipSegment()" :disabled="p.skipPending" :aria-busy="p.skipPending">
-          <span x-text="p.skipPending ? p.actionText : p.skipLabel()"></span>
+          <span x-text="p.skipLabel()"></span>
           <span class="pmPActionGlyph" aria-hidden="true"><span class="pmPControlSpin" x-show="p.skipPending"></span><svg x-show="!p.skipPending" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>
         </button>
         <button type="button" class="pmPBtn" x-show="!p.controlBusy('next')" @click="p.cancelUpNext()">Cancel</button>
@@ -9767,15 +9767,15 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script defer src="/js/api.js?v=781"></script>
+<script defer src="/js/api.js?v=783"></script>
 <script defer src="/js/music-lyrics.js?v=763"></script>
 <script defer src="/js/offline.js?v=771"></script>
 <script defer src="/js/app.js?v=767"></script>
 <script defer src="/js/nav-history.js?v=771"></script>
 <script defer src="/js/views/activity.js?v=764"></script>
 <script defer src="/js/views/torrents.js?v=737"></script>
-<script defer src="/js/views/watch.js?v=781"></script>
-<script defer src="/js/watch-together.js?v=780"></script>
+<script defer src="/js/views/watch.js?v=783"></script>
+<script defer src="/js/watch-together.js?v=783"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=711"></script>
 <script defer src="/js/views/podcasts.js?v=771"></script>

@@ -319,6 +319,8 @@ for (const width of [390,900,1440]) test(`player controls give immediate feedbac
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-busy','true');
   await expect(page.locator('.pmPActionStatus')).toHaveText('Pausing…');
+  await expect(page.locator('.pmPActionStatus')).toHaveCSS('clip-path', 'inset(50%)');
+  await expect(toggle.locator('.pmPControlSpin')).toBeVisible();
   await expect(toggle).toHaveAttribute('aria-busy','false',{timeout:10000});
   await expect(page.locator('.pmPActionStatus')).toHaveText('Paused');
   await toggle.click();
@@ -398,8 +400,9 @@ for (const width of [390, 1440]) test(`the first skip or next click shows progre
   const intro = page.getByRole('button', { name: 'Skip intro', exact: true });
   await intro.click();
   await expect(status).toHaveText('Skipping intro…');
-  await expect(status.locator('.pmPControlSpin')).toBeVisible();
+  await expect(status).toHaveCSS('clip-path', 'inset(50%)');
   const skipButton = page.locator('.pmPSkip');
+  await expect(skipButton).toHaveText('Skip intro');
   await expect(skipButton).toHaveAttribute('aria-busy', 'true');
   await expect(skipButton.locator('.pmPControlSpin')).toHaveCSS('animation-name', 'pmPControlTurn');
   expect(await skipButton.evaluate(button => getComputedStyle(button, '::after').animationName)).toBe('pmPActionProgress');
@@ -447,6 +450,7 @@ for (const width of [390, 1440]) test(`the first skip or next click shows progre
     : page.getByRole('button', { name: 'Next episode', exact: true });
   await nextButton.click();
   await expect(status).toHaveText('Loading next episode…');
+  await expect(status).toHaveCSS('clip-path', 'inset(50%)');
   await expect(nextButton).toHaveAttribute('aria-busy', 'true');
   await expect(nextButton.locator('.pmPControlSpin')).toBeVisible();
   expect(await nextButton.evaluate(button => getComputedStyle(button, '::after').animationName)).toBe('pmPActionProgress');
@@ -673,6 +677,62 @@ test('Episodes and Next preserve each viewer’s audio and captions across chang
     await host.close();
     await guest.close();
   }
+});
+
+test('Home and Watch resume with the saved tracks and the end restores a dismissed countdown', async ({ page }) => {
+  await mount(page, server(), 'host');
+  await page.addScriptTag({ path: path.join(root, 'frontend/js/views/activity.js') });
+  await page.route(fixtureURL + '/resume-captions.vtt', route => route.fulfill({
+    contentType: 'text/vtt', body: 'WEBVTT\n\n00:00:00.000 --> 00:01:59.000\nDialogue captions\n',
+  }));
+  await page.evaluate(id => {
+    const item = { id, type: 'episode', series_id: 'fixture-show', title: 'Episode one', position_seconds: 60 };
+    const home = activityView();
+    home.continueItems = () => [{ id, title: item.title, target: 'jellyfin', raw: item }];
+    window.resumeRequests = [];
+    window.progressReports = [];
+    API.watchProgress = async body => { progressReports.push(body); };
+    API.watchPlay = async (requested, body) => {
+      resumeRequests.push({ requested, body });
+      return {
+        item, token: 'resumed', kind: 'file', url: '/fixture.wav', duration: 120, start_seconds: 60,
+        next: { id: 'next', type: 'episode', title: 'Episode two' },
+        audio: [{ index: 2, language: 'jpn', selected: true, label: 'Japanese' }],
+        subtitles: [{ index: 7, language: 'eng', label: 'English dialogue', url: '/resume-captions.vtt' }],
+        episode_subtitle_index: 7, subtitle_preference: { language: 'eng' },
+      };
+    };
+    for (const [label, handler] of [['Home Resume', () => home.gsHomeOpenHero()], ['Watch Resume', () => pmWatch().wActivate(item)]]) {
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.addEventListener('click', handler);
+      document.body.prepend(button);
+    }
+  }, episode);
+  for (const label of ['Home Resume', 'Watch Resume']) {
+    await page.getByRole('button', { name: label }).click();
+    await expect.poll(() => page.evaluate(() => {
+      const p = Alpine.store('player');
+      return [p.selectedAudio()?.index, p.subIndex, p.cues.length, p.current >= 60];
+    })).toEqual([2, 7, 1, true]);
+    expect(await page.evaluate(() => resumeRequests.at(-1))).toMatchObject({ requested: episode });
+    expect(await page.evaluate(() => resumeRequests.at(-1).body)).not.toHaveProperty('start_seconds');
+    if (label === 'Home Resume') {
+      await page.evaluate(() => Alpine.store('player').close());
+      await expect.poll(() => page.evaluate(() => progressReports.findLast(report => report.event === 'stop')?.resume_subtitle_index)).toBe(7);
+    }
+  }
+  await page.evaluate(() => { document.querySelector('video').currentTime = 110; });
+  const next = page.locator('.pmPUpNext');
+  await expect(next).toContainText('Up next in');
+  await next.getByRole('button', { name: 'Cancel' }).click();
+  await expect(next).toBeHidden();
+  await page.evaluate(() => { document.querySelector('video').currentTime = 119.9; });
+  await expect(next).toContainText('Up next in');
+  await expect(next).toContainText('Episode two');
+  await next.getByRole('button', { name: 'Cancel' }).click();
+  await expect(next).toBeHidden();
+  expect(await page.evaluate(() => Alpine.store('player').ended)).toBe(true);
 });
 
 test('audio and captions stay local while pause, resume and short skips are shared', async ({browser}) => {

@@ -27,7 +27,7 @@ STREAMS = [
 ]
 
 
-def _client(monkeypatch, *, direct: bool, item_id="item0001", library_viewers=("viewer-1",)):
+def _client(monkeypatch, *, direct: bool, item_id="item0001", library_viewers=("viewer-1",), streams=STREAMS):
     settings = SimpleNamespace(jwt_secret="watch-test-secret", jwt_expire_minutes=60,
                                jellyfin_url="http://jf.local:8096", jellyfin_api_key="KEY")
     monkeypatch.setattr(jwt, "get_settings", lambda: settings)
@@ -49,7 +49,7 @@ def _client(monkeypatch, *, direct: bool, item_id="item0001", library_viewers=("
         calls.append(("POST", path, body))
         if path.endswith("/PlaybackInfo"):
             play_id = f"session-{len(calls)}"
-            source = {"Id": "source01", "MediaStreams": STREAMS, "DefaultAudioStreamIndex": 1}
+            source = {"Id": "source01", "MediaStreams": streams, "DefaultAudioStreamIndex": 1}
             if direct and body.get("EnableDirectPlay"):
                 source["SupportsDirectPlay"] = True
             else:
@@ -303,6 +303,73 @@ def test_next_episode_matches_tracks_by_identity_instead_of_old_indexes(monkeypa
     assert response.json()["kind"] == "file"
     assert response.json()["episode_subtitle_index"] == -1
     assert response.json()["episode_tracks"]["subtitle"]["title"] == "English SDH"
+
+
+def test_resume_uses_the_viewers_last_episode_tracks_before_series_defaults(monkeypatch, tmp_path):
+    monkeypatch.setattr(watch, "_SESSIONS", OrderedDict())
+    monkeypatch.setattr(watch.user_preferences, "get_settings", lambda: SimpleNamespace(app_user_data_dir=tmp_path))
+    stream_layout = [dict(track) for track in STREAMS]
+    # Jellyfin exposes these two subtitles with identical metadata. Reopening
+    # the same source must keep the exact track that the browser could play.
+    stream_layout.append({**stream_layout[3], "Index": 7})
+    client, headers, _ = _client(monkeypatch, direct=True, library_viewers=("viewer-1", "viewer-2"),
+                                  streams=stream_layout)
+    other_headers = {"Authorization": "Bearer " + jwt.create_token({"sub": "other", "jellyfin_id": "viewer-2"})}
+    play = "/api/v1/watch/items/item0001/play"
+    progress = "/api/v1/watch/progress"
+    subtitle_pref = "/api/v1/watch/series/series01/subtitle-preference"
+
+    original = client.post(play, json={"audio_index": 2}, headers=headers).json()
+    checkpoint = {"token": original["token"], "event": "progress", "position": 600, "resume_subtitle_index": 7}
+    assert client.post(progress, json=checkpoint, headers=other_headers).status_code == 403
+    assert client.post(progress, json=checkpoint, headers=headers).status_code == 200
+    # The latest browser report may come while VTT is still loading.
+    assert client.post(progress, json={**checkpoint, "event": "stop", "resume_subtitle_index": None},
+                       headers=headers).status_code == 200
+    watch._SESSIONS.clear()
+    assert client.post(subtitle_pref, json={"subtitle": None}, headers=headers).status_code == 200
+
+    resumed = client.post(play, json={"quality": "1080p"}, headers=headers).json()
+    assert resumed["start_seconds"] == 600
+    assert resumed["episode_subtitle_index"] == 7
+    assert [track["index"] for track in resumed["audio"] if track["selected"]] == [2]
+    assert resumed["quality"] == "1080p"
+    # Restarting playback and switching series defaults remain independent.
+    assert resumed["episode_tracks"]["subtitle"] is None
+    restarted = client.post(play, json={"start_seconds": 0}, headers=headers).json()
+    assert restarted["episode_subtitle_index"] == -1
+    assert restarted["start_seconds"] == 0
+    assert [track["index"] for track in restarted["audio"] if track["selected"]] == [1]
+
+    other = client.post(play, json={}, headers=other_headers).json()
+    assert "episode_subtitle_index" not in other
+    assert [track["index"] for track in other["audio"] if track["selected"]] == [1]
+
+    # Replacing the file can move tracks. Match the language and track
+    # metadata in that case, and keep explicit Off when that was last played.
+    stream_layout.pop()
+    stream_layout[2]["Index"] = 12
+    stream_layout[3]["Index"] = 13
+    remapped = client.post(play, json={}, headers=headers).json()
+    assert remapped["episode_subtitle_index"] == 13
+    assert [track["index"] for track in remapped["audio"] if track["selected"]] == [12]
+    assert client.post(progress, json={**checkpoint, "token": remapped["token"], "resume_subtitle_index": -1},
+                       headers=headers).status_code == 200
+    subtitle = next(track for track in remapped["subtitles"] if track["index"] == 13)
+    assert client.post(subtitle_pref, json={"subtitle": subtitle}, headers=headers).status_code == 200
+    assert client.post(play, json={}, headers=headers).json()["episode_subtitle_index"] == -1
+
+    # A choice made while paused survives reloading the tab before another
+    # playback report arrives.
+    explicit = client.post(play, json={"start_seconds": 600, "audio_index": 1, "remember_audio": True},
+                           headers=headers).json()
+    assert client.post(subtitle_pref, json={"subtitle": subtitle, "stream_token": explicit["token"],
+                                           "subtitle_index": 13}, headers=headers).status_code == 200
+    watch._SESSIONS.clear()
+    assert client.post(subtitle_pref, json={"subtitle": None}, headers=headers).status_code == 200
+    resumed = client.post(play, json={}, headers=headers).json()
+    assert resumed["episode_subtitle_index"] == 13
+    assert [track["index"] for track in resumed["audio"] if track["selected"]] == [1]
 
 
 def test_watch_together_shares_a_matching_encode_until_its_last_viewer_stops(monkeypatch):

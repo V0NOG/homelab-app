@@ -110,6 +110,7 @@
       waiting: false,
       actionName: '',
       actionText: '',
+      actionError: false,
       actionPending: false,
       volume: Number(prefs.volume ?? 1),
       muted: !!prefs.muted,
@@ -421,7 +422,11 @@
       activeSegment(t = this.current) {
         return this.segments.find(s => t >= s.start && t < s.end - 1) || null;
       },
-      skipLabel() { const s = this.activeSegment(); return s ? (SEGMENT_LABELS[s.type] || 'Skip') : ''; },
+      skipLabel() {
+        if (this.skipPending) return this._skipActionLabel;
+        const segment = this.activeSegment();
+        return segment ? (SEGMENT_LABELS[segment.type] || 'Skip') : '';
+      },
       selectedAudio() { return this.audio.find(a => a.selected) || this.audio[0] || null; },
       selectedSub() { return this.subtitles.find(s => s.index === this.subIndex) || null; },
       trackChoice(track) {
@@ -472,6 +477,8 @@
         this._youtubeRecovered = !!opts.recovering;
         this._youtubeSourceId = '';
         const load = ++this._loadSerial;
+        this._subtitleRequest = (this._subtitleRequest || 0) + 1;
+        this._resumeSubtitleIndex = null;
         this.external = opts.external || null;
         Object.assign(this, {
           open: true, loading: true, waiting: false, error: '', item: opts.item || null, ended: false, upNext: 0, upNextDismissed: false,
@@ -537,7 +544,10 @@
             if (audioUrl) this.prepareBackgroundAudio(audioUrl);
           }
           if (opts.keepSub != null) this.setSub(opts.keepSub, false);
-          else if (data.episode_subtitle_index != null) this.setSub(data.episode_subtitle_index, false, true);
+          else if (data.episode_subtitle_index != null) {
+            this.setSub(data.episode_subtitle_index, false, true);
+            if (data.subtitle_preference === null) this._resumeSubtitleIndex = -1;
+          }
           else this._autoSub(opts.subLanguage);
           const seriesId = this.item?.type === 'episode' ? this.item.series_id : '';
           if (seriesId) {
@@ -553,13 +563,15 @@
             this._episodeTracks = choices;
           }
           if (!this.subtitles.length && data.can_fetch_subtitles) {
-            this._fetchMissingSubs(data.token, data.episode_subtitle_index == null ? undefined : this._episodeTracks?.subtitle);
+            const preference = Object.hasOwn(data, 'subtitle_preference')
+              ? data.subtitle_preference : data.episode_subtitle_index == null ? undefined : this._episodeTracks?.subtitle;
+            this._fetchMissingSubs(data.token, preference);
           }
         } catch (e) {
           if (load !== this._loadSerial || this.closing) return;
           this.loading = false;
           this.error = e?.message || 'This title could not be played.';
-          if (this.controlBusy('audio') || this.controlBusy('quality')) this.finishAction(this.error);
+          if (this.controlBusy('audio') || this.controlBusy('quality')) this.failAction(this.error);
         } finally {
           this._togetherReload = false;
           if (together?.session) together.sync();
@@ -702,7 +714,7 @@
             if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
             this.error = d.type === Hls.ErrorTypes.NETWORK_ERROR ? 'The video stopped loading. Check the server and try again.' : 'This video could not be played.';
             this.loading = false;
-            if (this.actionPending) this.finishAction(this.error);
+            if (this.actionPending) this.failAction(this.error);
           });
           hls.loadSource(url);
           hls.attachMedia(v);
@@ -730,7 +742,7 @@
             if (error?.name === 'NotAllowedError') {
               this.loading = this.waiting = false;
               this.clearYoutubeStall();
-              if (this.controlBusy('next')) this.finishAction('Tap Play to start the episode');
+              if (this.controlBusy('next')) this.failAction('Tap Play to start the episode');
             }
           }
         }
@@ -858,6 +870,7 @@
         const embedded = initial?.external && !initial.forced && initial.language
           ? this.subtitles.find(s => !s.external && !s.forced && s.language === initial.language) : null;
         this.setSub((embedded || initial)?.index ?? -1, false);
+        if (!initial && this.subtitles.length) this._resumeSubtitleIndex = -1;
       },
 
       rememberSubtitle(track, request) {
@@ -870,10 +883,12 @@
         selection.subtitle = subtitle;
         if (!API.watchRememberSubtitle) return;
         selection.subtitlePending = request;
+        const streamToken = this.token;
+        const index = track?.index ?? -1;
         const save = (this._subtitlePreferenceSave || Promise.resolve()).then(() => {
           const account = API.cacheIdentity?.(true) || localStorage.getItem('hl_token') || '';
           if (account !== selection.account) return;
-          return API.watchRememberSubtitle(selection.series_id, subtitle);
+          return API.watchRememberSubtitle(selection.series_id, subtitle, streamToken, index);
         });
         this._subtitlePreferenceSave = save.catch(() => {});
         save.then(() => {
@@ -887,6 +902,7 @@
 
       async setSub(index, remember = true, allowFallback = false) {
         const request = this._subtitleRequest = (this._subtitleRequest || 0) + 1;
+        this._resumeSubtitleIndex = null;
         this.subIndex = index;
         if (this.video()?.webkitDisplayingFullscreen) this.prepareNativeCaptions();
         this._nativeCaptionTracks?.forEach(({ element, track }) => {
@@ -896,7 +912,10 @@
         this.caption = '';
         const sub = this.selectedSub();
         if (!sub) {
-          if (remember && index < 0) this.rememberSubtitle(null, request);
+          if (remember && index < 0) {
+            this._resumeSubtitleIndex = -1;
+            this.rememberSubtitle(null, request);
+          }
           return;
         }
         try {
@@ -909,6 +928,7 @@
           if (request !== this._subtitleRequest || this.selectedSub()?.url !== sub.url || this.subIndex !== index) return;
           this.cues = parseVtt(text);
           if (!this.cues.length) throw new Error('No subtitle cues');
+          this._resumeSubtitleIndex = index;
           this._tickCaption();
           if (remember) this.rememberSubtitle(sub, request);
         } catch {
@@ -1012,10 +1032,10 @@
         this._actionSerial = (this._actionSerial || 0) + 1;
         this._actionOrigin = this.item?.id;
         this._actionAttachment = this._attachSerial;
-        this.actionName = name; this.actionText = text; this.actionPending = true;
+        this.actionName = name; this.actionText = text; this.actionPending = true; this.actionError = false;
         this.poke();
         this._actionTimer = setTimeout(() => {
-          this.finishAction('This is taking too long. Try again.');
+          this.failAction('This is taking too long. Try again.');
         }, 60000);
       },
       finishAction(text = '') {
@@ -1023,9 +1043,13 @@
         clearTimeout(this._actionTimer);
         if (this.actionName === 'skip') this.clearSkip();
         this._upNextActionItem = null;
-        this.actionPending = false; this.actionText = text;
+        this.actionPending = false; this.actionText = text; this.actionError = false;
         this._actionTimer = setTimeout(() => { this.actionName = ''; this.actionText = ''; }, 1200);
         if (text && this.open) this.poke();
+      },
+      failAction(text) {
+        this.finishAction(text);
+        this.actionError = true;
       },
       controlBusy(name) { return this.actionPending && this.actionName === name; },
       playbackPaused() {
@@ -1062,7 +1086,7 @@
         const v = this.activeMedia(); if (!v) return;
         if (this.ended) { this.ended = false; v.currentTime = 0; }
         const action = this._actionSerial;
-        if (playing) v.play().then(() => { if (action === this._actionSerial) this.settleAction(); }).catch(() => { if (action === this._actionSerial) this.finishAction('Tap again to play'); });
+        if (playing) v.play().then(() => { if (action === this._actionSerial) this.settleAction(); }).catch(() => { if (action === this._actionSerial) this.failAction('Tap again to play'); });
         else { this.paused = true; v.pause(); this.finishAction('Paused'); }
         this.poke();
       },
@@ -1092,12 +1116,13 @@
         this.seekDirection = Math.sign(direction);
         const label = SEGMENT_LABELS[segment?.type] || 'Skip';
         this.beginAction(segment ? 'skip' : 'seek', segment ? label.replace(/^Skip/, 'Skipping') + '…' : 'Seeking…');
+        this._skipActionLabel = label;
         this.skipPending = !!segment;
         try {
           this.seekTo(target);
           this.settleAction();
         } catch {
-          this.finishAction(segment ? 'Could not skip' : 'Could not seek');
+          this.failAction(segment ? 'Could not skip' : 'Could not seek');
         }
       },
       seekFromEvent(e) {
@@ -1389,11 +1414,11 @@
           if (this.external?.playNext) await this.external.playNext(next.id);
           else await this.play(next.id, { item: next, start: fromList ? undefined : 0, keepMini: this.minimized });
         } catch {
-          if (this._actionSerial === action) this.finishAction('Could not open the next video');
+          if (this._actionSerial === action) this.failAction('Could not open the next video');
         } finally {
           this.advancing = false;
           if (this._actionSerial === action) {
-            if (this.error) this.finishAction('Could not load the next video');
+            if (this.error) this.failAction('Could not load the next video');
             else this.settleAction();
           }
         }
@@ -1609,7 +1634,10 @@
         if (this.ended || this.closing || this.advancing) return;
         this.ended = true; this.paused = true; this.controls = true;
         this._report('ended');
-        if (this.next && !this.upNextDismissed && !this._upNextTimer) this._startUpNext();
+        if (this.next && !this._upNextTimer && (!this.upNextDismissed || this.item?.type === 'episode')) {
+          this.upNextDismissed = false;
+          this._startUpNext();
+        }
       },
       onError() {
         if (this._hls) return;
@@ -1617,7 +1645,7 @@
         if (!v?.error) return;
         if (this.item?.type === 'youtube' && this.external) { this.recoverYoutube(); return; }
         this.loading = false;
-        if (this.actionPending) this.finishAction('Could not play the video');
+        if (this.actionPending) this.failAction('Could not play the video');
         const notice = this.local && this._localFailed ? this._localFailed(v.error.code) : null;
         if (notice) {
           this._saveLocalPosition();
@@ -1659,6 +1687,7 @@
         return API.watchProgress({
           token: this.token, event, position: this.video()?.currentTime || this.current,
           paused: this.paused || this.video()?.playbackRate === 0, subtitle_index: this.subIndex >= 0 ? this.subIndex : null,
+          resume_subtitle_index: this._resumeSubtitleIndex,
         }).catch(() => {});
       },
 

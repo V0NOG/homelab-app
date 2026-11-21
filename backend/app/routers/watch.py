@@ -676,6 +676,10 @@ class StreamSession:
     last_position: float = 0.0
     trickplay_width: Optional[int] = None
     encoding: Optional[HlsEncoding] = None
+    series_id: str = ""
+    episode_audio: Optional[dict] = None
+    episode_resume_key: str = ""
+    reported_tracks: dict = field(default_factory=dict)
 
 
 _SESSIONS: "OrderedDict[str, StreamSession]" = OrderedDict()
@@ -847,6 +851,46 @@ def _track_choice(track: dict) -> dict:
     return choice
 
 
+def _resume_track(tracks, saved: Any, source_id: str, *, subtitles: bool = False) -> Optional[int]:
+    if not isinstance(saved, dict):
+        return None
+    choice = saved.get("choice")
+    if saved.get("source_id") == source_id:
+        for track in tracks:
+            if track["index"] == saved.get("index") and _track_choice(track) == choice:
+                return track["index"]
+    return _episode_track(tracks, choice, subtitles=subtitles)
+
+
+def _save_episode_tracks(session: StreamSession, subtitle: Any) -> None:
+    tracks = {}
+    if session.episode_audio is not None:
+        tracks["audio"] = {
+            "source_id": session.media_source_id, "index": session.audio_index,
+            "choice": session.episode_audio,
+        }
+    if type(subtitle) is int:
+        if subtitle == -1:
+            tracks["subtitle"] = None
+        elif subtitle in session.subtitles:
+            tracks["subtitle"] = {
+                "source_id": session.media_source_id, "index": subtitle,
+                "choice": _track_choice(session.subtitles[subtitle]),
+            }
+    changes = {key: value for key, value in tracks.items()
+               if key not in session.reported_tracks or session.reported_tracks[key] != value}
+    if not changes:
+        return
+    try:
+        saved = user_preferences.get_preferences(session.episode_resume_key)
+        updates = {key: value for key, value in changes.items() if key not in saved or saved[key] != value}
+        if updates:
+            user_preferences.update_preferences(session.episode_resume_key, updates)
+        session.reported_tracks.update(changes)
+    except OSError:
+        logger.warning("Could not save Watch episode tracks", exc_info=True)
+
+
 @router.post("/series/{series_id}/subtitle-preference")
 async def watch_remember_subtitle(series_id: str, req: Request):
     uid = _user(require_auth(req))
@@ -858,6 +902,11 @@ async def watch_remember_subtitle(series_id: str, req: Request):
     if subtitle is not None and not any(subtitle.get(key) for key in ("language", "title", "label")):
         raise HTTPException(status_code=400, detail="The subtitle track has no identifying information")
     user_preferences.update_preferences(_series_track_key(uid, series_id), {"subtitle": subtitle})
+    token = body.get("stream_token")
+    session = _SESSIONS.get(token) if isinstance(token, str) else None
+    if (session and session.user == uid and session.series_id == series_id
+            and time.monotonic() - session.touched <= SESSION_IDLE_SECONDS):
+        _save_episode_tracks(session, body.get("subtitle_index"))
     return {"ok": True}
 
 
@@ -1001,6 +1050,19 @@ async def watch_play(item_id: str, req: Request):
         episode_tracks.update(saved)
     known = [s for s in row.get("MediaSources") or [] if isinstance(s, dict) and s.get("Id")]
     media_source_id = str(known[0]["Id"]) if known else item_id
+    ud = row.get("UserData") if isinstance(row.get("UserData"), dict) else {}
+    position = (ud.get("PlaybackPositionTicks") or 0) / TICKS
+    start = body.get("start_seconds")
+    runtime_ticks = row.get("RunTimeTicks") or (known[0].get("RunTimeTicks") if known else 0) or 0
+    resume_key = ""
+    resume_tracks = {}
+    if kind == "Episode":
+        key = hashlib.sha256(f"{uid}:{item_id}".encode()).hexdigest()[:48]
+        resume_key = f"watch-resume-{key}"
+        if not isinstance(start, (int, float)) and position > 0 and not ud.get("Played") and (
+            not runtime_ticks or position * TICKS <= runtime_ticks * 0.95
+        ):
+            resume_tracks = user_preferences.get_preferences(resume_key)
 
     # A browser plays a file's first audio track only; any other track (chosen,
     # or Jellyfin's default for this user) needs a stream that carries it.
@@ -1011,7 +1073,12 @@ async def watch_play(item_id: str, req: Request):
     candidate = direct or next((s for s in sources if s.get("TranscodingUrl")), {})
     indexes = [s["Index"] for s in _audio_streams(candidate)]
     selected = (indexes[0] if indexes else None) if direct else _streamed_audio(candidate)
-    wanted = _episode_track(_tracks(candidate, None)[0], episode_tracks.get("audio")) if episode_tracks and audio is None else None
+    wanted = None
+    if audio is None and (resume_tracks or episode_tracks):
+        available_audio, _ = _tracks(candidate, None)
+        wanted = _resume_track(available_audio, resume_tracks.get("audio"), str(candidate.get("Id") or media_source_id))
+        if wanted is None:
+            wanted = _episode_track(available_audio, episode_tracks.get("audio"))
     if wanted is None and direct:
         wanted = direct.get("DefaultAudioStreamIndex")
     if wanted in indexes and wanted != selected:
@@ -1035,20 +1102,22 @@ async def watch_play(item_id: str, req: Request):
         audio_tracks, subs = _tracks(source, selected)
         session_kind = "hls"
 
-    if series_id and body.get("remember_audio") is True and audio is not None and audio == selected:
-        track = next((track for track in audio_tracks if track["index"] == audio), None)
-        if track is not None:
-            episode_tracks["audio"] = _track_choice(track)
-            try:
-                user_preferences.update_preferences(_series_track_key(uid, series_id), {"audio": episode_tracks["audio"]})
-            except OSError:
-                logger.warning("Could not save Watch audio preference", exc_info=True)
+    playing_audio = next((_track_choice(track) for track in audio_tracks if track["selected"]), None)
+    remember_audio = bool(series_id and body.get("remember_audio") is True and audio is not None
+                          and audio == selected and playing_audio)
+    if remember_audio:
+        episode_tracks["audio"] = playing_audio
+        try:
+            user_preferences.update_preferences(_series_track_key(uid, series_id), {"audio": playing_audio})
+        except OSError:
+            logger.warning("Could not save Watch audio preference", exc_info=True)
 
     runtime = (row.get("RunTimeTicks") or source.get("RunTimeTicks") or 0) / TICKS
     session = StreamSession(
         token=secrets.token_urlsafe(24), user=uid, item_id=item_id,
         media_source_id=str(source.get("Id") or media_source_id), play_session_id=play_session_id,
         kind=session_kind, locator=locator, subtitles=subs, audio_index=selected, runtime_seconds=runtime,
+        series_id=series_id, episode_resume_key=resume_key, episode_audio=playing_audio if resume_key else None,
     )
     trickplay = _trickplay(row, session.media_source_id) or _trickplay(row, media_source_id)
     session.trickplay_width = trickplay["width"] if trickplay else None
@@ -1061,19 +1130,27 @@ async def watch_play(item_id: str, req: Request):
     base = f"/api/v1/watch/stream/{session.token}"
     if trickplay:
         trickplay["url"] = f"{base}/trickplay/{{index}}.jpg"
-    ud = row.get("UserData") if isinstance(row.get("UserData"), dict) else {}
-    position = (ud.get("PlaybackPositionTicks") or 0) / TICKS
-    start = body.get("start_seconds")
     if isinstance(start, (int, float)):
         position = float(start)
     elif runtime and position / runtime > 0.95:
         position = 0
+    if remember_audio:
+        _save_episode_tracks(session, None)
     card = _card(row)
     await _report(session, "/Sessions/Playing", position, paused=False)
     carried_subtitle = {}
-    if "subtitle" in episode_tracks:
-        sub_index = _episode_track(subs.values(), episode_tracks["subtitle"], subtitles=True)
-        carried_subtitle["episode_subtitle_index"] = sub_index if sub_index is not None else -1
+    if "subtitle" in resume_tracks:
+        saved_subtitle = resume_tracks["subtitle"]
+        sub_index = _resume_track(subs.values(), saved_subtitle, session.media_source_id, subtitles=True)
+        subtitle_preference = saved_subtitle["choice"] if saved_subtitle else None
+    else:
+        subtitle_preference = episode_tracks.get("subtitle")
+        sub_index = _episode_track(subs.values(), subtitle_preference, subtitles=True)
+    if "subtitle" in resume_tracks or "subtitle" in episode_tracks:
+        carried_subtitle = {
+            "episode_subtitle_index": sub_index if sub_index is not None else -1,
+            "subtitle_preference": subtitle_preference,
+        }
     return JSONResponse({
         "token": session.token,
         "kind": session_kind,
@@ -1138,6 +1215,8 @@ async def watch_progress(req: Request):
     subtitle = int(subtitle) if isinstance(subtitle, int) else None
     session.last_position = position
     finished = bool(session.runtime_seconds) and position >= session.runtime_seconds * 0.92
+    if session.episode_resume_key and event in {"progress", "pause", "stop"} and position > 5 and not finished:
+        _save_episode_tracks(session, body.get("resume_subtitle_index"))
     if event == "stop" or event == "ended":
         _SESSIONS.pop(session.token, None)
         await _stop_session(session)
