@@ -535,6 +535,27 @@ def test_frontend_activity_contract():
     assert "pimedia-shell-v" in sw
 
 
+def test_download_activity_warns_only_when_review_is_needed(monkeypatch):
+    from app.routers import torrents as torrents_router
+
+    monkeypatch.setattr(torrent_queue, "all_items", lambda _state: [
+        {"id": "auto", "status": "ready", "queue_group": "ready", "status_message": "Ready for review"},
+        {"id": "manual", "status": "ready", "queue_group": "ready", "status_message": "Ready for review"},
+        {"id": "missing", "status": "staging_missing", "queue_group": "ready"},
+        {"id": "cancelled", "status": "cancelled", "queue_group": "failed"},
+    ])
+    monkeypatch.setattr(activity_router, "_queue_music_items", lambda: [])
+    monkeypatch.setattr(torrents_router, "awaiting_auto_move", lambda qid: qid == "auto")
+    monkeypatch.setattr(torrents_router, "auto_move_review_reason", lambda qid: "Library match needs confirmation")
+    events = {row["id"]: row for row in activity_router._timeline_from_queues()}
+    assert events["torrent-auto"]["severity"] == "info"
+    assert "checking" in events["torrent-auto"]["message"]
+    assert events["torrent-manual"]["severity"] == "warn"
+    assert events["torrent-manual"]["message"] == "Library match needs confirmation"
+    assert events["torrent-missing"]["severity"] == "warn"
+    assert events["torrent-cancelled"]["severity"] == "info"
+
+
 def test_needs_review_badge_counts_each_item_once(monkeypatch, tmp_path):
     from app.routers import torrents as torrents_router
 

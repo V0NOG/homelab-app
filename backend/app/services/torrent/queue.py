@@ -857,8 +857,8 @@ def all_items(state: str = "all") -> list[dict[str, Any]]:
     return rows
 
 
-def get_item(qid: str) -> Optional[dict[str, Any]]:
-    return _queue.get(qid)
+def get_item(qid: str, *, include_history: bool = False) -> Optional[dict[str, Any]]:
+    return _queue.get(qid) or (_history.get(qid) if include_history else None)
 
 
 def get_public_item(qid: str) -> Optional[dict[str, Any]]:

@@ -112,6 +112,9 @@ def test_anime_release_names_are_normalised_for_jellyfin():
     ("rel", "expected"),
     [
         ("Season 2/Show S02E07.mkv", (2, 7)),
+        ("Season 1/[Judas] KokoOre - S01E05v2.mkv", (1, 5)),
+        ("[Judas] Rakudai - S02E011v3.en.ass", (2, 11)),
+        ("Show S01E014v2extra.mkv", (None, None)),
         ("Show 2x08 WEB-DL.mkv", (2, 8)),
         ("Season 3/Show Episode 12.mkv", (3, 12)),
         ("Show - 09v2 [720p].mkv", (1, 9)),
@@ -2019,8 +2022,8 @@ def test_tv_import_uses_exact_show_and_writes_verified_metadata(isolated_queue, 
 
     app = _torrent_app(monkeypatch, isolated_queue, [])
     root = isolated_queue.staging_base_dir / "gate-release"
-    _payload(root, "Gate.S01E01.mkv")
-    _entry("gate-series", root, status="ready", category="anime", title="Gate S01E01", media_title="Gate", media_year="2015")
+    _payload(root, "Gate.S01E01v2.mkv")
+    _entry("gate-series", root, status="ready", category="anime", title="Gate S01E01v2", media_title="Gate", media_year="2015")
 
     async def search(query):
         assert query == "Gate"

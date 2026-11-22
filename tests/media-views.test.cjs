@@ -93,3 +93,36 @@ test('Library offline action uses audiobook storage for an audiobook', async () 
   books.isAudiobookOffline = () => true;
   assert.equal(books.isBookOffline(audio), true);
 });
+
+test('download notices report the actual result once for the requesting account', () => {
+  const source = fs.readFileSync('frontend/js/app.js', 'utf8');
+  const vmContext = { API: { cacheIdentity: () => 'alice' }, window: {}, document: { hidden: false } };
+  const app = vm.runInNewContext('({' + source.slice(source.indexOf('    _queueNotificationKey('),
+    source.indexOf('    markUpdateAvailable(')) + '})', vmContext);
+  const notes = [];
+  app.user = { username: 'Alice' };
+  app.toast = (body, tone, options) => notes.push([options.title, body, tone]);
+  const make = id => ({ id, title: id, requested_by_users: ['alice'], status: 'downloading', ui_state: 'active' });
+  const pending = ['Imported anime', 'Cancelled anime', 'Unmatched anime', 'Missing files', 'Failed anime', 'Other account'].map(make);
+  pending[5].requested_by_users = ['bob'];
+  app._handleQueueNotifications(pending);
+  app._handleQueueNotifications(pending.map(row => ({ ...row, status: 'ready', ui_state: 'review', auto_move_pending: true })));
+  assert.deepEqual(notes, []);
+  const outcomes = [
+    { status: 'moved', ui_state: 'done' },
+    { status: 'cancelled', ui_state: 'failed' },
+    { status: 'ready', ui_state: 'review', review_reason: 'Library match needs confirmation' },
+    { status: 'staging_missing', ui_state: 'review' },
+    { status: 'failed', ui_state: 'failed', diagnostic: 'Transmission could not read the staging folder' },
+    { status: 'ready', ui_state: 'review' },
+  ];
+  const completed = pending.map((row, index) => ({ ...row, ...outcomes[index] }));
+  app._handleQueueNotifications(completed);
+  app._handleQueueNotifications(completed);
+  assert.deepEqual(notes, [
+    ['Added to your library', 'Imported anime', 'ok'],
+    ['Download needs review', 'Unmatched anime · Library match needs confirmation', 'warn'],
+    ['Download files need a recheck', 'Missing files · Atrium could not find the downloaded files. Open Downloads and use Recheck.', 'warn'],
+    ['Download failed', 'Failed anime · Transmission could not read the staging folder', 'bad'],
+  ]);
+});

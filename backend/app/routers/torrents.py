@@ -109,7 +109,7 @@ def _clean_title(title: str) -> str:
     t = t.replace('.', ' ').replace('_', ' ')
     t = ' '.join(t.split())  # collapse whitespace
     # Cut everything from season/episode marker onwards: S01, S01E01, Season 1
-    t = re.sub(r'\s+[Ss]\d{1,2}([Ee]\d{1,2})?\b.*', '', t)
+    t = re.sub(r'\s+S\d{1,2}(?:E\d{1,3}(?:v\d+)?)?\b.*', '', t, flags=re.I)
     t = re.sub(r'\s+(?:Complete\s+)?Seasons?\s*\d+.*', '', t, flags=re.I)
     # Cut from quality/codec markers onwards
     t = re.sub(
@@ -734,7 +734,7 @@ def _split_title_year(title: str, fallback_year: int | str | None = None) -> tup
     return text, year
 
 
-_SEASON_EP_RE = re.compile(r"\bS(\d{1,2})E(\d{1,3})\b", re.I)
+_SEASON_EP_RE = re.compile(r"\bS(\d{1,2})E(\d{1,3})(?:v\d+)?\b", re.I)
 _SEASON_WORD_RE = re.compile(r"\bSeason[\s._\-]*(\d{1,2})\b", re.I)
 _SEASON_BARE_RE = re.compile(r"\bS(\d{1,2})(?:[^0-9A-Za-z]|$)", re.I)
 
@@ -839,7 +839,7 @@ def _guess_tv_show_season(title: str):
     t = (title or "").strip()
     # Try SxxExx, Season x, then bare Sxx (season pack)
     for pat in [
-        r"(.*?)[\s.\-_\[]+S(\d{1,2})E\d{1,2}\b",
+        r"(.*?)[\s.\-_\[]+S(\d{1,2})E\d{1,3}(?:v\d+)?\b",
         r"(.*?)[\s.\-_\[]+(?:Complete[\s.\-_]+)?Seasons?[\s.\-_]*(\d{1,2})\b",
         r"(.*?)[\s.\-_\[]+S(\d{1,2})\b",
     ]:
