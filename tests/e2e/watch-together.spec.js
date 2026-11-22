@@ -665,6 +665,8 @@ test('the first timeline tap retries a discarded backward seek to the exact posi
   if (await page.evaluate(() => navigator.maxTouchPoints > 0)) await page.touchscreen.tap(x, y);
   else await page.mouse.click(x, y);
   await expect(slider).toHaveAttribute('aria-valuenow', String(Math.round(target)));
+  await expect(slider).toHaveAttribute('aria-busy', 'true');
+  await expect(slider).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect.poll(() => page.evaluate(() => {
     const p = Alpine.store('player');
     return p.video().paused && !p.video().seeking && !p.controlBusy('seek') && p.video().currentTime;
@@ -721,12 +723,15 @@ for (const width of [320, 390, 900, 1440]) test(`the first skip or next click sh
 
   const status = page.locator('.pmPActionStatus');
   const intro = page.getByRole('button', { name: 'Skip intro', exact: true });
+  const skipButton = page.locator('.pmPSkip');
+  const skipBackground = await skipButton.evaluate(button => getComputedStyle(button).backgroundColor);
   await intro.click();
   await expect(status).toHaveText('Skipping intro…');
   await expect(status).toHaveCSS('clip-path', 'inset(50%)');
-  const skipButton = page.locator('.pmPSkip');
   await expect(skipButton).toHaveText('Skip intro');
   await expect(skipButton).toHaveAttribute('aria-busy', 'true');
+  await skipButton.evaluate(button => Promise.allSettled(button.getAnimations().map(animation => animation.finished)));
+  await expect(skipButton).toHaveCSS('background-color', skipBackground);
   await expect(skipButton.locator('.pmPControlSpin')).toHaveCSS('animation-name', 'pmPControlTurn');
   expect(await skipButton.evaluate(button => getComputedStyle(button, '::after').content)).toBe('none');
   await expect.poll(() => page.evaluate(() => Math.round(document.querySelector('video').currentTime))).toBe(25);

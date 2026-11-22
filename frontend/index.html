@@ -65,7 +65,7 @@
   <link rel="stylesheet" href="/css/glass-pages.css?v=764" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=3" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=764" />
-  <link rel="stylesheet" href="/css/watch.css?v=792" />
+  <link rel="stylesheet" href="/css/watch.css?v=793" />
   <link rel="stylesheet" href="/css/watch-together.css?v=776" />
   <link rel="stylesheet" href="/css/streaming.css?v=764" />
   <link rel="stylesheet" href="/css/library.css?v=782" />
@@ -78,7 +78,7 @@
   <link rel="stylesheet" href="/css/music-lyrics.css?v=764" />
   <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '792';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '793';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -9622,8 +9622,8 @@
         <span class="pmPControlSpin" x-show="p.controlBusy('playback')" aria-hidden="true"></span><svg x-show="p.playbackPaused() && !p.controlBusy('playback')" viewBox="0 0 24 24" class="fill"><path d="M7 5v14l11-7z"/></svg>
         <svg x-show="!p.playbackPaused() && !p.controlBusy('playback')" viewBox="0 0 24 24" class="fill"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
       </button>
-      <button type="button" class="pmPIcon" @click="p.seekBy(-10)" :disabled="p.controlBusy('next')" :aria-busy="p.controlBusy('seek') && p.seekDirection === -1" aria-label="Back 10 seconds"><span class="pmPControlSpin" x-show="p.controlBusy('seek') && p.seekDirection === -1" aria-hidden="true"></span><svg x-show="!(p.controlBusy('seek') && p.seekDirection === -1)" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"/><text x="12" y="15.5" text-anchor="middle">10</text></svg></button>
-      <button type="button" class="pmPIcon" @click="p.seekBy(10)" :disabled="p.controlBusy('next')" :aria-busy="p.controlBusy('seek') && p.seekDirection === 1" aria-label="Forward 10 seconds"><span class="pmPControlSpin" x-show="p.controlBusy('seek') && p.seekDirection === 1" aria-hidden="true"></span><svg x-show="!(p.controlBusy('seek') && p.seekDirection === 1)" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/><text x="12" y="15.5" text-anchor="middle">10</text></svg></button>
+      <button type="button" class="pmPIcon pmPSeekStep" @click="p.seekBy(-10)" :disabled="p.controlBusy('next')" :aria-busy="p.controlBusy('seek') && p.seekDirection === -1" aria-label="Back 10 seconds"><span class="pmPControlSpin" x-show="p.controlBusy('seek') && p.seekDirection === -1" aria-hidden="true"></span><svg x-show="!(p.controlBusy('seek') && p.seekDirection === -1)" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"/><text x="12" y="15.5" text-anchor="middle">10</text></svg></button>
+      <button type="button" class="pmPIcon pmPSeekStep" @click="p.seekBy(10)" :disabled="p.controlBusy('next')" :aria-busy="p.controlBusy('seek') && p.seekDirection === 1" aria-label="Forward 10 seconds"><span class="pmPControlSpin" x-show="p.controlBusy('seek') && p.seekDirection === 1" aria-hidden="true"></span><svg x-show="!(p.controlBusy('seek') && p.seekDirection === 1)" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/><text x="12" y="15.5" text-anchor="middle">10</text></svg></button>
       <button type="button" class="pmPIcon pmPActionButton" x-show="p.next || p.controlBusy('next')" @click="p.playNext()" :disabled="p.controlBusy('next') || p.advancing" :aria-busy="p.controlBusy('next')" :aria-label="p.external ? 'Next video' : 'Next episode'">
         <span class="pmPActionGlyph" aria-hidden="true"><span class="pmPControlSpin" x-show="p.controlBusy('next')"></span><svg x-show="!p.controlBusy('next')" viewBox="0 0 24 24" class="fill"><path d="M6 5v14l9-7zM16 5h2.5v14H16z"/></svg></span>
       </button>
@@ -9796,7 +9796,7 @@
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
 <script defer src="/js/youtube-recommendations.js?v=13"></script>
 <script defer src="/js/youtube-profile.js?v=5"></script>
-<script defer src="/js/watch-youtube.js?v=792"></script>
+<script defer src="/js/watch-youtube.js?v=793"></script>
 <script defer src="/js/music-player-motion.js?v=763"></script>
 <script defer src="/js/phone/pm3.js?v=791"></script>
 <script defer src="/js/page-motion.js?v=716"></script>

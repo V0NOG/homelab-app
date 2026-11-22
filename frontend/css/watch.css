@@ -201,6 +201,7 @@ html.pm-player-open, html.pm-player-open body { overflow: hidden; }
 @media (any-hover: hover) and (any-pointer: fine) {
   .pmPlayer.idle .pmPScrub { transition-delay: 110ms; }
 }
+.pmPlayer :is(.pmPScrub, .pmPSkip, .pmPSeekStep) { -webkit-tap-highlight-color: transparent; }
 .pmPScrub:is(:hover, .scrubbing) { --track-height: 7px; }
 .pmPScrub::before, .pmPScrub > :is(.buf, .mark, b) { position: absolute; top: 50%; translate: 0 -50%; height: var(--track-height); }
 .pmPScrub::before { content: ""; inset-inline: 0; background: rgba(255,255,255,.25); border-radius: 3px; }
@@ -589,9 +590,10 @@ html.pm3-on .watch-mini-controls .watch-mini-playback { width: 44px; height: 44p
 .pmPControlSpin { display: inline-block; width: 18px; height: 18px; border: 2px solid #ffffff45; border-top-color: white; border-radius: 50%; animation: pmPControlTurn .8s linear infinite; }
 @keyframes pmPControlTurn { to { transform: rotate(360deg); } }
 .pmPlayer :is(.pmPIcon, .pmPSkip, .pmPBtn):active { transform: scale(.94); }
-.pmPlayer [aria-busy="true"] { background-color: #ffffff24; }
+.pmPlayer button[aria-busy="true"]:not(.pmPSkip, .pmPSeekStep) { background-color: #ffffff24; }
 .pmPActionButton { transition: bottom .3s ease-out, background-color .18s ease-out, transform .15s ease-out; }
-.pmPActionButton[aria-busy="true"] { background-color: #29446a; cursor: wait; }
+.pmPActionButton[aria-busy="true"] { cursor: wait; }
+.pmPActionButton[aria-busy="true"]:not(.pmPSkip) { background-color: #29446a; }
 .pmPActionGlyph { display: inline-grid; place-items: center; flex: none; inline-size: 20px; block-size: 20px; }
 .pmPActionGlyph > * { grid-area: 1 / 1; }
 .pmPActionGlyph .pmPControlSpin { width: 16px; height: 16px; box-sizing: border-box; }
