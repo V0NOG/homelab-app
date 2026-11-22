@@ -11,6 +11,7 @@ function playerForTest({ phone = true, width = 390, height = 844 } = {}) {
     window: { innerHeight: height },
     document: {
       addEventListener(type, handler) { if (type === 'alpine:init') handler(); },
+      getElementById: () => null,
       documentElement: { clientWidth: width, classList: { contains: name => name === 'pm3-on' && phone } },
     },
     navigator: { userAgent: 'iPhone' },
@@ -71,12 +72,12 @@ test('holding the video timeline keeps its storyboard visible and commits only t
   player.scrubMove(scrubEvent('pointermove', 1, 320));
   assert.equal(player.hover.sec, 120);
   assert.deepEqual(seeks, []);
-  player.scrubEnd(scrubEvent('pointerup', 1, 320));
+  player.scrubEnd({ ...scrubEvent('pointerup', 1, 320), currentTarget: null });
   assert.deepEqual(seeks, [120]);
   assert.equal(player.hover, null);
 
   player.scrubStart(scrubEvent('pointerdown', 3, 170));
-  player.scrubEnd(scrubEvent('lostpointercapture', 3, 170));
+  player.scrubEnd(scrubEvent('pointercancel', 3, 170));
   assert.equal(player.scrubbing, false);
   assert.deepEqual(seeks, [120]);
 });

@@ -639,6 +639,70 @@ test('one Skip Intro click retries a discarded seek and preserves pause', async 
   expect(await page.evaluate(() => introSeekAttempts)).toEqual([25, 25.25]);
 });
 
+test('the first timeline tap retries a discarded backward seek to the exact position', async ({ page }) => {
+  await mount(page, server(), 'host', Math.min(page.viewportSize()?.width ?? 900, 900));
+  await page.evaluate(id => Alpine.store('player').play(id, { start: 70 }), movie);
+  await expect.poll(() => page.locator('video').evaluate(v => v.currentTime)).toBeGreaterThanOrEqual(70);
+  await page.evaluate(() => {
+    const p = Alpine.store('player'), video = p.video();
+    video.pause();
+    p.poke();
+    document.querySelector('.pmPScrub').setPointerCapture = () => { throw new DOMException('No capture'); };
+    const time = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
+    window.timelineWrites = [];
+    Object.defineProperty(video, 'currentTime', {
+      get() { return time.get.call(video); },
+      set(position) {
+        timelineWrites.push(position);
+        if (timelineWrites.length > 1) time.set.call(video, position);
+      },
+    });
+  });
+  const slider = page.getByRole('slider', { name: 'Seek', exact: true });
+  const box = await slider.boundingBox();
+  const x = Math.round(box.x + box.width / 4), y = Math.round(box.y + box.height - 3);
+  const target = (x - box.x) / box.width * 120;
+  if (await page.evaluate(() => navigator.maxTouchPoints > 0)) await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
+  await expect(slider).toHaveAttribute('aria-valuenow', String(Math.round(target)));
+  await expect.poll(() => page.evaluate(() => {
+    const p = Alpine.store('player');
+    return p.video().paused && !p.video().seeking && !p.controlBusy('seek') && p.video().currentTime;
+  })).toBeCloseTo(target, 1);
+  const positions = await page.evaluate(() => timelineWrites);
+  expect(positions).toHaveLength(2);
+  expect(positions[0]).toBeCloseTo(target, 1);
+  expect(positions[1]).toBe(positions[0]);
+});
+
+test('a visible fading timeline takes one press and a drag can finish outside it', async ({ page }) => {
+  test.skip(await page.evaluate(() => navigator.maxTouchPoints > 0), 'Desktop drag and hover');
+  await mount(page, server(), 'host', 900);
+  await page.evaluate(id => Alpine.store('player').play(id), movie);
+  await page.addStyleTag({ content: '#pmPlayer.idle .pmPBottom { transition-duration: 2s } #pmPlayer.idle .pmPScrub { transition-delay: 2s }' });
+  const slider = page.getByRole('slider', { name: 'Seek', exact: true });
+  await expect(slider).toBeVisible();
+  const box = await slider.boundingBox();
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width / 3, y);
+  await page.evaluate(() => { Alpine.store('player').controls = false; });
+  await expect(page.locator('#pmPlayer')).toHaveClass(/idle/);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect.poll(() => page.locator('video').evaluate(v => !v.seeking && v.currentTime >= 39 && v.currentTime < 44)).toBe(true);
+  await page.evaluate(() => {
+    const p = Alpine.store('player');
+    p.video().pause();
+    document.querySelector('.pmPScrub').setPointerCapture = () => { throw new DOMException('No capture'); };
+  });
+  await page.mouse.move(box.x + box.width / 3, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * .7, y - 45, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(() => page.locator('video').evaluate(v => !v.seeking && v.paused && v.currentTime)).toBeCloseTo(84, 0);
+  await expect(slider).not.toHaveClass(/scrubbing/);
+});
+
 for (const width of [320, 390, 900, 1440]) test(`the first skip or next click shows progress and Next keeps the player fullscreen at ${width}px`, async ({page}) => {
   await mount(page, server(), 'host', width);
   await page.evaluate(id => Alpine.store('player').play(id), movie);

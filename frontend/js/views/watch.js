@@ -417,7 +417,7 @@
         if (this.local) return 'On this device';
         return this.kind === 'file' ? 'Direct play' : (this.quality === 'auto' ? 'Streaming' : this.qualityLabel());
       },
-      pct() { return this.duration ? Math.min(100, this.current / this.duration * 100) : 0; },
+      pct() { return this.duration ? Math.min(100, this.timelinePosition() / this.duration * 100) : 0; },
       bufferedPct() { return this.duration ? Math.min(100, this.buffered / this.duration * 100) : 0; },
       remaining() { return '−' + fmt(Math.max(0, this.duration - this.current)); },
       activeSegment(t = this.current) {
@@ -692,12 +692,13 @@
         }
       },
 
-      async _attach(url, kind, start, skip = null) {
+      async _attach(url, kind, start, recovery = null) {
         const v = this.video();
         if (!v) throw new Error('Player is not ready');
-        this._detach(!!skip);
+        this._detach(!!recovery);
         this._streamUrl = url;
         const attachment = this._attachSerial;
+        if (recovery) this._actionAttachment = attachment;
         v.volume = this.volume;
         v.muted = this.muted;
         v.playbackRate = this.speed;
@@ -706,17 +707,17 @@
         // Mobile Safari keeps its native HLS stack.
         const preferMse = kind !== 'file' && !!window.MediaSource && !(appleMobile && nativeHls && !this._youtubeRecovered);
         let Hls = preferMse ? await loadHls().catch(() => null) : null;
-        if (attachment !== this._attachSerial || skip && this._skipSeek !== skip) return;
+        if (attachment !== this._attachSerial || recovery && this._seekRecovery !== recovery) return;
         if (this._youtubeRecovered) this._youtubeRecovering = false;
         if (kind === 'file' || (nativeHls && !Hls?.isSupported())) {
           const seek = () => {
-            if (attachment === this._attachSerial && start > 0 && (!skip || this._skipSeek === skip)) v.currentTime = start;
+            if (attachment === this._attachSerial && start > 0 && (!recovery || this._seekRecovery === recovery)) v.currentTime = start;
           };
           v.addEventListener('loadedmetadata', seek, { once: true });
           v.src = url;
         } else {
           Hls ||= await loadHls();
-          if (attachment !== this._attachSerial || skip && this._skipSeek !== skip) return;
+          if (attachment !== this._attachSerial || recovery && this._seekRecovery !== recovery) return;
           if (!Hls?.isSupported()) throw new Error('This browser cannot play streamed video.');
           const hls = new Hls({ startPosition: start > 0 ? start : -1, enableWorker: false, maxBufferLength: 40, backBufferLength: 60 });
           this._hls = hls;
@@ -735,7 +736,7 @@
         this._playbackClock = v.currentTime;
         this.armYoutubeStall();
         this.observePlaybackFrame();
-        if (Alpine.store('watchTogether')?.session || skip && !skip.resume) {
+        if (Alpine.store('watchTogether')?.session || recovery && !recovery.resume) {
           // Loading a room stream is preparation, not an instruction to play.
           // In particular, don't block readiness reporting on a pending play().
           this.clearYoutubeStall();
@@ -841,10 +842,10 @@
         return this._backgroundActive ? this._backgroundAudio : this.video();
       },
 
-      _detach(keepSkip = false) {
+      _detach(keepSeek = false) {
         this._subtitleRequest = (this._subtitleRequest || 0) + 1;
         this._streamUrl = '';
-        if (!keepSkip) this.clearSkip();
+        if (!keepSeek) this.clearSeek();
         if (this._backgroundAudio) {
           this._backgroundEvents?.abort();
           this._backgroundEvents = null;
@@ -1044,7 +1045,7 @@
         clearTimeout(this._actionTimer);
         clearTimeout(this._nextSpinnerTimer);
         this._nextSpinnerTimer = null;
-        if (this.controlBusy('skip') && name !== 'skip') this.clearSkip();
+        this.clearSeek();
         this._actionSerial = (this._actionSerial || 0) + 1;
         this._actionOrigin = this.item?.id;
         this._actionAttachment = this._attachSerial;
@@ -1054,14 +1055,14 @@
         this.poke();
         this._actionTimer = setTimeout(() => {
           this.failAction(name === 'skip' ? 'Could not finish skipping. Try again.' : 'This is taking too long. Try again.');
-        }, name === 'skip' && !Alpine.store('watchTogether')?.session ? 18000 : 60000);
+        }, (name === 'skip' || name === 'seek') && !Alpine.store('watchTogether')?.session ? 18000 : 60000);
       },
       finishAction(text = '') {
         this._actionSerial = (this._actionSerial || 0) + 1;
         clearTimeout(this._actionTimer);
         clearTimeout(this._nextSpinnerTimer);
         this._nextSpinnerTimer = null;
-        if (this.actionName === 'skip') this.clearSkip();
+        this.clearSeek();
         this._actionSeekLanded = false;
         this._upNextActionItem = null;
         this.actionPending = false; this.actionText = text; this.actionError = false;
@@ -1089,9 +1090,13 @@
           else if (this._actionPlaying && !held && !v.paused && v.playbackRate > 0 && v.readyState >= 3) this.finishAction('Playing');
         } else if (this.actionName === 'skip' || this.actionName === 'seek') {
           // A seek can land on a frame without the decoder resuming playback.
-          const reachedDestination = this._skipSeek?.resume
-            ? !v.paused && v.currentTime >= this._skipSeek.resumeFrom + .3
-            : this._actionSeekLanded || Math.abs(v.currentTime - this._actionTarget) < 1;
+          const recovery = this._seekRecovery;
+          const destination = recovery?.target ?? this._actionTarget;
+          const atDestination = this._actionSeekLanded || Math.abs(v.currentTime - destination) < 1;
+          if (recovery && atDestination) recovery.landed = true;
+          const reachedDestination = recovery?.resume
+            ? recovery.landed && !v.paused && v.currentTime >= destination + .3
+            : atDestination;
           if (!held && (v.ended || v.readyState >= 2 && reachedDestination)) {
             if (this.paused && !v.ended) this._report('pause');
             else if (this._historyReports && !v.ended) this._report('checkpoint');
@@ -1164,7 +1169,7 @@
         this._skipActionLabel = label;
         this.skipPending = !!segment;
         const room = Alpine.store('watchTogether')?.session;
-        const video = segment && !room ? this.video() : null;
+        const video = room ? null : this.video();
         const duration = Number.isFinite(video?.duration) ? video.duration : this.duration;
         const atEnd = duration > 0 && target >= duration - .05;
         this._finishingCredits = atEnd && segment?.type === 'outro';
@@ -1178,8 +1183,8 @@
           return;
         }
         if (video) {
-          this._skipSeek = { resume: !video.paused && video.playbackRate > 0, resumeFrom: target, started: Date.now() };
-          this._skipRecoveryTimer = setTimeout(() => this.recoverSkip(), 500);
+          this._seekRecovery = { target, resume: !video.paused && video.playbackRate > 0, started: Date.now() };
+          this._seekRecoveryTimer = setTimeout(() => this.recoverSeek(), 500);
         }
         try {
           this.seekTo(target);
@@ -1188,12 +1193,15 @@
           this.failAction(segment ? 'Could not skip' : 'Could not seek');
         }
       },
-      seekFromEvent(e) {
-        const r = e.currentTarget.getBoundingClientRect();
-        this.requestSeek((Math.min(Math.max(e.clientX - r.left, 0), r.width) / r.width) * this.duration);
+      landedAtSeek(time) {
+        const recovery = this._seekRecovery;
+        return !recovery || recovery.landed || Math.abs(time - recovery.target) < 1;
       },
-      hoverFromEvent(e) {
-        const r = e.currentTarget.getBoundingClientRect();
+      timelinePosition() {
+        if (this.scrubbing && this.hover) return this.hover.sec;
+        return this.controlBusy('seek') ? this._actionTarget : this.current;
+      },
+      hoverFromEvent(e, r = e.currentTarget.getBoundingClientRect()) {
         if (!r.width) return;
         const fraction = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
         const sec = fraction * this.duration;
@@ -1206,23 +1214,26 @@
       // finger and the video only seeks on release.
       scrubStart(e) {
         if (!Number.isFinite(this.duration) || this.duration <= 0 || !e.isPrimary || e.button !== 0 || this.scrubbing) return;
-        this._scrubPointer = e.pointerId;
+        const bounds = e.currentTarget.getBoundingClientRect();
+        if (!bounds.width) return;
+        this._scrubPointer = { id: e.pointerId, bounds };
         this.scrubbing = true;
         this.hover = null;
         try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
-        this.hoverFromEvent(e);
+        this.hoverFromEvent(e, bounds);
         this.poke();
       },
       scrubMove(e) {
-        if (this.scrubbing && e.pointerId !== this._scrubPointer) return;
-        if (this.scrubbing || e.pointerType === 'mouse') this.hoverFromEvent(e);
+        if (this.scrubbing && e.pointerId !== this._scrubPointer?.id) return;
+        if (this.scrubbing || e.pointerType === 'mouse') this.hoverFromEvent(e, this._scrubPointer?.bounds);
         if (this.scrubbing) this.poke();
       },
       scrubEnd(e) {
-        if (!this.scrubbing || e.pointerId !== this._scrubPointer) return;
+        const press = this._scrubPointer;
+        if (!press || e.pointerId !== press.id) return;
         if (e.type !== 'pointerup') { this.clearScrub(); this.poke(); return; }
         this.scrubbing = false;
-        this.hoverFromEvent(e);
+        this.hoverFromEvent(e, press.bounds);
         const preview = this.hover;
         this.clearScrub();
         if (preview) this.requestSeek(preview.sec);
@@ -1330,45 +1341,45 @@
         if (video.currentTime >= end) { this.finishAction('Already past this section'); return; }
         this.requestSeek(end, 0, segment);
       },
-      clearSkip() {
+      clearSeek() {
         this._skipPress = null;
         this.skipPending = false;
-        clearTimeout(this._skipRecoveryTimer);
-        this._skipSeek = null;
+        clearTimeout(this._seekRecoveryTimer);
+        this._seekRecovery = null;
+        this._skipActionLabel = '';
       },
-      recoverSkip() {
-        this.settleAction();
-        const video = this.video(), skip = this._skipSeek;
-        if (!skip || !video || this.closing || this.ended || this.error || document.hidden || this._backgroundActive ||
+      recoverSeek() {
+        const video = this.video(), recovery = this._seekRecovery;
+        if (!recovery || !video || this.closing || this.ended || this.error || document.hidden || this._backgroundActive ||
             Alpine.store('watchTogether')?.session) return;
-        if (skip.retried) {
+        if (recovery.retried) {
           if (!this._streamUrl || !this.token) return;
-          // Restart only the decoder on the existing stream and keep the same
-          // session, selected tracks and requested destination.
+          // Reload the decoder on the same stream, preserving the playback session and tracks.
           this.loading = true;
-          this._attach(this._streamUrl, this.kind, skip.resumeFrom, skip).catch(() => {
-            if (this._skipSeek === skip) this.failAction('Could not resume after skipping.');
+          this._attach(this._streamUrl, this.kind, recovery.target, recovery).catch(() => {
+            if (this._seekRecovery === recovery) this.failAction('Could not resume after seeking.');
           });
           return;
         }
         const buffering = video.seeking || video.readyState < 2;
-        const seekWasIgnored = !buffering && video.currentTime < this._actionTarget - 1;
-        const remaining = (buffering ? 5200 : 2400) - (Date.now() - skip.started);
-        if (!seekWasIgnored && remaining > 0) {
-          this._skipRecoveryTimer = setTimeout(() => this.recoverSkip(), remaining);
+        const ignored = !buffering && !recovery.landed && Math.abs(video.currentTime - recovery.target) >= 1;
+        const remaining = (buffering ? 5200 : 2400) - (Date.now() - recovery.started);
+        if (!ignored && remaining > 0) {
+          this._seekRecoveryTimer = setTimeout(() => this.recoverSeek(), remaining);
           return;
         }
-        // An HLS boundary can leave the clock parked even though the seek
-        // finished. Give the decoder one new position just past that boundary.
-        const end = Number.isFinite(video.duration) ? video.duration : Infinity;
-        const target = Math.min(end, Math.max(this._actionTarget + .25, video.currentTime + .12));
-        skip.retried = true;
-        skip.resumeFrom = target;
+        if (this.controlBusy('skip')) {
+          // Move past a segment boundary that the decoder repeatedly stalls on.
+          const end = Number.isFinite(video.duration) ? video.duration : Infinity;
+          recovery.target = Math.min(end, Math.max(recovery.target + .25, video.currentTime + .12));
+        }
+        recovery.retried = true;
+        recovery.landed = this._actionSeekLanded = false;
         try {
-          video.currentTime = target;
-          if (skip.resume && video.paused) video.play().catch(() => {});
-          this._skipRecoveryTimer = setTimeout(() => this.recoverSkip(), 2500);
-        } catch { this.failAction('Could not resume after skipping.'); }
+          video.currentTime = recovery.target;
+          if (recovery.resume && video.paused) video.play().catch(() => {});
+          this._seekRecoveryTimer = setTimeout(() => this.recoverSeek(), 2500);
+        } catch { this.failAction('Could not resume after seeking.'); }
       },
       atMediaEnd(v) {
         return Number.isFinite(v?.duration) && v.duration > 0 && v.currentTime >= v.duration - .05;
@@ -1382,7 +1393,7 @@
         this.resetPlaybackClock();
         const v = this.video();
         if (v && (this.controlBusy('skip') || this.controlBusy('seek')) &&
-            this._attachSerial === this._actionAttachment && Math.abs(v.currentTime - this._actionTarget) < 1) {
+            this._attachSerial === this._actionAttachment && Math.abs(v.currentTime - (this._seekRecovery?.target ?? this._actionTarget)) < 1) {
           this._actionSeekLanded = true;
         }
         if ((this._seekToEnd || this._finishingCredits) && this.atMediaEnd(v) && !v.seeking) {
@@ -1617,10 +1628,10 @@
         }
         this.current = this.ended && (this._seekToEnd || this._finishingCredits) ? this.duration : v.currentTime;
         if (this.token && !this.ended && !this.loading && !this._seekToEnd && !v.seeking && !v.ended && v.readyState >= 2 &&
-            (!this._skipSeek || v.currentTime >= this._skipSeek.resumeFrom - .5)) {
+            this.landedAtSeek(v.currentTime)) {
           this._historyPosition = v.currentTime;
         }
-        if (this._skipSeek || this._actionSeekLanded && (this.controlBusy('skip') || this.controlBusy('seek'))) this.settleAction();
+        if (this._seekRecovery || this._actionSeekLanded && (this.controlBusy('skip') || this.controlBusy('seek'))) this.settleAction();
         if (!this.duration && isFinite(v.duration)) this.duration = v.duration;
         if (v.buffered.length) this.buffered = v.buffered.end(v.buffered.length - 1);
         this._tickCaption();
@@ -1788,7 +1799,7 @@
         this.settleAction();
       },
       onEnded(confirmedEnd = null) {
-        this.clearSkip();
+        this.clearSeek();
         if (this.ended || this.closing || this.advancing) return;
         if (this.controlBusy('skip') || this.controlBusy('seek')) this.finishAction();
         this.ended = true; this.paused = true; this.controls = true;
@@ -1860,7 +1871,7 @@
         }
         const video = this.video();
         const stable = !this.loading && !this._seekToEnd && video?.readyState >= 2 && !video.seeking &&
-          Number.isFinite(video.currentTime) && (!this._skipSeek || video.currentTime >= this._skipSeek.resumeFrom - .5);
+          Number.isFinite(video.currentTime) && this.landedAtSeek(video.currentTime);
         const endedAtBoundary = video?.ended || this._finishingCredits && this.atMediaEnd(video);
         const position = confirmedEnd ?? (event === 'ended' && endedAtBoundary && Number.isFinite(video?.duration) ? video.duration
           : stable ? video.currentTime : this._historyReports ? this._historyPosition ?? null : this.current);

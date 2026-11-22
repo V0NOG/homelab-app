@@ -65,7 +65,7 @@
   <link rel="stylesheet" href="/css/glass-pages.css?v=764" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=3" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=764" />
-  <link rel="stylesheet" href="/css/watch.css?v=791" />
+  <link rel="stylesheet" href="/css/watch.css?v=792" />
   <link rel="stylesheet" href="/css/watch-together.css?v=776" />
   <link rel="stylesheet" href="/css/streaming.css?v=764" />
   <link rel="stylesheet" href="/css/library.css?v=782" />
@@ -78,7 +78,7 @@
   <link rel="stylesheet" href="/css/music-lyrics.css?v=764" />
   <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '791';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '792';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -9608,10 +9608,13 @@
 
   <footer class="pmPBottom">
     <div class="pmPTimes"><span x-text="p.fmt(p.current)"></span><span x-text="p.remaining()"></span></div>
-    <div class="pmPScrub" :class="{ scrubbing: p.scrubbing }" @pointerdown.prevent="p.scrubStart($event)" @pointermove="p.scrubMove($event)" @pointerup="p.scrubEnd($event)" @pointercancel="p.scrubEnd($event)" @lostpointercapture="p.scrubEnd($event)" @mouseleave="p.scrubLeave()" role="slider" aria-label="Seek" :aria-valuenow="Math.round(p.scrubbing ? p.hover?.sec ?? p.current : p.current)" :aria-valuemax="Math.round(p.duration)">
+    <div class="pmPScrub" :class="{ scrubbing: p.scrubbing }"
+         @pointerdown.prevent="p.scrubStart($event)" @pointermove="p.scrubMove($event)" @pointerup.window="p.scrubEnd($event)" @pointercancel.window="p.scrubEnd($event)"
+         @blur.window="if (p.scrubbing) p.clearScrub()" @mouseleave="p.scrubLeave()" role="slider" aria-label="Seek"
+         :aria-valuenow="Math.round(p.timelinePosition())" :aria-valuemax="Math.round(p.duration)" :aria-busy="p.controlBusy('seek')">
       <i class="buf" :style="'width:' + p.bufferedPct() + '%'"></i>
       <template x-for="m in p.markers()" :key="m.type + m.left"><i class="mark" :class="m.type" :style="'left:' + m.left + '%;width:' + m.width + '%'"></i></template>
-      <b :style="'width:' + (p.scrubbing && p.hover ? p.hover.left : p.pct()) + '%'"></b><em :style="'left:' + (p.scrubbing && p.hover ? p.hover.left : p.pct()) + '%'"></em>
+      <b :style="'width:' + p.pct() + '%'"></b><em :style="'left:' + p.pct() + '%'"></em>
       <span class="pmPBubble" :class="{ 'has-thumbnail': p.hover?.thumb }" x-show="p.hover" :style="{ '--seek-position': (p.hover?.left || 0) + '%' }"><i class="pmPThumb" x-show="p.hover?.thumb" :style="p.thumbStyle()"></i><span x-text="p.hover?.time"></span></span>
     </div>
     <div class="pmPCtl">
@@ -9771,7 +9774,7 @@
 <script defer src="/js/nav-history.js?v=771"></script>
 <script defer src="/js/views/activity.js?v=790"></script>
 <script defer src="/js/views/torrents.js?v=737"></script>
-<script defer src="/js/views/watch.js?v=791"></script>
+<script defer src="/js/views/watch.js?v=792"></script>
 <script defer src="/js/watch-together.js?v=783"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=711"></script>
@@ -9793,7 +9796,7 @@
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
 <script defer src="/js/youtube-recommendations.js?v=13"></script>
 <script defer src="/js/youtube-profile.js?v=5"></script>
-<script defer src="/js/watch-youtube.js?v=791"></script>
+<script defer src="/js/watch-youtube.js?v=792"></script>
 <script defer src="/js/music-player-motion.js?v=763"></script>
 <script defer src="/js/phone/pm3.js?v=791"></script>
 <script defer src="/js/page-motion.js?v=716"></script>
