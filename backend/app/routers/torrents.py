@@ -735,63 +735,87 @@ def _split_title_year(title: str, fallback_year: int | str | None = None) -> tup
 
 
 _SEASON_EP_RE = re.compile(r"\bS(\d{1,2})E(\d{1,3})(?:v\d+)?\b", re.I)
-_SEASON_WORD_RE = re.compile(r"\bSeason[\s._\-]*(\d{1,2})\b", re.I)
-_SEASON_BARE_RE = re.compile(r"\bS(\d{1,2})(?:[^0-9A-Za-z]|$)", re.I)
+_SEASON_X_EP_RE = re.compile(r"\b(\d{1,2})x(\d{1,3})(?:v\d+)?\b", re.I)
+_EPISODE_RANGE_RE = re.compile(r"\b(?:S(\d{1,2})E|(\d{1,2})x)(\d{1,3})(?:v\d+)?((?:(?:[-–]E?|E)\d{1,3})+)\b", re.I)
+_ANIME_BONUS_RE = re.compile(r"\b(?:NCOP|NCED|creditless(?: opening| ending)?)(?:[ ._-]*\d{1,2})?\b", re.I)
+_SEASON_WORD_RE = re.compile(r"\bSeason[\s._-]*(\d{1,2})\b", re.I)
+_SEASON_BARE_RE = re.compile(r"\bS(\d{1,2})\b", re.I)
+_SEASON_DIR_RE = re.compile(r"^(?:Season[\s._-]*|S)(\d{1,2})$", re.I)
+_SEASON_TAG_RE = re.compile(r"[\[(]Season[\s._-]*(\d{1,2})[\])]", re.I)
+_TV_PROVIDER_TAG_RE = re.compile(r"\[(tmdbid|tvdbid|imdbid)[-=]([a-z0-9]+)\]", re.I)
+
+
+def _tv_filename(rel: str) -> str:
+    return (rel or "").replace("\\", "/").rsplit("/", 1)[-1].replace("_", " ")
+
+
+def _folder_seasons(rel: str) -> set[int]:
+    seasons = set()
+    for folder in (rel or "").replace("\\", "/").split("/")[:-1]:
+        token = folder.strip()
+        title = token.split("[", 1)[0].rstrip()
+        if title.casefold() == "specials":
+            seasons.add(0)
+        match = _SEASON_DIR_RE.fullmatch(title)
+        if match:
+            seasons.add(int(match.group(1)))
+        seasons.update(int(marker.group(1)) for marker in _SEASON_TAG_RE.finditer(token))
+    return seasons
+
+
+def _filename_seasons(rel: str) -> set[int]:
+    name = _tv_filename(rel)
+    return {int(match.group(1)) for pattern in (_SEASON_EP_RE, _SEASON_X_EP_RE, _SEASON_WORD_RE, _SEASON_BARE_RE)
+            for match in pattern.finditer(name)}
 
 
 def _season_from_rel(rel: str) -> Optional[int]:
-    """Detect the season number for a single episode from its relative path
-    (checks parent folders + filename). Tries SxxExx, then 'Season N', then
-    a bare Sxx. Returns None if nothing matches."""
-    text = (rel or "").replace("\\", "/")
-    for pat in (_SEASON_EP_RE, _SEASON_WORD_RE, _SEASON_BARE_RE):
-        m = pat.search(text)
-        if m:
-            try:
-                return int(m.group(1))
-            except Exception:
-                continue
-    return None
+    """Use the filename's season, or a uniquely identified season folder."""
+    seasons = _filename_seasons(rel) or _folder_seasons(rel)
+    return next(iter(seasons)) if len(seasons) == 1 else None
 
 
 def _episode_from_rel(rel: str) -> tuple[Optional[int], Optional[int]]:
-    text = (rel or "").replace("\\", "/")
-    m = _SEASON_EP_RE.search(text)
-    if not m:
-        return None, None
-    try:
-        return int(m.group(1)), int(m.group(2))
-    except Exception:
-        return None, None
+    match = _SEASON_EP_RE.search(_tv_filename(rel))
+    return (int(match.group(1)), int(match.group(2))) if match else (None, None)
+
+
+def _numbered_episodes(rel: str) -> set[tuple[int, int]]:
+    name = _tv_filename(rel)
+    episodes = {(int(match.group(1)), int(match.group(2)))
+                for pattern in (_SEASON_EP_RE, _SEASON_X_EP_RE) for match in pattern.finditer(name)}
+    for match in _EPISODE_RANGE_RE.finditer(name):
+        season = int(match.group(1) or match.group(2))
+        first = int(match.group(3))
+        current = first
+        episodes.add((season, first))
+        for marker, value in re.findall(r"([-–]?E?)(\d{1,3})", match.group(4), flags=re.I):
+            episode = int(value)
+            if marker.startswith(("-", "–")) and current < episode:
+                episodes.update((season, number) for number in range(current + 1, episode + 1))
+            else:
+                episodes.add((season, episode))
+            current = episode
+    return episodes
 
 
 def _media_episode_from_rel(rel: str, fallback_season: int = 1) -> tuple[Optional[int], Optional[int]]:
-    """Identify TV/anime episode names before moving them into Jellyfin.
-
-    Besides standard S01E01, release groups commonly publish anime as
-    ``[Group] Series - 01 [1080p].mkv``. Release tags are removed before the
-    bare number check so a resolution, year, or hash is never treated as an
-    episode number.
-    """
-    text = (rel or "").replace("\\", "/")
-    season, episode = _episode_from_rel(text)
-    if episode is not None:
-        return season or fallback_season or 1, episode
-    match = re.search(r"\b(\d{1,2})x(\d{1,3})\b", text, re.I)
-    if match:
-        return int(match.group(1)), int(match.group(2))
-    detected_season = _season_from_rel(text) or fallback_season or 1
-    match = re.search(r"\b(?:Episode|Ep|E)[\s._-]*0*(\d{1,3})\b", text, re.I)
-    if match:
-        value = int(match.group(1))
-        return (detected_season, value) if 0 < value < 400 else (None, None)
-    stem = Path(text).stem
-    stem = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", stem)
-    match = re.search(r"(?:^|\s)-\s*0*(\d{1,3})(?:v\d+)?(?:\s|$)", stem, re.I)
+    """Recognize explicit numbering and common anime filename conventions."""
+    name = _tv_filename(rel)
+    explicit = _numbered_episodes(rel)
+    if explicit:
+        return min(explicit)
+    season = _season_from_rel(rel)
+    if season is None:
+        season = fallback_season
+    match = re.search(r"\b(?:Episode|Ep|E)[\s._-]*0*(\d{1,3})(?:v\d+)?\b", name, re.I)
     if not match:
-        match = re.search(r"(?:^|[\s._-])0*(\d{1,3})(?:v\d+)?\s*$", stem, re.I)
+        stem = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", Path(name).stem)
+        match = re.search(r"^\s*0*(\d{1,3})(?:v\d+)?\s+[-–—]", stem, re.I)
+        match = match or re.search(r"(?:^|\s)[-–—]\s*0*(\d{1,3})(?:v\d+)?(?:\s|$)", stem, re.I)
+        match = match or re.search(r"(?:^|[\s._-])0*(\d{1,3})(?:v\d+)?\s*$", stem, re.I)
     value = int(match.group(1)) if match else 0
-    return (detected_season, value) if 0 < value < 400 else (None, None)
+    return (season, value) if 0 < value < 400 else (None, None)
 
 
 def _canonical_tv_filename(
@@ -808,8 +832,11 @@ def _canonical_tv_filename(
         episode = fallback_episode
     if episode is None:
         return None
-    season = season or fallback_season or 1
-    episode_code = f"S{season:02d}E{episode:02d}"
+    season = fallback_season if season is None else season
+    episode_code = _episode_label((season, episode))
+    explicit = _numbered_episodes(rel)
+    if len(explicit) > 1 and _is_episode_span(explicit):
+        episode_code += f"-E{max(explicit)[1]:02d}"
     clean_show = _safe_title(show_name, max_len=120) if show_name else ""
     return f"{clean_show} {episode_code}{ext}" if clean_show else f"{episode_code}{ext}"
 
@@ -840,6 +867,7 @@ def _guess_tv_show_season(title: str):
     # Try SxxExx, Season x, then bare Sxx (season pack)
     for pat in [
         r"(.*?)[\s.\-_\[]+S(\d{1,2})E\d{1,3}(?:v\d+)?\b",
+        r"(.*?)[\s.\-_\[]+(\d{1,2})x\d{1,3}(?:v\d+)?\b",
         r"(.*?)[\s.\-_\[]+(?:Complete[\s.\-_]+)?Seasons?[\s.\-_]*(\d{1,2})\b",
         r"(.*?)[\s.\-_\[]+S(\d{1,2})\b",
     ]:
@@ -2504,6 +2532,7 @@ async def process(req: Request, claims: dict = Depends(require_auth)):
 
 _PROCESSING: set[str] = set()
 _MOVE_FILES_LOCK = asyncio.Lock()
+_TV_IMPORT_LOCK = asyncio.Lock()
 
 
 async def _process_guarded(body: dict, claims: dict):
@@ -2514,9 +2543,57 @@ async def _process_guarded(body: dict, claims: dict):
     if qid:
         _PROCESSING.add(qid)
     try:
+        if _normalise_dest_type(str(body.get("dest_type") or "")) == "tv":
+            async with _TV_IMPORT_LOCK:
+                return await _process_body(body, claims)
         return await _process_body(body, claims)
     finally:
         _PROCESSING.discard(qid)
+
+
+def _library_episode_numbers(show_dir: Path, title: str, year: str, tmdb_id: str) -> set[tuple[int, int]]:
+    """Check the destination and same-title folders even before Jellyfin scans."""
+    parent = show_dir.parent
+    if not parent.exists():
+        return set()
+    wanted = _title_key(title)
+    series_dirs = {show_dir}
+    for folder in parent.iterdir():
+        tags = {name.casefold(): value for name, value in _TV_PROVIDER_TAG_RE.findall(folder.name)}
+        if tmdb_id and tags.get("tmdbid"):
+            if tmdb_id == tags["tmdbid"]:
+                series_dirs.add(folder)
+            continue
+        folder_title, folder_year = _split_title_year(_TV_PROVIDER_TAG_RE.sub("", folder.name).strip())
+        if _title_key(folder_title) == wanted and (not year or not folder_year or str(folder_year) == year):
+            series_dirs.add(folder)
+    episodes = set()
+    for folder in series_dirs:
+        if not folder.is_dir() or not folder.resolve().is_relative_to(parent.resolve()):
+            continue
+        for file in folder.rglob("*"):
+            if file.suffix.lower() not in _ALLOWED_VIDEO_EXT or not file.is_file():
+                continue
+            rel = file.relative_to(folder).as_posix()
+            explicit = _numbered_episodes(rel)
+            if explicit:
+                episodes.update(explicit)
+            elif not _AUTO_MOVE_EXTRAS_DIR_RE.search(str(file.parent.relative_to(folder))):
+                season, episode = _media_episode_from_rel(rel)
+                if season is not None and episode is not None:
+                    episodes.add((season, episode))
+    return episodes
+
+
+def _is_episode_span(numbers: set[tuple[int, int]]) -> bool:
+    season, first = min(numbers)
+    last_season, last = max(numbers)
+    return season == last_season and len(numbers) == last - first + 1
+
+
+def _episode_label(number: tuple[int, int]) -> str:
+    season, episode = number
+    return f"S{season:02d}E{episode:02d}"
 
 
 async def _process_body(body: dict, claims: dict):
@@ -2657,7 +2734,7 @@ async def _process_body(body: dict, claims: dict):
     # auto-split is off (or a file has no detectable season), everything
     # falls back to the single user-chosen season.
     is_tv = dest_type == "tv"
-    default_season = int(body.get("season") or 1) if is_tv else 0
+    default_season = int(body["season"]) if is_tv and body.get("season") not in (None, "") else int(is_tv)
     auto_split = bool(body.get("tv_auto_split")) and is_tv
 
     keep_rels: list = body.get("keep_files") or []
@@ -2697,6 +2774,8 @@ async def _process_body(body: dict, claims: dict):
                     f"{len(kept_video_rels)} video files. Nothing was moved; choose an exact episode source."
                 ),
             )
+        if len(_numbered_episodes(kept_video_rels[0])) > 1:
+            raise HTTPException(409, "This request is for one episode, but the video contains a labelled episode range.")
         detected = _media_episode_from_rel(kept_video_rels[0], requested_season)
         detected_exact = bool(detected and detected[0] is not None and detected[1] is not None)
         if (explicit_episode_request and detected != (requested_season, requested_episode)) or (
@@ -2710,11 +2789,50 @@ async def _process_body(body: dict, claims: dict):
                     f"S{requested_season:02d}E{requested_episode:02d}. Nothing was moved; choose another source."
                 ),
             )
+    tv_destinations = {}
+    if is_tv:
+        planned = set()
+        for rel in kept_video_rels:
+            numbers = _numbered_episodes(rel)
+            if numbers and not _is_episode_span(numbers):
+                raise HTTPException(409, "A file claims a nonconsecutive or cross-season episode range. Nothing was moved.")
+            if len(_filename_seasons(rel) | _folder_seasons(rel)) > 1:
+                raise HTTPException(409, "A season folder and filename disagree. Nothing was moved.")
+            season_hint = _season_from_rel(rel)
+            if not auto_split and season_hint is not None and season_hint != default_season:
+                raise HTTPException(409, "The selected season disagrees with a video filename or folder. Nothing was moved.")
+            season, episode = _media_episode_from_rel(rel, default_season)
+            if episode is None and len(kept_video_rels) == 1 and title_episode is not None:
+                episode = title_episode
+                season = title_season if title_season is not None else default_season
+            if season is None or episode is None:
+                continue
+            numbers = numbers or {(season, episode)}
+            overlap = planned & numbers
+            if overlap:
+                raise HTTPException(409, f"Two files claim {_episode_label(min(overlap))}. Nothing was moved.")
+            planned.update(numbers)
+            tv_destinations[rel] = (season, episode, max(numbers)[1])
+        if planned:
+            series_title = user_title or _split_title_year(show_dir.name, None)[0] or show_dir.name
+            series_year = str(user_year or "")
+            series_id = str(series_match.get("tmdb_id") or "")
+            duplicate = await asyncio.to_thread(_library_episode_numbers, show_dir, series_title, series_year, series_id)
+            indexed = await jellyfin.series_episode_numbers(series_title, exact=True, year=series_year, tmdb_id=series_id)
+            duplicate.update((season, episode) for season, episodes in indexed.items() for episode in episodes)
+            conflicts = sorted(planned & duplicate)
+            if conflicts:
+                labels = ", ".join(map(_episode_label, conflicts[:8]))
+                if len(conflicts) > 8:
+                    labels += f" and {len(conflicts) - 8} more"
+                raise HTTPException(409, f"Already in your library: {labels}. Nothing was moved.")
     await dl_queue.mark_moving(qid)
 
     def _dest_dir_for(rel: str) -> Path:
         if not is_tv:
             return show_dir
+        if rel in tv_destinations:
+            return show_dir / f"Season {tv_destinations[rel][0]:02d}"
         season = default_season
         if auto_split:
             detected = _season_from_rel(rel)
@@ -2737,6 +2855,12 @@ async def _process_body(body: dict, claims: dict):
                 if title_season is not None:
                     season = title_season
             show_name = user_title or _split_title_year(show_dir.name, None)[0] or show_dir.name
+            if rel in tv_destinations:
+                season, first, last = tv_destinations[rel]
+                label = _episode_label((season, first))
+                if last > first:
+                    label += f"-E{last:02d}"
+                return f"{_safe_title(show_name, max_len=120)} {label}{Path(rel).suffix.lower()}"
             return _canonical_tv_filename(rel, season, fallback_episode, show_name) or Path(rel).name
         if dest_type == "movies" and len(kept_video_rels) == 1:
             return _canonical_movie_filename(rel, show_dir.name) or Path(rel).name
@@ -2755,7 +2879,12 @@ async def _process_body(body: dict, claims: dict):
             # Keep allocation and the move exclusive across imports so two
             # requests for the same title cannot select the same filename.
             async with _MOVE_FILES_LOCK:
-                dst = _allocate_unique_path(_dest_dir_for(rel) / _dest_name_for(rel))
+                dst = _dest_dir_for(rel) / _dest_name_for(rel)
+                if rel in tv_destinations:
+                    if dst.exists():
+                        raise FileExistsError(f"{dst.name} already exists")
+                else:
+                    dst = _allocate_unique_path(dst)
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 await asyncio.to_thread(_move_file, src, dst)
             moved.append(str(dst))
@@ -2946,6 +3075,16 @@ def _auto_book_move_plan(entry: dict, prep: dict, dest: str) -> tuple[Optional[d
     }, f"{title} (verified {dest} payload)"
 
 
+def _declared_pack_seasons(title: str, requested_season: int) -> set[int]:
+    """Some older whole-series requests record the first season as the request."""
+    match = re.search(r"\bSeasons?[ ._-]*(\d{1,2})((?:\s*[-–&+]\s*\d{1,2})+)\b", title, re.I)
+    match = match or re.search(r"\bS(\d{1,2})((?:\s*[-–&+]\s*S\d{1,2})+)\b", title, re.I)
+    if not match or int(match.group(1)) != requested_season:
+        return {requested_season}
+    last = max(map(int, re.findall(r"\d+", match.group(2))))
+    return set(range(requested_season, last + 1)) if last >= requested_season else {requested_season}
+
+
 def _auto_move_plan(entry: dict, prep: dict) -> tuple[Optional[dict], str]:
     """Return (process body, reason) when the move is high-confidence, else (None, why not)."""
     dest = _normalise_dest_type(str(prep.get("suggested_dest") or ""))
@@ -3018,39 +3157,74 @@ def _auto_move_plan(entry: dict, prep: dict) -> tuple[Optional[dict], str]:
         body.update({"season": None, "tv_auto_split": False, "keep_files": [main["rel"], *subs]})
         return body, f"{title} ({source})"
 
-    fallback_season = int(suggested.get("season") or 1)
+    req_season = int(entry.get("requested_season") or 0)
+    req_episode = int(entry.get("requested_episode") or 0)
+    fallback_season = req_season or int(suggested.get("season") or 1)
+    requested_seasons = _declared_pack_seasons(raw_title, req_season) if req_season and not req_episode else {req_season}
     # Unnumbered videos inside an Extras/Featurettes folder are bonus
     # material (like a film's featurettes) and are left out; any other
     # unnumbered video still needs a person.
     numbered = []
+    episodes = set()
     for f in videos:
-        ep = _media_episode_from_rel(f["rel"], fallback_season)
+        rel = f["rel"]
+        explicit = _numbered_episodes(rel)
+        if explicit and not _is_episode_span(explicit):
+            return None, "A file claims a nonconsecutive or cross-season episode range."
+        if not explicit and _ANIME_BONUS_RE.search(_tv_filename(rel)):
+            if _AUTO_MOVE_EXTRAS_DIR_RE.search(str(Path(rel).parent)):
+                continue
+            return None, "An opening or ending clip needs review before import."
+        season_hints = _filename_seasons(rel) | _folder_seasons(rel)
+        if len(season_hints) > 1:
+            return None, "A season folder and filename disagree."
+        ep = _media_episode_from_rel(rel, fallback_season)
         if ep[1] is not None:
-            numbered.append((f, ep))
+            if req_season and ep[0] not in requested_seasons:
+                return None, "A file belongs to a different season than the request."
+            if not season_hints and (fallback_season != 1 or len(requested_seasons) > 1):
+                return None, "Episode numbers without a season may be absolute. Confirm the season in Downloads."
+            numbers = explicit or {ep}
+            if episodes & numbers:
+                return None, "Two files claim the same episode."
+            episodes.update(numbers)
+            numbered.append(f)
         elif not _AUTO_MOVE_EXTRAS_DIR_RE.search(str(Path(f["rel"]).parent).replace("\\", "/")):
             return None, "Not every TV file has an episode number."
     if not numbered:
         return None, "No numbered episodes found."
-    videos = [f for f, _ in numbered]
-    episodes = [ep for _, ep in numbered]
-    for f, (season, _) in numbered:
-        folder_season = _season_from_rel(f["rel"])
-        if folder_season is not None and folder_season != season:
-            return None, "Season folder and episode number disagree."
-    if len(set(episodes)) != len(episodes):
-        return None, "Two files claim the same episode."
-    req_season = int(entry.get("requested_season") or 0)
-    req_episode = int(entry.get("requested_episode") or 0)
-    if req_season > 0 and req_episode > 0 and episodes != [(req_season, req_episode)]:
+    if req_season > 0 and req_episode > 0 and (len(numbered) != 1 or episodes != {(req_season, req_episode)}):
         return None, "Download is not exactly the requested episode."
     body.update({
         "season": fallback_season,
         "tv_auto_split": True,
         "tmdb_id": top.get("tmdb_id") or top.get("id"),
-        "keep_files": [f["rel"] for f in videos] + subs,
+        "keep_files": [f["rel"] for f in numbered] + subs,
     })
     count = len(episodes)
     return body, f"{title}, {count} episode{'s' if count != 1 else ''} ({source})"
+
+
+async def _verify_anime_episode_numbers(entry: dict, plan: dict) -> str:
+    """Check bare anime numbers against TMDB rather than guessing absolute numbering."""
+    if str(entry.get("category") or "").casefold() != "anime" or plan["dest_type"] != "tv":
+        return ""
+    by_season: dict[int, set[int]] = {}
+    for rel in plan["keep_files"]:
+        if Path(rel).suffix.lower() not in _ALLOWED_VIDEO_EXT or _numbered_episodes(rel):
+            continue
+        season, episode = _media_episode_from_rel(rel, plan["season"])
+        if season is not None and episode is not None:
+            by_season.setdefault(season, set()).add(episode)
+    for season, wanted in by_season.items():
+        tmdb_id = str(plan.get("tmdb_id") or "")
+        if not tmdb_id.isdigit():
+            return "Could not verify the series metadata for unqualified episode numbers."
+        details, source_status = await tmdb.season_details(int(tmdb_id), season)
+        published = {row.get("episode_number") for row in details.get("episodes") or []}
+        if source_status != "ok" or not wanted.issubset(published):
+            return f"Could not verify the unqualified episode numbers for Season {season:02d}."
+    return ""
 
 
 # How long a finished media download may wait for the auto-mover's verdict
@@ -3118,9 +3292,10 @@ async def auto_move_once() -> int:
         try:
             prep = await _prepare_payload(qid, mark_reviewed=False)
             body, reason = _auto_move_plan(entry, prep)
-            if not body:
-                await _auto_move_left_for_review(qid, signature, reason)
-                logger.info("Auto-move left %s for review: %s", qid, reason)
+            review_reason = await _verify_anime_episode_numbers(entry, body) if body else reason
+            if review_reason:
+                await _auto_move_left_for_review(qid, signature, review_reason)
+                logger.info("Auto-move left %s for review: %s", qid, review_reason)
                 continue
             # A manual import may have finished while metadata was loading.
             current = dl_queue.get_item(qid)
@@ -3134,7 +3309,8 @@ async def auto_move_once() -> int:
             activity_router.invalidate_alerts_cache()
         except Exception as exc:
             # Never retry-delete here: a failed auto-move just waits for a person.
-            await _auto_move_left_for_review(qid, signature, f"Auto-move failed: {exc}")
+            reason = str(exc.detail) if isinstance(exc, HTTPException) and exc.status_code == 409 else f"Auto-move failed: {exc}"
+            await _auto_move_left_for_review(qid, signature, reason)
             logger.warning("Auto-move failed for %s: %s", qid, exc)
     return moved
 
