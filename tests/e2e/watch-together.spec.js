@@ -381,7 +381,7 @@ test('standalone player also acknowledges pause, skip and next without a room', 
 });
 
 test('Skip Intro works on the first click when the timeline is hidden', async ({ page }) => {
-  await mount(page, server(), 'host', 900);
+  await mount(page, server(), 'host', Math.min(page.viewportSize()?.width ?? 900, 900));
   if (process.env.ATRIUM_TEST_HLS) {
     await fetch(fixtureURL + '/network/host', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bytesPerSecond: 2000000 }),
@@ -405,16 +405,56 @@ test('Skip Intro works on the first click when the timeline is hidden', async ({
   const { x, y, width, height } = await skip.boundingBox();
   const centerX = x + width / 2;
   const centerY = y + height / 2;
-  await page.mouse.move(centerX, centerY);
-  // A viewer may hover briefly between aiming and pressing the button.
-  await page.waitForTimeout(350);
-  await page.mouse.click(centerX, centerY);
+  if (await page.evaluate(() => navigator.maxTouchPoints > 0)) {
+    await page.touchscreen.tap(centerX, centerY);
+  } else {
+    await page.mouse.move(centerX, centerY);
+    // A viewer may hover briefly between aiming and pressing the button.
+    await page.waitForTimeout(350);
+    await page.mouse.click(centerX, centerY);
+  }
   await expect.poll(() => page.evaluate(() => {
     const p = Alpine.store('player'), video = p.video();
     return { position: video.currentTime, paused: video.paused, seeking: video.seeking,
       jumped: video.currentTime >= 25, skipPending: p.controlBusy('skip') };
   }), { timeout: 10000 }).toMatchObject({ paused: false, seeking: false, jumped: true, skipPending: false });
   await expect(page.locator('.pmPBottom')).toHaveCSS('opacity', '1');
+});
+
+test('one Skip Intro click resumes video after the decoder freezes at the intro boundary', async ({ page }) => {
+  await mount(page, server(), 'host');
+  await page.evaluate(id => Alpine.store('player').play(id), movie);
+  await expect.poll(() => page.evaluate(() => document.querySelector('video').currentTime)).toBeGreaterThan(0);
+  await page.evaluate(() => {
+    const p = Alpine.store('player'), video = p.video();
+    const time = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
+    const paused = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'paused');
+    let frozen = false;
+    window.skipTargets = [];
+    p.segments = [{ type: 'intro', start: 0, end: 25 }];
+    p.poke();
+    Object.defineProperties(video, {
+      paused: { get() { return frozen ? false : paused.get.call(video); } },
+      currentTime: {
+        get() { return time.get.call(video); },
+        set(position) {
+          skipTargets.push(position);
+          time.set.call(video, position);
+          // Simulate a decoder that reaches the first seek but never advances.
+          frozen = skipTargets.length === 1;
+          if (frozen) video.pause();
+        },
+      },
+    });
+  });
+  await page.getByRole('button', { name: 'Skip intro' }).click();
+  await expect(page.locator('.pmPSkip')).toHaveAttribute('aria-busy', 'true');
+  await expect.poll(() => page.evaluate(() => skipTargets.slice())).toEqual([25, 25.25]);
+  await expect.poll(() => page.evaluate(() => {
+    const p = Alpine.store('player');
+    return !p.video().paused && p.video().currentTime >= 26 && !p.controlBusy('skip');
+  })).toBe(true);
+  expect(await page.evaluate(() => skipTargets.length)).toBe(2);
 });
 
 for (const width of [320, 390, 900, 1440]) test(`the first skip or next click shows progress and Next keeps the player fullscreen at ${width}px`, async ({page}) => {

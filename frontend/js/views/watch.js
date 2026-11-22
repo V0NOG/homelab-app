@@ -1075,10 +1075,11 @@
           if (!this._actionPlaying && (w?.session ? !w.session.intentPlaying : v.paused)) this.finishAction('Paused');
           else if (this._actionPlaying && !held && !v.paused && v.playbackRate > 0 && v.readyState >= 3) this.finishAction('Playing');
         } else if (this.actionName === 'skip' || this.actionName === 'seek') {
-          // A paused decoder may only expose the frame at the new position.
-          // A completed seek must also stay acknowledged as playback advances.
-          if (!held && (v.ended || v.readyState >= 2)
-              && (this._actionSeekLanded || Math.abs(v.currentTime - this._actionTarget) < 1)) {
+          // A seek can land on a frame without the decoder resuming playback.
+          const reachedDestination = this._skipPlayback
+            ? !v.paused && v.currentTime >= this._skipPlayback.resumeFrom + .3
+            : this._actionSeekLanded || Math.abs(v.currentTime - this._actionTarget) < 1;
+          if (!held && (v.ended || v.readyState >= 2 && reachedDestination)) {
             this.finishAction(this.actionName === 'skip' ? 'Skipped' : `Jumped to ${fmt(this._actionTarget)}`);
           }
         } else if (!held && (v.ended || v.readyState >= 3 && (!this.waiting || v.paused))) {
@@ -1142,6 +1143,11 @@
         this.beginAction(segment ? 'skip' : 'seek', segment ? label.replace(/^Skip/, 'Skipping') + '…' : 'Seeking…');
         this._skipActionLabel = label;
         this.skipPending = !!segment;
+        const video = segment && !Alpine.store('watchTogether')?.session ? this.video() : null;
+        if (video && !video.paused && video.playbackRate > 0) {
+          this._skipPlayback = { resumeFrom: target };
+          this._skipRecoveryTimer = setTimeout(() => this.recoverSkip(), 2400);
+        }
         try {
           this.seekTo(target);
           this.settleAction();
@@ -1276,6 +1282,27 @@
       },
       clearSkip() {
         this.skipPending = false;
+        clearTimeout(this._skipRecoveryTimer);
+        this._skipPlayback = null;
+      },
+      recoverSkip(waitedForBuffer = false) {
+        this.settleAction();
+        const video = this.video(), skip = this._skipPlayback;
+        if (!skip || !video || this.closing || this.ended || this.error || document.hidden || this._backgroundActive ||
+            Alpine.store('watchTogether')?.session) return;
+        if (!waitedForBuffer && (video.seeking || video.readyState < 2)) {
+          this._skipRecoveryTimer = setTimeout(() => this.recoverSkip(true), 2800);
+          return;
+        }
+        // An HLS boundary can leave the clock parked even though the seek
+        // finished. Give the decoder one new position just past that boundary.
+        const end = Number.isFinite(video.duration) ? video.duration : Infinity;
+        const target = Math.min(end, Math.max(this._actionTarget + .25, video.currentTime + .12));
+        skip.resumeFrom = target;
+        try {
+          video.currentTime = target;
+          if (video.paused) video.play().catch(() => {});
+        } catch { this.failAction('Could not resume after skipping.'); }
       },
       onSeeked() {
         this.resetPlaybackClock();
@@ -1510,7 +1537,7 @@
               Number.isFinite(previous) && v.currentTime > previous) this.onPlaying();
         }
         this.current = v.currentTime;
-        if (this._actionSeekLanded && (this.controlBusy('skip') || this.controlBusy('seek'))) this.settleAction();
+        if (this._skipPlayback || this._actionSeekLanded && (this.controlBusy('skip') || this.controlBusy('seek'))) this.settleAction();
         if (!this.duration && isFinite(v.duration)) this.duration = v.duration;
         if (v.buffered.length) this.buffered = v.buffered.end(v.buffered.length - 1);
         this._tickCaption();
@@ -1565,12 +1592,14 @@
           const set = (action, fn) => { try { ms.setActionHandler(action, fn); } catch {} };
           set('play', () => this.activeMedia()?.play?.().catch(() => {}));
           set('pause', () => {
+            if (this.controlBusy('skip')) this.finishAction();
             this.paused = true;
             this.activeMedia()?.pause?.();
           });
           set('stop', () => this.close());
           const seekRelative = offset => {
             if (Alpine.store('watchTogether')?.session) return this.seekBy(offset);
+            if (this.controlBusy('skip')) this.finishAction();
             const media = this.activeMedia();
             if (media) media.currentTime = Math.max(0, Math.min(media.duration || this.duration, media.currentTime + offset));
           };
@@ -1579,6 +1608,7 @@
           set('seekto', d => {
             if (d?.seekTime == null) return;
             if (Alpine.store('watchTogether')?.session) return this.seekTo(d.seekTime);
+            if (this.controlBusy('skip')) this.finishAction();
             const media = this.activeMedia();
             if (media) media.currentTime = d.seekTime;
           });
