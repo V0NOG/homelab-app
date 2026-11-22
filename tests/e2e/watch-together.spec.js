@@ -86,7 +86,7 @@ async function mount(page, backend, user, width = 1100) {
       watchTogetherClock: () => call('clock'), watchTogetherReadiness: (_id,body) => call('readiness',body), watchTogetherRemove: (_id,member) => call('remove',member),
       watchTogetherPlayback: (_id, body) => call('playback', body), watchTogetherSelect: (_id, body) => call('select', body),
       watchTogetherLeave: () => call('leave'), watchProgress: async () => ({}), invalidateCache() {},
-      watchPlay: async (id, body) => ({ item: { id, type: 'movie', title: id[0] === 'b' ? 'Episode 2' : 'Test movie' }, token: 'stream', kind: window.fixtureMediaKind || 'file', url: window.fixtureMediaURL || '/fixture.wav', duration: 120, start_seconds: body.start_seconds || 0 }),
+      watchPlay: async (id, body) => ({ item: { id, type: 'movie', title: id[0] === 'b' ? 'Episode 2' : 'Test movie' }, token: 'stream', history_reports: true, kind: window.fixtureMediaKind || 'file', url: window.fixtureMediaURL || '/fixture.wav', duration: 120, start_seconds: body.start_seconds || 0 }),
       ytPlay: async id => ({ token: 'yt-stream', kind: 'file', url: '/fixture.wav', duration: 120, title: 'Test YouTube', id }), ytStop: async () => ({}),
     });
     document.addEventListener('alpine:init', () => {
@@ -457,6 +457,38 @@ test('one Skip Intro click resumes video after the decoder freezes at the intro 
   expect(await page.evaluate(() => skipTargets.length)).toBe(2);
 });
 
+test('one Skip Intro click retries a discarded seek and preserves pause', async ({ page }) => {
+  await mount(page, server(), 'host', Math.min(page.viewportSize()?.width ?? 900, 900));
+  await page.evaluate(id => {
+    const play = API.watchPlay;
+    API.watchPlay = async (...args) => ({ ...await play(...args), history_reports: false });
+    return Alpine.store('player').play(id);
+  }, movie);
+  await page.evaluate(() => {
+    const p = Alpine.store('player'), video = p.video();
+    video.pause();
+    const time = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
+    window.introSeekAttempts = [];
+    Object.defineProperty(video, 'currentTime', {
+      get() { return time.get.call(video); },
+      set(position) {
+        introSeekAttempts.push(position);
+        if (introSeekAttempts.length > 1) time.set.call(video, position);
+      },
+    });
+    p.segments = [{ type: 'intro', start: 0, end: 25 }];
+    p.poke();
+  });
+  const skip = page.getByRole('button', { name: 'Skip intro' });
+  if (await page.evaluate(() => navigator.maxTouchPoints > 0)) await skip.tap();
+  else await skip.click();
+  await expect.poll(() => page.evaluate(() => {
+    const p = Alpine.store('player');
+    return { landed: p.video().currentTime >= 25, busy: p.skipPending, paused: p.video().paused };
+  })).toEqual({ landed: true, busy: false, paused: true });
+  expect(await page.evaluate(() => introSeekAttempts)).toEqual([25, 25.25]);
+});
+
 for (const width of [320, 390, 900, 1440]) test(`the first skip or next click shows progress and Next keeps the player fullscreen at ${width}px`, async ({page}) => {
   await mount(page, server(), 'host', width);
   await page.evaluate(id => Alpine.store('player').play(id), movie);
@@ -536,7 +568,7 @@ for (const width of [320, 390, 900, 1440]) test(`the first skip or next click sh
     window.stopStarted = false;
     window.nextStarts = 0;
     API.watchProgress = async data => {
-      if (data.event === 'stop') {
+      if (data.event === 'advance') {
         stopStarted = true;
         await new Promise(resolve => { window.finishOldReport = resolve; });
       }
@@ -797,7 +829,7 @@ test('Home and Watch resume with the saved tracks and the end restores a dismiss
     API.watchPlay = async (requested, body) => {
       resumeRequests.push({ requested, body });
       return {
-        item, token: 'resumed', kind: 'file', url: '/fixture.wav', duration: 120, start_seconds: 60,
+        item, token: 'resumed', history_reports: true, kind: 'file', url: '/fixture.wav', duration: 120, start_seconds: 60,
         next: { id: 'next', type: 'episode', title: 'Episode two' },
         audio: [{ index: 2, language: 'jpn', selected: true, label: 'Japanese' }],
         subtitles: [{ index: 7, language: 'eng', label: 'English dialogue', url: '/resume-captions.vtt' }],
@@ -820,6 +852,9 @@ test('Home and Watch resume with the saved tracks and the end restores a dismiss
     expect(await page.evaluate(() => resumeRequests.at(-1))).toMatchObject({ requested: episode });
     expect(await page.evaluate(() => resumeRequests.at(-1).body)).not.toHaveProperty('start_seconds');
     if (label === 'Home Resume') {
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+      await expect.poll(() => page.evaluate(() => progressReports.findLast(report => report.event === 'checkpoint')))
+        .toMatchObject({ position: expect.any(Number), sequence: expect.any(Number), resume_subtitle_index: 7 });
       await page.evaluate(() => Alpine.store('player').close());
       await expect.poll(() => page.evaluate(() => progressReports.findLast(report => report.event === 'stop')?.resume_subtitle_index)).toBe(7);
     }

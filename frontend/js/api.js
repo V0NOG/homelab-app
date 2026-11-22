@@ -200,6 +200,11 @@ const API = (() => {
     });
   }
 
+  function watchChanged(detail = {}) {
+    invalidateCache('/api/v1/watch/home');
+    window.dispatchEvent(new CustomEvent('pimedia:watch-changed', { detail }));
+  }
+
   function authError(detail = 'Your session has expired. Please sign in again.') {
     return Object.assign(new Error(detail), { status: 401, code: 'AUTH_REQUIRED', auth: true });
   }
@@ -252,6 +257,7 @@ const API = (() => {
     };
     if (options.cache) opts.cache = options.cache;
     if (options.priority) opts.priority = options.priority;
+    if (options.keepalive) opts.keepalive = true;
     if (controller) {
       opts.signal = controller.signal;
       timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -889,16 +895,14 @@ const API = (() => {
       if (t) document.cookie = `hl_image_token=${encodeURIComponent(t)}; Max-Age=86400; SameSite=Lax; Path=/api/v1/watch/img`;
     },
     watchHome:        (fresh = false) => cachedGet('/api/v1/watch/home', { fresh, cacheMs: 30000, staleMs: 3600000, persistent: true }),
+    watchResume:      () => get('/api/v1/watch/resume', { timeoutMs: 4500 }),
     watchLibrary:     (opts = {}) => get('/api/v1/watch/library?' + qs(opts)),
     watchSeriesRevision: () => get('/api/v1/watch/series-revision'),
     watchItem:        (id, season = '') => get(`/api/v1/watch/items/${encodeURIComponent(id)}` + (season ? '?' + qs({ season }) : '')),
     watchSeriesMatches: (id, name, year) => post(`/api/v1/watch/items/${encodeURIComponent(id)}/series-matches`, { name, year }, { timeoutMs: 40000 }),
     watchReidentify:  (id, choice) => post(`/api/v1/watch/items/${encodeURIComponent(id)}/reidentify`, { choice }, { timeoutMs: 125000 }),
     watchDeleteSeries: (id) => del(`/api/v1/watch/items/${encodeURIComponent(id)}/series`, null, { timeoutMs: 65000 }),
-    watchChanged: (detail = {}) => {
-      invalidateCache('/api/v1/watch/home');
-      window.dispatchEvent(new CustomEvent('pimedia:watch-changed', { detail }));
-    },
+    watchChanged,
     watchOfflineSource: (id) => get(`/api/v1/watch/items/${encodeURIComponent(id)}/offline-source`),
     watchTogetherRooms: () => get('/api/v1/watch-together', { cache: 'no-store' }),
     watchTogetherClock: () => get('/api/v1/watch-together/clock', { cache: 'no-store', timeoutMs: 10000 }),
@@ -915,13 +919,15 @@ const API = (() => {
       `/api/v1/watch/series/${encodeURIComponent(series)}/subtitle-preference`,
       { subtitle, stream_token: streamToken, subtitle_index: index },
     ),
-    // Stopping changes Continue Watching / Next Up, so the cached home rails are dropped.
-    watchProgress:    (body) => (['stop', 'ended'].includes(body?.event)
-      ? invalidateAfter(post('/api/v1/watch/progress', body, { timeoutMs: 8000 }), '/api/v1/watch/home')
-      : post('/api/v1/watch/progress', body, { timeoutMs: 8000 })),
+    watchProgress:    (body) => post('/api/v1/watch/progress', body, {
+      timeoutMs: 8000, keepalive: ['checkpoint', 'stop', 'advance', 'ended'].includes(body.event),
+    }),
     watchFetchSubtitles: (token, language) => post(`/api/v1/watch/stream/${encodeURIComponent(token)}/subtitles/fetch`, { language }, { timeoutMs: 90000 }),
     watchFavorite:    (id, favorite) => invalidateAfter(post(`/api/v1/watch/items/${encodeURIComponent(id)}/favorite`, { favorite }), '/api/v1/watch/home'),
-    watchPlayed:      (id, played) => invalidateAfter(post(`/api/v1/watch/items/${encodeURIComponent(id)}/played`, { played }), '/api/v1/watch/home'),
+    watchPlayed:      (id, played) => post(`/api/v1/watch/items/${encodeURIComponent(id)}/played`, { played }).then(result => {
+      watchChanged({ id, action: 'played' });
+      return result;
+    }),
     jellyfinRecentlyAdded: () => cachedGet('/api/v1/jellyfin/recently-added', { cacheMs: 60000, staleMs: 3600000, persistent: true }),
     jellyfinNowPlaying:    () => get('/api/v1/jellyfin/now-playing', { timeoutMs: 2500 }),
     jellyfinRefresh:       () => post('/api/v1/jellyfin/refresh'),

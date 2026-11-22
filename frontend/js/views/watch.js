@@ -471,7 +471,8 @@
         if (this.open && (this.token || this.local || this.external)) {
           const keepInline = !!opts.external?.inlineSlot && opts.external.inlineSlot === this.external?.inlineSlot;
           const changingVideo = itemId !== this.item?.id;
-          await this._stop('stop', keepInline, changingVideo);
+          const advancing = changingVideo && itemId === this.next?.id && !this.external;
+          await this._stop(advancing ? 'advance' : 'stop', keepInline, changingVideo);
           if (!this.open || this.closing) { this._togetherReload = false; return; }
         }
         this._clearLocal();
@@ -521,6 +522,11 @@
           }
           this.item = data.item;
           this.token = opts.external ? '' : data.token;
+          this._historyReports = !!data.history_reports;
+          this._historySequence = 0;
+          this._lastReport = 0;
+          this._checkpoint = null;
+          this.current = Number(data.start_seconds || 0);
           if (opts.external) {
             this._externalRelease = data.release;
             this._youtubeSourceId = data.source_id || '';
@@ -1076,10 +1082,11 @@
           else if (this._actionPlaying && !held && !v.paused && v.playbackRate > 0 && v.readyState >= 3) this.finishAction('Playing');
         } else if (this.actionName === 'skip' || this.actionName === 'seek') {
           // A seek can land on a frame without the decoder resuming playback.
-          const reachedDestination = this._skipPlayback
-            ? !v.paused && v.currentTime >= this._skipPlayback.resumeFrom + .3
+          const reachedDestination = this._skipSeek?.resume
+            ? !v.paused && v.currentTime >= this._skipSeek.resumeFrom + .3
             : this._actionSeekLanded || Math.abs(v.currentTime - this._actionTarget) < 1;
           if (!held && (v.ended || v.readyState >= 2 && reachedDestination)) {
+            if (this.paused && !v.ended) this._report('pause');
             this.finishAction(this.actionName === 'skip' ? 'Skipped' : `Jumped to ${fmt(this._actionTarget)}`);
           }
         } else if (!held && (v.ended || v.readyState >= 3 && (!this.waiting || v.paused))) {
@@ -1144,9 +1151,9 @@
         this._skipActionLabel = label;
         this.skipPending = !!segment;
         const video = segment && !Alpine.store('watchTogether')?.session ? this.video() : null;
-        if (video && !video.paused && video.playbackRate > 0) {
-          this._skipPlayback = { resumeFrom: target };
-          this._skipRecoveryTimer = setTimeout(() => this.recoverSkip(), 2400);
+        if (video) {
+          this._skipSeek = { resume: !video.paused && video.playbackRate > 0, resumeFrom: target, started: Date.now() };
+          this._skipRecoveryTimer = setTimeout(() => this.recoverSkip(), 500);
         }
         try {
           this.seekTo(target);
@@ -1283,15 +1290,18 @@
       clearSkip() {
         this.skipPending = false;
         clearTimeout(this._skipRecoveryTimer);
-        this._skipPlayback = null;
+        this._skipSeek = null;
       },
-      recoverSkip(waitedForBuffer = false) {
+      recoverSkip() {
         this.settleAction();
-        const video = this.video(), skip = this._skipPlayback;
+        const video = this.video(), skip = this._skipSeek;
         if (!skip || !video || this.closing || this.ended || this.error || document.hidden || this._backgroundActive ||
             Alpine.store('watchTogether')?.session) return;
-        if (!waitedForBuffer && (video.seeking || video.readyState < 2)) {
-          this._skipRecoveryTimer = setTimeout(() => this.recoverSkip(true), 2800);
+        const buffering = video.seeking || video.readyState < 2;
+        const seekWasIgnored = !buffering && video.currentTime < this._actionTarget - 1;
+        const remaining = (buffering ? 5200 : 2400) - (Date.now() - skip.started);
+        if (!seekWasIgnored && remaining > 0) {
+          this._skipRecoveryTimer = setTimeout(() => this.recoverSkip(), remaining);
           return;
         }
         // An HLS boundary can leave the clock parked even though the seek
@@ -1301,7 +1311,7 @@
         skip.resumeFrom = target;
         try {
           video.currentTime = target;
-          if (video.paused) video.play().catch(() => {});
+          if (skip.resume && video.paused) video.play().catch(() => {});
         } catch { this.failAction('Could not resume after skipping.'); }
       },
       onSeeked() {
@@ -1537,7 +1547,7 @@
               Number.isFinite(previous) && v.currentTime > previous) this.onPlaying();
         }
         this.current = v.currentTime;
-        if (this._skipPlayback || this._actionSeekLanded && (this.controlBusy('skip') || this.controlBusy('seek'))) this.settleAction();
+        if (this._skipSeek || this._actionSeekLanded && (this.controlBusy('skip') || this.controlBusy('seek'))) this.settleAction();
         if (!this.duration && isFinite(v.duration)) this.duration = v.duration;
         if (v.buffered.length) this.buffered = v.buffered.end(v.buffered.length - 1);
         this._tickCaption();
@@ -1745,6 +1755,17 @@
       _startProgress() {
         clearInterval(this._progressTimer);
         this._progressTimer = setInterval(() => { if (!this.paused) this._report('progress'); }, 15000);
+        this._progressEvents?.abort();
+        if (this.token && this._historyReports) {
+          this._progressEvents = new AbortController();
+          const options = { signal: this._progressEvents.signal };
+          const checkpoint = () => {
+            if (this.open && !this.ended && !this.closing) this._report('checkpoint');
+          };
+          window.addEventListener('pagehide', checkpoint, options);
+          window.addEventListener('atrium:will-background', checkpoint, options);
+          document.addEventListener('visibilitychange', () => { if (document.hidden) checkpoint(); }, options);
+        }
       },
 
       _report(event) {
@@ -1756,17 +1777,37 @@
           this.external.onProgress?.(event, this.activeMedia()?.currentTime || this.current, this.duration);
           return Promise.resolve();
         }
+        const video = this.video();
+        const position = video?.readyState > 0 && !video.seeking && Number.isFinite(video.currentTime)
+          ? video.currentTime : this._historyReports ? null : this.current;
+        if (event === 'checkpoint') {
+          if (position === null || this._checkpoint !== null && Math.abs(position - this._checkpoint) < .5) return Promise.resolve();
+          this._checkpoint = position;
+        }
+        const reportEvent = event === 'advance' && !this._historyReports ? 'stop' : event;
         return API.watchProgress({
-          token: this.token, event, position: this.video()?.currentTime || this.current,
-          paused: this.paused || this.video()?.playbackRate === 0, subtitle_index: this.subIndex >= 0 ? this.subIndex : null,
+          token: this.token, event: reportEvent, position, sequence: ++this._historySequence,
+          paused: this.paused || video?.playbackRate === 0, subtitle_index: this.subIndex >= 0 ? this.subIndex : null,
           resume_subtitle_index: this._resumeSubtitleIndex,
-        }).catch(() => {});
+        }).then(result => {
+          const changed = result?.changed ?? (result?.ok && event !== 'pause');
+          if (changed && ['pause', 'stop', 'advance', 'ended'].includes(event)) {
+            API.watchChanged?.({ action: 'progress' });
+          }
+        }).catch(error => {
+          if (event === 'checkpoint' && this._checkpoint === position) this._checkpoint = null;
+          if (!error?.auth && ['stop', 'advance', 'ended'].includes(event)) {
+            Alpine.store('app')?.toast?.('Could not save your playback progress.', 'warn');
+          }
+        });
       },
 
       async _stop(event, keepInline = false, changingVideo = false) {
         this._keyboardSeek = null;
         this.clearScrub();
         clearInterval(this._progressTimer);
+        this._progressEvents?.abort();
+        this._progressEvents = null;
         clearInterval(this._upNextTimer); this._upNextTimer = null;
         this._loadSerial++;
         const token = this.token;
@@ -1817,8 +1858,6 @@
         this._clearLocal();
         document.documentElement.classList.remove('pm-player-open');
         this._unbindKeys();
-        API.invalidateCache?.('/api/v1/watch/home');
-        window.dispatchEvent(new CustomEvent('pimedia:watch-changed'));
         onClose?.();
       },
 
@@ -2105,7 +2144,8 @@
         if (it.type === 'series') {
           const n = t.next_up;
           if (n) return { label: n.position_seconds ? `Resume ${n.code || ''}`.trim() : `Play ${n.code || ''}`.trim(), item: n };
-          const first = (t.episodes || [])[0];
+          const episodes = t.episodes || [];
+          const first = episodes.find(episode => !episode.played) || episodes[0];
           return first ? { label: `Play ${first.code || ''}`.trim(), item: first } : null;
         }
         return { label: it.position_seconds ? 'Resume' : 'Play', item: it };

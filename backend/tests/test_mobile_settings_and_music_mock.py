@@ -40,7 +40,7 @@ def test_home_mobile_mock_is_implemented_as_a_real_mobile_only_shell():
     assert ".homeCinemaShell" not in css
     assert "@media (max-width: 760px)" in css
     assert 'app.css?v=764' in html
-    assert 'activity.js?v=764' in html
+    assert re.search(r"/js/views/activity\.js\?v=\d+", html)
     assert "data.items || data.recommendations || data.results" in js
     assert "API.naviCoverUrl(item.album.id)" in js
     assert "--home-cover-image:${layers}" in js

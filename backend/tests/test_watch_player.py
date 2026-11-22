@@ -95,6 +95,86 @@ def test_play_direct_file_lists_text_subtitles_and_resumes(monkeypatch):
     assert info[2]["UserId"] == "viewer-1" and info[2]["SubtitleStreamIndex"] == -1
 
 
+def test_history_keeps_latest_checkpoint_and_does_not_finish_a_closed_episode(monkeypatch, tmp_path):
+    monkeypatch.setattr(watch, "_SESSIONS", OrderedDict())
+    monkeypatch.setattr(watch.user_preferences, "get_settings", lambda: SimpleNamespace(app_user_data_dir=tmp_path))
+    client, headers, _ = _client(monkeypatch, direct=True)
+    item = "item0001"
+    duration = 1440
+    history = {"PlaybackPositionTicks": 60 * T, "Played": False, "IsFavorite": True}
+    next_up = {"Id": "item0002", "Type": "Episode", "SeriesId": "series01", "Name": "Next episode",
+               "SeasonId": "season02", "RunTimeTicks": duration * T}
+
+    async def get(path, **params):
+        current = {"Id": item, "Type": "Episode", "Name": "Current episode", "SeriesId": "series01",
+                   "SeasonId": "season01", "RunTimeTicks": duration * T, "UserData": dict(history)}
+        if path == f"/Users/viewer-1/Items/{item}":
+            return current
+        if path == "/Users/viewer-1/Items/series01":
+            return {"Id": "series01", "Type": "Series", "Name": "A show"}
+        if path.endswith("/Items/Resume"):
+            return {"Items": [current, {**next_up, "UserData": {"PlaybackPositionTicks": 100 * T}}]}
+        if path == "/Shows/NextUp":
+            return {"Items": [next_up]}
+        if path.startswith("/MediaSegments/"):
+            return {"Items": [{"Type": "Outro", "StartTicks": 1370 * T, "EndTicks": duration * T}]}
+        return {"Items": []}
+
+    async def send(method, path, params, body=None):
+        if path.endswith("/UserData"):
+            assert "Played" not in body
+            assert params["userId"] == "viewer-1"
+            history.update(body)
+        if path.startswith("/UserPlayedItems/"):
+            history.update(Played=(method == "POST"), PlaybackPositionTicks=0)
+        return 204
+
+    monkeypatch.setattr(watch.jf, "_get", get)
+    monkeypatch.setattr(watch, "_send", send)
+    play = f"/api/v1/watch/items/{item}/play"
+    progress = "/api/v1/watch/progress"
+
+    def open_video():
+        return client.post(play, json={}, headers=headers).json()
+
+    def report(token, event, position, sequence):
+        response = client.post(progress, headers=headers,
+                               json={"token": token, "event": event, "position": position, "sequence": sequence})
+        assert response.is_success
+        return response.json()
+
+    old_tab = open_video()["token"]
+    new_tab = open_video()["token"]
+    assert report(new_tab, "checkpoint", 1400.25, 3)["changed"]
+    assert not report(new_tab, "progress", 900, 2)["changed"]
+    assert not report(old_tab, "stop", 180, 70)["changed"]
+    assert report(new_tab, "stop", 1400.5, 4)["played"] is False
+    assert history["IsFavorite"] and not history["Played"]
+    resumed = open_video()
+    assert resumed["start_seconds"] == 1400.5
+    home = client.get("/api/v1/watch/home", headers=headers).json()
+    assert [row["id"] for row in home["rows"][0]["items"]] == [item]
+    assert [row["id"] for row in client.get("/api/v1/watch/resume", headers=headers).json()["items"]] == [item]
+    show = client.get("/api/v1/watch/items/series01", headers=headers).json()
+    assert show["next_up"]["id"] == item and show["season_id"] == "season01"
+
+    assert report(resumed["token"], "advance", 1401, 1)["played"]
+    assert history["Played"]
+    replay = open_video()
+    assert replay["start_seconds"] == 0
+    assert not report(replay["token"], "pause", 200, 1)["changed"]
+    assert history["Played"]
+    assert client.post(f"/api/v1/watch/items/{item}/played", json={"played": False}, headers=headers).is_success
+    assert not report(replay["token"], "ended", duration, 2)["changed"]
+    assert not history["Played"]
+    short_watch = open_video()
+    assert not report(short_watch["token"], "advance", 80, 1)["played"]
+    rewind = open_video()
+    assert rewind["start_seconds"] == 80
+    assert report(rewind["token"], "stop", 0, 1)["changed"]
+    assert history["PlaybackPositionTicks"] == 0
+
+
 def test_series_management_checks_permissions_and_refreshes_metadata(monkeypatch):
     client, headers, _ = _client(monkeypatch, direct=True)
     allowed = False

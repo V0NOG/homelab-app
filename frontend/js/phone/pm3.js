@@ -2018,7 +2018,8 @@
         const v = val(key) || {};
         const t = v.item || {};
         const series = t.type === 'series';
-        const target = series ? v.next_up || (v.episodes || [])[0] : t;
+        const episodes = v.episodes || [];
+        const target = series ? v.next_up || episodes.find(episode => !episode.played) || episodes[0] : t;
         const resume = target && target.progress_pct && !target.played;
         const label = series && target ? `${resume ? 'Resume' : 'Play'} ${target.code ? target.code.replace(' ', ', ') : ''}`.trim() : (resume ? 'Resume' : 'Play');
         let h = titleHero(t) + '<div class="dbody">';
@@ -7253,7 +7254,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
       const page = cur();
       if (!S.on || app()?.offlineMode) return;
       if (detail?.action === 'delete' && page.r === 'title' && page.p.id === detail.id) back();
-      else if (S.tab === 'watch' || S.tab === 'search') render(true);
+      else if (S.tab === 'watch' || S.tab === 'search' || S.tab === 'home') render(true);
     });
     window.addEventListener('pimedia:files-changed', event => {
       refresh('froots', ...Object.keys(D).filter(key => key.startsWith('fl:')));

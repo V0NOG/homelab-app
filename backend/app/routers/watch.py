@@ -16,6 +16,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import math
 import os
 import re
 import secrets
@@ -24,14 +25,17 @@ import uuid
 from collections import OrderedDict
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any, Optional
 from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit, urlunsplit
+from weakref import WeakValueDictionary
 
 import anyio
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
+from starlette.background import BackgroundTask
 from starlette.types import Receive, Scope, Send
 
 from app.auth import user_preferences
@@ -72,6 +76,7 @@ _IMAGE_TYPES = {"primary": "Primary", "backdrop": "Backdrop", "logo": "Logo", "t
 TEXT_SUBTITLE_CODECS = {"subrip", "srt", "ass", "ssa", "webvtt", "vtt", "mov_text", "text"}
 ASS_BRACES = re.compile(r"\{[^{}\n]*\}")
 ITEM_FIELDS = "Overview,Genres,People,Taglines,OfficialRating,CommunityRating,ProductionYear,ChildCount,RecursiveItemCount,UserData,PrimaryImageAspectRatio,ImageTags,BackdropImageTags,ParentBackdropImageTags,SeriesPrimaryImageTag,MediaStreams"
+RESUME_FIELDS = "Overview,Genres,OfficialRating,CommunityRating,ProductionYear,UserData,ImageTags,BackdropImageTags,ParentBackdropImageTags,SeriesPrimaryImageTag"
 
 BROWSER_DEVICE_PROFILE = {
     "Name": "Atrium browser",
@@ -151,7 +156,7 @@ def _card(row: dict) -> dict:
     kind = str(row.get("Type") or "").lower()
     ud = row.get("UserData") if isinstance(row.get("UserData"), dict) else {}
     runtime = int(row.get("RunTimeTicks") or 0)
-    position = int(ud.get("PlaybackPositionTicks") or 0)
+    position = jf.resume_ticks(row)
     tags = row.get("ImageTags") if isinstance(row.get("ImageTags"), dict) else {}
     backdrops = row.get("BackdropImageTags") or []
     parent_backdrops = row.get("ParentBackdropImageTags") or []
@@ -195,7 +200,7 @@ def _one_per_series(rows: list[dict]) -> list[dict]:
     seen: set[str] = set()
     out = []
     for row in rows:
-        key = str(row.get("SeriesId") or row.get("Id") or "")
+        key = jf.continuation_key(row)
         if key in seen:
             continue
         seen.add(key)
@@ -204,6 +209,12 @@ def _one_per_series(rows: list[dict]) -> list[dict]:
 
 
 # ── library ───────────────────────────────────────────────────────────────────
+
+@router.get("/resume")
+async def watch_resume(req: Request):
+    uid = _user(require_auth(req))
+    return {"items": await jf.resume_items(uid) if _configured() else []}
+
 
 async def _latest(uid: str, types: str, limit: int) -> list[dict]:
     data = await jf._get(
@@ -218,10 +229,7 @@ async def watch_home(req: Request):
     uid = _user(require_auth(req))
     if not _configured():
         return JSONResponse({"configured": False, "rows": []})
-    resume = _items(await jf._get(
-        f"/Users/{uid}/Items/Resume", Recursive="true", IncludeItemTypes="Movie,Episode",
-        Fields=ITEM_FIELDS, Limit=16, EnableUserData="true", MediaTypes="Video",
-    ))
+    resume = await jf.resume_rows(uid, 16, fields=RESUME_FIELDS)
     next_up = _items(await jf._get(
         "/Shows/NextUp", UserId=uid, Fields=ITEM_FIELDS, Limit=16, EnableUserData="true",
     ))
@@ -245,9 +253,9 @@ async def watch_home(req: Request):
                                "code": None, "poster": _watch_image_url(str(row["SeriesId"]), "primary", row.get("SeriesPrimaryImageTag"))})
         else:
             show_cards.append(_card(row))
-    resume_ids = {str(r.get("Id")) for r in resume}
-    continue_rows = [_card(r) for r in resume]
-    continue_rows += [_card(r) for r in next_up if str(r.get("Id")) not in resume_ids]
+    continue_rows = [_card(r) for r in _one_per_series(
+        resume + [r for r in next_up if not (r.get("UserData") or {}).get("Played")]
+    )]
     billboard_pool = [r for r in (movies + top) if r.get("BackdropImageTags")]
     billboard = _card(billboard_pool[0]) if billboard_pool else (_card(top[0]) if top else None)
     rows = [
@@ -314,8 +322,13 @@ async def watch_item(item_id: str, req: Request, season: str = ""):
     result: dict[str, Any] = {"item": card}
     series_id = item_id if card["type"] == "series" else (card.get("series_id") if card["type"] in {"episode", "season"} else None)
     if series_id:
-        seasons = _items(await jf._get(f"/Shows/{series_id}/Seasons", UserId=uid, Fields="UserData,ChildCount", EnableUserData="true"))
-        next_up = _items(await jf._get("/Shows/NextUp", UserId=uid, SeriesId=series_id, Fields=ITEM_FIELDS, Limit=1))
+        seasons, next_up, resume = await asyncio.gather(
+            jf._get(f"/Shows/{series_id}/Seasons", UserId=uid, Fields="UserData,ChildCount", EnableUserData="true"),
+            jf._get("/Shows/NextUp", UserId=uid, SeriesId=series_id, Fields=ITEM_FIELDS, Limit=1),
+            jf.resume_rows(uid, 1, fields=RESUME_FIELDS, parent_id=series_id),
+        )
+        seasons = _items(seasons)
+        next_up = resume or [item for item in _items(next_up) if not (item.get("UserData") or {}).get("Played")]
         wanted = season or (card.get("season_id") if card["type"] == "episode" else "") or (
             str(next_up[0].get("SeasonId") or "") if next_up else "") or (str(seasons[0].get("Id")) if seasons else "")
         episodes = []
@@ -569,9 +582,12 @@ async def watch_played(item_id: str, req: Request):
     uid = _user(require_auth(req))
     _check_id(item_id)
     body = await _json_body(req)
-    ok = await _set_played(uid, item_id, bool(body.get("played", True)))
-    if not ok:
-        raise HTTPException(status_code=502, detail="Jellyfin did not save the change")
+    async with _history_lock(uid, item_id):
+        if not await _set_played(uid, item_id, bool(body.get("played", True))):
+            raise HTTPException(status_code=502, detail="Jellyfin did not save the change")
+        for session in _SESSIONS.values():
+            if session.user == uid and item_id in (session.item_id, session.series_id):
+                session.save_history = False
     return JSONResponse({"ok": True})
 
 
@@ -601,8 +617,8 @@ async def _set_played(uid: str, item_id: str, played: bool) -> bool:
 
 
 async def _save_position(uid: str, item_id: str, seconds: float) -> bool:
-    body = {"PlaybackPositionTicks": int(max(0, seconds) * TICKS), "Played": False,
-            "LastPlayedDate": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())}
+    body = {"PlaybackPositionTicks": int(seconds * TICKS),
+            "LastPlayedDate": datetime.now(timezone.utc).isoformat(timespec="milliseconds")}
     for path, params in ((f"/UserItems/{item_id}/UserData", {"userId": uid}), (f"/Users/{uid}/Items/{item_id}/UserData", {})):
         if await _send("POST", path, params, body) < 400:
             return True
@@ -680,9 +696,24 @@ class StreamSession:
     episode_audio: Optional[dict] = None
     episode_resume_key: str = ""
     reported_tracks: dict = field(default_factory=dict)
+    started: float = field(default_factory=time.monotonic)
+    save_history: bool = True
+    has_history: bool = False
+    was_played: bool = False
+    last_report_sequence: int = 0
+    outro_start: Optional[float] = None
 
 
 _SESSIONS: "OrderedDict[str, StreamSession]" = OrderedDict()
+_HISTORY_LOCKS: WeakValueDictionary = WeakValueDictionary()
+
+
+def _history_lock(uid: str, item_id: str) -> asyncio.Lock:
+    key = (uid, item_id)
+    lock = _HISTORY_LOCKS.get(key)
+    if lock is None:
+        lock = _HISTORY_LOCKS[key] = asyncio.Lock()
+    return lock
 
 
 def _store(session: StreamSession) -> None:
@@ -1051,17 +1082,14 @@ async def watch_play(item_id: str, req: Request):
     known = [s for s in row.get("MediaSources") or [] if isinstance(s, dict) and s.get("Id")]
     media_source_id = str(known[0]["Id"]) if known else item_id
     ud = row.get("UserData") if isinstance(row.get("UserData"), dict) else {}
-    position = (ud.get("PlaybackPositionTicks") or 0) / TICKS
+    position = jf.resume_ticks(row) / TICKS
     start = body.get("start_seconds")
-    runtime_ticks = row.get("RunTimeTicks") or (known[0].get("RunTimeTicks") if known else 0) or 0
     resume_key = ""
     resume_tracks = {}
     if kind == "Episode":
         key = hashlib.sha256(f"{uid}:{item_id}".encode()).hexdigest()[:48]
         resume_key = f"watch-resume-{key}"
-        if not isinstance(start, (int, float)) and position > 0 and not ud.get("Played") and (
-            not runtime_ticks or position * TICKS <= runtime_ticks * 0.95
-        ):
+        if not isinstance(start, (int, float)) and position > 0:
             resume_tracks = user_preferences.get_preferences(resume_key)
 
     # A browser plays a file's first audio track only; any other track (chosen,
@@ -1113,11 +1141,17 @@ async def watch_play(item_id: str, req: Request):
             logger.warning("Could not save Watch audio preference", exc_info=True)
 
     runtime = (row.get("RunTimeTicks") or source.get("RunTimeTicks") or 0) / TICKS
+    if isinstance(start, (int, float)) and math.isfinite(start):
+        position = max(0, min(float(start), runtime or float(start)))
+    segments = await _segments(item_id)
+    outro = next((segment["start"] for segment in segments if segment["type"] == "outro"
+                  and runtime / 2 <= segment["start"] < runtime), None)
     session = StreamSession(
         token=secrets.token_urlsafe(24), user=uid, item_id=item_id,
         media_source_id=str(source.get("Id") or media_source_id), play_session_id=play_session_id,
         kind=session_kind, locator=locator, subtitles=subs, audio_index=selected, runtime_seconds=runtime,
         series_id=series_id, episode_resume_key=resume_key, episode_audio=playing_audio if resume_key else None,
+        last_position=position, was_played=bool(ud.get("Played")), outro_start=outro,
     )
     trickplay = _trickplay(row, session.media_source_id) or _trickplay(row, media_source_id)
     session.trickplay_width = trickplay["width"] if trickplay else None
@@ -1130,10 +1164,6 @@ async def watch_play(item_id: str, req: Request):
     base = f"/api/v1/watch/stream/{session.token}"
     if trickplay:
         trickplay["url"] = f"{base}/trickplay/{{index}}.jpg"
-    if isinstance(start, (int, float)):
-        position = float(start)
-    elif runtime and position / runtime > 0.95:
-        position = 0
     if remember_audio:
         _save_episode_tracks(session, None)
     card = _card(row)
@@ -1153,6 +1183,7 @@ async def watch_play(item_id: str, req: Request):
         }
     return JSONResponse({
         "token": session.token,
+        "history_reports": True,
         "kind": session_kind,
         "url": f"{base}/master.m3u8" if session_kind == "hls" else f"{base}/file",
         "item": card,
@@ -1160,7 +1191,7 @@ async def watch_play(item_id: str, req: Request):
         "duration": round(runtime, 2),
         "audio": audio_tracks,
         "subtitles": [{**s, "url": f"{base}/subs/{i}.vtt"} for i, s in subs.items()],
-        "segments": await _segments(item_id),
+        "segments": segments,
         "trickplay": trickplay,
         "can_fetch_subtitles": not subs,
         "next": await _next_episode(uid, row),
@@ -1207,30 +1238,65 @@ async def watch_progress(req: Request):
     if session.user != uid:
         raise HTTPException(status_code=403, detail="Not your stream")
     try:
-        position = max(0.0, float(body.get("position") or 0))
-    except (TypeError, ValueError):
-        position = 0.0
+        position = None if body.get("position") is None else float(body["position"])
+        if position is not None:
+            if not math.isfinite(position):
+                raise ValueError
+            position = max(0.0, min(position, session.runtime_seconds or position))
+    except (TypeError, ValueError, OverflowError):
+        raise HTTPException(status_code=400, detail="Invalid playback position")
     event = str(body.get("event") or "progress")
+    if event not in {"progress", "pause", "checkpoint", "stop", "advance", "ended"}:
+        raise HTTPException(status_code=400, detail="Invalid playback event")
+    terminal = event in {"stop", "advance", "ended"}
     subtitle = body.get("subtitle_index")
     subtitle = int(subtitle) if isinstance(subtitle, int) else None
-    session.last_position = position
-    finished = bool(session.runtime_seconds) and position >= session.runtime_seconds * 0.92
-    if session.episode_resume_key and event in {"progress", "pause", "stop"} and position > 5 and not finished:
-        _save_episode_tracks(session, body.get("resume_subtitle_index"))
-    if event == "stop" or event == "ended":
-        _SESSIONS.pop(session.token, None)
-        await _stop_session(session)
-        if event == "ended" or finished:
-            await _set_played(uid, session.item_id, True)
-        else:
-            await _save_position(uid, session.item_id, position)
-        return JSONResponse({"ok": True, "played": event == "ended" or finished})
-    await _report(session, "/Sessions/Playing/Progress", position, paused=bool(body.get("paused")), subtitle=subtitle)
-    # The API-key session is not the viewer's, so the resume point is written
-    # to the viewer's own user data as well.
-    if event in {"pause", "progress"} and position > 5:
-        await _save_position(uid, session.item_id, position)
-    return JSONResponse({"ok": True})
+    changed = False
+    saved = True
+    async with _history_lock(uid, session.item_id):
+        sequence = body.get("sequence")
+        if _SESSIONS.get(session.token) is not session:
+            return JSONResponse({"ok": True, "changed": False})
+        if type(sequence) is int and sequence <= session.last_report_sequence:
+            if terminal:
+                _SESSIONS.pop(session.token, None)
+            return JSONResponse({"ok": True, "changed": False},
+                                background=BackgroundTask(_stop_session, session) if terminal else None)
+        if type(sequence) is int:
+            session.last_report_sequence = sequence
+        previous = session.last_position
+        if position is not None:
+            session.last_position = position
+        if terminal:
+            _SESSIONS.pop(session.token, None)
+        credits_at = session.outro_start
+        if credits_at is None and session.runtime_seconds:
+            credits_at = max(session.runtime_seconds - 20, session.runtime_seconds * .95)
+        finished = event == "ended" or (
+            event == "advance" and position is not None and credits_at is not None and position >= credits_at
+        )
+        # Write viewer history before the transport report or encoder cleanup,
+        # which can be slow and do not determine whether the viewer watched it.
+        if session.save_history and not session.was_played:
+            if finished:
+                changed = saved = await _set_played(uid, session.item_id, True)
+            elif position is not None and (position >= 1 or previous > 0 or session.has_history):
+                changed = saved = await _save_position(uid, session.item_id, position)
+            if changed and not session.has_history:
+                session.has_history = True
+                for other in _SESSIONS.values():
+                    if (other.user, other.item_id) == (uid, session.item_id) and other.started < session.started:
+                        other.save_history = False
+        if session.save_history and session.episode_resume_key and position is not None and position > 5 and not finished:
+            _save_episode_tracks(session, body.get("resume_subtitle_index"))
+
+    if not terminal and event != "checkpoint" and position is not None and _SESSIONS.get(session.token) is session:
+        await _report(session, "/Sessions/Playing/Progress", position, paused=bool(body.get("paused")), subtitle=subtitle)
+    cleanup = BackgroundTask(_stop_session, session) if terminal else None
+    if not saved:
+        return JSONResponse({"detail": "Jellyfin could not save your playback progress"}, status_code=502, background=cleanup)
+    return JSONResponse({"ok": True, "changed": changed, "played": session.was_played or (finished and changed)},
+                        background=cleanup)
 
 
 # ── stream proxy (token in the path: <video> and <track> cannot send headers)

@@ -231,39 +231,53 @@ async def played_items(user_id: str, limit: int = 30) -> list:
     return result
 
 
-async def resume_items(user_id: str, limit: int = 6) -> list:
-    """Return genuine in-progress playback for exactly one Jellyfin user.
+def resume_ticks(row: dict) -> int:
+    data = row.get("UserData") if isinstance(row.get("UserData"), dict) else {}
+    ticks = int(data.get("PlaybackPositionTicks") or 0)
+    duration = int(row.get("RunTimeTicks") or 0)
+    return ticks if not data.get("Played") and ticks > 0 and (not duration or ticks < duration) else 0
 
-    Jellyfin's sessions/now-playing feed is server-wide and therefore must not
-    be used for a personal "continue" shelf.  This endpoint is user-scoped and
-    the additional tick checks keep played, unstarted and near-complete items
-    out even if a server reports stale resumable metadata.
-    """
+
+def continuation_key(row: dict) -> str:
+    return str(row.get("SeriesId") or row.get("Id") or "")
+
+
+async def resume_rows(user_id: str, limit: int, *, fields: str, parent_id: str = "") -> list[dict]:
+    """Read recent resume records for the viewer and keep the latest per show."""
     identity = str(user_id or "").strip()
     if not identity:
         return []
+    limit = max(1, min(limit, 30))
     data = await _get(
         f"/Users/{identity}/Items/Resume",
         timeout=3.0,
         Recursive="true",
         IncludeItemTypes="Movie,Episode",
-        Fields="Overview,ProductionYear,UserData,PrimaryImageAspectRatio",
+        Fields=fields,
         ImageTypeLimit=1,
-        EnableImageTypes="Primary",
-        Limit=max(1, min(int(limit or 6), 30)),
+        EnableUserData="true",
+        Limit=min(90, limit * 3),
+        **({"ParentId": parent_id} if parent_id else {}),
     )
-    rows = data if isinstance(data, list) else (data.get("Items") or [])
+    rows = data if isinstance(data, list) else (data or {}).get("Items") or []
+    distinct = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        key = continuation_key(row)
+        if key and key not in distinct and resume_ticks(row):
+            distinct[key] = row
+        if len(distinct) >= limit:
+            break
+    return list(distinct.values())
+
+
+async def resume_items(user_id: str, limit: int = 6) -> list:
+    rows = await resume_rows(user_id, limit, fields="Overview,ProductionYear,UserData,PrimaryImageAspectRatio")
     result: list[dict[str, Any]] = []
     for row in rows:
-        user_data = row.get("UserData") if isinstance(row.get("UserData"), dict) else {}
-        position = int(user_data.get("PlaybackPositionTicks") or 0)
+        position = resume_ticks(row)
         runtime = int(row.get("RunTimeTicks") or 0)
-        played = bool(user_data.get("Played"))
-        if position <= 0 or runtime <= 0 or played:
-            continue
-        progress = round((position / runtime) * 100, 1)
-        if progress < 1 or progress >= 95:
-            continue
         is_episode = str(row.get("Type") or "").lower() == "episode"
         series = str(row.get("SeriesName") or "").strip()
         episode = str(row.get("Name") or "").strip()
@@ -282,12 +296,10 @@ async def resume_items(user_id: str, limit: int = 6) -> list:
             "title": title,
             "subtitle": subtitle,
             "type": "episode" if is_episode else "movie",
-            "progress_pct": progress,
+            "progress_pct": round((position / runtime) * 100, 1) if runtime else 0,
             "position_ticks": position,
             "runtime_ticks": runtime,
         })
-        if len(result) >= limit:
-            break
     return result
 
 

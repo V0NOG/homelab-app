@@ -8,6 +8,7 @@ function activityView() {
     maintenanceLoading: false,
     exportLoading: false,
     dashboard: null,
+    watchResumeItems: null,
     timeline: [],
     alerts: [],
     reviewItems: [],
@@ -91,6 +92,10 @@ function activityView() {
         this.refreshReviewSoon();
         this.queueRefresh();
       });
+      window.addEventListener('pimedia:watch-changed', () => this.refreshWatchResume());
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && Alpine.store('app')?.activeTab === 'activity') this.refreshWatchResume();
+      });
       if (!Alpine.store('app').token) return;
       await this.refreshAll();
     },
@@ -108,6 +113,22 @@ function activityView() {
     queueRefresh() {
       clearTimeout(this._refreshQueued);
       this._refreshQueued = setTimeout(() => this.refreshAll(false), 250);
+    },
+
+    refreshWatchResume() {
+      const app = Alpine.store('app');
+      if (!app?.token || app.offlineMode) return;
+      const generation = this._watchResumeGeneration = (this._watchResumeGeneration || 0) + 1;
+      const account = API.cacheIdentity();
+      clearTimeout(this._watchResumeTimer);
+      this._watchResumeTimer = setTimeout(async () => {
+        try {
+          const { items } = await API.watchResume();
+          if (this._watchResumeGeneration === generation && API.cacheIdentity() === account) {
+            this.watchResumeItems = { account, items, readAt: Date.now() };
+          }
+        } catch {}
+      }, 120);
     },
 
     // The dashboard refresh is throttled to 10s, so a transfer that PiMedia
@@ -152,10 +173,13 @@ function activityView() {
         return Promise.resolve();
       }
       if (showSpinner) this.loading = true;
+      const startedAt = Date.now();
       const task = (async () => {
         try {
           const dash = await API.activityDashboard();
           this.dashboard = dash;
+          if (!dash.continue_watching?.length) this.refreshWatchResume();
+          else if (this.watchResumeItems?.readAt <= startedAt) this.watchResumeItems = null;
           this._lastDashboardAt = Date.now();
           this.alerts = dash.alerts || [];
           this.reviewItems = dash.needs_review || this.reviewItems;
@@ -1536,13 +1560,14 @@ function activityView() {
     },
 
     continueItems() {
-      const watching = (this.dashboard?.continue_watching || []).slice(0, 4).map(item => ({
+      const updated = this.watchResumeItems?.account === API.cacheIdentity?.() ? this.watchResumeItems?.items : null;
+      const watching = (updated || this.dashboard?.continue_watching || []).slice(0, 4).map(item => ({
         id: item.id,
         title: item.title || 'Video',
         sub: item.subtitle || (item.type === 'episode' ? 'Episode' : 'Movie'),
         icon: 'J',
         target: 'jellyfin',
-        progress: Math.max(1, Math.min(95, Number(item.progress_pct || 0))),
+        progress: Math.max(0, Math.min(100, Number(item.progress_pct || 0))),
         image: item.image_id ? `/api/v1/jellyfin/items/${encodeURIComponent(item.image_id)}/image` : '',
         raw: item,
       }));

@@ -237,14 +237,23 @@ def test_jellyfin_resume_items_are_user_scoped_and_truly_in_progress(monkeypatch
             {
                 "Id": "finished", "Type": "Movie", "Name": "Already Done",
                 "RunTimeTicks": 1000,
-                "UserData": {"PlaybackPositionTicks": 980, "Played": False},
+                "UserData": {"PlaybackPositionTicks": 980, "Played": True},
+            },
+            {
+                "Id": "episode-older", "SeriesId": "series-1", "Type": "Episode",
+                "SeriesName": "Only Mine", "Name": "Older Episode",
+                "RunTimeTicks": 1000, "UserData": {"PlaybackPositionTicks": 300},
+            },
+            {
+                "Id": "nearly-finished", "Type": "Movie", "Name": "Near the End",
+                "RunTimeTicks": 1000, "UserData": {"PlaybackPositionTicks": 980},
             },
         ]}
 
     monkeypatch.setattr(jellyfin, "_get", fake_get)
     rows = asyncio.run(jellyfin.resume_items("user-123", 6))
     assert requested["path"] == "/Users/user-123/Items/Resume"
-    assert [row["id"] for row in rows] == ["episode-1"]
+    assert [row["id"] for row in rows] == ["episode-1", "nearly-finished"]
     assert rows[0]["title"] == "Only Mine"
     assert rows[0]["subtitle"] == "S02 E03 · The Return"
     assert rows[0]["progress_pct"] == 42.0
