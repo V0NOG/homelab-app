@@ -59,7 +59,7 @@ test('holding the video timeline keeps its storyboard visible and commits only t
   const { player, timers } = playerForTest();
   const seeks = [];
   Object.assign(player, {
-    duration: 120, paused: false, seekTo: sec => seeks.push(sec),
+    duration: 120, paused: false, timelinePreviews: true, seekTo: sec => seeks.push(sec),
     trickplay: { count: 12, interval: 10, cols: 2, rows: 2, width: 100, height: 56, url: '/sheet/{index}.jpg' },
   });
   player.scrubStart(scrubEvent('pointerdown', 1, 170));
@@ -94,7 +94,7 @@ test('file-backed video previews decode from a separate element and release it a
     toDataURL: () => 'data:image/jpeg;base64,AAAA',
   };
   document.createElement = name => name === 'video' ? preview : canvas;
-  Object.assign(player, { kind: 'file', duration: 120, video: () => activeVideo });
+  Object.assign(player, { timelinePreviews: true, kind: 'file', duration: 120, video: () => activeVideo });
   player.scrubStart(scrubEvent('pointerdown', 1, 170));
   timers.get(player._scrubFrameTimer).fn();
   assert.equal(preview.src, activeVideo.currentSrc);

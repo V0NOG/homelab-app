@@ -128,6 +128,9 @@
       subSize: prefs.subSize || 'm',
       subDelay: 0,
       quality: prefs.quality || 'auto',
+      timelinePreviews: prefs.timelinePreviews === true,
+      autoNextEpisode: prefs.autoNextEpisode !== false,
+      autoSkipIntro: prefs.autoSkipIntro === true,
       controls: true,
       ended: false,
       upNext: 0,
@@ -467,6 +470,7 @@
           return together.select(media, opts);
         }
         this._togetherReload = !!together?.session;
+        const newViewing = !this.open || itemId !== this.item?.id || this.ended;
         Alpine.store('previewPlayer')?.pauseForVideo();
         if (this.open && (this.token || this.local || this.external)) {
           const keepInline = !!opts.external?.inlineSlot && opts.external.inlineSlot === this.external?.inlineSlot;
@@ -476,6 +480,7 @@
           if (!this.open || this.closing) { this._togetherReload = false; return; }
         }
         this._clearLocal();
+        if (newViewing) this._introSkipped = false;
         this._youtubeRecovered = !!opts.recovering;
         this._youtubeSourceId = '';
         const load = ++this._loadSerial;
@@ -529,6 +534,7 @@
           this.current = Number(data.start_seconds || 0);
           this._historyPosition = this.current;
           this._seekToEnd = false;
+          this._endedEarly = false;
           this._finishingCredits = false;
           if (opts.external) {
             this._externalRelease = data.release;
@@ -1150,7 +1156,7 @@
         this.showSkip(target);
       },
       showSkip(sec) {
-        if (this.duration && !this.scrubbing) {
+        if (this.timelinePreviews && this.duration && !this.scrubbing) {
           this.hover = { left: sec / this.duration * 100, time: fmt(sec), sec, thumb: this.thumbAt(sec), skip: true };
           clearTimeout(this._skipPreviewTimer);
           this._skipPreviewTimer = setTimeout(() => { if (this.hover?.skip) this.hover = null; }, 1100);
@@ -1167,6 +1173,7 @@
         const label = SEGMENT_LABELS[segment?.type] || 'Skip';
         this.beginAction(segment ? 'skip' : 'seek', segment ? label.replace(/^Skip/, 'Skipping') + '…' : 'Seeking…');
         this._skipActionLabel = label;
+        if (segment?.type === 'intro') this._introSkipped = true;
         this.skipPending = !!segment;
         const room = Alpine.store('watchTogether')?.session;
         const video = room ? null : this.video();
@@ -1206,9 +1213,9 @@
         const fraction = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
         const sec = fraction * this.duration;
         if (this.hover?.sec === sec && !this.hover.skip) return;
-        const thumb = this.thumbAt(sec);
+        const thumb = this.timelinePreviews ? this.thumbAt(sec) : null;
         this.hover = { left: fraction * 100, time: fmt(sec), sec, thumb };
-        if (this.scrubbing && !thumb && this.kind === 'file') this.scheduleScrubFrame(sec);
+        if (this.timelinePreviews && this.scrubbing && !thumb && this.kind === 'file') this.scheduleScrubFrame(sec);
       },
       // Scrubbing by drag (mouse, touch or pen): the preview follows the
       // finger and the video only seeks on release.
@@ -1225,7 +1232,7 @@
       },
       scrubMove(e) {
         if (this.scrubbing && e.pointerId !== this._scrubPointer?.id) return;
-        if (this.scrubbing || e.pointerType === 'mouse') this.hoverFromEvent(e, this._scrubPointer?.bounds);
+        if (this.scrubbing || this.timelinePreviews && e.pointerType === 'mouse') this.hoverFromEvent(e, this._scrubPointer?.bounds);
         if (this.scrubbing) this.poke();
       },
       scrubEnd(e) {
@@ -1237,7 +1244,7 @@
         const preview = this.hover;
         this.clearScrub();
         if (preview) this.requestSeek(preview.sec);
-        if (e.pointerType === 'mouse' && !preview?.thumb?.frame) this.hover = preview;
+        if (this.timelinePreviews && e.pointerType === 'mouse' && !preview?.thumb?.frame) this.hover = preview;
         this.poke();
       },
       scrubLeave() { if (!this.scrubbing) this.hover = null; },
@@ -1259,7 +1266,7 @@
         if (!src) return;
         // Decode a frame separately so scrubbing never seeks the playing video.
         this._scrubFrameTimer = setTimeout(() => {
-          if (!this.scrubbing || this.hover?.sec !== sec) return;
+          if (!this.timelinePreviews || !this.scrubbing || this.hover?.sec !== sec) return;
           const video = this._scrubVideo || document.createElement('video');
           const seek = () => {
             if (this._scrubVideo !== video || this.hover?.sec !== sec || !Number.isFinite(video.duration)) return;
@@ -1340,6 +1347,18 @@
           ? Math.min(segment.end, video.duration) : segment.end;
         if (video.currentTime >= end) { this.finishAction('Already past this section'); return; }
         this.requestSeek(end, 0, segment);
+      },
+      maybeSkipIntro(video) {
+        if (!this.autoSkipIntro || this._introSkipped || !this.token || this.ended ||
+            this.loading || this.waiting || this.actionPending || this.scrubbing || this.closing || this._skipPress ||
+            !video || video.paused || video.seeking || video.readyState < 2) return;
+        const intro = this.segments.find(s => s.type === 'intro' && video.currentTime >= s.start &&
+          video.currentTime < s.end && s.end < this.duration);
+        if (!intro) return;
+        const together = Alpine.store('watchTogether'), room = together?.session;
+        if (room && (!room.isHost || !together.connected || !room.playing || together.serverNow() < room.clockAt ||
+            together._pending || together._sending || together._selecting)) return;
+        this.requestSeek(intro.end, 0, intro);
       },
       clearSeek() {
         this._skipPress = null;
@@ -1570,7 +1589,24 @@
           }
         }
       },
-      cancelUpNext() { this.upNextDismissed = true; this.upNext = 0; clearInterval(this._upNextTimer); this._upNextTimer = null; },
+      clearUpNextTimer() {
+        clearInterval(this._upNextTimer);
+        this._upNextTimer = null;
+        this.upNext = 0;
+      },
+      cancelUpNext() {
+        this.upNextDismissed = true;
+        this.clearUpNextTimer();
+      },
+      setPlaybackPreference(key, enabled) {
+        this[key] = enabled;
+        const prefs = readPrefs();
+        prefs[key] = enabled;
+        writePrefs(prefs);
+        if (key === 'timelinePreviews' && !enabled && !this.scrubbing) this.hover = null;
+        if (key === 'autoNextEpisode') this.syncUpNext();
+        if (key === 'autoSkipIntro' && enabled) this.maybeSkipIntro(this.video());
+      },
 
       async openMenu(name) {
         this.menu = this.menu === name ? '' : name;
@@ -1637,7 +1673,8 @@
         this._tickCaption();
         // Keep the lock screen scrubber honest after seeks and stalls.
         if (!v.paused && v.playbackRate > 0 && Date.now() - (this._msPosAt || 0) > 5000) { this._msPosAt = Date.now(); this._setSessionState('playing'); }
-        if (this.upNextVisible() && !this._upNextTimer && !this.ended) this._startUpNext();
+        if (fromPlayback) this.maybeSkipIntro(v);
+        this.syncUpNext();
       },
       onPlay() {
         Alpine.store('previewPlayer')?.pauseForVideo();
@@ -1797,6 +1834,7 @@
         this.waiting = false;
         this.loading = false;
         this.settleAction();
+        this.maybeSkipIntro(this.video());
       },
       onEnded(confirmedEnd = null) {
         this.clearSeek();
@@ -1805,12 +1843,10 @@
         this.ended = true; this.paused = true; this.controls = true;
         const end = this.video()?.duration;
         const tolerance = Math.max(2, Math.min(12, this.duration * .01));
-        const endedEarly = this.token && Number.isFinite(end) && end < this.duration - tolerance;
-        this._report(this.token && (this._seekToEnd || endedEarly) ? 'stop' : 'ended', confirmedEnd);
-        if (!endedEarly && this.next && !this._upNextTimer && (!this.upNextDismissed || this.item?.type === 'episode')) {
-          this.upNextDismissed = false;
-          this._startUpNext();
-        }
+        this._endedEarly = !!this.token && Number.isFinite(end) && end < this.duration - tolerance;
+        this._report(this.token && (this._seekToEnd || this._endedEarly) ? 'stop' : 'ended', confirmedEnd);
+        if (!this._endedEarly && this.item?.type === 'episode') this.upNextDismissed = false;
+        this.syncUpNext();
       },
       onError() {
         if (this._hls) return;
@@ -1829,18 +1865,28 @@
         this.error = v.error.code === 4 ? 'This video uses a format this device cannot play.' : 'The video could not be loaded.';
       },
 
-      _startUpNext() {
-        const room = Alpine.store('watchTogether')?.session;
-        if (room && !room.isHost) return;
+      canAutoAdvance() {
+        if (!this.open || this.closing || this.error || this.advancing || this._seekToEnd || this._endedEarly ||
+            (!this.external && !this.autoNextEpisode) || !this.upNextVisible()) return false;
+        const together = Alpine.store('watchTogether'), room = together?.session;
+        return !room || room.isHost && together.connected;
+      },
+      syncUpNext() {
+        if (!this.canAutoAdvance()) {
+          if (this._upNextTimer) this.clearUpNextTimer();
+          return;
+        }
+        if (this._upNextTimer) return;
         this.upNext = 10;
-        clearInterval(this._upNextTimer);
         this._upNextTimer = setInterval(() => {
-          if (this.upNextDismissed || !this.open) { clearInterval(this._upNextTimer); this._upNextTimer = null; return; }
+          if (!this.canAutoAdvance()) { this.clearUpNextTimer(); return; }
           if (this.menu === 'settings') return;
-          const together = Alpine.store('watchTogether');
-          if (!this.ended && (this.paused || this.video()?.playbackRate === 0 || together?.session && (!together.session.playing || together.serverNow() < together.session.clockAt))) return;
+          const video = this.video(), together = Alpine.store('watchTogether'), room = together?.session;
+          if (!this.ended && (this.paused || this.loading || this.waiting || this.scrubbing || video?.seeking ||
+              this.controlBusy('seek') || this.controlBusy('skip') || video?.playbackRate === 0 ||
+              room && (!room.playing || together.serverNow() < room.clockAt))) return;
           this.upNext -= 1;
-          if (this.upNext <= 0) { clearInterval(this._upNextTimer); this._upNextTimer = null; this.playNext(); }
+          if (this.upNext <= 0) { this.clearUpNextTimer(); this.playNext(true); }
         }, 1000);
       },
 
@@ -1903,7 +1949,7 @@
         clearInterval(this._progressTimer);
         this._progressEvents?.abort();
         this._progressEvents = null;
-        clearInterval(this._upNextTimer); this._upNextTimer = null;
+        this.clearUpNextTimer();
         this._loadSerial++;
         const token = this.token;
         if ((token || this.external) && !this.ended) {

@@ -193,6 +193,150 @@ async function mount(page, backend, user, width = 1100) {
   await page.evaluate(() => { Alpine.store('player').muted = true; });
 }
 
+async function mountEpisode(page, backend, user) {
+  await mount(page, backend, user, Math.min(page.viewportSize()?.width ?? 900, 900));
+  await page.evaluate(id => {
+    const play = API.watchPlay;
+    API.watchPlay = async (...args) => {
+      const data = await play(...args);
+      return { ...data, item: { ...data.item, type: 'episode' },
+        segments: [{ type: 'intro', start: 3, end: 25 }],
+        next: data.item.id === id ? { id: 'c'.repeat(32), title: 'Next episode' } : null };
+    };
+  }, episode);
+}
+
+test('timeline previews are off by default and can be enabled from playback settings', async ({ page }) => {
+  const backend = server();
+  await mountEpisode(page, backend, 'host');
+  await page.evaluate(id => Alpine.store('player').play(id), episode);
+  await page.locator('video').evaluate(video => video.pause());
+  const bar = page.getByRole('slider', { name: 'Seek', exact: true });
+  const settings = page.getByRole('button', { name: 'Playback settings' });
+  const preview = page.locator('.pmPBubble');
+  const showPreviews = page.getByRole('switch', { name: 'Timeline previews' });
+  const box = await bar.boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  if (await page.evaluate(() => navigator.maxTouchPoints > 0)) await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
+  await expect.poll(() => page.locator('video').evaluate(video => !video.seeking && video.currentTime > 59)).toBe(true);
+  await expect(preview).toBeHidden();
+
+  await settings.click();
+  await expect(showPreviews).toHaveAttribute('aria-checked', 'false');
+  await showPreviews.click();
+  await expect(showPreviews).toHaveAttribute('aria-checked', 'true');
+  await settings.click();
+  await bar.dispatchEvent('pointermove', { pointerType: 'mouse', clientX: x, clientY: y });
+  await expect(preview).toBeVisible();
+
+  const reopened = await page.context().newPage();
+  await mountEpisode(reopened, backend, 'host');
+  await reopened.evaluate(id => Alpine.store('player').play(id), episode);
+  await reopened.getByRole('button', { name: 'Playback settings' }).click();
+  await expect(reopened.getByRole('switch', { name: 'Timeline previews' })).toHaveAttribute('aria-checked', 'true');
+  await reopened.close();
+});
+
+test('autoplay can stop the countdown without removing manual Next Episode', async ({ page }) => {
+  await mountEpisode(page, server(), 'host');
+  await page.evaluate(id => Alpine.store('player').play(id), episode);
+  await page.evaluate(() => {
+    const player = Alpine.store('player');
+    player.video().pause();
+    player.requestSeek(110);
+  });
+  const next = page.locator('.pmPUpNext');
+  const countdown = next.locator('.pmPUpNextCountdown');
+  const settings = page.getByRole('button', { name: 'Playback settings' });
+  const autoplay = page.getByRole('switch', { name: 'Autoplay next episode' });
+  await expect(countdown).toBeVisible();
+  await settings.click();
+  await expect(autoplay).toHaveAttribute('aria-checked', 'true');
+  await autoplay.click();
+  await expect(autoplay).toHaveAttribute('aria-checked', 'false');
+  await expect(countdown).toBeHidden();
+  await expect(next).toBeVisible();
+  await settings.click();
+  await page.evaluate(() => {
+    const player = Alpine.store('player');
+    player.requestSeek(119);
+    return player.video().play();
+  });
+  await expect.poll(() => page.evaluate(() => Alpine.store('player').ended)).toBe(true);
+  await expect(countdown).toBeHidden();
+  await expect(next).toBeVisible();
+
+  await settings.click();
+  await autoplay.click();
+  await expect(autoplay).toHaveAttribute('aria-checked', 'true');
+  await expect(countdown).toBeVisible();
+  await settings.click();
+  await expect.poll(() => page.evaluate(() => Alpine.store('player').item.id), { timeout: 13000 }).toBe('c'.repeat(32));
+});
+
+test('automatic intro skip starts as soon as playback enters the intro and allows rewinding', async ({ page }) => {
+  await mountEpisode(page, server(), 'host');
+  await useHlsFixture(page);
+  await page.evaluate(async id => {
+    const player = Alpine.store('player');
+    await player.play(id);
+    player.video().pause();
+    const seek = player.requestSeek.bind(player);
+    player.requestSeek = (target, direction, segment) => {
+      if (segment?.type === 'intro') window.autoIntroPosition = player.video().currentTime;
+      return seek(target, direction, segment);
+    };
+  }, episode);
+  const settings = page.getByRole('button', { name: 'Playback settings' });
+  await settings.click();
+  const autoIntro = page.getByRole('switch', { name: 'Automatically skip intros' });
+  await expect(autoIntro).toHaveAttribute('aria-checked', 'false');
+  await autoIntro.click();
+  await expect(autoIntro).toHaveAttribute('aria-checked', 'true');
+  await settings.click();
+  const video = page.locator('video');
+  await video.evaluate(v => v.play());
+  await expect.poll(() => page.evaluate(() => window.autoIntroPosition), { timeout: 10000 }).toBeGreaterThanOrEqual(3);
+  expect(await page.evaluate(() => window.autoIntroPosition)).toBeLessThan(4);
+  await expect.poll(() => video.evaluate(v => !v.seeking && v.currentTime >= 25), { timeout: 12000 }).toBe(true);
+  await expect.poll(() => page.evaluate(() => Alpine.store('player').skipPending)).toBe(false);
+
+  await page.evaluate(() => Alpine.store('player').requestSeek(6));
+  await expect.poll(() => video.evaluate(v => !v.seeking && v.currentTime >= 7 && v.currentTime < 10)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Skip intro' })).toBeVisible();
+});
+
+test('Watch Together only applies the host automatic intro setting', async ({ browser }) => {
+  const backend = server();
+  const host = await browser.newPage(), guest = await browser.newPage();
+  try {
+    await mountEpisode(host, backend, 'host');
+    await mountEpisode(guest, backend, 'guest');
+    await host.evaluate(async id => {
+      await Alpine.store('player').play(id, { start: 40 });
+      await Alpine.store('watchTogether').start();
+    }, episode);
+    await guest.evaluate(async () => {
+      Alpine.store('player').setPlaybackPreference('autoSkipIntro', true);
+      const rooms = await API.watchTogetherRooms();
+      await Alpine.store('watchTogether').join(rooms.items[0].id);
+    });
+    await host.evaluate(() => Alpine.store('watchTogether').command({ position: 6, playing: true }));
+    await expect.poll(() => guest.locator('video').evaluate(v => !v.paused && v.currentTime > 7 && v.currentTime < 12),
+      { timeout: 12000 }).toBe(true);
+    expect(backend.commands.filter(command => command.position === 25)).toEqual([]);
+    await host.evaluate(() => Alpine.store('player').setPlaybackPreference('autoSkipIntro', true));
+    await expect.poll(() => backend.commands.filter(command => command.position === 25).map(command => command.user)).toEqual(['host']);
+    for (const page of [host, guest]) {
+      await expect.poll(() => page.locator('video').evaluate(v => v.currentTime >= 25), { timeout: 10000 }).toBe(true);
+    }
+  } finally {
+    await host.close();
+    await guest.close();
+  }
+});
+
 test('two viewers share movie, episode and YouTube controls; departure and host end give feedback', async ({ browser }) => {
   const backend = server();
   const host = await browser.newPage(), guest = await browser.newPage();

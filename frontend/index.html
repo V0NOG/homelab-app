@@ -78,7 +78,7 @@
   <link rel="stylesheet" href="/css/music-lyrics.css?v=764" />
   <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '793';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '794';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -9615,7 +9615,7 @@
       <i class="buf" :style="'width:' + p.bufferedPct() + '%'"></i>
       <template x-for="m in p.markers()" :key="m.type + m.left"><i class="mark" :class="m.type" :style="'left:' + m.left + '%;width:' + m.width + '%'"></i></template>
       <b :style="'width:' + p.pct() + '%'"></b><em :style="'left:' + p.pct() + '%'"></em>
-      <span class="pmPBubble" :class="{ 'has-thumbnail': p.hover?.thumb }" x-show="p.hover" :style="{ '--seek-position': (p.hover?.left || 0) + '%' }"><i class="pmPThumb" x-show="p.hover?.thumb" :style="p.thumbStyle()"></i><span x-text="p.hover?.time"></span></span>
+      <span class="pmPBubble" :class="{ 'has-thumbnail': p.hover?.thumb }" x-show="p.timelinePreviews && p.hover" :style="{ '--seek-position': (p.hover?.left || 0) + '%' }"><i class="pmPThumb" x-show="p.hover?.thumb" :style="p.thumbStyle()"></i><span x-text="p.hover?.time"></span></span>
     </div>
     <div class="pmPCtl">
       <button type="button" class="pmPIcon" @click="p.toggle()" :aria-label="p.playbackPaused() ? 'Play' : 'Pause'" :aria-busy="p.controlBusy('playback') ? 'true' : 'false'">
@@ -9667,6 +9667,10 @@
       <p>Raises quiet voices and softens loud peaks. Saved on this device.</p>
     </div>
     <div class="col">
+      <h6>Playback</h6>
+      <button type="button" role="switch" :class="{ on: p.timelinePreviews }" :aria-checked="p.timelinePreviews" @click="p.setPlaybackPreference('timelinePreviews', !p.timelinePreviews)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Timeline previews</span></button>
+      <button type="button" role="switch" x-show="!p.local && !p.external" :class="{ on: p.autoNextEpisode }" :aria-checked="p.autoNextEpisode" @click="p.setPlaybackPreference('autoNextEpisode', !p.autoNextEpisode)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Autoplay next episode</span></button>
+      <button type="button" role="switch" x-show="!p.local && !p.external" :class="{ on: p.autoSkipIntro }" :aria-checked="p.autoSkipIntro" @click="p.setPlaybackPreference('autoSkipIntro', !p.autoSkipIntro)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Automatically skip intros</span></button>
       <button type="button" class="pmPMenuDismiss" x-show="p.upNextVisible()" @click="p.cancelUpNext(); p.menu=''">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg><span>Dismiss Up Next</span>
       </button>
@@ -9774,7 +9778,7 @@
 <script defer src="/js/nav-history.js?v=771"></script>
 <script defer src="/js/views/activity.js?v=790"></script>
 <script defer src="/js/views/torrents.js?v=737"></script>
-<script defer src="/js/views/watch.js?v=792"></script>
+<script defer src="/js/views/watch.js?v=794"></script>
 <script defer src="/js/watch-together.js?v=783"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=711"></script>
