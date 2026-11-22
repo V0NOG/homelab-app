@@ -117,6 +117,57 @@ test('closing a WebKit tab saves the exact episode and timestamp for a separate 
   }
 });
 
+test('playback preferences follow the account across separate devices and ignore legacy browser settings', async ({ browser }) => {
+  const { devices } = require('@playwright/test');
+  const desktop = await openHistoryPlayer(browser, 'host');
+  const phone = await openHistoryPlayer(browser, 'host', devices['iPhone 13']);
+  const tablet = await openHistoryPlayer(browser, 'host', devices['iPad Mini']);
+  const other = await openHistoryPlayer(browser, 'guest');
+  const autoIntro = page => page.getByRole('switch', { name: 'Automatically skip intros' });
+  const nextEpisode = page => page.getByRole('switch', { name: 'Autoplay next episode' });
+  const previews = page => page.getByRole('switch', { name: 'Timeline previews' });
+  const openSettings = async ({ page }) => {
+    await page.evaluate(async id => {
+      const player = Alpine.store('player');
+      await player.play(id);
+      player.video().pause();
+    }, episode);
+    await page.getByRole('button', { name: 'Playback settings' }).click();
+  };
+
+  try {
+    await phone.page.evaluate(() => localStorage.setItem('pm_player_prefs', JSON.stringify({
+      timelinePreviews: false, autoNextEpisode: true, autoSkipIntro: true,
+    })));
+    await openSettings(phone);
+    await expect(autoIntro(phone.page)).toHaveAttribute('aria-checked', 'false');
+
+    await openSettings(desktop);
+    await autoIntro(desktop.page).click();
+    await expect(autoIntro(desktop.page)).toHaveAttribute('aria-checked', 'true');
+    await nextEpisode(desktop.page).click();
+    await expect(nextEpisode(desktop.page)).toHaveAttribute('aria-checked', 'false');
+    await previews(desktop.page).click();
+    await expect(previews(desktop.page)).toHaveAttribute('aria-checked', 'true');
+
+    await phone.page.evaluate(() => window.dispatchEvent(new Event('atrium:did-foreground')));
+    await expect(autoIntro(phone.page)).toHaveAttribute('aria-checked', 'true');
+    await expect(nextEpisode(phone.page)).toHaveAttribute('aria-checked', 'false');
+    await expect(previews(phone.page)).toHaveAttribute('aria-checked', 'true');
+    await openSettings(tablet);
+    await expect(autoIntro(tablet.page)).toHaveAttribute('aria-checked', 'true');
+    await expect(nextEpisode(tablet.page)).toHaveAttribute('aria-checked', 'false');
+    await expect(previews(tablet.page)).toHaveAttribute('aria-checked', 'true');
+
+    await openSettings(other);
+    await expect(autoIntro(other.page)).toHaveAttribute('aria-checked', 'false');
+    await expect(nextEpisode(other.page)).toHaveAttribute('aria-checked', 'true');
+    await expect(previews(other.page)).toHaveAttribute('aria-checked', 'false');
+  } finally {
+    await Promise.all([desktop, phone, tablet, other].map(device => device.context.close()));
+  }
+});
+
 test('scrubbing to the end preserves the bookmark, and actual completion marks watched', async ({ browser }) => {
   const { context, page } = await openHistoryPlayer(browser, 'host');
   try {
@@ -157,7 +208,8 @@ async function mount(page, backend, user, width = 1100) {
   await page.exposeFunction('roomCall', (method, arg) => backend.call(user, method, arg));
   await page.route(fixtureURL+'/**', route => {
     const url = new URL(route.request().url());
-    if (url.pathname === '/media.mp4' || url.pathname.startsWith('/hls/')) return route.continue();
+    if (url.pathname === '/media.mp4' || url.pathname.startsWith('/hls/') ||
+        url.pathname === '/api/v1/watch/playback-preferences') return route.continue();
     if (url.pathname === '/fixture.wav' || url.pathname === '/alternate.wav') {
       const bytes = audio(8000, url.pathname === '/alternate.wav' ? 660 : 440), range = route.request().headers().range?.match(/bytes=(\d+)-(\d*)/);
       const start = range ? Number(range[1]) : 0, end = range?.[2] ? Number(range[2]) : bytes.length - 1;
@@ -173,7 +225,18 @@ async function mount(page, backend, user, width = 1100) {
     window.feedback = [];
     window.API = {};
     const call = async (method, arg) => { const result = await window.roomCall(method, arg); if (result.error) throw Object.assign(new Error(result.error), { status: result.status }); return result; };
+    const playbackPreferences = async (method, body) => {
+      const response = await fetch('/api/v1/watch/playback-preferences', {
+        method, headers: { Authorization: 'Bearer ' + localStorage.hl_token, 'Content-Type': 'application/json' },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      if (!response.ok) throw new Error('Could not update fixture preferences');
+      return response.json();
+    };
     Object.assign(API, {
+      cacheIdentity: () => localStorage.hl_token || '',
+      watchPlaybackPreferences: () => playbackPreferences('GET'),
+      watchSavePlaybackPreferences: changes => playbackPreferences('PATCH', changes),
       watchTogetherRooms: () => call('rooms'), watchTogetherCreate: media => call('create', media),
       watchTogetherJoin: () => call('join'), watchTogetherState: (_id,after=-1) => call('state',after),
       watchTogetherClock: () => call('clock'), watchTogetherReadiness: (_id,body) => call('readiness',body), watchTogetherRemove: (_id,member) => call('remove',member),
@@ -318,7 +381,7 @@ test('Watch Together only applies the host automatic intro setting', async ({ br
       await Alpine.store('watchTogether').start();
     }, episode);
     await guest.evaluate(async () => {
-      Alpine.store('player').setPlaybackPreference('autoSkipIntro', true);
+      await Alpine.store('player').setPlaybackPreference('autoSkipIntro', true);
       const rooms = await API.watchTogetherRooms();
       await Alpine.store('watchTogether').join(rooms.items[0].id);
     });

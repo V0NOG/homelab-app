@@ -11,6 +11,8 @@
 (() => {
   const HLS_SRC = '/vendor/hls-1.5.17.min.js';
   const PREFS_KEY = 'pm_player_prefs';
+  const PLAYBACK_PREFS_KEY = 'pm_account_playback_prefs';
+  const PLAYBACK_DEFAULTS = { timelinePreviews: false, autoNextEpisode: true, autoSkipIntro: false };
   const LOCAL_POS_KEY = 'pm_offline_video_positions';
   const NEXT_SPINNER_MIN_MS = 320;
   const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -53,11 +55,11 @@
     return hlsLoading;
   }
 
-  function readPrefs() {
-    try { return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {}; } catch { return {}; }
+  function readPrefs(key = PREFS_KEY) {
+    try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch { return {}; }
   }
-  function writePrefs(p) {
-    try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch { /* optional */ }
+  function writePrefs(p, key = PREFS_KEY) {
+    try { localStorage.setItem(key, JSON.stringify(p)); } catch { /* optional */ }
   }
 
   function parseTime(t) {
@@ -128,9 +130,13 @@
       subSize: prefs.subSize || 'm',
       subDelay: 0,
       quality: prefs.quality || 'auto',
-      timelinePreviews: prefs.timelinePreviews === true,
-      autoNextEpisode: prefs.autoNextEpisode !== false,
-      autoSkipIntro: prefs.autoSkipIntro === true,
+      ...PLAYBACK_DEFAULTS,
+      playbackPreferencesLoading: false,
+      playbackPreferencesSaving: false,
+      playbackPreferencesError: '',
+      _playbackAccount: '',
+      _playbackEpoch: 0,
+      _playbackRead: null,
       controls: true,
       ended: false,
       upNext: 0,
@@ -462,6 +468,9 @@
 
       async play(itemId, opts = {}) {
         if (!itemId || this.closing) return;
+        const previousAccount = this._playbackAccount;
+        const playbackAccount = this.usePlaybackAccount();
+        if (!this.open || previousAccount !== playbackAccount) this.refreshPlaybackPreferences();
         this.applyDialogueBoost(this.dialogueBoost);
         const together = Alpine.store('watchTogether');
         const media = { kind: opts.external ? 'youtube' : 'library', id: itemId, title: opts.item?.title || '' };
@@ -602,6 +611,7 @@
         this.applyDialogueBoost(this.dialogueBoost);
         if (Alpine.store('watchTogether')?.session && !await Alpine.store('watchTogether').leave()) return;
         if (!url) return;
+        this.refreshPlaybackPreferences();
         this.minimized = false;
         this.miniLayer(false);
         Alpine.store('previewPlayer')?.pauseForVideo();
@@ -1350,6 +1360,7 @@
       },
       maybeSkipIntro(video) {
         if (!this.autoSkipIntro || this._introSkipped || !this.token || this.ended ||
+            this.playbackPreferencesLoading || this.playbackPreferencesSaving ||
             this.loading || this.waiting || this.actionPending || this.scrubbing || this.closing || this._skipPress ||
             !video || video.paused || video.seeking || video.readyState < 2) return;
         const intro = this.segments.find(s => s.type === 'intro' && video.currentTime >= s.start &&
@@ -1598,19 +1609,77 @@
         this.upNextDismissed = true;
         this.clearUpNextTimer();
       },
-      setPlaybackPreference(key, enabled) {
-        this[key] = enabled;
-        const prefs = readPrefs();
-        prefs[key] = enabled;
-        writePrefs(prefs);
-        if (key === 'timelinePreviews' && !enabled && !this.scrubbing) this.hover = null;
-        if (key === 'autoNextEpisode') this.syncUpNext();
-        if (key === 'autoSkipIntro' && enabled) this.maybeSkipIntro(this.video());
+      usePlaybackAccount() {
+        const account = typeof API === 'undefined' ? '' : API.cacheIdentity?.(true) || '';
+        if (account === this._playbackAccount) return account;
+        this._playbackAccount = account;
+        this._playbackEpoch++;
+        this._playbackRead = null;
+        this.playbackPreferencesLoading = this.playbackPreferencesSaving = false;
+        this.playbackPreferencesError = '';
+        this.applyPlaybackPreferences(account ? readPrefs(`${PLAYBACK_PREFS_KEY}:${account}`) : {});
+        return account;
+      },
+      applyPlaybackPreferences(values) {
+        const previousPreviews = this.timelinePreviews;
+        for (const [key, fallback] of Object.entries(PLAYBACK_DEFAULTS)) {
+          this[key] = typeof values[key] === 'boolean' ? values[key] : fallback;
+        }
+        if (previousPreviews && !this.timelinePreviews && !this.scrubbing) this.hover = null;
+      },
+      playbackRequestCurrent(account, epoch) {
+        return this._playbackEpoch === epoch && API.cacheIdentity?.(true) === account;
+      },
+      refreshPlaybackPreferences() {
+        const account = this.usePlaybackAccount();
+        if (!account || this.playbackPreferencesSaving || !API.watchPlaybackPreferences) return;
+        if (this._playbackRead) return this._playbackRead;
+
+        const epoch = this._playbackEpoch;
+        this.playbackPreferencesLoading = true;
+        this._playbackRead = API.watchPlaybackPreferences().then(values => {
+          if (!this.playbackRequestCurrent(account, epoch)) return;
+          this.applyPlaybackPreferences(values);
+          writePrefs(values, `${PLAYBACK_PREFS_KEY}:${account}`);
+        }).catch(() => {
+          // A device can still use the last confirmed settings while offline.
+        }).finally(() => {
+          if (!this.playbackRequestCurrent(account, epoch)) return;
+          this._playbackRead = null;
+          this.playbackPreferencesLoading = false;
+          if (this.open) { this.syncUpNext(); this.maybeSkipIntro(this.video()); }
+        });
+        return this._playbackRead;
+      },
+      async setPlaybackPreference(key, enabled) {
+        const account = this.usePlaybackAccount();
+        if (!account || !Object.hasOwn(PLAYBACK_DEFAULTS, key) || this.playbackPreferencesSaving) return;
+        const epoch = ++this._playbackEpoch;
+        this._playbackRead = null;
+        this.playbackPreferencesLoading = false;
+        this.playbackPreferencesSaving = true;
+        this.playbackPreferencesError = '';
+        try {
+          const values = await API.watchSavePlaybackPreferences({ [key]: enabled });
+          if (!this.playbackRequestCurrent(account, epoch)) return;
+          this.applyPlaybackPreferences(values);
+          writePrefs(values, `${PLAYBACK_PREFS_KEY}:${account}`);
+        } catch {
+          if (this.playbackRequestCurrent(account, epoch)) {
+            this.playbackPreferencesError = 'Could not save to your Atrium account. Try again when connected.';
+          }
+        } finally {
+          if (this.playbackRequestCurrent(account, epoch)) {
+            this.playbackPreferencesSaving = false;
+            if (this.open) { this.syncUpNext(); this.maybeSkipIntro(this.video()); }
+          }
+        }
       },
 
       async openMenu(name) {
         this.menu = this.menu === name ? '' : name;
         this.poke();
+        if (this.menu === 'settings') this.refreshPlaybackPreferences();
         if (this.menu === 'episodes' && this.item?.series_id && !this.episodes.length) {
           await this.loadEpisodes(this.item.season_id || '');
         }
@@ -1880,7 +1949,7 @@
         this.upNext = 10;
         this._upNextTimer = setInterval(() => {
           if (!this.canAutoAdvance()) { this.clearUpNextTimer(); return; }
-          if (this.menu === 'settings') return;
+          if (this.menu === 'settings' || this.playbackPreferencesLoading || this.playbackPreferencesSaving) return;
           const video = this.video(), together = Alpine.store('watchTogether'), room = together?.session;
           if (!this.ended && (this.paused || this.loading || this.waiting || this.scrubbing || video?.seeking ||
               this.controlBusy('seek') || this.controlBusy('skip') || video?.playbackRate === 0 ||
@@ -2071,6 +2140,18 @@
         this._keyHandler = null;
       },
     });
+    const refreshOpenPlayer = () => {
+      const player = Alpine.store('player');
+      if (player.open) player.refreshPlaybackPreferences();
+    };
+    window.addEventListener('pimedia:auth-changed', () => {
+      Alpine.store('player').usePlaybackAccount();
+      refreshOpenPlayer();
+    });
+    window.addEventListener('focus', refreshOpenPlayer);
+    window.addEventListener('online', refreshOpenPlayer);
+    window.addEventListener('atrium:did-foreground', refreshOpenPlayer);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshOpenPlayer(); });
   });
 
   // ── Library component (lives inside the Watch tab) ──────────────────────

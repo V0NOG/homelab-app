@@ -8,7 +8,7 @@ function playerForTest({ phone = true, width = 390, height = 844 } = {}) {
   const timers = new Map();
   let timerId = 0;
   const context = vm.createContext({
-    window: { innerHeight: height },
+    window: { innerHeight: height, addEventListener() {} },
     document: {
       addEventListener(type, handler) { if (type === 'alpine:init') handler(); },
       getElementById: () => null,

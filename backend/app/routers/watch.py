@@ -35,6 +35,7 @@ import anyio
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
+from pydantic import BaseModel, ConfigDict, StrictBool
 from starlette.background import BackgroundTask
 from starlette.types import Receive, Scope, Send
 
@@ -865,6 +866,32 @@ def _episode_track(tracks, preferred: Any, *, subtitles: bool = False) -> Option
         same_codec = track["codec"] == preferred.get("codec")
         candidates.append(((same_title, variant, same_label, secondary, same_codec, track["default"]), track["index"]))
     return max(candidates, key=lambda candidate: candidate[0])[1] if candidates else None
+
+
+class PlaybackPreferences(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    timelinePreviews: StrictBool = False
+    autoNextEpisode: StrictBool = True
+    autoSkipIntro: StrictBool = False
+
+
+def _playback_preferences_key(req: Request) -> str:
+    uid = _user(require_auth(req))
+    return "watch-playback-" + hashlib.sha256(uid.encode()).hexdigest()[:48]
+
+
+@router.get("/playback-preferences")
+async def watch_playback_preferences(req: Request, response: Response):
+    response.headers["Cache-Control"] = "private, no-store"
+    prefs = user_preferences.get_preferences(_playback_preferences_key(req))
+    return PlaybackPreferences(**prefs)
+
+
+@router.patch("/playback-preferences")
+async def watch_save_playback_preferences(req: Request, changes: PlaybackPreferences):
+    prefs = user_preferences.update_preferences(_playback_preferences_key(req), changes.model_dump(exclude_unset=True))
+    return PlaybackPreferences(**prefs)
 
 
 def _series_track_key(uid: str, series_id: str) -> str:

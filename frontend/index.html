@@ -78,7 +78,7 @@
   <link rel="stylesheet" href="/css/music-lyrics.css?v=764" />
   <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '794';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '795';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -9668,9 +9668,10 @@
     </div>
     <div class="col">
       <h6>Playback</h6>
-      <button type="button" role="switch" :class="{ on: p.timelinePreviews }" :aria-checked="p.timelinePreviews" @click="p.setPlaybackPreference('timelinePreviews', !p.timelinePreviews)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Timeline previews</span></button>
-      <button type="button" role="switch" x-show="!p.local && !p.external" :class="{ on: p.autoNextEpisode }" :aria-checked="p.autoNextEpisode" @click="p.setPlaybackPreference('autoNextEpisode', !p.autoNextEpisode)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Autoplay next episode</span></button>
-      <button type="button" role="switch" x-show="!p.local && !p.external" :class="{ on: p.autoSkipIntro }" :aria-checked="p.autoSkipIntro" @click="p.setPlaybackPreference('autoSkipIntro', !p.autoSkipIntro)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Automatically skip intros</span></button>
+      <button type="button" role="switch" :disabled="p.playbackPreferencesLoading || p.playbackPreferencesSaving" :class="{ on: p.timelinePreviews }" :aria-checked="p.timelinePreviews" @click="p.setPlaybackPreference('timelinePreviews', !p.timelinePreviews)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Timeline previews</span></button>
+      <button type="button" role="switch" x-show="!p.local && !p.external" :disabled="p.playbackPreferencesLoading || p.playbackPreferencesSaving" :class="{ on: p.autoNextEpisode }" :aria-checked="p.autoNextEpisode" @click="p.setPlaybackPreference('autoNextEpisode', !p.autoNextEpisode)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Autoplay next episode</span></button>
+      <button type="button" role="switch" x-show="!p.local && !p.external" :disabled="p.playbackPreferencesLoading || p.playbackPreferencesSaving" :class="{ on: p.autoSkipIntro }" :aria-checked="p.autoSkipIntro" @click="p.setPlaybackPreference('autoSkipIntro', !p.autoSkipIntro)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Automatically skip intros</span></button>
+      <p role="status" x-show="p.playbackPreferencesError" x-text="p.playbackPreferencesError"></p>
       <button type="button" class="pmPMenuDismiss" x-show="p.upNextVisible()" @click="p.cancelUpNext(); p.menu=''">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg><span>Dismiss Up Next</span>
       </button>
@@ -9771,14 +9772,14 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script defer src="/js/api.js?v=790"></script>
+<script defer src="/js/api.js?v=795"></script>
 <script defer src="/js/music-lyrics.js?v=763"></script>
 <script defer src="/js/offline.js?v=771"></script>
 <script defer src="/js/app.js?v=767"></script>
 <script defer src="/js/nav-history.js?v=771"></script>
 <script defer src="/js/views/activity.js?v=790"></script>
 <script defer src="/js/views/torrents.js?v=737"></script>
-<script defer src="/js/views/watch.js?v=794"></script>
+<script defer src="/js/views/watch.js?v=795"></script>
 <script defer src="/js/watch-together.js?v=783"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=711"></script>

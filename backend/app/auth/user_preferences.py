@@ -3,9 +3,12 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 from app.config import get_settings
+
+_write_lock = Lock()
 
 
 def _safe_username(username: str) -> str:
@@ -29,14 +32,15 @@ def get_preferences(username: str) -> dict[str, Any]:
 
 
 def update_preferences(username: str, changes: dict[str, Any]) -> dict[str, Any]:
-    prefs = get_preferences(username)
-    prefs.update(changes)
-    path = _path(username)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(prefs, indent=2, sort_keys=True), encoding="utf-8")
-    tmp.replace(path)
-    return prefs
+    with _write_lock:
+        prefs = get_preferences(username)
+        prefs.update(changes)
+        path = _path(username)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(prefs, indent=2, sort_keys=True), encoding="utf-8")
+        tmp.replace(path)
+        return prefs
 
 
 def can_browse_media_root(username: str, *, is_admin: bool = False) -> bool:

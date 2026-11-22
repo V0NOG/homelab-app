@@ -282,7 +282,7 @@ const API = (() => {
     }
     debugLog('response', { path, method, status: res.status, ms: Math.round((performance.now?.() || Date.now()) - started) });
     if (res.status === 401) {
-      if (!window.PiMediaAuthInvalid) {
+      if (opts.headers.Authorization === `Bearer ${token()}` && !window.PiMediaAuthInvalid) {
         window.PiMediaAuthInvalid = true;
         try { Alpine.store('app').logout('expired'); } catch { localStorage.removeItem('hl_token'); }
       }
@@ -915,6 +915,8 @@ const API = (() => {
     watchTogetherSelect: (id, body) => post(`/api/v1/watch-together/${encodeURIComponent(id)}/media`, body),
     watchTogetherLeave: id => del(`/api/v1/watch-together/${encodeURIComponent(id)}`),
     watchPlay:        (id, body = {}) => post(`/api/v1/watch/items/${encodeURIComponent(id)}/play`, body, { timeoutMs: 30000 }),
+    watchPlaybackPreferences: () => get('/api/v1/watch/playback-preferences', { cache: 'no-store', timeoutMs: 3000 }),
+    watchSavePlaybackPreferences: (changes) => req('PATCH', '/api/v1/watch/playback-preferences', changes, { timeoutMs: 5000 }),
     watchRememberSubtitle: (series, subtitle, streamToken, index) => post(
       `/api/v1/watch/series/${encodeURIComponent(series)}/subtitle-preference`,
       { subtitle, stream_token: streamToken, subtitle_index: index },

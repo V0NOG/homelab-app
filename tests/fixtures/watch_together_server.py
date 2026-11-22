@@ -108,7 +108,7 @@ def history_media(item_id: str):
 def history_player():
     source = (frontend / "index.html").read_text()
     player = source[source.index('<dialog id="watchTogetherDialog"'):source.index('<section class="jamOverlay"')]
-    return """<!doctype html><link rel="stylesheet" href="/css/watch.css"><style>[x-cloak]{display:none!important}</style>
+    return """<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/css/watch.css"><style>[x-cloak]{display:none!important}</style>
     <script src="/js/api.js"></script><script src="/js/views/watch.js"></script><script src="/js/watch-together.js"></script>
     <script>document.addEventListener('alpine:init', () => {
       Alpine.store('app', {authed: true, user: {id: localStorage.hl_token}});
@@ -122,6 +122,8 @@ def reset():
     networks.clear()
     watch._SESSIONS.clear()
     history.clear()
+    for path in (Path(scratch.name) / "user_preferences").glob("watch-playback-*.json"):
+        path.unlink()
     history["host", first_episode] = {"PlaybackPositionTicks": 12 * watch.TICKS, "LastPlayedDate": "2000-01-01"}
     return {"ok": True}
 

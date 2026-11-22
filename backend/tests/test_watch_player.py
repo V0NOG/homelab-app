@@ -1,5 +1,6 @@
 import asyncio
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
@@ -73,6 +74,34 @@ def _client(monkeypatch, *, direct: bool, item_id="item0001", library_viewers=("
     app.include_router(watch_together.router, prefix="/api/v1/watch-together")
     token = jwt.create_token({"sub": "viewer", "jellyfin_id": "viewer-1", "role": "user"})
     return TestClient(app), {"Authorization": f"Bearer {token}"}, calls
+
+
+def test_playback_preferences_are_account_scoped_and_merge_partial_updates(monkeypatch, tmp_path):
+    client, headers, calls = _client(monkeypatch, direct=True)
+    monkeypatch.setattr(watch.user_preferences, "get_settings", lambda: SimpleNamespace(app_user_data_dir=tmp_path))
+    path = "/api/v1/watch/playback-preferences"
+    defaults = {"timelinePreviews": False, "autoNextEpisode": True, "autoSkipIntro": False}
+    assert client.get(path).status_code == 401
+    assert client.patch(path, json={"autoSkipIntro": True}).status_code == 401
+    response = client.get(path, headers=headers)
+    assert response.json() == defaults
+    assert response.headers["Cache-Control"] == "private, no-store"
+    assert client.patch(path, headers=headers, json={"autoSkipIntro": "true"}).status_code == 422
+    assert client.patch(path, headers=headers, json={"autoSkipIntro": None}).status_code == 422
+    assert client.patch(path, headers=headers, json={"username": "other"}).status_code == 422
+
+    changes = [{"autoSkipIntro": True}, {"timelinePreviews": True}, {"autoNextEpisode": False}]
+    with ThreadPoolExecutor(max_workers=3) as callers:
+        statuses = list(callers.map(lambda change: client.patch(path, headers=headers, json=change).status_code, changes))
+    assert statuses == [200, 200, 200]
+    saved = {"timelinePreviews": True, "autoNextEpisode": False, "autoSkipIntro": True}
+    assert client.get(path, headers=headers).json() == saved
+
+    renamed = jwt.create_token({"sub": "renamed-viewer", "jellyfin_id": "viewer-1", "role": "user"})
+    another = jwt.create_token({"sub": "viewer", "jellyfin_id": "viewer-2", "role": "user"})
+    assert client.get(path, headers={"Authorization": f"Bearer {renamed}"}).json() == saved
+    assert client.get(path, headers={"Authorization": f"Bearer {another}"}).json() == defaults
+    assert calls == []
 
 
 def test_play_direct_file_lists_text_subtitles_and_resumes(monkeypatch):
