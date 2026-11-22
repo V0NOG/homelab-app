@@ -107,7 +107,7 @@
   // when it arrives. A failed load is shown as an error with Try again.
   let musicDone = null;
   const SOURCES = {
-    watchHome: fresh => API.watchHome(fresh),
+    watchHome: () => API.watchHome(true),
     dash: () => API.activityDashboard(),
     naviAlbums: () => API.naviRecentlyAdded(),
     naviSongs: () => API.naviSongs(1000),
@@ -7275,7 +7275,18 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
       need('naviPlaylists');
       if (page.r === 'playlist') { refresh('pl:' + page.p.id); render(true); }
     };
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshPublicPlaylists(); });
+    const refreshWatchingWhenVisible = () => {
+      if (!S.on || document.hidden || app()?.offlineMode || !['home', 'watch'].includes(S.tab)) return;
+      const data = D.watchHome;
+      if (data?.p || data?.t && Date.now() - data.t < 1000) return;
+      refresh('watchHome');
+      need('watchHome');
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refreshPublicPlaylists();
+      refreshWatchingWhenVisible();
+    });
+    window.addEventListener('atrium:did-foreground', refreshWatchingWhenVisible);
     setInterval(refreshPublicPlaylists, 20000);
     setInterval(() => {
       if (!S.on || document.hidden || app()?.offlineMode ||

@@ -1144,8 +1144,9 @@ async def watch_play(item_id: str, req: Request):
     if isinstance(start, (int, float)) and math.isfinite(start):
         position = max(0, min(float(start), runtime or float(start)))
     segments = await _segments(item_id)
-    outro = next((segment["start"] for segment in segments if segment["type"] == "outro"
-                  and runtime / 2 <= segment["start"] < runtime), None)
+    outro = max((segment["start"] for segment in segments if segment["type"] == "outro"
+                 and runtime / 2 <= segment["start"] < runtime
+                 and segment["end"] >= runtime - max(20, runtime * .03)), default=None)
     session = StreamSession(
         token=secrets.token_urlsafe(24), user=uid, item_id=item_id,
         media_source_id=str(source.get("Id") or media_source_id), play_session_id=play_session_id,
@@ -1187,7 +1188,7 @@ async def watch_play(item_id: str, req: Request):
         "kind": session_kind,
         "url": f"{base}/master.m3u8" if session_kind == "hls" else f"{base}/file",
         "item": card,
-        "start_seconds": round(position, 2),
+        "start_seconds": position,
         "duration": round(runtime, 2),
         "audio": audio_tracks,
         "subtitles": [{**s, "url": f"{base}/subs/{i}.vtt"} for i, s in subs.items()],
@@ -1272,7 +1273,11 @@ async def watch_progress(req: Request):
         credits_at = session.outro_start
         if credits_at is None and session.runtime_seconds:
             credits_at = max(session.runtime_seconds - 20, session.runtime_seconds * .95)
-        finished = event == "ended" or (
+        end_tolerance = max(2, min(12, session.runtime_seconds * .01))
+        natural_end = event == "ended" and position is not None and (
+            not session.runtime_seconds or position >= session.runtime_seconds - end_tolerance
+        )
+        finished = natural_end or (
             event == "advance" and position is not None and credits_at is not None and position >= credits_at
         )
         # Write viewer history before the transport report or encoder cleanup,

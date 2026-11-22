@@ -167,6 +167,9 @@ def test_history_keeps_latest_checkpoint_and_does_not_finish_a_closed_episode(mo
     assert client.post(f"/api/v1/watch/items/{item}/played", json={"played": False}, headers=headers).is_success
     assert not report(replay["token"], "ended", duration, 2)["changed"]
     assert not history["Played"]
+    truncated = open_video()
+    assert not report(truncated["token"], "ended", 65, 1)["played"]
+    assert history["PlaybackPositionTicks"] == 65 * T
     short_watch = open_video()
     assert not report(short_watch["token"], "advance", 80, 1)["played"]
     rewind = open_video()

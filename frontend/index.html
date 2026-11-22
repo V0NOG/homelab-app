@@ -65,7 +65,7 @@
   <link rel="stylesheet" href="/css/glass-pages.css?v=764" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=3" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=764" />
-  <link rel="stylesheet" href="/css/watch.css?v=787" />
+  <link rel="stylesheet" href="/css/watch.css?v=791" />
   <link rel="stylesheet" href="/css/watch-together.css?v=776" />
   <link rel="stylesheet" href="/css/streaming.css?v=764" />
   <link rel="stylesheet" href="/css/library.css?v=782" />
@@ -78,7 +78,7 @@
   <link rel="stylesheet" href="/css/music-lyrics.css?v=764" />
   <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '790';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '791';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -9515,7 +9515,7 @@
      @pointerdown="p.startMobileVideoSwipe($event)" @pointermove="p.moveMobileVideoSwipe($event)" @pointerup="p.endMobileVideoSwipe($event)" @pointercancel="p.endMobileVideoSwipe($event)" :role="(p.inline || p.minimized) && !p.fullscreen ? 'region' : 'dialog'" :aria-modal="(p.inline || p.minimized) && !p.fullscreen ? null : 'true'" :aria-label="'Playing ' + p.title()">
   <video id="pmPlayerVideo" playsinline preload="auto" x-webkit-airplay="allow" @click="if (!p._videoSwipeSettling) { p.menu ? (p.menu='') : p.toggle() }" @dblclick="p.toggleFullscreen()"
          @webkitbeginfullscreen="p.enterNativeFullscreen()" @webkitendfullscreen="p.leaveNativeFullscreen()"
-         @timeupdate="p.onTime(true)" @progress="p.onTime()" @seeked="p.onSeeked(); $store.watchTogether.changed('seeked')" @play="p.onPlay(); $store.watchTogether.changed('play')" @pause="p.onPause(); $store.watchTogether.changed('pause')" @waiting="p.onWaiting()"
+         @timeupdate="p.onTime(true)" @progress="p.onTime()" @seeking="p.onSeeking()" @seeked="p.onSeeked(); $store.watchTogether.changed('seeked')" @play="p.onPlay(); $store.watchTogether.changed('play')" @pause="p.onPause(); $store.watchTogether.changed('pause')" @waiting="p.onWaiting()"
          @playing="p.onPlaying()" @canplay="p.settleAction()" @ended="p.onEnded(); $store.watchTogether.changed('ended')" @ratechange="$store.watchTogether.changed('ratechange')" @error="p.onError()" @loadedmetadata="p.onTime(); p.syncVideoAspect()" @resize="p.syncVideoAspect()"></video>
   <div class="watch-mini-actions" x-show="p.minimized" x-cloak :data-controls="p.miniControls || null"
        @pointerdown="p.startMiniDrag($event)" @pointermove="p.moveMiniDrag($event)"
@@ -9587,7 +9587,8 @@
     </div>
   </header>
 
-  <button type="button" class="pmPSkip pmPActionButton" :class="{ 'with-next': !!p.upNextItem() }" x-show="(p.skipPending || p.skipLabel()) && !p.error && !p.controlBusy('next')" x-cloak @click="p.skipSegment()" :disabled="p.skipPending" :aria-busy="p.skipPending">
+  <button type="button" class="pmPSkip pmPActionButton" :class="{ 'with-next': !!p.upNextItem() }" x-show="(p.skipPending || p.skipLabel()) && !p.error && !p.controlBusy('next')" x-cloak
+          @pointerdown="p.pressSkip($event)" @pointerup="p.releaseSkip($event)" @pointercancel="p.releaseSkip($event)" @click="p.clickSkip($event)" :disabled="p.skipPending" :aria-busy="p.skipPending">
     <span x-text="p.skipLabel()"></span>
     <span class="pmPActionGlyph" aria-hidden="true"><span class="pmPControlSpin" x-show="p.skipPending"></span><svg x-show="!p.skipPending" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>
   </button>
@@ -9770,7 +9771,7 @@
 <script defer src="/js/nav-history.js?v=771"></script>
 <script defer src="/js/views/activity.js?v=790"></script>
 <script defer src="/js/views/torrents.js?v=737"></script>
-<script defer src="/js/views/watch.js?v=790"></script>
+<script defer src="/js/views/watch.js?v=791"></script>
 <script defer src="/js/watch-together.js?v=783"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=711"></script>
@@ -9792,9 +9793,9 @@
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
 <script defer src="/js/youtube-recommendations.js?v=13"></script>
 <script defer src="/js/youtube-profile.js?v=5"></script>
-<script defer src="/js/watch-youtube.js?v=787"></script>
+<script defer src="/js/watch-youtube.js?v=791"></script>
 <script defer src="/js/music-player-motion.js?v=763"></script>
-<script defer src="/js/phone/pm3.js?v=790"></script>
+<script defer src="/js/phone/pm3.js?v=791"></script>
 <script defer src="/js/page-motion.js?v=716"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>

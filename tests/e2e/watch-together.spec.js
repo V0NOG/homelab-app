@@ -59,6 +59,99 @@ function server() {
   return backend;
 }
 
+async function openHistoryPlayer(browser, user, options = {}) {
+  const context = await browser.newContext(options);
+  await context.addInitScript(name => {
+    if (location.origin !== 'null') localStorage.setItem('hl_token', name);
+  }, user);
+  const page = await context.newPage();
+  await page.goto(fixtureURL + '/history-player');
+  await page.evaluate(() => { Alpine.store('player').muted = true; });
+  return { context, page };
+}
+
+async function useHlsFixture(page) {
+  if (!process.env.ATRIUM_TEST_HLS) return;
+  await fetch(fixtureURL + '/network/host', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bytesPerSecond: 2000000 }),
+  });
+  await page.evaluate(url => {
+    window.fixtureMediaURL = url;
+    window.fixtureMediaKind = 'hls';
+  }, fixtureURL + '/hls/host/index.m3u8');
+}
+
+test('closing a WebKit tab saves the exact episode and timestamp for a separate phone session', async ({ request }, info) => {
+  const { webkit, devices } = require('@playwright/test');
+  test.skip(info.project.use.browserName && info.project.use.browserName !== 'webkit', 'WebKit handoff scenario');
+  const browser = await webkit.launch();
+  try {
+    const desktop = await openHistoryPlayer(browser, 'host');
+    await desktop.page.evaluate(id => Alpine.store('player').play(id), episode);
+    await expect.poll(() => desktop.page.locator('video').evaluate(v => v.currentTime)).toBeGreaterThan(0);
+    await desktop.page.evaluate(() => Alpine.store('player').requestSeek(48.375));
+    await expect.poll(() => desktop.page.locator('video').evaluate(v => !v.seeking && v.currentTime >= 49.375)).toBe(true);
+    const beforeClose = await desktop.page.locator('video').evaluate(v => v.currentTime);
+    await desktop.page.goto('about:blank');
+    await desktop.page.close();
+    const saved = async () => (await (await request.get(fixtureURL + '/api/v1/watch/resume', {
+      headers: { Authorization: 'Bearer host' },
+    })).json()).items[0];
+    await expect.poll(async () => (await saved()).id).toBe(episode);
+    const checkpoint = await saved();
+    expect(checkpoint.position_ticks / 1e7).toBeCloseTo(beforeClose, 0);
+
+    const phone = await openHistoryPlayer(browser, 'host', devices['iPhone 13']);
+    const latest = await phone.page.evaluate(async () => {
+      const home = await API.watchHome(true);
+      return home.rows.find(row => row.key === 'continue').items[0];
+    });
+    expect(latest).toMatchObject({ id: episode, code: 'S1 E2', played: false });
+    const resume = phone.page.waitForResponse(response => response.url().endsWith(`/items/${episode}/play`));
+    await phone.page.evaluate(item => pmWatch().wActivate(item), latest);
+    expect((await (await resume).json()).start_seconds).toBe(checkpoint.position_ticks / 1e7);
+    await expect.poll(() => phone.page.locator('video').evaluate(v => v.currentTime)).toBeGreaterThanOrEqual(48.375);
+    await phone.context.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test('scrubbing to the end preserves the bookmark, and actual completion marks watched', async ({ browser }) => {
+  const { context, page } = await openHistoryPlayer(browser, 'host');
+  try {
+    await page.evaluate(() => API.watchPlayed('e'.repeat(32), true));
+    await page.evaluate(id => Alpine.store('player').play(id), episode);
+    await page.evaluate(() => Alpine.store('player').requestSeek(35.25));
+    await expect.poll(() => page.locator('video').evaluate(v => !v.seeking && v.currentTime >= 35.25)).toBe(true);
+    await page.evaluate(() => {
+      const p = Alpine.store('player');
+      p.requestSeek(p.video().duration);
+    });
+    await expect.poll(async () => (await page.evaluate(async id => (await API.watchItem(id)).item, episode)).position_seconds).toBe(35);
+    expect(await page.evaluate(async id => (await API.watchItem(id)).item.played, episode)).toBe(false);
+    await page.evaluate(() => Alpine.store('player').toggle());
+    await expect.poll(() => page.locator('video').evaluate(v => !v.seeking && !v.paused && v.currentTime < 5)).toBe(true);
+    await page.evaluate(() => Alpine.store('player').requestSeek(119));
+    await expect.poll(() => page.evaluate(async id => (await API.watchItem(id)).item.played, episode)).toBe(true);
+    const next = await page.evaluate(async () => (await API.watchHome(true)).rows.find(row => row.key === 'continue').items);
+    expect(next.map(item => item.id)).toEqual(['c'.repeat(32)]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('Skip Credits finishes an episode when the final marker reaches the end', async ({ browser }) => {
+  const { context, page } = await openHistoryPlayer(browser, 'host');
+  try {
+    await page.evaluate(id => Alpine.store('player').play(id, { start: 112 }), episode);
+    await page.getByRole('button', { name: 'Skip credits' }).click();
+    await expect.poll(() => page.evaluate(async id => (await API.watchItem(id)).item.played, episode)).toBe(true);
+  } finally {
+    await context.close();
+  }
+});
+
 async function mount(page, backend, user, width = 1100) {
   await page.setViewportSize({ width, height: 850 });
   await page.exposeFunction('roomCall', (method, arg) => backend.call(user, method, arg));
@@ -382,15 +475,7 @@ test('standalone player also acknowledges pause, skip and next without a room', 
 
 test('Skip Intro works on the first click when the timeline is hidden', async ({ page }) => {
   await mount(page, server(), 'host', Math.min(page.viewportSize()?.width ?? 900, 900));
-  if (process.env.ATRIUM_TEST_HLS) {
-    await fetch(fixtureURL + '/network/host', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bytesPerSecond: 2000000 }),
-    });
-    await page.evaluate(url => {
-      window.fixtureMediaURL = url;
-      window.fixtureMediaKind = 'hls';
-    }, fixtureURL + '/hls/host/index.m3u8');
-  }
+  await useHlsFixture(page);
   await page.evaluate(id => Alpine.store('player').play(id), movie);
   await expect.poll(() => page.evaluate(() => Alpine.store('player').video().readyState)).toBeGreaterThanOrEqual(3);
   await page.evaluate(() => {
@@ -455,6 +540,71 @@ test('one Skip Intro click resumes video after the decoder freezes at the intro 
     return !p.video().paused && p.video().currentTime >= 26 && !p.controlBusy('skip');
   })).toBe(true);
   expect(await page.evaluate(() => skipTargets.length)).toBe(2);
+});
+
+test('one Skip Intro press reloads a decoder still stuck after the retry', async ({ page }) => {
+  await mount(page, server(), 'host', Math.min(page.viewportSize()?.width ?? 1100, 1100));
+  await useHlsFixture(page);
+  await page.evaluate(id => {
+    const play = API.watchPlay;
+    API.watchPlay = (...args) => { window.videoOpens = (window.videoOpens || 0) + 1; return play(...args); };
+    return Alpine.store('player').play(id);
+  }, movie);
+  await expect.poll(() => page.locator('video').evaluate(v => v.currentTime)).toBeGreaterThan(0);
+  await page.evaluate(() => {
+    const p = Alpine.store('player'), video = p.video();
+    const time = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
+    const paused = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'paused');
+    const load = video.load.bind(video);
+    let frozen = false;
+    window.seekWrites = [];
+    window.decoderReloads = 0;
+    video.load = () => {
+      if (frozen) {
+        frozen = false;
+        decoderReloads++;
+      }
+      load();
+    };
+    Object.defineProperties(video, {
+      paused: { get() { return frozen ? false : paused.get.call(video); } },
+      currentTime: {
+        get() { return time.get.call(video); },
+        set(position) {
+          seekWrites.push(position);
+          if (frozen) return;
+          time.set.call(video, position);
+          if (seekWrites.length === 1) {
+            video.pause();
+            frozen = true;
+          }
+        },
+      },
+    });
+    p.segments = [{ type: 'intro', start: 0, end: 25 }];
+    p.controls = false;
+  });
+  const skip = page.getByRole('button', { name: 'Skip intro' });
+  await expect(skip).toHaveCSS('bottom', '60px');
+  const box = await skip.boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  if (await page.evaluate(() => navigator.maxTouchPoints > 0)) {
+    await page.touchscreen.tap(x, y);
+  } else {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    // The user presses on the cue and a timeline reveal moves it before release.
+    await page.evaluate(() => Alpine.store('player').poke());
+    await expect(skip).not.toHaveCSS('bottom', '60px');
+    await page.mouse.up();
+  }
+  await expect.poll(() => page.evaluate(() => decoderReloads), { timeout: 12000 }).toBe(1);
+  await expect.poll(() => page.evaluate(() => {
+    const p = Alpine.store('player');
+    return !p.video().paused && p.video().currentTime >= 26 && !p.controlBusy('skip');
+  }), { timeout: 10000 }).toBe(true);
+  expect(await page.evaluate(() => ({ opens: videoOpens, firstSeek: seekWrites[0], recoverySeek: seekWrites.some(time => time >= 25.25) })))
+    .toEqual({ opens: 1, firstSeek: 25, recoverySeek: true });
 });
 
 test('one Skip Intro click retries a discarded seek and preserves pause', async ({ page }) => {
