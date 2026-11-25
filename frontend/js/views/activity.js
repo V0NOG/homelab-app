@@ -24,6 +24,8 @@ function activityView() {
     homeSearchResults: [],
     homeRecommendations: [],
     homeRecommendationsLoading: false,
+    // False until the first recommendation pass ends; Home holds a skeleton shelf.
+    homeRecommendationsSettled: false,
     homeRecommendationsStatus: '',
     homeHeroIndex: 0,
     homeMangaUpdates: 0,
@@ -31,6 +33,7 @@ function activityView() {
     notifications: [],
     cleanupSuggestions: [],
     serviceCards: [],
+    serviceCardsLoaded: false,
     activeQueueItems: [],
     mediaRequests: [],
     requestSummary: { counts: { open: 0, in_progress: 0, ready: 0, failed: 0, done: 0, rejected: 0, total: 0 }, recent: [] },
@@ -173,25 +176,28 @@ function activityView() {
         return Promise.resolve();
       }
       if (showSpinner) this.loading = true;
+      // Draw the last saved Home straight away so the first paint already has
+      // its final shape; the live request below replaces it in place.
+      if (!this.dashboard) {
+        const saved = API.savedActivityDashboard?.();
+        if (saved) this.applyDashboard(saved);
+        if (!this.serviceCards?.length) this.serviceCards = API.savedActivityServiceCards?.()?.items || this.serviceCards;
+      }
       const startedAt = Date.now();
       const task = (async () => {
         try {
           const dash = await API.activityDashboard();
-          this.dashboard = dash;
+          this.applyDashboard(dash);
           if (!dash.continue_watching?.length) this.refreshWatchResume();
           else if (this.watchResumeItems?.readAt <= startedAt) this.watchResumeItems = null;
           this._lastDashboardAt = Date.now();
-          this.alerts = dash.alerts || [];
-          this.reviewItems = dash.needs_review || this.reviewItems;
-          this.prefs = dash.recommendation_preferences || this.prefs;
-          this.homePrefs = { ...this.homePrefs, ...(dash.home_preferences || {}) };
-          this.seedHomeRecommendationsFromDashboard();
           window.setTimeout(() => this.loadHomeRecommendations(false), 80);
           // These panels are below the first interactive view. Deferring them
           // keeps login/dashboard rendering responsive on a Pi under load.
           window.setTimeout(() => this.loadQuietPanels(), 400);
         } catch (e) {
           Alpine.store('app').toast(e.message || 'Home data is taking too long. Showing cached content.', 'warn');
+          this.serviceCardsLoaded = true;
           window.setTimeout(() => this.loadHomeRecommendations(false), 80);
         } finally {
           this.loading = false;
@@ -200,6 +206,15 @@ function activityView() {
       })();
       this._refreshPromise = task;
       return task;
+    },
+
+    applyDashboard(dash) {
+      this.dashboard = dash;
+      this.alerts = dash.alerts || [];
+      this.reviewItems = dash.needs_review || this.reviewItems;
+      this.prefs = dash.recommendation_preferences || this.prefs;
+      this.homePrefs = { ...this.homePrefs, ...(dash.home_preferences || {}) };
+      this.seedHomeRecommendationsFromDashboard();
     },
 
     async loadQuietPanels() {
@@ -231,7 +246,7 @@ function activityView() {
         try {
           const services = await API.activityServiceCards();
           this.serviceCards = services.items || [];
-        } catch {}
+        } catch {} finally { this.serviceCardsLoaded = true; }
       }, 1200);
     },
 
@@ -333,7 +348,9 @@ function activityView() {
 
     gsHomeFeatureStyle() {
       const image = this.gsHomeHeroImage() || this.homeFallbackHeroImage();
-      return `--gs-feature-image:url("${String(image).replace(/"/g, '%22')}")`;
+      // An object, not a string: a string :style replaces the whole style
+      // attribute and wipes the display:none that x-show sets on this card.
+      return { '--gs-feature-image': `url("${String(image).replace(/"/g, '%22')}")` };
     },
 
     gsHomeKicker() {
@@ -1064,6 +1081,7 @@ function activityView() {
         }));
       } finally {
         this.homeRecommendationsLoading = false;
+        this.homeRecommendationsSettled = true;
       }
     },
 

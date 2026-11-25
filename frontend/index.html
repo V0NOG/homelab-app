@@ -62,7 +62,7 @@
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
   <link rel="stylesheet" href="/css/glass-sweep.css?v=764" />
   <link rel="stylesheet" href="/css/glass.css?v=764" />
-  <link rel="stylesheet" href="/css/glass-pages.css?v=764" />
+  <link rel="stylesheet" href="/css/glass-pages.css?v=806" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=3" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=764" />
   <link rel="stylesheet" href="/css/watch.css?v=794" />
@@ -78,7 +78,7 @@
   <link rel="stylesheet" href="/css/music-lyrics.css?v=764" />
   <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '805';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '806';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -1263,10 +1263,10 @@
           <main class="homeDesktopV2Body">
             <!-- Glass Home overview. The previous overview below stays for the Classic look. -->
             <div class="gsHome" x-show="homeDesktopSection==='overview'" x-cloak>
-              <div class="gsHomeTop" x-data="pmWatch()" x-init="wInitHome()" :class="{hasCinema: !!wBillboard()}">
+              <div class="gsHomeTop" x-data="pmWatch()" x-init="wInitHome()" :class="{hasCinema: !!wBillboard() || !wHomeSettled}">
                 <section class="gsHomeCinema" x-show="wBillboard()" x-cloak>
                   <template x-if="wBillboard()"><div class="pmBill">
-                    <img class="bd" :src="wBillboard().backdrop || wBillboard().poster" alt="">
+                    <img class="bd pmFadeImg" :src="wBillboard().backdrop || wBillboard().poster" alt="" fetchpriority="high" decoding="async" x-init="$el.complete && $el.classList.add('isLoaded')" @load="$el.classList.add('isLoaded')" @error="$el.classList.add('isLoaded')">
                     <div class="txt">
                       <small class="kick" x-text="(wBillboard().type === 'series' ? '● Series' : '● Movie') + ' · in your library'"></small>
                       <h1 x-text="wBillboard().title"></h1>
@@ -1282,11 +1282,12 @@
                     <div class="pmStrip"><template x-for="it in (wRows().find(r => r.key === 'continue')?.items || [])" :key="'home-cw-' + it.id"><button type="button" class="pmCard" @click="wActivate(it)" :aria-label="wCardTitle(it)"><span class="wide"><span class="art"><img :src="wWideArt(it)" alt="" loading="lazy"><span class="pl"><svg viewBox="0 0 24 24" class="fill"><path d="M7 5v14l11-7z"/></svg></span><i class="pb" x-show="it.progress_pct"><b :style="'width:' + it.progress_pct + '%'"></b></i></span><b x-text="wCardTitle(it)"></b><small x-text="wCardSub(it)"></small></span></button></template></div>
                   </section>
                 </section>
-              <section class="gsHomeSkeleton" x-show="!wBillboard() && (wHomeLoading || (loading && !dashboard))" x-cloak aria-label="Loading Home" role="status">
-                <div class="gsHomeSkeletonHero"><i></i><i></i><i></i><i></i></div>
-                <div class="gsHomeSkeletonRail" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+              <section class="gsHomeSkeleton" x-show="!wBillboard() && !wHomeSettled" aria-label="Loading Home" role="status">
+                <div class="gsHomeSkeletonHero" aria-hidden="true"><i></i><i></i><i></i><span><i></i><i></i></span></div>
+                <div class="gsHomeSkeletonLabel" aria-hidden="true"></div>
+                <div class="gsHomeSkeletonRail" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
               </section>
-              <section class="gsHomeFeature" :style="gsHomeFeatureStyle()" x-show="!wBillboard() && !(wHomeLoading || (loading && !dashboard))">
+              <section class="gsHomeFeature" :style="gsHomeFeatureStyle()" x-show="wHomeSettled && !wBillboard() && !(loading && !dashboard)" x-cloak>
                 <div class="gsHomeFeatureBody">
                   <span class="gsKicker" x-text="gsHomeKicker()"></span>
                   <h2 x-text="gsHomeTitle()"></h2>
@@ -1318,7 +1319,8 @@
                       <button type="button" class="gsRowDismiss" title="Clear from Home" aria-label="Clear from Home" @click="dismissAttention(item)">&times;</button>
                     </div>
                   </template>
-                  <p class="gsEmpty" x-show="!attentionItems().length">Nothing is stalled or waiting for review.</p>
+                  <div class="gsSkeletonRows" x-show="loading && !dashboard && !attentionItems().length" aria-hidden="true"><i></i><i></i></div>
+                  <p class="gsEmpty" x-show="!attentionItems().length && !(loading && !dashboard)">Nothing is stalled or waiting for review.</p>
                 </section>
                 <section class="gsPanel">
                   <header class="gsPanelHead"><h3>Server</h3><button type="button" class="gsLink" @click="$store.app.openSettingsSection('health')">Health</button></header>
@@ -1326,7 +1328,8 @@
                     <template x-for="svc in (serviceCards || []).slice(0,6)" :key="'gs-home-svc:'+svc.id">
                       <span class="gsService"><i class="gsLed" :class="{'is-bad': svc.ok === false}"></i><b x-text="svc.name"></b><small x-text="svc.ok === false ? (svc.message || 'Offline') : ''"></small></span>
                     </template>
-                    <span class="gsEmpty" x-show="!(serviceCards || []).length" x-text="loading ? 'Checking services…' : 'No services reported yet.'"></span>
+                    <template x-for="n in ((serviceCards || []).length || serviceCardsLoaded ? 0 : 6)" :key="'gs-home-svc-skel:'+n"><i class="gsServiceSkeleton" aria-hidden="true"></i></template>
+                    <span class="gsEmpty" x-show="!(serviceCards || []).length &amp;&amp; serviceCardsLoaded">No services reported yet.</span>
                   </div>
                   <div class="gsStats">
                     <button type="button" @click="$store.app.showTab('queue')"><strong x-text="homeActiveDownloadCount()"></strong><small>downloading</small></button>
@@ -1348,9 +1351,10 @@
                 </div>
               </section>
 
-              <section class="gsPanel gsHomeShelf" x-show="homeMobileRecommendations(12).length">
+              <section class="gsPanel gsHomeShelf" x-show="homeMobileRecommendations(12).length || !homeRecommendationsSettled">
                 <header class="gsPanelHead"><h3>Picked for you</h3><button type="button" class="gsLink" @click="homeDesktopSetSection('for-you')">See all</button></header>
                 <div class="gsShelf">
+                  <template x-for="n in (homeMobileRecommendations(12).length ? 0 : 8)" :key="'gs-home-pick-skel:'+n"><span class="gsCard gsCardPoster gsCardSkeleton" aria-hidden="true"><span class="gsCardArt"></span><i></i><i></i></span></template>
                   <template x-for="item in homeMobileRecommendations(12)" :key="'gs-home-pick:'+item.target+':'+item.id">
                     <button type="button" class="gsCard gsCardPoster" @click="openHomeRecommendation(item)">
                       <span class="gsCardArt" :style="coverStyle(item)"></span>
@@ -1776,7 +1780,7 @@
               <div class="pmWatchHome" x-show="!wTitle && desktopTorrentSection==='home'">
                 <template x-if="wBillboard()">
                   <section class="pmBill">
-                    <img class="bd" :src="wBillboard().backdrop || wBillboard().poster" alt="">
+                    <img class="bd pmFadeImg" :src="wBillboard().backdrop || wBillboard().poster" alt="" fetchpriority="high" decoding="async" x-init="$el.complete && $el.classList.add('isLoaded')" @load="$el.classList.add('isLoaded')" @error="$el.classList.add('isLoaded')">
                     <div class="txt">
                       <small class="kick" x-text="(wBillboard().type === 'series' ? '● Series' : '● Movie') + ' · in your library'"></small>
                       <h1 x-text="wBillboard().title"></h1>
@@ -9808,14 +9812,14 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script defer src="/js/api.js?v=795"></script>
+<script defer src="/js/api.js?v=806"></script>
 <script defer src="/js/music-lyrics.js?v=763"></script>
 <script defer src="/js/offline.js?v=771"></script>
 <script defer src="/js/app.js?v=797"></script>
 <script defer src="/js/nav-history.js?v=771"></script>
-<script defer src="/js/views/activity.js?v=790"></script>
+<script defer src="/js/views/activity.js?v=806"></script>
 <script defer src="/js/views/torrents.js?v=797"></script>
-<script defer src="/js/views/watch.js?v=805"></script>
+<script defer src="/js/views/watch.js?v=806"></script>
 <script defer src="/js/watch-together.js?v=805"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=797"></script>

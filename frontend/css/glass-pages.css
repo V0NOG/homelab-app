@@ -793,17 +793,62 @@ html.gs-glass .mangaDetailCinemaPage .torrentManualSearch input::placeholder { c
   html.gs-glass .mangaDetailCinemaPage > .panel.mangaDetailHeroPanel { padding: 18px !important; }
 }
 
-.gsHomeSkeletonHero, .gsHomeSkeletonRail i { border-radius: 18px; background: color-mix(in srgb, currentColor 7%, transparent); }
-.gsHomeSkeletonHero { min-height: 300px; display: grid; align-content: end; gap: 14px; padding: 32px; }
-.gsHomeSkeletonHero i { border-radius: 8px; width: 65%; height: 16px; background: currentColor; opacity: .12; }
-.gsHomeSkeletonHero i:first-child { width: 24%; }
-.gsHomeSkeletonHero i:nth-child(2) { height: 38px; }
-.gsHomeSkeletonHero i:last-child { width: 22%; height: 36px; }
-.gsHomeSkeletonRail { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
-.gsHomeSkeletonRail i { aspect-ratio: 16 / 9; }
-.gsHomeSkeleton { animation: gsHomeSkeletonPulse 1.4s ease-in-out infinite alternate; }
-@keyframes gsHomeSkeletonPulse { to { opacity: .55; } }
-@media (prefers-reduced-motion: reduce) { .gsHomeSkeleton { animation: none; } }
+/* Home loading skeleton. It has the same footprint as the billboard and the
+   Continue watching row, so nothing below it moves when the real Home lands. */
+.gsHomeSkeleton { grid-column: 1 / -1; order: -10; min-width: 0; }
+.gsHomeSkeletonHero, .gsHomeSkeletonHero i, .gsHomeSkeletonLabel, .gsHomeSkeletonRail i,
+.gsSkeletonRows i, .gsServiceSkeleton, .gsCardSkeleton .gsCardArt, .gsCardSkeleton i, .gsHomeCinema .pmBill {
+  background: linear-gradient(100deg,
+      color-mix(in srgb, currentColor 6%, transparent) 30%,
+      color-mix(in srgb, currentColor 13%, transparent) 50%,
+      color-mix(in srgb, currentColor 6%, transparent) 70%) 0 0 / 300% 100%;
+  animation: gsShimmer 1.5s linear infinite;
+}
+/* Big bones are frosted panels so they read over a bright wallpaper. */
+.gsHomeSkeletonHero, .gsHomeSkeletonRail i, html.gs-glass .gsCardSkeleton .gsCardArt {
+  background-color: rgba(10, 16, 26, .42) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
+  -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%);
+}
+html[data-theme="light"] :is(.gsHomeSkeletonHero, .gsHomeSkeletonRail i, .gsCardSkeleton .gsCardArt) {
+  background-color: rgba(255, 255, 255, .45) !important; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06);
+}
+.gsHomeSkeletonHero i { color: #fff; opacity: .9; }
+html[data-theme="light"] .gsHomeSkeletonHero i { color: #1c1c1e; }
+.gsHomeSkeletonHero {
+  position: relative; display: grid; align-content: end; gap: 12px;
+  height: clamp(280px, 40vh, 380px); padding: 30px; border-radius: 18px; box-sizing: border-box;
+}
+.gsHomeSkeletonHero i { display: block; width: 46%; height: 40px; border-radius: 10px; }
+.gsHomeSkeletonHero > i:first-child { width: 150px; height: 11px; border-radius: 6px; }
+.gsHomeSkeletonHero > i:nth-child(3) { width: 30%; height: 12px; border-radius: 6px; }
+.gsHomeSkeletonHero > span { display: flex; gap: 10px; margin-top: 6px; }
+.gsHomeSkeletonHero > span i { width: 108px; height: 40px; border-radius: 999px; }
+.gsHomeSkeletonLabel { width: 150px; height: 16px; margin: 20px 0 12px; border-radius: 6px; }
+.gsHomeSkeletonRail { display: flex; gap: 12px; overflow: hidden; padding-bottom: 54px; }
+.gsHomeSkeletonRail i { flex: 0 0 236px; height: 133px; border-radius: 12px; }
+.gsSkeletonRows { display: grid; gap: 8px; }
+.gsSkeletonRows i { display: block; height: 46px; border-radius: 14px; }
+.gsServiceSkeleton { display: block; height: 38px; border-radius: 13px; }
+html.gs-glass .gsCardSkeleton { cursor: default; }
+html.gs-glass .gsCardSkeleton .gsCardArt { box-shadow: none; background: linear-gradient(100deg, color-mix(in srgb, currentColor 6%, transparent) 30%, color-mix(in srgb, currentColor 13%, transparent) 50%, color-mix(in srgb, currentColor 6%, transparent) 70%) 0 0 / 300% 100%; }
+.gsCardSkeleton i { display: block; height: 12px; width: 80%; border-radius: 6px; margin-top: 4px; }
+.gsCardSkeleton i:last-child { width: 50%; height: 10px; }
+.gsHomeSkeleton, .gsSkeletonRows { animation: gsSettleIn .3s ease both; }
+@keyframes gsShimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+/* Real content fades up into the place its skeleton held. */
+@keyframes gsSettleIn { from { opacity: 0; } to { opacity: 1; } }
+.gsHomeCinema, html.gs-glass .gsHome .gsHomeFeature, .gsHomeShelf, .gsServices > .gsService { animation: gsSettleIn .4s ease both; }
+.pmFadeImg { opacity: 0; transition: opacity .45s ease; }
+.pmFadeImg.isLoaded { opacity: 1; }
+.gsHomeCinema .pmBill:has(.pmFadeImg.isLoaded) { animation: none; background: none; }
+.gsHomeCinema .pmBill .txt { animation: gsSettleIn .4s ease both; }
+@media (prefers-reduced-motion: reduce) {
+  .gsHomeSkeletonHero, .gsHomeSkeletonHero i, .gsHomeSkeletonLabel, .gsHomeSkeletonRail i,
+  .gsSkeletonRows i, .gsServiceSkeleton, .gsCardSkeleton .gsCardArt, .gsCardSkeleton i, .gsHomeCinema .pmBill, .gsHomeSkeleton, .gsSkeletonRows,
+  .gsHomeCinema, html.gs-glass .gsHome .gsHomeFeature, .gsHomeShelf, .gsServices > .gsService { animation: none; }
+  .pmFadeImg { transition: none; }
+}
 
 .pmAuthLink { border: 0; background: transparent; color: var(--accent, #78b4ff); font: inherit; cursor: pointer; padding: 10px; }
 .loginBox > .pmAuthLink { display: block; margin: 8px auto 0; }

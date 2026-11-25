@@ -2265,7 +2265,15 @@
         API.watchArtCookie();
         this.wLoadHome();
         window.addEventListener('pimedia:watch-changed', () => this.wLoadHome(true));
+        // A saved Home is drawn first; swap in the refreshed copy when it lands.
+        window.addEventListener('pimedia:api-cache-updated', ({ detail }) => {
+          if (detail?.path === '/api/v1/watch/home') this.wLoadHome();
+        });
+        // Never hold the Home skeleton forever on a slow or silent server.
+        setTimeout(() => { this.wHomeSettled = true; }, 8000);
       },
+      // True once Home knows whether there is a billboard to show.
+      wHomeSettled: false,
       wInit() {
         API.watchArtCookie();
         this.wOfflineRefresh();
@@ -2303,6 +2311,7 @@
         }
       },
       async wLoadHome(force = false) {
+        if (Alpine.store('app')?.offlineMode) this.wHomeSettled = true;
         if (this.wHomeLoading || Alpine.store('app')?.offlineMode) return;
         this.wHomeLoading = true;
         this.wHomeError = '';
@@ -2311,7 +2320,7 @@
           this.wHome = await API.watchHome();
         } catch (e) {
           this.wHomeError = e?.message || 'Your library could not be loaded.';
-        } finally { this.wHomeLoading = false; }
+        } finally { this.wHomeLoading = false; this.wHomeSettled = true; }
       },
       async wLoadGrid(more = false) {
         if (Alpine.store('app')?.offlineMode) return;
