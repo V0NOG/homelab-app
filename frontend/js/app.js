@@ -180,8 +180,6 @@ document.addEventListener('alpine:init', () => {
     _eventReconnectDelay: 1500,
     _eventRefreshTimers: {},
     _authExpiryTimer: null,
-    _lastNeedsReviewCount: 0,
-    _needsReviewNoticeReady: false,
     _queueNotifyReady: false,
     _queueNotifyOwner: null,
     _queueNotifySeen: {},
@@ -594,8 +592,6 @@ document.addEventListener('alpine:init', () => {
       this.role = '';
       this.isAdmin = false;
       this.activitySummary = { alerts: 0, needs_review: 0 };
-      this._needsReviewNoticeReady = false;
-      this._lastNeedsReviewCount = 0;
       this.authNotice = reason === 'expired' ? 'Your session has expired. Please sign in again.' : '';
       localStorage.removeItem('hl_token');
       localStorage.removeItem('hl_active_tab');
@@ -1346,12 +1342,6 @@ document.addEventListener('alpine:init', () => {
           ready_to_move: Number(data?.ready_to_move || 0),
           music_attention: Number(data?.music_attention || 0),
         };
-        const next = this.activitySummary.ready_to_move;
-        if (this._needsReviewNoticeReady && next > this._lastNeedsReviewCount) {
-          this.toast(`${next} download${next === 1 ? ' is' : 's are'} ready to move`, 'warn', { detail: 'Check the files and destination first.', actions: [{ label: 'Review', primary: true, route: { tab: 'queue' } }], record: false });
-        }
-        this._needsReviewNoticeReady = true;
-        this._lastNeedsReviewCount = next;
       } catch {}
     },
 
@@ -1436,7 +1426,12 @@ document.addEventListener('alpine:init', () => {
     },
 
     _queueNotificationState(item, kind) {
-      if (kind === 'torrent') return item.auto_move_pending ? 'importing' : String(item.ui_state || item.status || '').toLowerCase();
+      if (kind === 'torrent') {
+        const status = String(item.status || '').toLowerCase();
+        if (status === 'cancelled' || status === 'removed') return status;
+        if (item.auto_move_pending || status === 'moving') return 'importing';
+        return String(item.ui_state || status).toLowerCase();
+      }
       if (kind === 'music') return String(item.status || '').toUpperCase();
       return String(item.status || '').toLowerCase();
     },
@@ -1494,7 +1489,7 @@ document.addEventListener('alpine:init', () => {
         try { localStorage.setItem(snapshotKey, JSON.stringify(pending)); } catch {}
       }
 
-      const notify = (item, kind, title, body, nativeTitle) => {
+      const notify = (item, kind, title, body, nativeTitle, tone = /attention|failed/i.test(title) ? 'bad' : /review/i.test(title) ? 'warn' : 'ok') => {
         const key = this._queueNotificationKey(item, kind);
         const state = this._queueNotificationState(item, kind);
         if (!key || previous[key] === state || (first && !previous[key])) return;
@@ -1503,7 +1498,6 @@ document.addEventListener('alpine:init', () => {
         }
         const route = { tab: 'queue' };
         if (kind === 'music' && (item.sourceType === 'csv' || String(item.request_id || '').startsWith('csv_'))) route.musicImport = item.request_id;
-        const tone = /attention|failed/i.test(title) ? 'bad' : /review/i.test(title) ? 'warn' : 'ok';
         const thumb = item?.poster_url || item?.poster || item?.cover_url || item?.thumbnail || '';
         if (document.hidden) {
           this.notify({ type: tone, title, detail: body, route, thumb });
@@ -1514,12 +1508,27 @@ document.addEventListener('alpine:init', () => {
         this.toast(body, tone, { title, thumb, record: true, route, actions: [{ label: action, primary: tone === 'warn', route }] });
       };
 
+      const username = String(this.user?.username || owner).toLowerCase();
       for (const item of torrents || []) {
+        const requesters = (item.requested_by_users || []).concat(item.requested_by || []).filter(Boolean);
+        if (requesters.length && !requesters.some(user => String(user).toLowerCase() === username)) continue;
         const state = this._queueNotificationState(item, 'torrent');
-        const name = item.display_title || item.title || 'Torrent';
-        if (state === 'review') notify(item, 'torrent', 'Ready for review', name, 'Download ready for review');
-        else if (state === 'failed') notify(item, 'torrent', 'Torrent needs attention', name);
-        else if (state === 'done') notify(item, 'torrent', 'Download moved', name, 'Added to your library');
+        const name = item.media_title || item.display_title || item.title || 'Download';
+        const status = String(item.status || '').toLowerCase();
+        if (state === 'review' && status === 'staging_missing') {
+          notify(item, 'torrent', 'Download files need a recheck',
+            name + ' · Atrium could not find the downloaded files. Open Downloads and use Recheck.',
+            'Download files need a recheck', 'warn');
+        } else if (state === 'review') {
+          const reason = item.review_reason || String(item.status_message || '').match(/^Needs review: (.+)/i)?.[1] ||
+            'Check the files and library destination before importing.';
+          notify(item, 'torrent', 'Download needs review', name + ' · ' + reason, 'Download needs review');
+        } else if (state === 'failed') {
+          const reason = item.diagnostic || item.status_message || 'Open Downloads to see the cause and retry options.';
+          notify(item, 'torrent', 'Download failed', name + ' · ' + reason);
+        } else if (state === 'done') {
+          notify(item, 'torrent', 'Added to your library', name, 'Added to your library');
+        }
       }
       for (const item of music || []) {
         const state = this._queueNotificationState(item, 'music');

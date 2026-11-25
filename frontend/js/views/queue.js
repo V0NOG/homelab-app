@@ -380,7 +380,7 @@ function queueView() {
     // Cover art for a Downloads row: TMDB poster for movies/TV, album cover
     // for songs, thumbnail for videos, catalogue cover for books. Served by
     // /api/v1/downloads/cover, which answers within ~1.5 s (PR #98 rule) and
-    // 404s when there is nothing, so the icon tile stays.
+    // lets torrent art retry if the first request is still warming the cache.
     lkArtBad: {},
     lkArt(row) {
       const item = row?.item || {};
@@ -398,7 +398,9 @@ function queueView() {
       const cat = String(row?.item?.category || '').toLowerCase();
       return /audio/.test(cat) ? 'sq' : /book/.test(cat) ? 'b' : 'p';
     },
-    lkArtFail(url) {
+    lkArtFail(img) {
+      if (API.retryDownloadCover(img)) return;
+      const url = img.dataset.coverSource || img.getAttribute('src');
       if (url) this.lkArtBad = { ...this.lkArtBad, [url]: 1 };
     },
     lkIcon(row) {

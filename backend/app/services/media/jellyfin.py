@@ -411,7 +411,7 @@ async def check_titles(titles: list[str]) -> dict[str, bool]:
     return {t: _normalise_title(t) in cache for t in titles}
 
 
-async def _matching_series_id(title: str) -> str:
+async def _matching_series_id(title: str, *, exact: bool = False, year: str = "", tmdb_id: str = "") -> str:
     settings = get_settings()
     if not settings.jellyfin_url or not settings.jellyfin_api_key:
         return ""
@@ -422,20 +422,29 @@ async def _matching_series_id(title: str) -> str:
         IncludeItemTypes="Series",
         Recursive="true",
         SearchTerm=title.strip(),
-        Fields="OriginalTitle,ProductionYear",
+        Fields="OriginalTitle,ProductionYear,ProviderIds",
         Limit=12,
     )
     items = data.get("Items") if isinstance(data, dict) else (data if isinstance(data, list) else [])
     wanted = _normalise_title(title)
-    series = None
+    candidates = []
     for item in items or []:
+        if not item.get("Id"):
+            continue
+        stored_id = str((item.get("ProviderIds") or {}).get("Tmdb") or "")
+        if exact and tmdb_id and stored_id:
+            if stored_id == tmdb_id:
+                return str(item["Id"])
+            continue
+        stored_year = str(item.get("ProductionYear") or "")
+        if exact and year and stored_year and year != stored_year:
+            continue
         names = [item.get("Name") or "", item.get("OriginalTitle") or ""]
         if any(_normalise_title(name) == wanted for name in names if name):
-            series = item
-            break
-    if not series and items:
-        series = items[0]
-    return str((series or {}).get("Id") or "")
+            candidates.append((bool(year and year == stored_year), item))
+    if candidates:
+        return str(max(candidates, key=lambda candidate: candidate[0])[1]["Id"])
+    return str((items[0] or {}).get("Id") or "") if items and not exact else ""
 
 
 async def series_has_season(title: str, season: int) -> bool:
@@ -495,27 +504,31 @@ async def series_has_episode(title: str, season: int, episode: int) -> bool:
     return False
 
 
-async def series_episode_numbers(title: str) -> dict[int, list[int]]:
+async def series_episode_numbers(title: str, *, exact: bool = False, year: str = "", tmdb_id: str = "") -> dict[int, list[int]]:
     """Return the exact episode numbers Jellyfin owns, grouped by season."""
     if not title.strip():
         return {}
-    series_id = await _matching_series_id(title)
+    series_id = await (_matching_series_id(title, exact=True, year=year, tmdb_id=tmdb_id) if exact else _matching_series_id(title))
     if not series_id:
         return {}
     data = await _get(
         f"/Shows/{series_id}/Episodes",
-        Fields="IndexNumber,ParentIndexNumber",
+        Fields="IndexNumber,IndexNumberEnd,ParentIndexNumber",
         Limit=2000,
     )
     rows = data.get("Items") if isinstance(data, dict) else (data if isinstance(data, list) else [])
     grouped: dict[int, set[int]] = {}
     for row in rows or []:
         try:
-            season = int(row.get("ParentIndexNumber") or 0)
-            episode = int(row.get("IndexNumber") or 0)
-        except (TypeError, ValueError):
+            season = int(row["ParentIndexNumber"])
+            episode = int(row["IndexNumber"])
+        except (KeyError, TypeError, ValueError):
             continue
-        if season <= 0 or episode <= 0:
+        if season < 0 or (season == 0 and not exact) or episode <= 0:
             continue
-        grouped.setdefault(season, set()).add(episode)
+        numbers = grouped.setdefault(season, set())
+        numbers.add(episode)
+        last = row.get("IndexNumberEnd")
+        if exact and type(last) is int and episode < last <= 999:
+            numbers.update(range(episode + 1, last + 1))
     return {season: sorted(episodes) for season, episodes in grouped.items()}

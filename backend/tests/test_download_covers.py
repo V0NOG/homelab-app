@@ -28,6 +28,8 @@ def test_youtube_id():
 def queue(monkeypatch, tmp_path):
     q = {}
     monkeypatch.setattr(dc.dl_queue, "_queue", q)
+    monkeypatch.setattr(dc.dl_queue, "_history", {})
+    monkeypatch.setattr(dc, "_inflight", {})
     monkeypatch.setattr(dc, "get_settings", lambda: SimpleNamespace(app_user_data_dir=tmp_path))
     monkeypatch.setattr(dc, "_memo", {})
     monkeypatch.setattr(dc, "_memo_loaded", True)
@@ -65,6 +67,42 @@ def test_torrent_without_poster_looks_up_tmdb_once(queue, monkeypatch):
     assert asyncio.run(dc._torrent_cover("b")).status_code == 200
     assert asyncio.run(dc._torrent_cover("b")).status_code == 200
     assert calls == [("Mobland", None, "tv")]
+
+
+def test_anime_poster_timeout_cannot_cache_a_missing_image(queue, monkeypatch):
+    queue["anime"] = {"category": "anime", "media_cover_url": "https://image.tmdb.org/t/p/w342/anime.jpg"}
+    attempts = []
+    monkeypatch.setattr(dc, "_LOOKUP_WAIT", .01)
+
+    async def run():
+        downloaded = asyncio.Event()
+
+        async def fetch(url):
+            attempts.append(url)
+            await downloaded.wait()
+            return b"anime", "image/jpeg"
+
+        monkeypatch.setattr(dc, "_fetch_img", fetch)
+        first = await dc._torrent_cover("anime")
+        assert first.status_code == 404
+        assert first.headers["cache-control"] == "no-store"
+        downloaded.set()
+        second = await dc._torrent_cover("anime")
+        assert second.status_code == 200 and second.body == b"anime"
+
+    asyncio.run(run())
+    assert attempts == ["https://image.tmdb.org/t/p/w500/anime.jpg"]
+
+
+def test_archived_anime_can_use_its_saved_poster(queue, monkeypatch):
+    dc.dl_queue._history["archived"] = {"category": "anime", "media_cover_url": "https://image.tmdb.org/t/p/w500/arc.jpg"}
+
+    async def fetch(url):
+        return b"archive", "image/jpeg"
+
+    monkeypatch.setattr(dc, "_fetch_img", fetch)
+    response = asyncio.run(dc._torrent_cover("archived"))
+    assert response.status_code == 200 and response.body == b"archive"
 
 
 def test_book_torrent_redirects_to_catalog_cover(queue):

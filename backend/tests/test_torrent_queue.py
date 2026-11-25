@@ -112,6 +112,9 @@ def test_anime_release_names_are_normalised_for_jellyfin():
     ("rel", "expected"),
     [
         ("Season 2/Show S02E07.mkv", (2, 7)),
+        ("Season 1/[Judas] KokoOre - S01E05v2.mkv", (1, 5)),
+        ("[Judas] Rakudai - S02E011v3.en.ass", (2, 11)),
+        ("Show S01E014v2extra.mkv", (None, None)),
         ("Show 2x08 WEB-DL.mkv", (2, 8)),
         ("Season 3/Show Episode 12.mkv", (3, 12)),
         ("Show - 09v2 [720p].mkv", (1, 9)),
@@ -2019,8 +2022,8 @@ def test_tv_import_uses_exact_show_and_writes_verified_metadata(isolated_queue, 
 
     app = _torrent_app(monkeypatch, isolated_queue, [])
     root = isolated_queue.staging_base_dir / "gate-release"
-    _payload(root, "Gate.S01E01.mkv")
-    _entry("gate-series", root, status="ready", category="anime", title="Gate S01E01", media_title="Gate", media_year="2015")
+    _payload(root, "Gate.S01E01v2.mkv")
+    _entry("gate-series", root, status="ready", category="anime", title="Gate S01E01v2", media_title="Gate", media_year="2015")
 
     async def search(query):
         assert query == "Gate"
@@ -2665,3 +2668,119 @@ def test_payload_ready_wakes_importer_before_interval(isolated_queue, monkeypatc
         assert not tq._import_ready.is_set()
 
     asyncio.run(run())
+
+
+@pytest.fixture
+def anime_pack(monkeypatch, isolated_queue):
+    _torrent_app(monkeypatch, isolated_queue, [])
+    title = "Example Anime"
+
+    async def search(query):
+        return [{"id": 42, "name": title, "first_air_date": "2024-01-01"}], "ok"
+
+    async def details(kind, match_id):
+        return {"id": 42, "name": title, "first_air_date": "2024-01-01"}, "ok"
+
+    async def season_details(match_id, season):
+        return {"episodes": [{"episode_number": episode} for episode in range(1, 13)]}, "ok"
+
+    async def episodes(*args, **kwargs):
+        return {}
+
+    monkeypatch.setattr(torrents.tmdb, "search_tv", search)
+    monkeypatch.setattr(torrents.tmdb, "details", details)
+    monkeypatch.setattr(torrents.tmdb, "season_details", season_details)
+    monkeypatch.setattr(torrents.jellyfin, "series_episode_numbers", episodes)
+    monkeypatch.setattr(torrents.jellyfin, "refresh_library_twice", lambda: asyncio.sleep(0))
+    monkeypatch.setattr(torrents, "_AUTO_MOVE_SKIPPED", {})
+    return title
+
+
+def _stage_anime(settings, title, files, qid="anime-job", **kwargs):
+    root = settings.staging_base_dir / qid
+    for name in files:
+        rel = Path(name)
+        _payload(root / rel.parent, rel.name)
+    _entry(qid, root, status="ready", category="anime", title=title, media_title=title,
+           media_year="2024", info_hash=qid, **kwargs)
+    return root
+
+
+def test_anime_auto_move_places_common_names_into_matching_seasons(isolated_queue, anime_pack):
+    title = anime_pack
+    files = [
+        "Season 01/[Fansub] Example Anime - 01v2 [1080p].mkv",
+        "Season 01/02 – Next story.mp4",
+        "Example Anime 2x03v2.mkv",
+        "Example Anime S02E06-E07.mkv",
+        "S02 [tmdbid-42]/Example_Anime_Episode_04v2.mkv",
+        "Specials/Example Anime S00E01.mkv",
+    ]
+    _stage_anime(isolated_queue, title, files)
+
+    assert asyncio.run(torrents.auto_move_once()) == 1
+    series = isolated_queue.final_tv_dir / f"{title} (2024)"
+    assert {p.relative_to(series).as_posix() for p in series.rglob("*") if p.suffix in {".mp4", ".mkv"}} == {
+        f"Season 00/{title} S00E01.mkv", f"Season 01/{title} S01E01.mkv",
+        f"Season 01/{title} S01E02.mp4", f"Season 02/{title} S02E03.mkv",
+        f"Season 02/{title} S02E04.mkv", f"Season 02/{title} S02E06-E07.mkv",
+    }
+
+
+@pytest.mark.parametrize(("files", "requested_season", "reason"), [
+    (["Season 01/Show S02E03.mkv"], 0, "season folder and filename disagree"),
+    (["Season 01/Show 2x03.mkv"], 0, "season folder and filename disagree"),
+    (["Show S01E03.mkv"], 2, "different season than the request"),
+    (["Show S01E03.mkv", "Show S01E03v2.mp4"], 0, "Two files claim the same episode"),
+    (["Show - 25.mkv"], 2, "may be absolute"),
+    (["Season 02/Show - 25.mkv"], 2, "Could not verify the unqualified episode numbers"),
+    (["Show S01E01E03.mkv"], 1, "nonconsecutive"),
+    (["Show S01E01-E02.mkv", "Show S01E02.mkv"], 1, "Two files claim the same episode"),
+])
+def test_anime_auto_move_holds_conflicts_with_all_files_preserved(isolated_queue, anime_pack, files, requested_season, reason):
+    root = _stage_anime(isolated_queue, anime_pack, files, requested_season=requested_season)
+    assert asyncio.run(torrents.auto_move_once()) == 0
+    assert reason in torrents.auto_move_review_reason("anime-job")
+    assert all((root / name).read_bytes() == b"media" for name in files)
+    assert not isolated_queue.final_tv_dir.exists()
+
+
+def test_anime_auto_move_holds_existing_episode_in_a_differently_named_file(isolated_queue, anime_pack):
+    title = anime_pack
+    # A legacy folder without a year and a double episode stored out of season.
+    existing = _payload(isolated_queue.final_tv_dir / title / "Season 01", "legacy S02E03-E04.mp4")
+    root = _stage_anime(isolated_queue, title, ["revised S02E04v2.mkv", "new S02E05.mkv"])
+    assert asyncio.run(torrents.auto_move_once()) == 0
+    assert "Already in your library: S02E04" in torrents.auto_move_review_reason("anime-job")
+    assert existing.read_bytes() == b"media"
+    assert (root / "revised S02E04v2.mkv").exists() and (root / "new S02E05.mkv").exists()
+    assert not (isolated_queue.final_tv_dir / f"{title} (2024)").exists()
+
+
+def test_anime_auto_move_matches_existing_provider_tagged_series(isolated_queue, anime_pack):
+    existing = _payload(isolated_queue.final_tv_dir / "Original series title [tmdbid-42]" / "Season 02", "02x03.mp4")
+    root = _stage_anime(isolated_queue, anime_pack, ["localized S02E03.mkv"])
+    assert asyncio.run(torrents.auto_move_once()) == 0
+    assert "Already in your library: S02E03" in torrents.auto_move_review_reason("anime-job")
+    assert (root / "localized S02E03.mkv").exists() and existing.exists()
+
+
+def test_anime_import_rechecks_for_duplicates_between_simultaneous_jobs(isolated_queue, anime_pack):
+    title = anime_pack
+    paths = [
+        _stage_anime(isolated_queue, title, [f"episode S02E03.{ext}"], qid=f"anime-{ext}")
+        for ext in ("mkv", "mp4")
+    ]
+
+    async def move_both():
+        return await asyncio.gather(*(
+            torrents._process_guarded({
+                "id": f"anime-{ext}", "dest_type": "tv", "title": title,
+                "year": 2024, "season": 2, "tv_auto_split": True, "keep_files": [f"episode S02E03.{ext}"],
+            }, {"sub": "tester"}) for ext in ("mkv", "mp4")
+        ), return_exceptions=True)
+
+    responses = asyncio.run(move_both())
+    assert sorted(response.status_code for response in responses) == [200, 409]
+    assert len(list(isolated_queue.final_tv_dir.rglob(f"{title} S02E03.*"))) == 1
+    assert sum(path.exists() for path in paths) == 1

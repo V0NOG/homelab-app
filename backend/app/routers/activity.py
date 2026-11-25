@@ -74,17 +74,28 @@ def _queue_music_items() -> list[dict[str, Any]]:
 
 
 def _timeline_from_queues() -> list[dict[str, Any]]:
+    from app.routers import torrents as torrents_router  # torrents imports this module
+
     out: list[dict[str, Any]] = []
     for item in torrent_queue.all_items("all")[:120]:
         status = str(item.get("status") or "")
-        title = item.get("title") or item.get("display_title") or item.get("name") or "Torrent"
+        qid = str(item.get("id") or "")
+        title = item.get("title") or item.get("display_title") or item.get("name") or "Download"
+        message = item.get("status_message") or f"Download {status}"
+        severity = {"failed": "bad", "staging_missing": "warn", "moved": "ok"}.get(status, "info")
+        if item.get("queue_group") == "ready" and status != "staging_missing":
+            if torrents_router.awaiting_auto_move(qid):
+                message = "Atrium is checking the download before adding it to your library."
+            else:
+                severity = "warn"
+                message = torrents_router.auto_move_review_reason(qid) or message
         out.append({
-            "id": f"torrent-{item.get('id')}",
+            "id": f"torrent-{qid}",
             "ts": _ts(item),
             "kind": "torrent",
             "title": title,
-            "message": item.get("status_message") or f"Torrent {status}",
-            "severity": "bad" if status == "failed" else ("warn" if status in {"ready", "ready_for_review", "staging_missing"} else "ok"),
+            "message": message,
+            "severity": severity,
             "meta": {"status": status, "category": item.get("category") or ""},
         })
     for item in _queue_music_items():

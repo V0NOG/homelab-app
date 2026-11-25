@@ -28,6 +28,40 @@ const API = (() => {
     const t = token();
     if (t) document.cookie = `hl_image_token=${encodeURIComponent(t)}; Max-Age=86400; SameSite=Lax; Path=/api/v1/navidrome/cover`;
   }
+  const downloadCoverRetries = new WeakMap();
+  const downloadCoverRetryDelays = [750, 2200, 5000];
+
+  function retryDownloadCover(img) {
+    const src = img.getAttribute('src') || '';
+    if (!src.startsWith('/api/v1/downloads/cover?')) return false;
+    const url = new URL(src, location.origin);
+    if (url.searchParams.get('kind') !== 'torrent') return false;
+    url.searchParams.delete('attempt');
+    const source = url.pathname + url.search;
+    let state = downloadCoverRetries.get(img);
+    if (!state || state.source !== source) {
+      state = { source, attempt: 0, pending: false };
+      downloadCoverRetries.set(img, state);
+      img.dataset.coverSource = source;
+      img.style.visibility = 'hidden';
+      img.addEventListener('load', () => { img.style.removeProperty('visibility'); }, { once: true });
+    }
+    if (state.pending) return true;
+    if (state.attempt >= downloadCoverRetryDelays.length) {
+      img.style.removeProperty('visibility');
+      return false;
+    }
+    state.pending = true;
+    const delay = downloadCoverRetryDelays[state.attempt++];
+    setTimeout(() => {
+      state.pending = false;
+      if (!img.isConnected || img.getAttribute('src') !== src) return;
+      url.searchParams.set('attempt', String(state.attempt));
+      img.setAttribute('src', url.pathname + url.search);
+    }, delay);
+    return true;
+  }
+
   let _metadataRefreshTimers = [];
   function musicMetadataChanged() {
     const currentToken = token();
@@ -1012,8 +1046,10 @@ const API = (() => {
         document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=3600; SameSite=Lax; Path=/api/v1/books`;
       }
       const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ''));
+      if (clean.kind === 'torrent') clean.r = 2;
       return '/api/v1/downloads/cover?' + qs(clean);
     },
+    retryDownloadCover,
     naviCoverUrl:          (id, playlist) => {
       refreshImageCookie();
       // ?r= changes when the server starts returning different art for the

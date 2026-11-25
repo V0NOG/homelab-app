@@ -190,7 +190,7 @@
   }
   // A broken or blocked image turns into the same gradient as "no art".
   const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-  const artFail = seed => ` onerror="this.onerror=null;this.dataset.fail=this.getAttribute('src');this.alt='';this.classList.add('noart');this.style.cssText+=';${fallbackArt(seed).replace(/"/g, '')}';this.src='${BLANK}'"`;
+  const artFail = seed => ` onerror="if(API.retryDownloadCover?.(this))return;this.onerror=null;this.dataset.fail=this.getAttribute('src');this.alt='';this.classList.add('noart');this.style.cssText+=';${fallbackArt(seed).replace(/"/g, '')}';this.src='${BLANK}'"`;
   function H(title, o = {}) {
     const t = o.go || o.sheet || o.act;
     return `<div class="sh${t ? ' tap' : ''}"${t ? B + tap(o) : ''}><h2>${esc(title)}${t ? ic('chev', 'shc') : ''}</h2>${o.right || ''}</div>`;
@@ -1661,6 +1661,7 @@
         const bookArt = n.dataset.bookResultArt;
         if (bookArt && bookArt === o.dataset.bookResultArt) return;
         const src = n.getAttribute('src');
+        if (src && src === o.dataset.coverSource) return;
         const thumbnailChanged = o.classList.contains('lyricThumb') !== n.classList.contains('lyricThumb');
         if (o._nextPlayerArt && o._nextPlayerArt !== src) o._nextPlayerArt = null;
         if (!thumbnailChanged && src && src !== o.getAttribute('src') && src !== o.dataset.fail &&

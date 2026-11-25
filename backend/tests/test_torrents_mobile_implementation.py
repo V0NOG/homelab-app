@@ -300,3 +300,30 @@ def test_niche_title_search_ranks_exact_title_ahead_of_similarly_named_movie(mon
     payload = json.loads(response.body.decode("utf-8"))
 
     assert payload["items"][0]["title"] == "Drunken Master"
+
+
+def test_jellyfin_exact_import_map_uses_series_identity_and_episode_ranges(monkeypatch):
+    import types
+
+    monkeypatch.setattr(jellyfin, "get_settings", lambda: types.SimpleNamespace(
+        jellyfin_url="http://jellyfin.test", jellyfin_api_key="test",
+    ))
+
+    async def reply(path, **params):
+        if path == "/Items":
+            return {"Items": [
+                {"Id": "similar", "Name": "Example Anime: The Story", "ProductionYear": 2024},
+                {"Id": "remake", "Name": "Example Anime", "ProductionYear": 2010, "ProviderIds": {"Tmdb": "41"}},
+                {"Id": "correct", "Name": "Example Anime", "ProductionYear": 2024, "ProviderIds": {"Tmdb": "42"}},
+            ]}
+        assert path == "/Shows/correct/Episodes"
+        return {"Items": [
+            {"ParentIndexNumber": 0, "IndexNumber": 1},
+            {"ParentIndexNumber": 2, "IndexNumber": 4, "IndexNumberEnd": 6},
+        ]}
+    monkeypatch.setattr(jellyfin, "_get", reply)
+
+    assert asyncio.run(jellyfin.series_episode_numbers("Example Anime", exact=True, year="2024", tmdb_id="42")) == {
+        0: [1], 2: [4, 5, 6],
+    }
+    assert asyncio.run(jellyfin.series_episode_numbers("Example", exact=True)) == {}

@@ -3,8 +3,8 @@
 Each row's <img> points here. The rules from PR #98 apply: an image request
 never waits on outside lookups for more than ~1.5 s. Known art is served or
 redirected at once; a first-time lookup keeps running in the background and is
-cached for the next view. When nothing is known the answer is a quick 404 and
-the page keeps its icon tile.
+cached for a browser retry. Pending requests are never cached as missing.
+When nothing is known the answer is a quick 404 and the page keeps its icon tile.
 """
 from __future__ import annotations
 
@@ -251,6 +251,15 @@ def _none() -> Response:
     return Response(status_code=404, headers=dict(_MISS_HEADERS))
 
 
+async def _torrent_image(task: asyncio.Task) -> Response:
+    try:
+        return _image(await asyncio.wait_for(asyncio.shield(task), timeout=_LOOKUP_WAIT))
+    except asyncio.TimeoutError:
+        return Response(status_code=404, headers={"Cache-Control": "no-store"})
+    except Exception:
+        return _none()
+
+
 def youtube_id(url: str) -> str:
     m = _YT_ID.search(str(url or ""))
     return m.group(1) if m else ""
@@ -263,7 +272,7 @@ def _yt_thumb(vid: str) -> str:
 # ── kinds ────────────────────────────────────────────────────────────────
 
 async def _torrent_cover(qid: str) -> Response:
-    entry = dl_queue._queue.get(qid) if qid else None
+    entry = dl_queue.get_item(qid, include_history=True) if qid else None
     if not entry:
         return _none()
     category = str(entry.get("category") or "").lower()
@@ -283,7 +292,7 @@ async def _torrent_cover(qid: str) -> Response:
                                 headers={"Cache-Control": "private, max-age=86400"})
     safe = _safe_poster(cover)
     if safe:
-        return _image(await _wait(_task("img:" + safe, lambda: _fetch_img(safe))))
+        return await _torrent_image(_task("img:" + safe, lambda: _fetch_img(safe)))
     key = f"q:{qid}"
     if _memo_get(key) == "":
         return _none()
@@ -296,7 +305,7 @@ async def _torrent_cover(qid: str) -> Response:
         return _none()
     tv = category in _TV_CATEGORIES or entry.get("requested_season") or re.search(r"\bS\d{1,2}(E\d{1,3})?\b|\bseasons?\s*\d", name, re.I)
     kind = "tv" if tv else ("movie" if category in {"movies", "movie"} else "")
-    return _image(await _wait(_task(key, lambda: _poster_for(key, parsed, year, kind))))
+    return await _torrent_image(_task(key, lambda: _poster_for(key, parsed, year, kind)))
 
 
 def _split_song(title: str, artist: str) -> tuple[str, str]:
