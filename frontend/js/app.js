@@ -433,7 +433,7 @@ document.addEventListener('alpine:init', () => {
       if (wasOffline) {
         window.PiMediaOffline?.reconcileMusic?.();
         window.dispatchEvent(new CustomEvent('pimedia:offline-mode-change', { detail: { offline: false } }));
-        this.toast('Atrium is back online', 'ok');
+        this.toast('Atrium is back online', 'ok', { hud: true });
       }
     },
 
@@ -572,7 +572,6 @@ document.addEventListener('alpine:init', () => {
       this.showTab('activity');
       window.dispatchEvent(new CustomEvent('pimedia:auth-ready'));
       window.dispatchEvent(new CustomEvent('pimedia:activity-refresh'));
-      this.toast('Signed in', 'ok');
     },
 
     logout(reason = '') {
@@ -882,6 +881,18 @@ document.addEventListener('alpine:init', () => {
           return existing.id;
         }
       }
+      // Route through the feedback layer (js/feedback-fx.js): confirmations of
+      // something just pressed show on that control or as a small capsule;
+      // only background events, problems and actionable items become cards.
+      const fx = window.AtriumFX;
+      if (type === 'info' && fx?.looksLikeProblem(title + ' ' + detail)) type = 'warn';
+      const decision = fx ? fx.present(type, title, { ...opts, detail, actions, silent: opts.silent || opts.progress != null })
+        : { mode: 'banner', user: false };
+      this._lastToastMode = decision.mode;
+      if (decision.mode !== 'banner') {
+        if (opts.record === true) this.notify({ type, title, detail, route: opts.route || null, thumb: opts.thumb || '', read: true });
+        return 0;
+      }
       const id = Date.now() + Math.random();
       const t = { id, key: opts.key || '', title, detail, msg: title, type, actions, thumb: opts.thumb || '', progress: opts.progress ?? null, duration, sticky, show: false, paused: false, cycle: 0 };
       this._toasts.push(t);
@@ -891,7 +902,9 @@ document.addEventListener('alpine:init', () => {
       });
       this._armToast(id, duration, sticky);
       const record = opts.record ?? (type === 'bad' || type === 'warn' || actions.length > 0);
-      if (record) this.notify({ type, title, detail, route: opts.route || null, thumb: opts.thumb || '', read: type !== 'bad' && type !== 'warn' && !document.hidden });
+      // Something the person just did and is looking at counts as already read.
+      const seen = !document.hidden && (decision.user || (type !== 'bad' && type !== 'warn'));
+      if (record) this.notify({ type, title, detail, route: opts.route || null, thumb: opts.thumb || '', read: seen });
       return id;
     },
 
@@ -2642,7 +2655,7 @@ document.addEventListener('alpine:init', () => {
           this.sleepMode = '';
           this.sleepAt = 0;
           this.playing = false;
-          try { Alpine.store('app').toast('Sleep timer ended at the end of the chapter', 'info', 5000); } catch {}
+          try { Alpine.store('app').toast('Sleep timer ended at the end of the chapter', 'info', { hud: true }); } catch {}
           return;
         }
         if (this.hasNext) this._nextFile();
@@ -3100,7 +3113,7 @@ document.addEventListener('alpine:init', () => {
           this.loading = false;
           this.playing = false;
           clearTimeout(this._loadTimer);
-          if (!jam?.session) { try { Alpine.store('app').toast('Tap Play to continue listening', 'info'); } catch {} }
+          if (!jam?.session) { try { Alpine.store('app').toast('Tap Play to continue listening', 'info', { hud: true }); } catch {} }
           return;
         }
         if (this._retryCurrent()) return;
@@ -3242,14 +3255,14 @@ document.addEventListener('alpine:init', () => {
           this._sleepChapterEnd = 0;
           this.sleepMode = '';
           try { a?.pause(); } catch {}
-          try { Alpine.store('app').toast('Sleep timer ended at the end of the chapter', 'info', 5000); } catch {}
+          try { Alpine.store('app').toast('Sleep timer ended at the end of the chapter', 'info', { hud: true }); } catch {}
         }
       }
       if (this.sleepAt && Date.now() >= this.sleepAt) {
         this.sleepAt = 0;
         this.sleepMode = '';
         try { a?.pause(); } catch {}
-        try { Alpine.store('app').toast('Sleep timer ended, playback paused', 'info', 5000); } catch {}
+        try { Alpine.store('app').toast('Sleep timer ended, playback paused', 'info', { hud: true }); } catch {}
       }
       const remaining = Math.max(0, this.duration - this.time);
       const music = this.item?.mediaKind !== 'audiobook' && this.item?.mediaKind !== 'video';

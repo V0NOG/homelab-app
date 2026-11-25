@@ -454,12 +454,13 @@
     if (origOverlay) a.openSettingsOverlay = function (...args) { if (live()) { navTo('settings'); return undefined; } return origOverlay.apply(this, args); };
     if (origToast) a.toast = function (msg, type, duration, opts) {
       const id = origToast.call(this, msg, type, duration, opts);
-      if (live()) {
+      // Inline confirmations and capsules were already shown by the feedback layer.
+      if (live() && this._lastToastMode === 'banner') {
         const o = (duration && typeof duration === 'object') ? duration : (opts || {});
         const title = String(o.title || msg || ''), detail = String(o.title ? msg || o.detail || '' : o.detail || '');
         const acts = (Array.isArray(o.actions) ? o.actions : []).filter(x => x && x.label);
         const first = acts[0];
-        toast(title, { detail, art: o.thumb, ic: type === 'bad' || type === 'warn' ? 'warn' : type === 'ok' ? 'check' : 'bell', btn: first ? first.label : '', run: first ? () => { if (typeof first.run === 'function') first.run(); else routeToNative(first.route); } : null, long: type === 'bad' || type === 'warn' || !!first });
+        toast(title, { banner: true, detail, art: o.thumb, ic: type === 'bad' || type === 'warn' || window.AtriumFX?.looksLikeProblem(title) ? 'warn' : type === 'ok' ? 'check' : 'bell', btn: first ? first.label : '', run: first ? () => { if (typeof first.run === 'function') first.run(); else routeToNative(first.route); } : null, long: type === 'bad' || type === 'warn' || !!first });
       }
       return id;
     };
@@ -941,6 +942,17 @@
   }
   let toastTimer = 0;
   function toast(m, o = {}) {
+    // Quick confirmations show on the pressed control or as a capsule above
+    // the dock (js/feedback-fx.js); only real notifications use the banner,
+    // so a "Copied" can no longer push an important one off screen.
+    const fx = window.AtriumFX;
+    if (fx && !o.banner) {
+      const problem = o.ic === 'warn' || o.ic === 'wifix' || fx.looksLikeProblem(m + ' ' + (o.detail || ''));
+      const d = fx.present(problem ? 'warn' : 'ok', m, { detail: o.detail, actions: o.btn ? 1 : 0, thumb: o.art });
+      if (d.mode !== 'banner') return;
+      if (problem && (!o.ic || o.ic === 'check')) o = Object.assign({}, o, { ic: 'warn', long: true });
+    }
+    if (S.toast && S.toast.long && !o.long && S.toast.btn && !o.btn) return; // keep the actionable banner
     S.toast = Object.assign({ m }, o);
     render(true);
     clearTimeout(toastTimer);
@@ -2772,6 +2784,14 @@
       ], { h: 'Style', f: 'Picked automatically from your phone. Change it if you prefer the other look.' });
       if (ios()) h += group([row({ t: 'Clear', s: 'More see-through. Looks best over artwork.', right: S.glass === 'clear' ? ic('check', 'tick') : '', act: 'glass:clear' }), row({ t: 'Tinted', s: 'More solid. Easier to read.', right: S.glass === 'tinted' ? ic('check', 'tick') : '', act: 'glass:tinted' })], { h: 'Liquid Glass' });
       h += group([row({ t: 'Big artwork at the top', s: 'On Home and Watch', toggle: S.homeV === 'billboard', act: 'homev' })]);
+      const fx = window.AtriumFX;
+      if (fx) {
+        const cur = fx.prefs.sounds;
+        const rows = [['all', 'All sounds', 'Confirmations, problems and finished downloads'], ['alerts', 'Alerts only', 'Finished downloads and problems'], ['off', 'Off', '']]
+          .map(([v, t, s]) => row({ t, s, right: cur === v ? ic('check', 'tick') : '', act: 'fxsound:' + v }));
+        if (fx.hapticsAvailable()) rows.push(row({ t: 'Haptics', s: 'A light tap when something works or needs attention', toggle: fx.prefs.haptics, act: 'fxhaptic' }));
+        h += group(rows, { h: 'Sounds & haptics', f: ios() ? 'Sounds follow the silent switch and stay quiet while something is playing.' : 'Sounds stay quiet while something is playing.' });
+      }
       h += group([row({ t: 'Dock shortcuts', chev: 1, go: 'dockshortcuts' })]);
       return h;
     },
@@ -6199,6 +6219,8 @@
         });
         break;
       }
+      case 'fxsound': window.AtriumFX?.setSounds(v); render(true); break;
+      case 'fxhaptic': window.AtriumFX?.setHaptics(!window.AtriumFX.prefs.haptics); render(true); break;
       case 'homev': S.homeV = S.homeV === 'billboard' ? 'rows' : 'billboard'; LS.set('homeV', S.homeV); render(true); break;
       case 'dismisshint': a$?.dismissInstallHint?.(); render(true); break;
       case 'signout': closeSheet(); a$?.logout?.(); break;
