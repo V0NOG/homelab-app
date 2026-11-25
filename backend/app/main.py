@@ -37,6 +37,7 @@ async def lifespan(app: FastAPI):
     # Load persisted queue from disk
     from app.services.torrent import queue as dl_queue
     dl_queue.load()
+    await dl_queue.recover_interrupted_moves()
     await dl_queue.reconcile_once()
 
     # Start Transmission status poller

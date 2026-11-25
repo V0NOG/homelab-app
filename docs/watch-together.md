@@ -61,12 +61,14 @@ suspend preloading at a browser-owned limit; after three stable seconds in
 can-play-through state with fetching suspended, that measured ceiling is used
 (minimum one second). This prevents waiting forever for an unreachable target.
 The session sheet shows each viewer’s actual buffer and effective target.
-The lead time accounts for the slowest recently measured round trip. Small drift
-is corrected with up to 3% playback-speed adjustment, without repeated seeks.
-Safari keeps a stable selected speed because its native clock behaved poorly
-with rate adjustments in the interrupted-stream test. Drift beyond 750 ms in
-Safari or 2.5 seconds elsewhere first gets a local correction when the target
-is already buffered. For a slip over five seconds, a local correction requires
+The lead time accounts for the slowest recently measured round trip. A viewer
+between 0.35 and 2.5 seconds ahead or behind can correct at a steady speed 8%
+above or below the selected rate when both positions have three seconds of
+playable video. The viewer returns to the selected speed once within 0.15
+seconds of the shared clock. Drift beyond 750 ms in Safari or 2.5 seconds
+elsewhere can trigger
+a local seek when speed correction cannot help and the target is buffered.
+For a slip over five seconds, a local seek requires
 at least two seconds buffered at the destination and has a 15-second limit.
 That correction is limited to
 once every eight seconds per start. A brief decoder or timing signal can
@@ -82,7 +84,8 @@ error for timing holds, without media or user identifiers.
 
 Native file players can stop exposing buffer growth while paused. During preparation the
 decoder is kept active at zero playback speed: the picture stays still,
-audio does not advance, and the room’s buffer target applies.
+audio does not advance, and the room’s buffer target applies. WebKit can
+warm its decoder at zero speed during the shared countdown.
 The selected playback speed is restored for the coordinated restart. A browser
 that blocks this preparation shows the existing tap-to-enable button.
 See [Apple's media guidance](https://developer.apple.com/documentation/webkit/delivering-video-content-for-safari)
@@ -98,9 +101,15 @@ reuses healthy streams. One viewer’s audio change keeps their subtitle selecti
 and aligns their new stream to the shared position. Loading and automatic
 seek events are not treated as user commands.
 
-The session sheet shows who is buffering or reconnecting and shows how much video has loaded ahead. HLS.js aims to reserve 90 seconds ahead
-(with a 120-second maximum and a 15-second back buffer); previous settings are
-restored on leaving. These buffers live on viewing devices, not on the Pi. The host can
+The session sheet shows who is buffering or reconnecting and how much video
+has loaded ahead. HLS.js aims to reserve 90 seconds and can load up to 150
+seconds ahead with a 96 MiB buffer size target and a 15-second back buffer.
+For streams that omit a bitrate, Atrium estimates one from downloaded segments
+once playback starts. The download rate and browser determine how much video
+actually accumulates.
+Native players manage their own buffer size. The larger reserve fills during
+playback and leaves the preparation deadline at 30 seconds. Atrium restores
+the previous buffer settings on leaving. The host can
 remove a waiting viewer; closing/leaving still works during an outage. A missing
 readiness heartbeat pauses the room after about 12 seconds, plus polling and
 network delay. It does not silently remove someone who lost Wi-Fi.
@@ -172,6 +181,14 @@ a mixed desktop/Safari pair. The streamed test also checks rendered video frames
 after recovery and stationary device positions throughout the pause.
 
 ## HD quality and player controls
+
+Joining YouTube reuses a still-valid, already-validated solo source when it
+meets the requested HD quality, with a separate playback token for each viewer.
+Explicit fresh/failed-source retries bypass that reuse. This avoids an extra
+extraction request during the switch to a room; it cannot remove a YouTube
+verification requirement when no usable cached source remains.
+The local source error takes priority over the generic room timeout message.
+The player's retry button restarts shared preparation after that deadline.
 
 Watch Together does not automatically lower quality on poor Wi-Fi. YouTube
 requests 1080p or the viewer’s higher selection and uses a separate strict

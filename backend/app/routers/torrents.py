@@ -2112,11 +2112,16 @@ async def get_queue(
 ):
     items = dl_queue.all_items(state)
     ready = dl_queue.all_items("ready")
-    # Let the UI show "auto-moving" instead of a review badge for these.
     for row in [*items, *ready]:
         if row.get("queue_group") == "ready":
-            row["auto_move_pending"] = awaiting_auto_move(str(row.get("id") or ""))
-            row["review_reason"] = auto_move_review_reason(str(row.get("id") or ""))
+            qid = str(row.get("id") or "")
+            pending = awaiting_auto_move(qid)
+            row["auto_move_pending"] = pending
+            row["review_reason"] = auto_move_review_reason(qid)
+            if pending:
+                row["auto_move_phase"] = (
+                    "moving" if qid in _PROCESSING else "checking" if qid in _AUTO_MOVE_CHECKING else "waiting"
+                )
     return JSONResponse({
         "queue": items,
         "total": len(items),
@@ -2206,7 +2211,10 @@ async def retry_download(qid: str, _: None = Depends(require_auth)):
         activity_router.invalidate_alerts_cache()
         return JSONResponse({"success": True, "id": qid, "resumed": True, "item": dl_queue.get_item(qid)})
     if status in ("staging_missing", "finalising"):
-        await dl_queue.reconcile_once()
+        if entry.get("move_interrupted"):
+            await dl_queue.recover_interrupted_move(qid)
+        else:
+            await dl_queue.reconcile_once()
         activity_router.invalidate_alerts_cache()
         return JSONResponse({"success": True, "id": qid, "reconciled": True})
     if status in ("queued", "downloading"):
@@ -2515,6 +2523,10 @@ async def _process_guarded(body: dict, claims: dict):
         _PROCESSING.add(qid)
     try:
         return await _process_body(body, claims)
+    except Exception:
+        if (dl_queue.get_item(qid) or {}).get("status") == "moving":
+            await dl_queue.recover_interrupted_move(qid)
+        raise
     finally:
         _PROCESSING.discard(qid)
 
@@ -2710,7 +2722,7 @@ async def _process_body(body: dict, claims: dict):
                     f"S{requested_season:02d}E{requested_episode:02d}. Nothing was moved; choose another source."
                 ),
             )
-    await dl_queue.mark_moving(qid)
+    await dl_queue.mark_moving(qid, len(keep_rels))
 
     def _dest_dir_for(rel: str) -> Path:
         if not is_tv:
@@ -2759,6 +2771,7 @@ async def _process_body(body: dict, claims: dict):
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 await asyncio.to_thread(_move_file, src, dst)
             moved.append(str(dst))
+            await dl_queue.record_moved_file(qid, str(dst))
         except Exception as e:
             errors.append(f"{rel}: {e}")
 
@@ -2770,8 +2783,9 @@ async def _process_body(body: dict, claims: dict):
         if cover_path:
             moved.append(cover_path)
 
-    if errors and not moved:
+    if not moved:
         # Nothing reached the library: keep the download in staging so it can be processed again.
+        errors = errors or ["The selected staging files are no longer available"]
         await dl_queue.mark_move_failed(qid, errors)
         raise HTTPException(status_code=500, detail=f"Could not move the files into the library: {errors[0][:200]}")
 
@@ -2806,7 +2820,8 @@ async def _process_body(body: dict, claims: dict):
 
         owners = entry.get("requested_by_users") or [entry.get("requested_by") or claims.get("sub") or ""]
         await asyncio.to_thread(audiobook_access.record, moved, owners)
-    await dl_queue.mark_moved(qid, str(show_dir), moved, errors)
+    prior = [path for path in entry.get("moved_paths") or [] if Path(path).is_file()]
+    await dl_queue.mark_moved(qid, str(show_dir), list(dict.fromkeys([*prior, *moved])), errors)
     activity_router.invalidate_alerts_cache()
 
     audiobookshelf_scan = None
@@ -2867,6 +2882,7 @@ async def _process_body(body: dict, claims: dict):
 _AUTO_MOVE_INTERVAL = 60
 _AUTO_MOVE_MIN_MOVIE_BYTES = 300 * 1024 * 1024
 _AUTO_MOVE_SKIPPED: dict[str, tuple[str, str]] = {}
+_AUTO_MOVE_CHECKING: set[str] = set()
 _READY_STATUSES_FOR_AUTO = {"ready", "ready_for_review"}
 _TITLE_STOPWORDS = {"the", "a", "an", "and", "of"}
 _AUTO_MOVE_EXTRAS_DIR_RE = re.compile(
@@ -3069,7 +3085,7 @@ def awaiting_auto_move(qid: str) -> bool:
     wake the importer, with the periodic pass as a fallback.
     """
     entry = dl_queue.get_item(str(qid or ""))
-    if not entry or entry.get("status") not in _READY_STATUSES_FOR_AUTO:
+    if not entry or entry.get("status") not in _READY_STATUSES_FOR_AUTO or entry.get("move_interrupted"):
         return False
     if str(qid) in _PROCESSING:
         return True
@@ -3078,6 +3094,8 @@ def awaiting_auto_move(qid: str) -> bool:
         return False
     if _AUTO_MOVE_SKIPPED.get(str(qid), ("", ""))[0] == _auto_move_signature(entry):
         return False
+    if str(qid) in _AUTO_MOVE_CHECKING:
+        return True
     try:
         completed = float(entry.get("completed_at") or 0)
     except (TypeError, ValueError):
@@ -3088,6 +3106,8 @@ def awaiting_auto_move(qid: str) -> bool:
 def auto_move_review_reason(qid: str) -> str:
     """Why the auto-mover left this finished download for a person, if it did."""
     entry = dl_queue.get_item(str(qid or ""))
+    if entry and entry.get("move_interrupted"):
+        return entry.get("status_message") or "Move interrupted"
     saved = _AUTO_MOVE_SKIPPED.get(str(qid or ""))
     if not entry or not saved or saved[0] != _auto_move_signature(entry):
         return ""
@@ -3107,7 +3127,8 @@ async def auto_move_once() -> int:
     for item in dl_queue.all_items("ready"):
         qid = str(item.get("id") or "")
         entry = dl_queue.get_item(qid)
-        if not entry or entry.get("status") not in _READY_STATUSES_FOR_AUTO or qid in _PROCESSING:
+        if (not entry or entry.get("status") not in _READY_STATUSES_FOR_AUTO or entry.get("move_interrupted")
+                or qid in _PROCESSING or qid in _AUTO_MOVE_CHECKING):
             continue
         category = _normalise_dest_type(str(entry.get("category") or ""))
         if category == "music" or entry.get("book_auto_import"):
@@ -3115,6 +3136,7 @@ async def auto_move_once() -> int:
         signature = _auto_move_signature(entry)
         if _AUTO_MOVE_SKIPPED.get(qid, ("", ""))[0] == signature:
             continue
+        _AUTO_MOVE_CHECKING.add(qid)
         try:
             prep = await _prepare_payload(qid, mark_reviewed=False)
             body, reason = _auto_move_plan(entry, prep)
@@ -3134,8 +3156,11 @@ async def auto_move_once() -> int:
             activity_router.invalidate_alerts_cache()
         except Exception as exc:
             # Never retry-delete here: a failed auto-move just waits for a person.
-            await _auto_move_left_for_review(qid, signature, f"Auto-move failed: {exc}")
+            if not (dl_queue.get_item(qid) or {}).get("move_interrupted"):
+                await _auto_move_left_for_review(qid, signature, f"Auto-move failed: {exc}")
             logger.warning("Auto-move failed for %s: %s", qid, exc)
+        finally:
+            _AUTO_MOVE_CHECKING.discard(qid)
     return moved
 
 

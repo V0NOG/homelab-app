@@ -854,6 +854,8 @@ function queueView() {
     },
     torrentStatusLabel(item) {
       if (item.archived) return 'archived';
+      const importing = Alpine.store('queue').torrentImportProgress(item);
+      if (importing) return importing.label;
       if (item.ui_state_label) return item.ui_state_label;
       const s = (item.status || '').toLowerCase();
       return {
@@ -875,6 +877,9 @@ function queueView() {
     torrentStatusLine(item) {
       const s = (item.status || '').toLowerCase();
       if (item.archived) return 'Archived history · restore to show in Download Center';
+      const importing = Alpine.store('queue').torrentImportProgress(item);
+      if (importing) return importing.message;
+      if (item.review_reason) return item.review_reason;
       if (item.audiobookshelf_scan_warning) return item.audiobookshelf_scan_warning;
       if (item.status_message) return item.status_message;
       if (s === 'downloading' || s === 'queued') return this.torrentTransferLabel(item);
@@ -1322,8 +1327,6 @@ function queueView() {
 
     _unifiedTorrent(item) {
       const group = this.torrentGroup(item);
-      const status = String(item.status || '').toLowerCase();
-      const state = String(item.ui_state || '').toLowerCase();
       const action = String(item.suggested_action || item.primary_action || '').toLowerCase();
       const phase = Alpine.store('queue').phaseOf(item, 'torrent');
       const primary = item.archived ? 'Restore'
@@ -1342,9 +1345,9 @@ function queueView() {
         item,
         title: item.title || item.display_title || item.name || 'Torrent',
         sub: this.torrentSubLine(item) || item.visibility_label || 'Torrent',
-        message: status === 'moving' ? 'Moving files into your library' : item.auto_move_pending ? 'Downloaded · preparing library import' : (item.review_reason || item.health_detail || this.torrentStatusLine(item) || item.status_message || ''),
+        message: Alpine.store('queue').torrentImportProgress(item)?.message || item.review_reason || item.health_detail || this.torrentStatusLine(item) || item.status_message || '',
         status: item.status || item.ui_state || '',
-        statusLabel: status === 'moving' || item.auto_move_pending ? 'Importing' : this.torrentStatusLabel(item),
+        statusLabel: this.torrentStatusLabel(item),
         tone: item.health_level || (phase === 'attention' ? 'bad' : ''),
         progress: this.torrentShowProgress(item) ? Number(item.progress || 0) : null,
         truth: this.torrentTruthChips(item),
@@ -1696,6 +1699,7 @@ function queueView() {
       const failed = group === 'failed' || status === 'failed';
       const missing = status === 'staging_missing';
       const ready = group === 'ready' || ['ready', 'ready_for_review'].includes(status);
+      const importing = Alpine.store('queue').torrentImportProgress(item);
       const active = group === 'active' && !failed && !ready && !moved;
 
       const queuedState = failed && !hasTransmission ? 'bad' : 'ok';
@@ -1710,7 +1714,7 @@ function queueView() {
         : moved ? 'ok'
         : ready ? 'current'
         : 'pending';
-      const movedState = moved ? 'ok' : 'pending';
+      const movedState = moved ? 'ok' : importing ? 'current' : 'pending';
       const libraryState = moved
         ? (String(item.library_scan_status?.state || '').toLowerCase() === 'failed' ? 'warn' : 'current')
         : 'pending';
@@ -1719,8 +1723,8 @@ function queueView() {
         this._flowStep('Queued', item.created_at ? fmtDate(item.created_at) : 'Saved in Atrium', queuedState),
         this._flowStep('Transmission', hasTransmission ? `Linked as #${item.transmission_id}` : 'Waiting for Transmission link', transmissionState),
         this._flowStep('Downloading', this.torrentTransferLabel(item) || (state || status || 'Waiting'), downloadState),
-        this._flowStep('Review', hasPayload ? `${item.payload_files.length} file${item.payload_files.length === 1 ? '' : 's'} ready` : (missing ? 'Files not visible yet' : 'Waiting for completed payload'), reviewState),
-        this._flowStep('Moved', item.final_destination_path || 'Waiting for approval/move', movedState),
+        this._flowStep(importing ? 'File check' : 'Review', hasPayload ? `${item.payload_files.length} file${item.payload_files.length === 1 ? '' : 's'} ready` : (missing ? 'Files not visible yet' : 'Waiting for completed payload'), reviewState),
+        this._flowStep('Moved', item.final_destination_path || importing?.label || 'Waiting for approval/move', movedState),
         this._flowStep('Library', item.library_scan_status?.label || (moved ? 'Scan may still be catching up' : 'Pending move'), libraryState),
       ];
     },
@@ -1848,13 +1852,13 @@ function queueView() {
         {
           label: item.suggested_action_label || 'Open',
           primary: true,
-          hidden: item.archived || !item.suggested_action || item.suggested_action === 'wait',
+          hidden: item.archived || !item.suggested_action || item.suggested_action === 'wait' || !!Alpine.store('queue').torrentImportProgress(item),
           handler: () => this.runTorrentSuggestedAction(item),
         },
         {
           label: 'Review',
           primary: true,
-          hidden: item.suggested_action === 'review' || !((item.ui_state || '').toLowerCase() === 'review' && (item.primary_action || 'review') === 'review'),
+          hidden: !!Alpine.store('queue').torrentImportProgress(item) || item.suggested_action === 'review' || !((item.ui_state || '').toLowerCase() === 'review' && (item.primary_action || 'review') === 'review'),
           handler: () => this.openReview(item),
         },
         {

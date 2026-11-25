@@ -1595,6 +1595,22 @@ document.addEventListener('alpine:init', () => {
       return 'active';
     },
 
+    torrentImportProgress(item) {
+      if (item?.status === 'moving' || item?.auto_move_phase === 'moving') {
+        if (item.move_file_total > 0) {
+          return { label: 'Moving to library…', message: `${item.move_file_count || 0} of ${item.move_file_total} files moved into your library.` };
+        }
+        return { label: 'Moving to library…', message: 'Atrium is moving the downloaded files into your library.' };
+      }
+      if (item?.auto_move_phase === 'checking' || item?.status === 'finalising') {
+        return { label: 'Checking files…', message: 'Atrium is checking the downloaded files and where they belong.' };
+      }
+      if (item?.auto_move_pending) {
+        return { label: 'Waiting to move', message: 'Download complete. Atrium will check the files for automatic import.' };
+      }
+      return null;
+    },
+
     // Returns attention | review | active | queued | recent | idle.
     phaseOf(item, type) {
       if (!item) return 'idle';

@@ -5,13 +5,17 @@ document.addEventListener('alpine:init', () => {
   const player = () => A.store('player');
   const account = () => localStorage.getItem('hl_token') || '';
   // WebKit's native media clock can jump when rates change during starvation.
-  // Keep its selected rate stable and realign through the shared barrier.
+  // Only apply local rate corrections there when both positions are buffered.
   const smoothRate = !/^Apple/.test(navigator.vendor || '');
   const driftLimit = smoothRate ? 2.5 : .75;
+  const maxRateCorrectionDrift = 2.5;
+  const rateCorrectionStart = .35;
+  const rateCorrectionEnd = .15;
   const bufferedGraceMs = 750;
   const realignGraceMs = 1250;
   const realignCooldownMs = 8000;
   const maxBufferedDrift = 15;
+  const retryStallMs = 5000;
   const key = m => m ? `${m.kind}:${m.id}` : '';
   A.store('watchTogether', {
     open: false, busy: false, loadingRooms: false, rooms: [], session: null,
@@ -73,6 +77,8 @@ document.addEventListener('alpine:init', () => {
     },
     get syncStatus() {
       if (!this.session) return '';
+      if (player()?.error && key(this.currentMedia()) === key(this.session.media))
+        return 'Playback could not start on this device: ' + player().error;
       if (this.prepareTimedOut && this.session.prepareFailure === 'repeated-drift')
         return 'Playback kept falling out of sync, so everyone is paused. Try again together.';
       if (this.prepareTimedOut && this.session.prepareFailure === 'repeated-buffering')
@@ -136,7 +142,42 @@ document.addEventListener('alpine:init', () => {
     },
     retryPreparation() {
       if (!this.session || this._sending || this._pending) return;
-      this.command({position:this.session.clockPosition, playing:true});
+      this.command({position:this.session.clockPosition, playing:true, retry:true});
+    },
+    retryStalledMedia(s, p) {
+      const retry = this._retryMedia;
+      if (!retry) return false;
+      if (retry.revision !== s.transportRevision || s.phase !== 'buffering' || s.prepareTimedOut) {
+        this._retryMedia = null;
+        return false;
+      }
+      if (p._togetherReload) return false;
+      const v = p.video();
+      if (p.error || v?.error) {
+        this._retryMedia = null;
+        return true;
+      }
+      if (!v || this.needsTap || this._clockOffset == null) return false;
+      const duration = Number.isFinite(v.duration) ? v.duration : 0;
+      const target = duration > 0 ? Math.min(s.clockPosition, Math.max(0, duration - .05)) : s.clockPosition;
+      const ahead = this.bufferAhead(v, target);
+      const offset = Math.abs(v.currentTime - target);
+      const needed = Math.min(this.bufferTarget(v), duration > 0 ? Math.max(0, duration - target - .05) : Infinity);
+      if (offset < .7 && !v.seeking && v.readyState >= 3 && ahead >= needed) {
+        this._retryMedia = null;
+        return false;
+      }
+      // A browser may report no error even though its stream stopped fetching.
+      // Give it time to align and keep an attachment that's still making progress.
+      const now = performance.now();
+      if (retry.attachment !== p._attachSerial || ahead >= retry.ahead + .25 ||
+          offset <= retry.offset - .25 || v.readyState > retry.readyState) {
+        Object.assign(retry, {attachment:p._attachSerial, ahead, offset, readyState:v.readyState, at:now});
+        return false;
+      }
+      if (now - retry.at < retryStallMs) return false;
+      this._retryMedia = null;
+      return true;
     },
     pauseLocal(v) {
       if (v && !v.paused) { this._expectedPause = true; v.pause(); }
@@ -175,11 +216,23 @@ document.addEventListener('alpine:init', () => {
         performance.now() - this._realign.at < realignGraceMs &&
         this.bufferAhead(v, this.position()) >= .5;
     },
-    runningIssue(v, target, ahead = this.bufferAhead(v)) {
+    bufferedRateCorrection(v, s, target, ahead) {
+      const drift = target - v.currentTime;
+      const direction = Math.sign(drift);
+      const reserve = 3 * s.rate;
+      const active = this._rateCorrection;
+      const continuing = active?.generation === s.syncGeneration &&
+        active.attachment === player()._attachSerial && active.direction === direction;
+      if (Math.abs(drift) < (continuing ? rateCorrectionEnd : rateCorrectionStart) ||
+          Math.abs(drift) > maxRateCorrectionDrift ||
+          ahead < reserve || this.bufferAhead(v, target) < reserve) return 0;
+      return direction * .08;
+    },
+    runningIssue(v, target, ahead, correction) {
       const remaining = Number.isFinite(v.duration) ? Math.max(0, v.duration - v.currentTime - .05) : Infinity;
       if (ahead < Math.min(.3, remaining)) return 'low-buffer';
       if (v.seeking || v.readyState < 3) return 'decoder';
-      return Math.abs(v.currentTime - target) >= driftLimit ? 'drift' : '';
+      return Math.abs(v.currentTime - target) >= driftLimit && !correction ? 'drift' : '';
     },
     tolerateBufferedIssue(v, s, target, issue, ahead = this.bufferAhead(v)) {
       // An individual decoder can briefly report waiting despite a usable
@@ -209,7 +262,7 @@ document.addEventListener('alpine:init', () => {
       else if (this.needsTap) reason = 'autoplay';
       else if (this._clockOffset == null) reason = 'clock';
       else if (s.playing && !preparing) {
-        const issue = this.runningIssue(v, target, ahead);
+        const issue = this.runningIssue(v, target, ahead, this.bufferedRateCorrection(v, s, target, ahead));
         if (issue && !this.tolerateBufferedIssue(v, s, target, issue, ahead) &&
             !(issue !== 'low-buffer' && this.realigning(v, s))) reason = issue;
         if (!issue) this._bufferedIssue = null;
@@ -242,7 +295,7 @@ document.addEventListener('alpine:init', () => {
       const before = this.session;
       if (before?.id === s.id && (before.prepareTimedOut || this.prepareTimedOut) &&
           s.intentPlaying && !s.prepareTimedOut && before.transportRevision !== s.transportRevision) {
-        this._retryMedia = true;
+        this._retryMedia = {revision:s.transportRevision};
         this.error = ''; this.needsTap = false; this._failedMedia = '';
       }
       const preparing = s.phase === 'buffering' || s.phase === 'scheduled';
@@ -335,11 +388,11 @@ document.addEventListener('alpine:init', () => {
       if (this.prepareTimedOut) { this.pauseLocal(p?.video()); return; }
       if (!s || !p || this._opening || this._sending || this._pending || this._selecting || !this.connected || document.hidden) return;
       if (account() !== this._account) { this.reset(); return; }
-      const retrySource = this._retryMedia && p.error;
-      this._retryMedia = false;
       const sameMedia = key(this.currentMedia()) === key(s.media);
+      const retrySource = sameMedia && this.retryStalledMedia(s, p);
       if (!sameMedia || retrySource) {
         if (this._failedMedia === key(s.media)) return;
+        this._retryMedia = null;
         const epoch = this._epoch;
         this._opening = true;
         try {
@@ -349,7 +402,7 @@ document.addEventListener('alpine:init', () => {
             ...ownOptions, together: true, start: this.position() };
           if (sameMedia && retrySource) Object.assign(opts, {
             item: p.item, external: p.external, audio_index: p.selectedAudio()?.index,
-            keepSub: p.subIndex, subDelay: p.subDelay, fresh: true,
+            keepSub: p.subIndex, subDelay: p.subDelay, keepMini: p.minimized, fresh: true,
           });
           if (s.media.kind === 'youtube' && !opts.external) {
             const external = {
@@ -375,6 +428,7 @@ document.addEventListener('alpine:init', () => {
       const target = Math.min(this.position(), Number.isFinite(v.duration) ? Math.max(0, v.duration - .05) : Infinity);
       const hold = !s.playing || this.serverNow() < s.clockAt;
       if (hold) {
+        this._rateCorrection = null;
         if (s.playing && (this._scheduledClockAt !== s.clockAt || !this._startTimer)) {
           clearTimeout(this._startTimer); this._scheduledClockAt = s.clockAt;
           this._startTimer = setTimeout(() => { this._startTimer = null; this.sync(); },
@@ -383,8 +437,11 @@ document.addEventListener('alpine:init', () => {
         // A paused native decoder may stop exposing buffer growth.
         // Zero speed keeps loading active with a stationary, silent picture.
         const primeNative = !p._hls && s.intentPlaying && s.phase === 'buffering' &&
-          !v.seeking && this.bufferAhead(v) < Math.min(this.bufferTarget(v), Math.max(0, v.duration - v.currentTime - .05));
-        if (primeNative) { this.rateLocal(v, 0); this.playLocal(v); }
+          this.bufferAhead(v) < Math.min(this.bufferTarget(v), Math.max(0, v.duration - v.currentTime - .05));
+        // Warm WebKit during the countdown so the shared start does not also
+        // have to wait for a fresh play request and decoder startup.
+        const scheduledWebKit = !smoothRate && s.playing;
+        if (!v.seeking && (primeNative || scheduledWebKit)) { this.rateLocal(v, 0); this.playLocal(v); }
         else { this.pauseLocal(v); this.rateLocal(v, nominal); }
         // One seek to a stationary, shared destination per buffering cycle.
         // Never keep seeking while media is trying to fetch/decode that point.
@@ -397,10 +454,13 @@ document.addEventListener('alpine:init', () => {
         p.settleAction?.();
         return;
       }
-      const issue = this.runningIssue(v, target);
-      const tolerated = this.tolerateBufferedIssue(v, s, target, issue);
+      const ahead = this.bufferAhead(v);
+      const correction = this.bufferedRateCorrection(v, s, target, ahead);
+      const issue = this.runningIssue(v, target, ahead, correction);
+      const tolerated = this.tolerateBufferedIssue(v, s, target, issue, ahead);
       const drift = target - v.currentTime;
       if (issue) {
+        this._rateCorrection = null;
         if (issue === 'drift') {
           // Correct within downloaded video before asking everyone to stop.
           const now = performance.now();
@@ -413,11 +473,15 @@ document.addEventListener('alpine:init', () => {
             return;
           }
         }
+        if (issue !== 'drift') this.rateLocal(v, nominal);
         if (!tolerated && !(issue !== 'low-buffer' && this.realigning(v, s))) this.pauseLocal(v);
         return;
       }
-      // Small corrections preserve the loaded buffer, and preserve pitch.
-      const correction = !smoothRate || Math.abs(drift) < .08 ? 0 : Math.max(-.03, Math.min(.03, drift * .1));
+      // Hold one local rate until the viewer is back near the shared clock.
+      // Varying the rate on each sync tick can make motion and audio uneven.
+      this._rateCorrection = correction ? {
+        generation:s.syncGeneration, attachment:p._attachSerial, direction:Math.sign(correction),
+      } : null;
       this.rateLocal(v, nominal * (1 + correction));
       this.playLocal(v); p.settleAction?.();
     },
@@ -451,16 +515,29 @@ document.addEventListener('alpine:init', () => {
     },
     async send() {
       if (this._sending || !this._pending || !this.session) return;
-      const epoch = this._epoch, id = this.session.id;
-      const command = this._inflight = this._pending; this._pending = null; this._sending = true;
+      const epoch = this._epoch, id = this.session.id, media = key(this.session.media);
+      const { retry, ...command } = this._pending;
+      this._inflight = command; this._pending = null; this._sending = true;
       try {
         const { session } = await API.watchTogetherPlayback(id, { ...command, revision: this.session.revision, transport_revision: this.session.transportRevision });
         if (epoch === this._epoch) this.accept(session);
       } catch (e) {
         if (epoch !== this._epoch) return;
+        try {
+          const { session } = await API.watchTogetherState(id);
+          if (epoch !== this._epoch) return;
+          this.accept(session);
+          // The local countdown can reach zero just before the server records
+          // the timeout and changes the transport version. Retry that conflict
+          // once, provided nobody has moved on or queued a newer command.
+          if (retry && e.status === 409 && session.prepareTimedOut &&
+              key(session.media) === media && !this._pending) {
+            this._pending = { ...command, position:session.clockPosition, rate:session.rate };
+            return;
+          }
+        } catch { if (epoch !== this._epoch) return; }
         this.error = e.status === 409 ? '' : e.message;
         player()?.failAction?.(e.status === 409 ? 'Playback changed on another device' : e.message);
-        try { const { session } = await API.watchTogetherState(id); if (epoch === this._epoch) this.accept(session); } catch {}
       } finally {
         if (epoch === this._epoch) { this._sending = false; this._inflight = null; if (this._pending) this.send(); else this.sync(); }
       }
@@ -484,6 +561,7 @@ document.addEventListener('alpine:init', () => {
       this._epoch++; clearInterval(this._timer); clearTimeout(this._commandTimer); clearInterval(this._clockTimer); clearTimeout(this._startTimer); this._startTimer = null;
       this._clockOffset = null; this._clockSamples = []; this._calibrating = false;
       this._reporting = false; this._lastReadiness = ''; this._alignedGeneration = null; this._alignedAttachment = null; this._realign = null; this._bufferedIssue = null;
+      this._rateCorrection = null;
       this._bufferProbe = null; this._nativeBufferLimit = 60;
       this._expectedPause = this._expectedPlay = this._remoteSeek = this._playAttempt = false;
       const video = player()?.video(); if (video) video.playbackRate = player().speed || 1;
@@ -491,7 +569,7 @@ document.addEventListener('alpine:init', () => {
       this._timer = this._commandTimer = null;
       player()?.configureTogetherBuffer?.(false);
       this.session = null; this._pending = this._inflight = null; this._sending = false; this.needsTap = false;
-      this._failedMedia = ''; this._retryMedia = false;
+      this._failedMedia = ''; this._retryMedia = null;
       this._selecting = false; this._playOptions = null;
       this._leaving = false;
       this._opening = this._applying = false; this.connected = true;
