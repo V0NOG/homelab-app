@@ -325,7 +325,8 @@ def _cover_url(cover_id: str) -> str:
 
 
 def _section(title: str, key: str, group: str, items: list[dict[str, Any]]) -> dict[str, Any] | None:
-    clean = _diverse(items)
+    # Discovery shelves feed the full "Made for you" page, so keep more picks.
+    clean = _diverse(items, limit=30 if group == "discover" else 10)
     if not clean:
         return None
     return {"title": title, "key": key, "group": group, "items": [public_item(i) for i in clean]}
@@ -714,7 +715,7 @@ def provider() -> RecommendationProvider:
     return DeezerRecommendationProvider()
 
 
-_CACHE_VERSION = 5
+_CACHE_VERSION = 6
 # A payload with no discovery picks renders an empty "Made for you" shelf, so
 # it is only reused briefly: a transient provider failure must not blank the
 # shelf for the whole TTL.
@@ -1082,10 +1083,10 @@ async def _discover_missing(
         )
         return [(row, res if isinstance(res, list) else []) for row, res in zip(rows, results)]
 
-    top_artists = fav_artists[:4]
+    top_artists = fav_artists[:8]
     picks, similar_sets = await asyncio.gather(
         asyncio.gather(*(artist_picks(artist) for artist in top_artists)),
-        asyncio.gather(*(similar_picks(artist) for artist in fav_artists[:2])),
+        asyncio.gather(*(similar_picks(artist) for artist in fav_artists[:4])),
     )
 
     for artist, (tracks, albums) in zip(top_artists, picks):
@@ -1104,7 +1105,7 @@ async def _discover_missing(
             groups.append({"title": title, "key": f"discover_{_slug(title)}_{_slug(artist)}", "items": bucket})
 
     similar_bucket: list[dict[str, Any]] = []
-    for artist, rows in zip(fav_artists[:2], similar_sets):
+    for artist, rows in zip(fav_artists[:4], similar_sets):
         for row, tracks in rows:
             similar_artist = row.get("artist") or ""
             candidates: list[dict[str, Any]] = []
