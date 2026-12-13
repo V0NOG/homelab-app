@@ -1562,3 +1562,11 @@ button.phoneNoticeCard:active { background: var(--fill); }
 .podcast-detail-notes { margin-top: 30px; padding-top: 24px; border-top: 1px solid var(--sep); }
 .podcast-detail-notes h2 { font-size: 20px; line-height: 1.3; margin: 0 0 14px; }
 .podcast-detail-notes p { color: var(--label2); font-size: 15px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Song radio mode toggle in Up next */
+.qradio { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin: 4px 0 12px; padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, .12); }
+.qradio > i { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 999px; background: #fff; box-shadow: 0 3px 10px rgba(0, 0, 0, .25); transition: transform .28s cubic-bezier(.3, .8, .25, 1); }
+.qradio.new > i { transform: translateX(100%); }
+.qradio > button { position: relative; z-index: 1; height: 34px; border-radius: 999px; background: transparent !important; color: rgba(255, 255, 255, .82); font-size: 13px; font-weight: 600; }
+.qradio > button.on { color: #111; }
+@media (prefers-reduced-motion: reduce) { .qradio > i { transition: none; } }

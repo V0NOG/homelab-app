@@ -130,7 +130,7 @@ const API = (() => {
 
   function musicDiscoverySections(sections) {
     return (sections || []).filter(section => section.group !== 'library').map(section => ({
-      ...section, items: (section.items || []).filter(item => !musicRecommendationOwned(item)),
+      ...section, items: (section.items || []).filter(item => !musicRecommendationOwned(item) && item?.libraryStatus !== 'partially_in_library'),
     })).filter(section => section.items.length);
   }
 
@@ -1100,6 +1100,7 @@ const API = (() => {
       return `/api/v1/navidrome/tracks/${encodeURIComponent(id || '')}/stream` + (playlist ? '?' + qs({ playlist }) : '');
     },
     naviSimilar:           (id, limit = 20, exclude = [], seed = {}) => get(`/api/v1/navidrome/similar/${encodeURIComponent(id || '_')}?` + qs({ limit, exclude: (exclude || []).slice(0, 200).join(','), title: seed?.title || '', artist: seed?.artist || '', album: seed?.album || '' }), { timeoutMs: 20000 }),
+    musicRadio:            (seed = {}, mode = 'mix', exclude = [], limit = 12) => get('/api/v1/music/radio?' + qs({ id: seed?.id || '_', title: seed?.title || '', artist: seed?.artist || '', album: seed?.album || '', mode, limit, exclude: (exclude || []).slice(0, 200).join(',') }), { timeoutMs: 45000 }),
     naviNowPlaying:        () => get('/api/v1/navidrome/now-playing', { timeoutMs: 2500 }),
     naviRefresh:           () => post('/api/v1/navidrome/refresh'),
     audiobookshelfRefresh: () => post('/api/v1/audiobookshelf/refresh'),

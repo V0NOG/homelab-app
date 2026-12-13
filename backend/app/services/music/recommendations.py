@@ -881,7 +881,7 @@ async def _refresh_discovery_library(payload: dict[str, Any], credentials: tuple
         return payload
     candidates = {item["id"]: item for section in payload.get("sections") or []
                   if section.get("group") == "discover" for item in section.get("items") or []
-                  if item.get("type") == "track"}
+                  if item.get("type") in {"track", "album"}}
     sem = asyncio.Semaphore(4)
     async def missing(item):
         async with sem:
@@ -1030,7 +1030,9 @@ async def _discover_missing(
             return None
         async with match_sem:
             match = await library_match(item, user=nav_user, password=nav_pass)
-        if match["status"] == "missing" or (item.get("type") == "album" and match["status"] != "in_library"):
+        # "Made for you" promises nothing the listener already owns, so an
+        # album they have some songs from is left out too.
+        if match["status"] == "missing":
             item["libraryStatus"] = match["status"]
             if "tracksFound" in match:
                 item["partialAlbum"] = {"tracksFound": match["tracksFound"]}

@@ -43,6 +43,7 @@ from app.services.music import duplicates as music_dupes
 from app.services.music import worker as music_worker
 from app.services.music import recommendations as recs
 from app.services.music import catalog, podcasts
+from app.services.music import radio as music_radio
 from app.services.music import csv_import
 from app.services.music import dedup as music_dedup
 from app.services.music import slskd, ytdlp
@@ -760,6 +761,18 @@ async def music_recommendations_seed(req: Request):
         raise HTTPException(status_code=400, detail="seed is required")
     payload = await recs.generate_from_seed(claims, seed, refresh=bool(body.get("refresh")))
     return JSONResponse(payload)
+
+
+@router.get("/radio")
+async def music_radio_songs(req: Request, id: str = "", title: str = "", artist: str = "", album: str = "",
+                            mode: str = "mix", exclude: str = "", limit: int = 12):
+    """Songs for a radio started from one song: library + new ("mix") or new only ("new")."""
+    claims = require_auth(req)
+    nav_user, nav_pass = await nav.viewer_credentials(claims)
+    skip = {part.strip() for part in exclude.split(",") if part.strip()}
+    return JSONResponse(await music_radio.build(
+        claims, song_id="" if id == "_" else id[:200], title=title[:300], artist=artist[:300], album=album[:300],
+        mode=mode, exclude=set(list(skip)[:300]), limit=limit, user=nav_user, password=nav_pass))
 
 
 @router.get("/recommendations/playlist/{playlist_id}")
