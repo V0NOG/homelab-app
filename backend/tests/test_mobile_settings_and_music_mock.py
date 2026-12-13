@@ -13,7 +13,7 @@ def test_mobile_settings_fill_the_installed_pwa_viewport():
     assert "position: fixed; inset: 0" in css
     assert "height: auto; min-height: 0; max-height: none" in css
     assert "min-height: calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 104px)" in css
-    assert 'app.css?v=765' in html
+    assert 'app.css?v=766' in html
     assert re.search(r"window\.PIMEDIA_ASSET_VERSION = '[0-9]+'", html)
     assert re.search(r"const CACHE_NAME = 'pimedia-shell-v[0-9]+'", sw)
 
@@ -39,7 +39,7 @@ def test_home_mobile_mock_is_implemented_as_a_real_mobile_only_shell():
     assert ".homePageWrap .homeMobileV2 { display: none; }" in css
     assert ".homeCinemaShell" not in css
     assert "@media (max-width: 760px)" in css
-    assert 'app.css?v=765' in html
+    assert 'app.css?v=766' in html
     assert re.search(r"/js/views/activity\.js\?v=\d+", html)
     assert "data.items || data.recommendations || data.results" in js
     assert "API.naviCoverUrl(item.album.id)" in js

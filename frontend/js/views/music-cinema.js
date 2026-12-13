@@ -1026,45 +1026,6 @@ function musicCinemaView() {
       if (target) Alpine.store('previewPlayer')?.play(target, [target]);
     },
 
-    songMenuStartRadio() {
-      const target = this.songMenuTarget;
-      this.closeSongMenu();
-      const player = Alpine.store('previewPlayer');
-      if (!target || !player?.startRadio(target)) {
-        Alpine.store('app').toast('Radio is unavailable for this song', 'warn');
-        return;
-      }
-      Alpine.store('app').toast(player.radioMode === 'new' ? 'Radio started · new songs only' : 'Radio started · with your library', 'ok');
-    },
-
-    // "Made for you" page: every discovery shelf, nothing the listener owns.
-    openMadeForYou() {
-      this.setSection('foryou');
-      if (!this.recSections?.length && !this.recommendationsLoading) this.loadRecommendations?.();
-    },
-
-    madeForYouSections() {
-      const seen = new Set();
-      return API.musicDiscoverySections(this.recSections).map(section => ({
-        key: section.key || section.title,
-        title: section.title || 'For you',
-        subtitle: section.subtitle || '',
-        items: (section.items || []).filter(item => {
-          if (this.isInNavidrome(item) || this.libraryHasRecommendation(item)) return false;
-          const key = this.itemKey(item);
-          if (seen.has(key)) return false;
-          seen.add(key);
-          return true;
-        }),
-      })).filter(section => section.items.length);
-    },
-
-    madeForYouRadio(item) {
-      const target = this.recommendationPreviewTarget(item);
-      if (target) return Alpine.store('previewPlayer')?.startRadio(target);
-      return this.openRecommendation(item);
-    },
-
     songMenuPlayNext() {
       const target = this.songMenuTarget;
       this.closeSongMenu();
