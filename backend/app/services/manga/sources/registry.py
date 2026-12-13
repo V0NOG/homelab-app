@@ -17,7 +17,6 @@ from app.services.manga.schemas import MangaChapter, MangaSearchResult
 from app.services.manga.image_hosts import is_mgeko_image_cdn
 from app.services.manga.sources.base import MangaSource
 from app.services.manga.sources.asurascans import AsuraScansSource
-from app.services.manga.sources.comick import ComickSource
 from app.services.manga.sources.hivetoons import HiveToonsSource
 from app.services.manga.sources.mangakatana import MangaKatanaSource
 from app.services.manga.sources.mgeko import MgekoSource
@@ -31,7 +30,6 @@ SOURCES: dict[str, MangaSource] = {
     "mgeko": MgekoSource(),
     "asurascans": AsuraScansSource(),
     "mangakatana": MangaKatanaSource(),
-    "comick": ComickSource(),
     "hivetoons": HiveToonsSource(),
 }
 _RECOMMENDATION_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}

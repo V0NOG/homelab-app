@@ -1601,7 +1601,7 @@
         }, 1600);
       }
       if (located && c.locatedUntil > Date.now()) located.classList.add('located-song');
-      const watchHero = live.matches('.native-ios.hero[data-r="watch"]');
+      const watchHero = live.matches(':is(.native-ios, .pwa).hero[data-r="watch"]');
       let lastFade;
       const syncScroll = () => {
         const top = sc.scrollTop;
