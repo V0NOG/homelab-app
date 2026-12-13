@@ -5,6 +5,8 @@ flat, JSON-serializable list of items sorted newest-first.
 """
 from __future__ import annotations
 
+import heapq
+import stat
 import logging
 import re
 from pathlib import Path
@@ -20,32 +22,35 @@ _AUDIOBOOK_EXTS = {".m4b", ".m4a", ".mp3", ".aac", ".flac", ".ogg", ".opus"}
 
 
 def _scan(root: Path, exts: set[str], limit: int) -> list[dict]:
-    if not root.exists() or not root.is_dir():
+    if not limit or not root.is_dir():
         return []
-    found: list[tuple[float, Path]] = []
-    try:
+
+    def candidates():
         for p in root.rglob("*"):
-            try:
-                if not p.is_file() or p.suffix.lower() not in exts:
-                    continue
-                found.append((p.stat().st_mtime, p))
-            except Exception:
+            if p.suffix.lower() not in exts:
                 continue
+            try:
+                info = p.stat()
+                if stat.S_ISREG(info.st_mode):
+                    yield info.st_mtime, p, info.st_size
+            except OSError:
+                continue
+
+    try:
+        # Keep equal timestamps in traversal order, including at the cutoff.
+        if limit > 0:
+            found = heapq.nlargest(limit, candidates(), key=lambda row: row[0])
+        else:
+            found = sorted(candidates(), key=lambda row: row[0], reverse=True)[:limit]
     except Exception as e:
         logger.debug("scan failed root=%s: %s", root, e)
         return []
-    found.sort(key=lambda x: x[0], reverse=True)
     out: list[dict] = []
-    for mtime, p in found[:limit]:
+    for mtime, p, size in found:
         try:
             rel = str(p.relative_to(root))
         except Exception:
             rel = p.name
-        try:
-            size = p.stat().st_size
-        except Exception:
-            size = 0
-        # For audiobooks: collapse multi-file books to their parent folder
         out.append({
             "name": p.stem,
             "filename": p.name,
@@ -99,19 +104,22 @@ def audiobook_library(root: Path, limit: int = 120, visible_paths: set[str] | No
     A single-file audiobook at the library root remains its own book. Paths are
     always relative to ``root`` so the streaming endpoint can validate them.
     """
-    if not root.exists() or not root.is_dir():
+    if not root.is_dir():
         return []
-    grouped: dict[str, list[tuple[float, Path]]] = {}
+    grouped: dict[str, list[tuple[float, Path, int]]] = {}
     try:
         for path in root.rglob("*"):
             try:
-                if not path.is_file() or path.suffix.lower() not in _AUDIOBOOK_EXTS:
+                if path.suffix.lower() not in _AUDIOBOOK_EXTS:
                     continue
                 if visible_paths is not None and str(path.relative_to(root)) not in visible_paths:
                     continue
+                info = path.stat()
+                if not stat.S_ISREG(info.st_mode):
+                    continue
                 rel_parent = path.parent.relative_to(root)
                 group_key = str(rel_parent) if str(rel_parent) != "." else f"__file__:{path.name}"
-                grouped.setdefault(group_key, []).append((path.stat().st_mtime, path))
+                grouped.setdefault(group_key, []).append((info.st_mtime, path, info.st_size))
             except Exception:
                 continue
     except Exception as exc:
@@ -124,10 +132,9 @@ def audiobook_library(root: Path, limit: int = 120, visible_paths: set[str] | No
         tracks: list[dict] = []
         total_size = 0
         newest = 0.0
-        for index, (mtime, path) in enumerate(files):
+        for index, (mtime, path, size) in enumerate(files):
             try:
                 rel = str(path.relative_to(root))
-                size = path.stat().st_size
             except Exception:
                 continue
             total_size += size

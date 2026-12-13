@@ -269,6 +269,10 @@ async def services_setup_info(_: None = Depends(require_auth)):
 
 @router.get("/api/services/storage")
 async def storage_info(_: None = Depends(require_auth)):
+    return await asyncio.to_thread(_storage_info_sync)
+
+
+def _storage_info_sync():
     settings = get_settings()
     named_paths = {
         "media": settings.staging_base_dir.parent if settings.staging_base_dir.exists() else settings.staging_base_dir,
@@ -341,31 +345,35 @@ def _write_storage_cache(data: dict) -> None:
         pass
 
 
-def _dir_size_bytes(p) -> int:
-    """Recursively sum file sizes under `p`. Skips errors silently."""
-    if not p:
-        return 0
-    total = 0
-    stack = [str(p)]
+def _category_stats(path):
+    """Count immediate children and total regular bytes in one walk."""
+    root = str(path)
+    stack = [root]
+    dirs = files = size = 0
     while stack:
-        cur = stack.pop()
+        current = stack.pop()
         try:
-            with os.scandir(cur) as it:
-                for entry in it:
+            with os.scandir(current) as entries:
+                for entry in entries:
                     try:
-                        if entry.is_dir(follow_symlinks=False):
+                        directory = entry.is_dir(follow_symlinks=False)
+                        if current == root:
+                            if directory:
+                                dirs += 1
+                            else:
+                                files += 1
+                        if directory:
                             stack.append(entry.path)
                         elif entry.is_file(follow_symlinks=False):
-                            total += entry.stat(follow_symlinks=False).st_size
-                    except (OSError, PermissionError):
+                            size += entry.stat(follow_symlinks=False).st_size
+                    except OSError:
                         continue
-        except (OSError, PermissionError):
+        except OSError:
             continue
-    return total
+    return dirs + files, dirs, files, size
 
 
 async def _build_storage_categories() -> dict:
-    global _CATS_CACHE, _CATS_CACHE_TIME
     now = time.time()
     settings = get_settings()
     specs = [
@@ -377,35 +385,31 @@ async def _build_storage_categories() -> dict:
         ("downloads",  "Downloads",  settings.staging_base_dir),
     ]
 
-    async def scan_one(cat_id: str, name: str, path) -> dict:
-        if not path or not path.exists():
-            return {
-                "id": cat_id, "name": name,
-                "size_bytes": 0, "count": 0, "dirs": 0, "files": 0,
-                "exists": False, "path": str(path) if path else None,
-            }
-
-        def _do():
-            try:
-                with os.scandir(str(path)) as it:
-                    entries = list(it)
-                dirs  = sum(1 for e in entries if e.is_dir(follow_symlinks=False))
-                files = sum(1 for e in entries if not e.is_dir(follow_symlinks=False))
-                size  = _dir_size_bytes(path)
-                return len(entries), dirs, files, size
-            except Exception:
-                return 0, 0, 0, 0
-
-        total, dirs, files, size = await asyncio.to_thread(_do)
+    def scan_one(cat_id, name, path):
+        exists = bool(path and path.exists())
+        total, dirs, files, size = _category_stats(path) if exists else (0, 0, 0, 0)
         return {
-            "id": cat_id, "name": name,
-            "size_bytes": size,
+            "id": cat_id, "name": name, "size_bytes": size,
             "count": total, "dirs": dirs, "files": files,
-            "exists": True, "path": str(path),
+            "exists": exists, "path": str(path) if path else None,
         }
 
-    cats = list(await asyncio.gather(*[scan_one(c, n, p) for c, n, p in specs]))
+    # Limit simultaneous metadata walks across the same NAS.
+    slots = asyncio.Semaphore(2)
 
+    async def scan(spec):
+        async with slots:
+            return await asyncio.to_thread(scan_one, *spec)
+
+    cats = list(await asyncio.gather(*(scan(spec) for spec in specs)))
+    global _CATS_CACHE, _CATS_CACHE_TIME
+    result = await asyncio.to_thread(_finish_storage, settings, cats, now)
+    _CATS_CACHE = result
+    _CATS_CACHE_TIME = now
+    return result
+
+
+def _finish_storage(settings, cats, now):
     # Probe the canonical media volume for disk-level totals.
     probe = None
     for p in (settings.final_movies_dir, settings.final_music_dir, settings.staging_base_dir):
@@ -440,8 +444,6 @@ async def _build_storage_categories() -> dict:
     })
 
     result = {"categories": cats, "disk": disk_info, "cached_at": int(now), "cache_ttl_seconds": _CATS_TTL}
-    _CATS_CACHE = result
-    _CATS_CACHE_TIME = now
     _write_storage_cache(result)
     return result
 
