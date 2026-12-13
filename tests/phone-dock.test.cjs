@@ -273,6 +273,33 @@ test('movie Get shows progress, blocks duplicate taps, and offers Downloads afte
   assert.match(SH.getrel(p).body, /role="alert">Already in your library.*data-act="getrel" disabled/s);
 });
 
+test('phone download details show move progress and offer Review only when needed', () => {
+  const source = fs.readFileSync('frontend/js/phone/pm3.js', 'utf8');
+  const end = source.lastIndexOf('})();');
+  const stores = { app: { user: { role: 'user' } } };
+  const Alpine = { store(name, value) { if (value) stores[name] = value; return stores[name]; } };
+  const context = vm.createContext({
+    Alpine, window: {},
+    document: { documentElement: { dataset: {} }, addEventListener() {} },
+    localStorage: { getItem: () => null }, navigator: { userAgent: 'iPhone' },
+    API: { cacheIdentity: () => 'viewer' },
+  });
+  const app = fs.readFileSync('frontend/js/app.js', 'utf8');
+  vm.runInContext(app.slice(app.indexOf("  Alpine.store('queue', {"), app.indexOf("  Alpine.store('offlineDownloads', {")), context);
+  vm.runInContext(source.slice(0, end) + 'window.test = { details: R.dlx.body, data: D };' + source.slice(end), context);
+  context.window.Alpine = Alpine;
+  const { details, data } = context.window.test;
+  const item = { id: 'anime', title: 'Fixture anime', status: 'ready', ui_state: 'review', auto_move_pending: true };
+  data.torrents = { status: 'ok', t: Date.now(), v: { queue: [item] } };
+  assert.match(details({ id: item.id }), /Waiting to move/);
+  assert.doesNotMatch(details({ id: item.id }), />Review</);
+  Object.assign(item, { status: 'moving', ui_state: 'active', move_file_count: 3, move_file_total: 12 });
+  assert.match(details({ id: item.id }), /3 of 12 files moved/);
+  Object.assign(item, { status: 'ready_for_review', ui_state: 'review', auto_move_pending: false,
+    move_interrupted: true, review_reason: 'The move stopped before it finished.' });
+  assert.match(details({ id: item.id }), /Move interrupted.*The move stopped before it finished.*>Review</s);
+});
+
 test('the top navbar badge counts active server downloads and device saves, then clears finished items', () => {
   const source = fs.readFileSync('frontend/js/phone/pm3.js', 'utf8');
   const end = source.lastIndexOf('})();');

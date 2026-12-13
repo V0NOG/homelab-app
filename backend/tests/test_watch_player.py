@@ -1,8 +1,10 @@
 import asyncio
+from base64 import b64decode
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from random import Random
 from threading import Thread
 from types import SimpleNamespace
 from urllib.parse import urlencode
@@ -17,6 +19,7 @@ from app.auth import jwt
 from app.routers import watch, watch_together
 from app.services import watch_together as rooms
 from app.services.media import jellyfin as jf
+from app.services.media import subtitles
 
 T = 10_000_000
 STREAMS = [
@@ -29,6 +32,7 @@ STREAMS = [
 
 
 def _client(monkeypatch, *, direct: bool, item_id="item0001", library_viewers=("viewer-1",), streams=STREAMS):
+    monkeypatch.setattr(watch, "_SUBTITLE_MISSES", OrderedDict())
     settings = SimpleNamespace(jwt_secret="watch-test-secret", jwt_expire_minutes=60,
                                jellyfin_url="http://jf.local:8096", jellyfin_api_key="KEY")
     monkeypatch.setattr(jwt, "get_settings", lambda: settings)
@@ -80,7 +84,7 @@ def test_playback_preferences_are_account_scoped_and_merge_partial_updates(monke
     client, headers, calls = _client(monkeypatch, direct=True)
     monkeypatch.setattr(watch.user_preferences, "get_settings", lambda: SimpleNamespace(app_user_data_dir=tmp_path))
     path = "/api/v1/watch/playback-preferences"
-    defaults = {"timelinePreviews": False, "autoNextEpisode": True, "autoSkipIntro": False}
+    defaults = {"timelinePreviews": False, "skipPreviews": False, "autoNextEpisode": True, "autoSkipIntro": False}
     assert client.get(path).status_code == 401
     assert client.patch(path, json={"autoSkipIntro": True}).status_code == 401
     response = client.get(path, headers=headers)
@@ -90,18 +94,85 @@ def test_playback_preferences_are_account_scoped_and_merge_partial_updates(monke
     assert client.patch(path, headers=headers, json={"autoSkipIntro": None}).status_code == 422
     assert client.patch(path, headers=headers, json={"username": "other"}).status_code == 422
 
-    changes = [{"autoSkipIntro": True}, {"timelinePreviews": True}, {"autoNextEpisode": False}]
-    with ThreadPoolExecutor(max_workers=3) as callers:
+    changes = [{"autoSkipIntro": True}, {"timelinePreviews": True}, {"skipPreviews": True}, {"autoNextEpisode": False}]
+    with ThreadPoolExecutor(max_workers=4) as callers:
         statuses = list(callers.map(lambda change: client.patch(path, headers=headers, json=change).status_code, changes))
-    assert statuses == [200, 200, 200]
-    saved = {"timelinePreviews": True, "autoNextEpisode": False, "autoSkipIntro": True}
+    assert statuses == [200, 200, 200, 200]
+    saved = {"timelinePreviews": True, "skipPreviews": True, "autoNextEpisode": False, "autoSkipIntro": True}
     assert client.get(path, headers=headers).json() == saved
 
     renamed = jwt.create_token({"sub": "renamed-viewer", "jellyfin_id": "viewer-1", "role": "user"})
     another = jwt.create_token({"sub": "viewer", "jellyfin_id": "viewer-2", "role": "user"})
     assert client.get(path, headers={"Authorization": f"Bearer {renamed}"}).json() == saved
     assert client.get(path, headers={"Authorization": f"Bearer {another}"}).json() == defaults
+    assert client.patch(path, headers=headers, json={"skipPreviews": False}).json() == {**saved, "skipPreviews": False}
     assert calls == []
+
+
+def test_tv_handoff_shares_fractional_resume_and_portable_tracks(monkeypatch, tmp_path):
+    client, headers, calls = _client(monkeypatch, direct=True)
+    monkeypatch.setattr(watch.user_preferences, "get_settings", lambda: SimpleNamespace(app_user_data_dir=tmp_path))
+    watch._SESSIONS.clear()
+    history = {"PlaybackPositionTicks": 600_125_0000, "Played": False}
+    jellyfin_online = True
+    row = {"Id": "item0001", "Type": "Episode", "Name": "Pilot", "SeriesName": "Show", "SeriesId": "series01",
+           "IndexNumber": 1, "ParentIndexNumber": 2, "RunTimeTicks": 3600 * T,
+           "ProviderIds": {"Tvdb": "123"}, "MediaSources": [{"Id": "source01"}]}
+
+    async def read(path, **params):
+        if path == "/Users/viewer-1/Items/item0001":
+            return {**row, "UserData": dict(history)}
+        if path == "/Users/viewer-1/Items":
+            return {"Items": [{"Id": "series01", "Name": "Show"}]}
+        if path == "/Shows/series01/Episodes":
+            return {"Items": [{**row, "UserData": dict(history)}]}
+        return {}
+
+    async def write(method, path, params, body=None, **options):
+        assert (path, params) in [("/UserItems/item0001/UserData", {"userId": "viewer-1"}),
+                                  ("/Users/viewer-1/Items/item0001/UserData", {})]
+        if not jellyfin_online:
+            return 503
+        history.update(body)
+        return 204
+
+    monkeypatch.setattr(jf, "_get", read)
+    monkeypatch.setattr(watch, "_send", write)
+    resume_key = watch._resume_track_key("viewer-1", row["Id"])
+    watch.user_preferences.update_preferences(resume_key, {
+        "audio": {"choice": {"language": "jpn", "role": "main"}},
+        "subtitle": {"choice": {"language": "eng", "role": "dialogue", "forced": False}},
+    })
+    tv_copy = {"item_id": "episode-tv01", "kind": "Episode", "title": "Pilot", "series_title": "Show",
+               "season": 2, "episode": 1, "providers": {"tvdb": "123"}, "duration": 3600}
+    opened = client.post("/api/v1/watch/handoff", json=tv_copy, headers=headers)
+    assert opened.status_code == 200
+    state = opened.json()
+    assert state["position"] == 600.125
+    assert state["tracks"]["audio"]["language"] == "jpn"
+    assert state["tracks"]["subtitle"]["role"] == "dialogue"
+    assert client.get(f"/api/v1/watch/stream/{state['token']}/file").status_code == 404
+    other = {"Authorization": f"Bearer {jwt.create_token({'sub': 'other', 'jellyfin_id': 'another'})}"}
+    progress = {"token": state["token"], "event": "pause", "position": 701.375, "sequence": 2,
+                "tracks": {"audio": {"language": "eng", "role": "main"}, "subtitle": None}}
+    assert client.post("/api/v1/watch/progress", json=progress, headers=other).status_code == 403
+    assert client.post("/api/v1/watch/progress", json=progress, headers=headers).status_code == 200
+    stale = {**progress, "sequence": 1, "position": 625.5, "tracks": {"audio": {"language": "jpn"}}}
+    assert client.post("/api/v1/watch/progress", json=stale, headers=headers).json()["changed"] is False
+    assert client.post("/api/v1/watch/handoff", json={**tv_copy, "duration": 3000}, headers=headers).status_code == 404
+    final = {**progress, "event": "stop", "sequence": 3, "position": 702.625}
+    jellyfin_online = False
+    assert client.post("/api/v1/watch/progress", json=final, headers=headers).status_code == 502
+    assert history["PlaybackPositionTicks"] == int(701.375 * T)
+    jellyfin_online = True
+    assert client.post("/api/v1/watch/progress", json=final, headers=headers).status_code == 200
+    assert client.post("/api/v1/watch/progress", json=final, headers=headers).status_code == 404
+
+    phone = client.post("/api/v1/watch/items/item0001/play", json={}, headers=headers).json()
+    assert phone["start_seconds"] == 702.625
+    assert [track["index"] for track in phone["audio"] if track["selected"]] == [1]
+    assert phone["episode_subtitle_index"] == -1
+    assert not any(path.startswith("/Sessions/") for _, path, _ in calls[:-1])
 
 
 def test_play_direct_file_lists_text_subtitles_and_resumes(monkeypatch):
@@ -259,6 +330,48 @@ def test_series_management_checks_permissions_and_refreshes_metadata(monkeypatch
     assert client.delete(prefix + "/series", headers=headers).status_code == 200
     assert deleted == [("DELETE", f"/Items/{series_id}")]
     assert [data["action"] for channel, data in published if channel == "watch.changed"] == ["reidentify", "delete"]
+
+
+def test_series_delete_removes_folder_when_jellyfin_media_is_read_only(monkeypatch, tmp_path):
+    client, headers, _ = _client(monkeypatch, direct=True)
+    tv_root = tmp_path / "TV"
+    series = tv_root / "Example (2022)"
+    (series / "Season 01").mkdir(parents=True)
+    (series / "Season 01" / "Example S01E01.mkv").write_bytes(b"video")
+    keep = tv_root / "Other show"
+    keep.mkdir()
+    watch.get_settings().final_tv_dir = tv_root
+    calls = []
+
+    async def get(path, **params):
+        return {"Id": "series01", "Type": "Series", "Name": "Example", "Path": "/media/TV/Example (2022)"}
+
+    async def send(method, path, params, **kwargs):
+        calls.append((method, path))
+        # Jellyfin answers 500 "Access to the path is denied" on a read-only mount.
+        return 500 if len(calls) == 1 else 204
+
+    async def post(path, body=None, **params):
+        calls.append(("POST", path, body))
+        return 204, None
+
+    monkeypatch.setattr(watch.user_preferences, "access_for", lambda _: {"manage_series": True})
+    monkeypatch.setattr(watch.jf, "_get", get)
+    monkeypatch.setattr(watch, "_send", send)
+    monkeypatch.setattr(watch, "_post", post)
+    monkeypatch.setattr(watch.events, "publish", lambda kind, detail: None)
+    assert client.delete("/api/v1/watch/items/series01/series", headers=headers).status_code == 200
+    assert not series.exists() and keep.is_dir()
+    assert calls[1] == ("POST", "/Library/Media/Updated",
+                        {"Updates": [{"Path": "/media/TV/Example (2022)", "UpdateType": "Deleted"}]})
+
+    # A path that isn't a folder of Atrium's TV library is never touched.
+    async def outside(path, **params):
+        return {"Id": "series01", "Type": "Series", "Name": "Other", "Path": "/media/TV/.."}
+    monkeypatch.setattr(watch.jf, "_get", outside)
+    calls.clear()
+    assert client.delete("/api/v1/watch/items/series01/series", headers=headers).status_code == 502
+    assert keep.is_dir()
 
 
 @pytest.mark.parametrize("imdb_id, external_status", [("tt1234567", "ok"), (None, "ok"), (None, "TMDB HTTP 503")])
@@ -740,6 +853,66 @@ def test_subtitle_download_rejects_name_only_matches(monkeypatch):
     res, sent = _subtitle_fetch_setup(monkeypatch, send_status=204, appears_after_polls=None, hash_match=False)
     assert res.json()["subtitles"] == []
     assert sent == []
+
+
+def test_missing_english_subtitles_verify_episode_and_correct_a_constant_offset(monkeypatch):
+    client, headers, _ = _client(monkeypatch, direct=True)
+    random = Random(42)
+    starts = [5 + i * 6 + random.random() * 3 for i in range(90)]
+
+    def captions(offsets):
+        def stamp(seconds):
+            minutes, ms = divmod(round(seconds * 1000), 60_000)
+            return f"00:{minutes:02}:{ms // 1000:02},{ms % 1000:03}"
+        return "\n\n".join(f"{i+1}\n{stamp(start+offset)} --> {stamp(start+offset+1)}\nFixture"
+                            for i, (start, offset) in enumerate(zip(starts, offsets)))
+
+    candidate = captions([0] * 90)
+    reference = captions([1] * 90)
+    assert subtitles.matching_offset(candidate, reference, 550) == 1
+    assert subtitles.matching_offset(candidate, captions([0] * 30 + [1] * 30 + [2] * 30), 550) is None
+    uploaded = []
+    french = {"Type":"Subtitle", "Index":2, "Language":"fra", "Codec":"ass"}
+    english = {"Type":"Subtitle", "Index":3, "Language":"eng", "Codec":"srt", "IsExternal":True}
+    did_search = []
+    option = {"ThreeLetterISOLanguageName":"eng", "Format":"srt"}
+
+    async def fake_get(path, **params):
+        if "/RemoteSearch/Subtitles/" in path:
+            did_search.append(params["isPerfectMatch"])
+            return [] if params["isPerfectMatch"] == "true" else [
+                {**option, "Id":"wrong", "Name":"Fixture Show S02E01"},
+                {**option, "Id":"right", "Name":"Fixture Show S01E01.srt"},
+            ]
+        path = "/media/Fixture Show S01E01.mkv"
+        return {"Id":"ep000001", "Type":"Episode", "Path":path, "SeriesName":"Fixture Show",
+                "ParentIndexNumber":1, "IndexNumber":1, "MediaSources":[
+            {"Id":"source01", "Path":path, "MediaStreams":[french, english] if uploaded else [french]},
+        ]}
+
+    async def fake_read(_client, path):
+        assert not path.endswith("/wrong")
+        return candidate if path.endswith("/right") else reference
+
+    async def fake_send(method, path, params, body=None, timeout=10.0):
+        assert method == "POST" and path == "/Videos/ep000001/Subtitles"
+        assert body["Language"] == "eng" and body["Format"] == "srt"
+        uploaded.append(b64decode(body["Data"]).decode())
+        return 204
+
+    monkeypatch.setattr(jf, "_get", fake_get)
+    monkeypatch.setattr(subtitles, "_read", fake_read)
+    monkeypatch.setattr(watch, "_send", fake_send)
+    session = watch.StreamSession(token="foreign", user="viewer-1", item_id="ep000001", media_source_id="source01",
+                                  play_session_id="p", kind="file", locator="x", subtitles={}, audio_index=1,
+                                  runtime_seconds=550, series_id="fixture-series")
+    watch._store(session)
+    for _ in range(2):
+        response = client.post("/api/v1/watch/stream/foreign/subtitles/fetch", json={"language":"eng"}, headers=headers)
+        assert response.status_code == 200
+        assert [s["language"] for s in response.json()["subtitles"]] == ["fra", "eng"]
+    assert did_search == ["true", "false"]
+    assert uploaded == [reference]
 
 
 def test_next_episode_uses_episode_order_and_skips_duplicate_versions(monkeypatch):

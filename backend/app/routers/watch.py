@@ -13,6 +13,7 @@ carries it, and text subtitles are converted to WebVTT and never burned in.
 from __future__ import annotations
 
 import asyncio
+from base64 import b64encode
 import hashlib
 import json
 import logging
@@ -20,6 +21,7 @@ import math
 import os
 import re
 import secrets
+import shutil
 import time
 import uuid
 from collections import OrderedDict
@@ -27,7 +29,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit, urlunsplit
 from weakref import WeakValueDictionary
 
@@ -35,7 +37,7 @@ import anyio
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
-from pydantic import BaseModel, ConfigDict, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from starlette.background import BackgroundTask
 from starlette.types import Receive, Scope, Send
 
@@ -45,6 +47,7 @@ from app.auth.jwt import verify_token
 from app.config import get_settings
 from app.services import events, watch_together
 from app.services.media import jellyfin as jf
+from app.services.media import subtitles as subtitle_matching
 from app.services.media import tmdb
 
 logger = logging.getLogger("routers.watch")
@@ -464,6 +467,20 @@ async def watch_reidentify_series(item_id: str, req: Request):
     return {"ok": True}
 
 
+def _series_folder(jellyfin_path: str) -> Optional[Path]:
+    """Atrium's own copy of a series folder that Jellyfin reports at
+    jellyfin_path, only when it is a direct child of the TV library."""
+    tv_root = getattr(get_settings(), "final_tv_dir", None)
+    name = PurePosixPath(str(jellyfin_path or "").replace("\\", "/")).name
+    if not tv_root or not name or name in {".", ".."}:
+        return None
+    root = Path(tv_root).resolve()
+    folder = (root / name).resolve()
+    if folder.parent != root or not folder.is_dir() or folder.is_symlink():
+        return None
+    return folder
+
+
 @router.delete("/items/{item_id}/series")
 async def watch_delete_series(item_id: str, req: Request):
     item = await _managed_series(item_id, require_auth(req))
@@ -473,7 +490,19 @@ async def watch_delete_series(item_id: str, req: Request):
     if status == 404:
         raise HTTPException(status_code=404, detail="TV series not found")
     if not 200 <= status < 300:
-        raise HTTPException(status_code=502, detail="Jellyfin could not delete the series or its files")
+        # Jellyfin usually mounts the media read-only, so it can't remove the
+        # folder itself. Atrium has write access to the TV library: delete the
+        # series folder here, then tell Jellyfin the folder is gone.
+        folder = _series_folder(str(item["Path"]))
+        if folder is None:
+            raise HTTPException(status_code=502, detail="Jellyfin could not delete the series or its files")
+        try:
+            await asyncio.to_thread(shutil.rmtree, folder)
+        except OSError:
+            logger.warning("Could not delete series folder %s", folder, exc_info=True)
+            raise HTTPException(status_code=500, detail="Atrium could not delete the series folder")
+        await _post("/Library/Media/Updated", {"Updates": [{"Path": str(item["Path"]), "UpdateType": "Deleted"}]}, timeout=20)
+        await _send("DELETE", f"/Items/{item_id}", {}, timeout=60)
     events.publish("watch.changed", {"id": item_id, "action": "delete"})
     events.publish("files.changed", {"root": "tv", "action": "delete"})
     return {"ok": True}
@@ -618,7 +647,7 @@ async def _set_played(uid: str, item_id: str, played: bool) -> bool:
 
 
 async def _save_position(uid: str, item_id: str, seconds: float) -> bool:
-    body = {"PlaybackPositionTicks": int(seconds * TICKS),
+    body = {"PlaybackPositionTicks": round(seconds * TICKS),
             "LastPlayedDate": datetime.now(timezone.utc).isoformat(timespec="milliseconds")}
     for path, params in ((f"/UserItems/{item_id}/UserData", {"userId": uid}), (f"/Users/{uid}/Items/{item_id}/UserData", {})):
         if await _send("POST", path, params, body) < 400:
@@ -681,7 +710,7 @@ class StreamSession:
     item_id: str
     media_source_id: str
     play_session_id: str
-    kind: str                      # "hls" | "file"
+    kind: str                      # "hls" | "file" | "handoff"
     locator: str                   # upstream master playlist or file URL
     subtitles: dict[int, dict]
     audio_index: Optional[int]
@@ -707,6 +736,8 @@ class StreamSession:
 
 _SESSIONS: "OrderedDict[str, StreamSession]" = OrderedDict()
 _HISTORY_LOCKS: WeakValueDictionary = WeakValueDictionary()
+_SUBTITLE_LOCKS: WeakValueDictionary = WeakValueDictionary()
+_SUBTITLE_MISSES: OrderedDict[tuple[str, str, str], float] = OrderedDict()
 
 
 def _history_lock(uid: str, item_id: str) -> asyncio.Lock:
@@ -726,9 +757,10 @@ def _store(session: StreamSession) -> None:
         _SESSIONS.popitem(last=False)
 
 
-def _session(token: str) -> StreamSession:
+def _session(token: str, *, allow_handoff: bool = False) -> StreamSession:
     session = _SESSIONS.get(token or "")
-    if session is None or time.monotonic() - session.touched > SESSION_IDLE_SECONDS:
+    if (session is None or time.monotonic() - session.touched > SESSION_IDLE_SECONDS
+            or session.kind == "handoff" and not allow_handoff):
         raise HTTPException(status_code=404, detail="This stream has ended")
     session.touched = time.monotonic()
     return session
@@ -872,6 +904,7 @@ class PlaybackPreferences(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     timelinePreviews: StrictBool = False
+    skipPreviews: StrictBool = False
     autoNextEpisode: StrictBool = True
     autoSkipIntro: StrictBool = False
 
@@ -899,6 +932,10 @@ def _series_track_key(uid: str, series_id: str) -> str:
     return f"watch-tracks-{key}"
 
 
+def _resume_track_key(uid: str, item_id: str) -> str:
+    return "watch-resume-" + hashlib.sha256(f"{uid}:{item_id}".encode()).hexdigest()[:48]
+
+
 def _track_choice(track: dict) -> dict:
     choice = {key: track[key].strip()[:256] for key in ("label", "title", "language", "codec", "role")
               if isinstance(track.get(key), str)}
@@ -907,6 +944,161 @@ def _track_choice(track: dict) -> dict:
     if type(track.get("channels")) is int and 0 < track["channels"] <= 64:
         choice["channels"] = track["channels"]
     return choice
+
+
+def _handoff_tracks(uid: str, item_id: str, series_id: str, *, resuming: bool) -> dict:
+    choices = user_preferences.get_preferences(_series_track_key(uid, series_id)) if series_id else {}
+    if resuming:
+        for key, value in user_preferences.get_preferences(_resume_track_key(uid, item_id)).items():
+            if key in {"audio", "subtitle"}:
+                choices[key] = value.get("choice") if isinstance(value, dict) else None
+    return choices
+
+
+_HANDOFF_FIELDS = "ProviderIds,UserData,ProductionYear"
+
+
+class HandoffItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: str = Field(pattern=_ID_RE.pattern)
+    kind: Literal["Movie", "Episode"]
+    title: str = Field(min_length=1, max_length=256)
+    year: int | None = None
+    series_title: str | None = Field(default=None, max_length=256)
+    season: int | None = Field(default=None, ge=0)
+    episode: int | None = Field(default=None, ge=0)
+    providers: dict[str, str] = Field(default_factory=dict, max_length=16)
+    duration: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    resume: bool = True
+
+
+def _handoff_identity(row: dict) -> dict:
+    return {
+        "item_id": row.get("Id"),
+        "kind": row.get("Type"),
+        "title": row.get("Name") or "",
+        "year": row.get("ProductionYear"),
+        "series_title": row.get("SeriesName"),
+        "season": row.get("ParentIndexNumber"),
+        "episode": row.get("IndexNumber"),
+        "providers": row.get("ProviderIds") or {},
+        "duration": (row.get("RunTimeTicks") or 0) / TICKS or None,
+    }
+
+
+def _identity_text(value: Any) -> str:
+    return " ".join(str(value or "").casefold().split())
+
+
+def _identity_ids(values: dict) -> dict:
+    return {key.casefold(): _identity_text(value) for key, value in values.items()
+            if key.casefold() in {"imdb", "tmdb", "tvdb"} and value}
+
+
+def _handoff_matches(item: HandoffItem, row: dict, *, same_id: bool = False) -> bool:
+    if row.get("Type") != item.kind or not row.get("Id"):
+        return False
+    remote_ids = _identity_ids(row.get("ProviderIds") or {})
+    local_ids = _identity_ids(item.providers)
+    common = remote_ids.keys() & local_ids.keys()
+    if common and any(remote_ids[key] != local_ids[key] for key in common):
+        return False
+    runtime = (row.get("RunTimeTicks") or 0) / TICKS
+    if item.duration and runtime and abs(runtime - item.duration) > max(12, runtime * .025):
+        return False  # Different edits need independent time lines.
+    if item.kind == "Episode":
+        if item.season is None or item.episode is None:
+            return False
+        if (item.season, item.episode) != (row.get("ParentIndexNumber"), row.get("IndexNumber")):
+            return False
+        if not common and not same_id:
+            series = _identity_text(item.series_title)
+            if not series or series != _identity_text(row.get("SeriesName")):
+                return False
+    elif item.year and row.get("ProductionYear") and abs(row["ProductionYear"] - item.year) > 1:
+        return False
+    return bool(common or (_identity_text(item.title) == _identity_text(row.get("Name"))
+                            and (same_id or item.kind == "Episode" or item.year and row.get("ProductionYear"))))
+
+
+async def _find_handoff_item(uid: str, item: HandoffItem) -> dict | None:
+    item_path = f"/Users/{uid}/Items"
+    exact = await jf._get(f"{item_path}/{item.item_id}", timeout=2, Fields=_HANDOFF_FIELDS)
+    if isinstance(exact, dict) and exact.get("Id") == item.item_id and _handoff_matches(item, exact, same_id=True):
+        return exact
+    if item.kind == "Movie":
+        rows = _items(await jf._get(item_path, timeout=2, SearchTerm=item.title, IncludeItemTypes="Movie",
+                                   Recursive="true", Fields=_HANDOFF_FIELDS, Limit=20))
+    elif item.series_title:
+        shows = _items(await jf._get(item_path, timeout=2, SearchTerm=item.series_title, IncludeItemTypes="Series",
+                                    Recursive="true", Limit=12))
+        shows = [show for show in shows if _identity_text(show.get("Name")) == _identity_text(item.series_title)]
+        if len(shows) != 1:
+            return None
+        series_id = _check_id(str(shows[0].get("Id") or ""))
+        rows = _items(await jf._get(f"/Shows/{series_id}/Episodes", timeout=2,
+                                   UserId=uid, Season=item.season, Fields=_HANDOFF_FIELDS, EnableUserData="true"))
+    else:
+        return None
+    matches = [row for row in rows if _handoff_matches(item, row)]
+    return matches[0] if len(matches) == 1 else None
+
+
+@router.get("/handoff/resume")
+async def watch_handoff_resume(req: Request, response: Response):
+    uid = _user(require_auth(req))
+    response.headers["Cache-Control"] = "private, no-store"
+    rows = await jf.resume_rows(uid, 12, fields=_HANDOFF_FIELDS) if _configured() else []
+    return {"items": [{**_handoff_identity(row), "position": jf.resume_ticks(row) / TICKS,
+                       "last_played_at": (row.get("UserData") or {}).get("LastPlayedDate")}
+                      for row in rows if row.get("Type") in {"Movie", "Episode"}]}
+
+
+@router.post("/handoff")
+async def watch_handoff(item: HandoffItem, req: Request, response: Response):
+    uid = _user(require_auth(req))
+    if not _configured():
+        raise HTTPException(status_code=503, detail="Jellyfin is not configured")
+    row = await _find_handoff_item(uid, item)
+    if row is None:
+        raise HTTPException(status_code=404, detail="No matching edition in your Atrium library")
+    item_id = _check_id(str(row["Id"]))
+    series_id = str(row.get("SeriesId") or "") if row.get("Type") == "Episode" else ""
+    position = jf.resume_ticks(row) / TICKS if item.resume else 0.0
+    played = bool((row.get("UserData") or {}).get("Played"))
+    session = StreamSession(
+        token=secrets.token_urlsafe(24), user=uid, item_id=item_id, media_source_id="",
+        play_session_id="", kind="handoff", locator="", subtitles={}, audio_index=None,
+        runtime_seconds=(row.get("RunTimeTicks") or 0) / TICKS, series_id=series_id,
+        last_position=position, was_played=played, episode_resume_key=_resume_track_key(uid, item_id),
+    )
+    _store(session)
+    response.headers["Cache-Control"] = "private, no-store"
+    return {"token": session.token, "position": position, "played": played,
+            "tracks": _handoff_tracks(uid, item_id, series_id, resuming=item.resume and position > 0)}
+
+
+def _save_handoff_tracks(session: StreamSession, value: Any) -> bool:
+    if not isinstance(value, dict):
+        return False
+    choices = {}
+    for key in ("audio", "subtitle"):
+        track = value.get(key)
+        if key == "subtitle" and key in value and track is None:
+            choices[key] = None
+        elif isinstance(track, dict):
+            choice = _track_choice(track)
+            if any(choice.get(name) for name in ("title", "label", "language")):
+                choices[key] = choice
+    if not choices:
+        return False
+    user_preferences.update_preferences(session.episode_resume_key, {
+        key: {"choice": choice} if choice is not None else None for key, choice in choices.items()
+    })
+    if session.series_id:
+        user_preferences.update_preferences(_series_track_key(session.user, session.series_id), choices)
+    return True
 
 
 def _resume_track(tracks, saved: Any, source_id: str, *, subtitles: bool = False) -> Optional[int]:
@@ -997,8 +1189,8 @@ async def _playback_info(uid: str, item_id: str, media_source_id: str, *, direct
     return data
 
 
-async def _segments(item_id: str) -> list[dict]:
-    data = await jf._get(f"/MediaSegments/{item_id}", timeout=4.0)
+async def _segments(item_id: str, *, timeout: float = 4.0) -> list[dict]:
+    data = await jf._get(f"/MediaSegments/{item_id}", timeout=timeout)
     out = []
     for seg in _items(data):
         kind = str(seg.get("Type") or "").lower()
@@ -1008,6 +1200,12 @@ async def _segments(item_id: str) -> list[dict]:
         if end - start >= 3:
             out.append({"type": kind, "start": round(start, 2), "end": round(end, 2)})
     return out
+
+
+def _outro_start(segments: list[dict], runtime: float) -> float | None:
+    return max((segment["start"] for segment in segments if segment["type"] == "outro"
+                and runtime / 2 <= segment["start"] < runtime
+                and segment["end"] >= runtime - max(20, runtime * .03)), default=None)
 
 
 TRICKPLAY_TARGET_WIDTH = 320
@@ -1111,13 +1309,10 @@ async def watch_play(item_id: str, req: Request):
     ud = row.get("UserData") if isinstance(row.get("UserData"), dict) else {}
     position = jf.resume_ticks(row) / TICKS
     start = body.get("start_seconds")
-    resume_key = ""
+    resume_key = _resume_track_key(uid, item_id)
     resume_tracks = {}
-    if kind == "Episode":
-        key = hashlib.sha256(f"{uid}:{item_id}".encode()).hexdigest()[:48]
-        resume_key = f"watch-resume-{key}"
-        if not isinstance(start, (int, float)) and position > 0:
-            resume_tracks = user_preferences.get_preferences(resume_key)
+    if not isinstance(start, (int, float)) and position > 0:
+        resume_tracks = user_preferences.get_preferences(resume_key)
 
     # A browser plays a file's first audio track only; any other track (chosen,
     # or Jellyfin's default for this user) needs a stream that carries it.
@@ -1171,9 +1366,7 @@ async def watch_play(item_id: str, req: Request):
     if isinstance(start, (int, float)) and math.isfinite(start):
         position = max(0, min(float(start), runtime or float(start)))
     segments = await _segments(item_id)
-    outro = max((segment["start"] for segment in segments if segment["type"] == "outro"
-                 and runtime / 2 <= segment["start"] < runtime
-                 and segment["end"] >= runtime - max(20, runtime * .03)), default=None)
+    outro = _outro_start(segments, runtime)
     session = StreamSession(
         token=secrets.token_urlsafe(24), user=uid, item_id=item_id,
         media_source_id=str(source.get("Id") or media_source_id), play_session_id=play_session_id,
@@ -1192,7 +1385,7 @@ async def watch_play(item_id: str, req: Request):
     base = f"/api/v1/watch/stream/{session.token}"
     if trickplay:
         trickplay["url"] = f"{base}/trickplay/{{index}}.jpg"
-    if remember_audio:
+    if remember_audio or (body.get("remember_audio") is True and audio is not None and audio == selected):
         _save_episode_tracks(session, None)
     card = _card(row)
     await _report(session, "/Sessions/Playing", position, paused=False)
@@ -1243,6 +1436,8 @@ async def _report(session: StreamSession, path: str, position: float, *, paused:
 
 
 async def _stop_session(session: StreamSession) -> None:
+    if session.kind == "handoff":
+        return
     encoding = session.encoding
     shared = bool(encoding and encoding.room_id)
     now = time.monotonic()
@@ -1262,7 +1457,7 @@ async def _stop_session(session: StreamSession) -> None:
 async def watch_progress(req: Request):
     uid = _user(require_auth(req))
     body = await _json_body(req)
-    session = _session(str(body.get("token") or ""))
+    session = _session(str(body.get("token") or ""), allow_handoff=True)
     if session.user != uid:
         raise HTTPException(status_code=403, detail="Not your stream")
     try:
@@ -1283,21 +1478,26 @@ async def watch_progress(req: Request):
     saved = True
     async with _history_lock(uid, session.item_id):
         sequence = body.get("sequence")
+        handoff = session.kind == "handoff"
         if _SESSIONS.get(session.token) is not session:
             return JSONResponse({"ok": True, "changed": False})
         if type(sequence) is int and sequence <= session.last_report_sequence:
-            if terminal:
+            if terminal and not handoff:
                 _SESSIONS.pop(session.token, None)
             return JSONResponse({"ok": True, "changed": False},
-                                background=BackgroundTask(_stop_session, session) if terminal else None)
-        if type(sequence) is int:
-            session.last_report_sequence = sequence
+                                background=BackgroundTask(_stop_session, session) if terminal and not handoff else None)
         previous = session.last_position
-        if position is not None:
-            session.last_position = position
-        if terminal:
-            _SESSIONS.pop(session.token, None)
+        if not handoff:
+            if type(sequence) is int:
+                session.last_report_sequence = sequence
+            if position is not None:
+                session.last_position = position
+            if terminal:
+                _SESSIONS.pop(session.token, None)
         credits_at = session.outro_start
+        if session.kind == "handoff" and event == "advance" and position is not None:
+            segments = await _segments(session.item_id, timeout=1.5)
+            credits_at = _outro_start(segments, session.runtime_seconds)
         if credits_at is None and session.runtime_seconds:
             credits_at = max(session.runtime_seconds - 20, session.runtime_seconds * .95)
         end_tolerance = max(2, min(12, session.runtime_seconds * .01))
@@ -1314,15 +1514,31 @@ async def watch_progress(req: Request):
                 changed = saved = await _set_played(uid, session.item_id, True)
             elif position is not None and (position >= 1 or previous > 0 or session.has_history):
                 changed = saved = await _save_position(uid, session.item_id, position)
-            if changed and not session.has_history:
+        if session.save_history and session.kind == "handoff":
+            try:
+                changed = _save_handoff_tracks(session, body.get("tracks")) or changed
+            except OSError:
+                saved = False
+        if changed and not session.has_history:
                 session.has_history = True
                 for other in _SESSIONS.values():
                     if (other.user, other.item_id) == (uid, session.item_id) and other.started < session.started:
                         other.save_history = False
-        if session.save_history and session.episode_resume_key and position is not None and position > 5 and not finished:
+        if (session.kind != "handoff" and session.save_history and session.episode_resume_key
+                and position is not None and position > 5 and not finished):
             _save_episode_tracks(session, body.get("resume_subtitle_index"))
+        # A dropped connection can leave the TV retrying the same final report.
+        # Keep its session and sequence available until Jellyfin accepts the save.
+        if handoff and saved:
+            if type(sequence) is int:
+                session.last_report_sequence = sequence
+            if position is not None:
+                session.last_position = position
+            if terminal:
+                _SESSIONS.pop(session.token, None)
 
-    if not terminal and event != "checkpoint" and position is not None and _SESSIONS.get(session.token) is session:
+    if (session.kind != "handoff" and not terminal and event != "checkpoint"
+            and position is not None and _SESSIONS.get(session.token) is session):
         await _report(session, "/Sessions/Playing/Progress", position, paused=bool(body.get("paused")), subtitle=subtitle)
     cleanup = BackgroundTask(_stop_session, session) if terminal else None
     if not saved:
@@ -1518,17 +1734,62 @@ async def _source_subtitles(uid: str, session: StreamSession) -> dict[int, dict]
     return _tracks(source, session.audio_index)[1]
 
 
+def _has_subtitle_language(tracks: dict[int, dict], language: str) -> bool:
+    aliases = {"eng", "en", "en-us", "en-gb"} if language == "eng" else {language}
+    return any(str(track.get("language") or "").casefold() in aliases for track in tracks.values())
+
+
+async def _fetch_verified_episode_subtitle(uid: str, session: StreamSession, language: str,
+                                           budget_end: float) -> dict[int, dict]:
+    if not session.series_id or language != "eng" or time.monotonic() >= budget_end:
+        return {}
+    try:
+        async with asyncio.timeout(max(0, budget_end - time.monotonic())):
+            item = await jf._get(f"/Users/{uid}/Items/{session.item_id}", Fields="Path,MediaSources,MediaStreams")
+            source = next((s for s in item.get("MediaSources") or [] if isinstance(s, dict)
+                           and s.get("Id") == session.media_source_id), None)
+            if not source or not item.get("Path") or source.get("Path") != item["Path"]:
+                return {}
+            tracks = _tracks(source, session.audio_index)[1]
+            if _has_subtitle_language(tracks, language):
+                return tracks
+            references = [index for index, track in tracks.items() if not track["external"] and not track["forced"]
+                          and track["role"] == "dialogue"]
+            if not references:
+                return {}
+            options = await jf._get(f"/Items/{session.item_id}/RemoteSearch/Subtitles/{language}",
+                                    timeout=SUBTITLE_SEARCH_SECONDS, isPerfectMatch="false")
+            candidates = [option for option in _items(options) if subtitle_matching.episode_candidate(item, option, language)]
+            verified = await subtitle_matching.verified_srt(
+                item, source, sorted(candidates, key=_rank_subtitle, reverse=True), references, session.runtime_seconds,
+            )
+            if not verified:
+                return {}
+            tracks = await _source_subtitles(uid, session)
+            if _has_subtitle_language(tracks, language):
+                return tracks
+            text, hearing_impaired = verified
+            status = await _send("POST", f"/Videos/{session.item_id}/Subtitles", {}, {
+                "Language": language, "Format": "srt", "Data": b64encode(text.encode("utf-8")).decode("ascii"),
+                "IsForced": False, "IsHearingImpaired": hearing_impaired,
+            })
+            if status >= 400:
+                return {}
+            deadline = min(time.monotonic() + SUBTITLE_WAIT_SECONDS, budget_end)
+            while time.monotonic() < deadline:
+                tracks = await _source_subtitles(uid, session)
+                if _has_subtitle_language(tracks, language):
+                    return tracks
+                await asyncio.sleep(1.5)
+    except TimeoutError:
+        return {}
+    return {}
+
+
 async def fetch_missing_subtitles(uid: str, session: StreamSession, language: str) -> dict[int, dict]:
-    """Download the best remote subtitle for a title that has none.
-
-    Require a file hash match. A title match can point to a different cut
-    whose captions drift after inserted or removed scenes.
-
-    A slow download is waited for, never abandoned for the next match: that
-    would spend more of the daily quota and still show nothing.
-    """
+    """Prefer exact file matches and verify timing before adding episode alternatives."""
     found = await _source_subtitles(uid, session)
-    if found:
+    if _has_subtitle_language(found, language):
         return found
     budget_end = time.monotonic() + SUBTITLE_BUDGET_SECONDS
     options = await jf._get(f"/Items/{session.item_id}/RemoteSearch/Subtitles/{language}",
@@ -1536,8 +1797,6 @@ async def fetch_missing_subtitles(uid: str, session: StreamSession, language: st
     options = [
         o for o in options if isinstance(o, dict) and o.get("Id") and o.get("IsHashMatch") is True
     ] if isinstance(options, list) else []
-    if not options:
-        return {}
     for option in sorted(options, key=_rank_subtitle, reverse=True)[:SUBTITLE_ATTEMPTS]:
         left = budget_end - time.monotonic()
         if left < 5:
@@ -1551,14 +1810,14 @@ async def fetch_missing_subtitles(uid: str, session: StreamSession, language: st
         deadline = min(time.monotonic() + SUBTITLE_WAIT_SECONDS, budget_end)
         while True:
             found = await _source_subtitles(uid, session)
-            if found:
+            if _has_subtitle_language(found, language):
                 return found
             if time.monotonic() >= deadline:
                 break
             await asyncio.sleep(1.5)
         if status == 599:
-            break  # Jellyfin is still busy with this download: don't start another
-    return {}
+            return {}  # Jellyfin is still busy with this download: don't start another
+    return await _fetch_verified_episode_subtitle(uid, session, language, budget_end)
 
 
 @router.post("/stream/{token}/subtitles/fetch")
@@ -1571,9 +1830,23 @@ async def stream_fetch_subtitles(token: str, req: Request):
     language = str(body.get("language") or "eng").lower()
     if not _LANG_RE.match(language):
         language = "eng"
-    subs = await fetch_missing_subtitles(uid, session, language)
-    if subs:
-        session.subtitles = subs
-        session.caption_text.clear()
+    lock = _SUBTITLE_LOCKS.setdefault(session.item_id, asyncio.Lock())
+    async with lock:
+        key = session.item_id, session.media_source_id, language
+        cooling_down = _SUBTITLE_MISSES.get(key, 0) > time.monotonic()
+        if cooling_down:
+            subs = await _source_subtitles(uid, session)
+        else:
+            subs = await fetch_missing_subtitles(uid, session, language)
+        if _has_subtitle_language(subs, language):
+            _SUBTITLE_MISSES.pop(key, None)
+        elif not cooling_down:
+            _SUBTITLE_MISSES[key] = time.monotonic() + 300
+            _SUBTITLE_MISSES.move_to_end(key)
+            while len(_SUBTITLE_MISSES) > 128:
+                _SUBTITLE_MISSES.popitem(last=False)
+        if subs and subs != session.subtitles:
+            session.subtitles = subs
+            session.caption_text.clear()
     base = f"/api/v1/watch/stream/{session.token}"
     return JSONResponse({"subtitles": [{**s, "url": f"{base}/subs/{i}.vtt"} for i, s in session.subtitles.items()]})

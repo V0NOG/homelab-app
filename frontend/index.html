@@ -58,14 +58,14 @@
   <link rel="icon" href="/icons/favicon-32.png?v=690" type="image/png" sizes="32x32" />
   <link rel="icon" href="/favicon.svg?v=690" type="image/svg+xml" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=690" />
-  <link rel="stylesheet" href="/css/app.css?v=764" />
+  <link rel="stylesheet" href="/css/app.css?v=765" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
   <link rel="stylesheet" href="/css/glass-sweep.css?v=764" />
   <link rel="stylesheet" href="/css/glass.css?v=764" />
-  <link rel="stylesheet" href="/css/glass-pages.css?v=764" />
-  <link rel="stylesheet" href="/css/glass-feedback.css?v=3" />
+  <link rel="stylesheet" href="/css/glass-pages.css?v=806" />
+  <link rel="stylesheet" href="/css/glass-feedback.css?v=4" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=764" />
-  <link rel="stylesheet" href="/css/watch.css?v=793" />
+  <link rel="stylesheet" href="/css/watch.css?v=794" />
   <link rel="stylesheet" href="/css/watch-together.css?v=776" />
   <link rel="stylesheet" href="/css/streaming.css?v=764" />
   <link rel="stylesheet" href="/css/library.css?v=782" />
@@ -78,7 +78,7 @@
   <link rel="stylesheet" href="/css/music-lyrics.css?v=764" />
   <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '796';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '809';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -1263,10 +1263,10 @@
           <main class="homeDesktopV2Body">
             <!-- Glass Home overview. The previous overview below stays for the Classic look. -->
             <div class="gsHome" x-show="homeDesktopSection==='overview'" x-cloak>
-              <div class="gsHomeTop" x-data="pmWatch()" x-init="wInitHome()" :class="{hasCinema: !!wBillboard()}">
+              <div class="gsHomeTop" x-data="pmWatch()" x-init="wInitHome()" :class="{hasCinema: !!wBillboard() || !wHomeSettled}">
                 <section class="gsHomeCinema" x-show="wBillboard()" x-cloak>
                   <template x-if="wBillboard()"><div class="pmBill">
-                    <img class="bd" :src="wBillboard().backdrop || wBillboard().poster" alt="">
+                    <img class="bd pmFadeImg" :src="wBillboard().backdrop || wBillboard().poster" alt="" fetchpriority="high" decoding="async" x-init="$el.complete && $el.classList.add('isLoaded')" @load="$el.classList.add('isLoaded')" @error="$el.classList.add('isLoaded')">
                     <div class="txt">
                       <small class="kick" x-text="(wBillboard().type === 'series' ? '● Series' : '● Movie') + ' · in your library'"></small>
                       <h1 x-text="wBillboard().title"></h1>
@@ -1282,11 +1282,12 @@
                     <div class="pmStrip"><template x-for="it in (wRows().find(r => r.key === 'continue')?.items || [])" :key="'home-cw-' + it.id"><button type="button" class="pmCard" @click="wActivate(it)" :aria-label="wCardTitle(it)"><span class="wide"><span class="art"><img :src="wWideArt(it)" alt="" loading="lazy"><span class="pl"><svg viewBox="0 0 24 24" class="fill"><path d="M7 5v14l11-7z"/></svg></span><i class="pb" x-show="it.progress_pct"><b :style="'width:' + it.progress_pct + '%'"></b></i></span><b x-text="wCardTitle(it)"></b><small x-text="wCardSub(it)"></small></span></button></template></div>
                   </section>
                 </section>
-              <section class="gsHomeSkeleton" x-show="!wBillboard() && (wHomeLoading || (loading && !dashboard))" x-cloak aria-label="Loading Home" role="status">
-                <div class="gsHomeSkeletonHero"><i></i><i></i><i></i><i></i></div>
-                <div class="gsHomeSkeletonRail" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+              <section class="gsHomeSkeleton" x-show="!wBillboard() && !wHomeSettled" aria-label="Loading Home" role="status">
+                <div class="gsHomeSkeletonHero" aria-hidden="true"><i></i><i></i><i></i><span><i></i><i></i></span></div>
+                <div class="gsHomeSkeletonLabel" aria-hidden="true"></div>
+                <div class="gsHomeSkeletonRail" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
               </section>
-              <section class="gsHomeFeature" :style="gsHomeFeatureStyle()" x-show="!wBillboard() && !(wHomeLoading || (loading && !dashboard))">
+              <section class="gsHomeFeature" :style="gsHomeFeatureStyle()" x-show="wHomeSettled && !wBillboard() && !(loading && !dashboard)" x-cloak>
                 <div class="gsHomeFeatureBody">
                   <span class="gsKicker" x-text="gsHomeKicker()"></span>
                   <h2 x-text="gsHomeTitle()"></h2>
@@ -1318,7 +1319,8 @@
                       <button type="button" class="gsRowDismiss" title="Clear from Home" aria-label="Clear from Home" @click="dismissAttention(item)">&times;</button>
                     </div>
                   </template>
-                  <p class="gsEmpty" x-show="!attentionItems().length">Nothing is stalled or waiting for review.</p>
+                  <div class="gsSkeletonRows" x-show="loading && !dashboard && !attentionItems().length" aria-hidden="true"><i></i><i></i></div>
+                  <p class="gsEmpty" x-show="!attentionItems().length && !(loading && !dashboard)">Nothing is stalled or waiting for review.</p>
                 </section>
                 <section class="gsPanel">
                   <header class="gsPanelHead"><h3>Server</h3><button type="button" class="gsLink" @click="$store.app.openSettingsSection('health')">Health</button></header>
@@ -1326,7 +1328,8 @@
                     <template x-for="svc in (serviceCards || []).slice(0,6)" :key="'gs-home-svc:'+svc.id">
                       <span class="gsService"><i class="gsLed" :class="{'is-bad': svc.ok === false}"></i><b x-text="svc.name"></b><small x-text="svc.ok === false ? (svc.message || 'Offline') : ''"></small></span>
                     </template>
-                    <span class="gsEmpty" x-show="!(serviceCards || []).length" x-text="loading ? 'Checking services…' : 'No services reported yet.'"></span>
+                    <template x-for="n in ((serviceCards || []).length || serviceCardsLoaded ? 0 : 6)" :key="'gs-home-svc-skel:'+n"><i class="gsServiceSkeleton" aria-hidden="true"></i></template>
+                    <span class="gsEmpty" x-show="!(serviceCards || []).length &amp;&amp; serviceCardsLoaded">No services reported yet.</span>
                   </div>
                   <div class="gsStats">
                     <button type="button" @click="$store.app.showTab('queue')"><strong x-text="homeActiveDownloadCount()"></strong><small>downloading</small></button>
@@ -1348,9 +1351,10 @@
                 </div>
               </section>
 
-              <section class="gsPanel gsHomeShelf" x-show="homeMobileRecommendations(12).length">
+              <section class="gsPanel gsHomeShelf" x-show="homeMobileRecommendations(12).length || !homeRecommendationsSettled">
                 <header class="gsPanelHead"><h3>Picked for you</h3><button type="button" class="gsLink" @click="homeDesktopSetSection('for-you')">See all</button></header>
                 <div class="gsShelf">
+                  <template x-for="n in (homeMobileRecommendations(12).length ? 0 : 8)" :key="'gs-home-pick-skel:'+n"><span class="gsCard gsCardPoster gsCardSkeleton" aria-hidden="true"><span class="gsCardArt"></span><i></i><i></i></span></template>
                   <template x-for="item in homeMobileRecommendations(12)" :key="'gs-home-pick:'+item.target+':'+item.id">
                     <button type="button" class="gsCard gsCardPoster" @click="openHomeRecommendation(item)">
                       <span class="gsCardArt" :style="coverStyle(item)"></span>
@@ -1461,17 +1465,17 @@
           </section>
 
           <section x-show="mobileTorrentSection==='review' && !mobileTorrentReviewOpen" x-cloak>
-            <div class="torrentMobileV2Stats"><span><strong x-text="torrentCinemaReadyItems(0).length"></strong><small>Ready</small></span><span><strong x-text="Math.max(0,$store.queue.reviewCount-torrentCinemaReadyItems(0).length)"></strong><small>Auto moved</small></span><span><strong>0</strong><small>Failed</small></span></div>
+            <div class="torrentMobileV2Stats"><span><strong x-text="torrentCinemaReadyItems(0).length"></strong><small>Ready</small></span><span><strong x-text="torrentDesktopImportingItems().length"></strong><small>Importing</small></span><span><strong x-text="torrentCinemaFailedItems().length"></strong><small>Failed</small></span></div>
             <section class="torrentMobileV2Hero"><span class="torrentMobileV2Eyebrow">Exception inbox</span><h2>Check the files, then move.</h2><p>Verified single files move automatically. Season packs stop here so extras and final Jellyfin paths are clear.</p></section>
             <div class="torrentMobileV2SectionHead"><div><small>Ready now</small><h3>Needs a decision</h3></div><button type="button" @click="$store.queue.poll(); $store.queue.loadTorrentExtras()">Refresh</button></div>
-            <div class="torrentMobileV2Rows"><template x-for="item in torrentCinemaReadyItems(0)" :key="'torrent-mobile-review:'+item.id"><button type="button" class="torrentMobileV2ReviewRow" @click="torrentMobileOpenReview(item)"><span x-text="torrentMediaKind(item)==='movie'?'MOV':'TV'"></span><span><strong x-text="item.title || item.name || 'Torrent ready'"></strong><small x-text="item.automation_message || item.status_message || torrentCinemaQueueMeta(item) || 'Ready to review and move'"></small></span><i class="chip orange" x-text="item.automation_attempts ? ('Retry '+item.automation_attempts+'/3') : 'Review'"></i></button></template></div>
+            <div class="torrentMobileV2Rows"><template x-for="item in torrentCinemaReadyItems(0)" :key="'torrent-mobile-review:'+item.id"><button type="button" class="torrentMobileV2ReviewRow" @click="torrentMobileOpenReview(item)"><span x-text="torrentMediaKind(item)==='movie'?'MOV':'TV'"></span><span><strong x-text="item.title || item.name || 'Torrent ready'"></strong><small x-text="item.review_reason || item.automation_message || item.status_message || torrentCinemaQueueMeta(item) || 'Ready to review and move'"></small></span><i class="chip orange" x-text="item.automation_attempts ? ('Retry '+item.automation_attempts+'/3') : 'Review'"></i></button></template></div>
             <div class="torrentMobileV2Empty" x-show="!torrentCinemaReadyItems(0).length">Nothing needs review. Verified media moves into Jellyfin automatically.</div>
           </section>
 
           <section x-show="mobileTorrentSection==='queue' && !mobileTorrentQueueOpen" x-cloak>
             <div class="torrentMobileV2Stats"><span><strong x-text="torrentCinemaActiveItems().length"></strong><small>Active</small></span><span><strong x-text="torrentCinemaQueueSpeedLabel()"></strong><small>Speed</small></span><span><strong x-text="torrentCinemaFailedItems().length"></strong><small>Retrying</small></span></div>
             <div class="torrentAutomationNotices" x-show="torrentAutomationNotices().length" x-cloak><template x-for="notice in torrentAutomationNotices()" :key="'torrent-mobile-notice:'+notice.id"><article><i>!</i><span><strong x-text="notice.title"></strong><small x-text="notice.message+(notice.reason?' · '+notice.reason:'')"></small></span></article></template></div>
-            <div class="torrentMobileV2Transfers"><template x-for="item in torrentMobileTransferItems()" :key="'torrent-mobile-queue:'+item.id"><article :class="{failed:String(item.status||'').toLowerCase()==='failed'}"><button type="button" @click="torrentMobileOpenQueue(item)"><header><span><strong x-text="item.title || item.name || 'Torrent'"></strong><small x-text="torrentCinemaQueueMeta(item)"></small></span><i class="chip" :class="String(item.status||'').toLowerCase()==='failed'?'orange':'blue'" x-text="String(item.status||'').toLowerCase()==='failed' ? ('Retry '+Number(item.automation_attempts||0)+'/3') : (item.progress!=null?torrentProgressLabel(item.progress):(item.status_label||item.status||'Active'))"></i></header><span class="torrentMobileV2Progress"><i :style="'width:'+Math.max(1,Number(item.progress||0))+'%'"></i></span><footer><span x-text="item.automation_message || item.status_message || item.health_detail || 'Transmission is working'"></span><span>Details ›</span></footer></button><button type="button" class="torrentMobileV2Remove" x-show="torrentCanRemoveTransfer(item)" :disabled="torrentTransferRemovingId===String(item.id)" @click.stop="torrentRemoveFailedTransfer(item)" x-text="torrentTransferRemovingId===String(item.id)?'Removing…':'Remove failed transfer'"></button></article></template></div>
+            <div class="torrentMobileV2Transfers"><template x-for="item in torrentMobileTransferItems()" :key="'torrent-mobile-queue:'+item.id"><article :class="{failed:String(item.status||'').toLowerCase()==='failed'}"><button type="button" @click="torrentMobileOpenQueue(item)"><header><span><strong x-text="item.title || item.name || 'Torrent'"></strong><small x-text="torrentCinemaQueueMeta(item)"></small></span><i class="chip" :class="String(item.status||'').toLowerCase()==='failed'?'orange':'blue'" x-text="String(item.status||'').toLowerCase()==='failed' ? ('Retry '+Number(item.automation_attempts||0)+'/3') : (torrentImportProgress(item)?.label || (item.progress!=null?torrentProgressLabel(item.progress):(item.status_label||item.status||'Active')))"></i></header><span class="torrentMobileV2Progress"><i :style="'width:'+Math.max(1,Number(item.progress||0))+'%'"></i></span><footer><span x-text="torrentImportProgress(item)?.message || item.automation_message || item.status_message || item.health_detail || 'Transmission is working'"></span><span>Details ›</span></footer></button><button type="button" class="torrentMobileV2Remove" x-show="torrentCanRemoveTransfer(item)" :disabled="torrentTransferRemovingId===String(item.id)" @click.stop="torrentRemoveFailedTransfer(item)" x-text="torrentTransferRemovingId===String(item.id)?'Removing…':'Remove failed transfer'"></button></article></template></div>
             <div class="torrentMobileV2Empty" x-show="!torrentMobileTransferItems().length">No active torrents. New downloads appear here while Transmission and Atrium work.</div>
           </section>
 
@@ -1489,7 +1493,7 @@
 
         <section class="torrentMobileV2Detail torrentMobileSeriesV3" x-show="section==='detail' && selectedTorrent" x-cloak>
           <header><button type="button" @click="torrentMobileCloseDetail()" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><span><small>Torrents / series detail</small><strong x-text="selectedTorrent?.mediaTitle || torrentCinemaTitle(selectedTorrent)"></strong></span><button type="button" @click="mobileTorrentSourcesOpen=true" aria-label="More sources"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button></header>
-          <div class="torrentMobileV2DetailHero"><span class="torrentMobileV2Poster"><img :src="torrentCinemaPoster(selectedTorrent) || torrentCinemaPosterSvg(torrentCinemaTitle(selectedTorrent))" alt=""/></span><div><span class="torrentMobileV3Eyebrow" x-text="torrentMediaKind(selectedTorrent)==='movie'?'Movie':'Series · '+(torrentMediaKind(selectedTorrent)==='anime'?'Anime':'TV')"></span><h2 x-text="selectedTorrent?.mediaTitle || selectedTorrent?.title || 'Torrent details'"></h2><div class="torrentMobileV3Chips"><i x-show="selectedTorrent?.year" x-text="selectedTorrent?.year"></i><i x-show="torrentDetailSeasonCount" x-text="torrentDetailSeasonCount+' seasons'"></i><i x-show="selectedTorrent?.rating" x-text="'TMDB '+(selectedTorrent?.rating||'')"></i><i>Jellyfin checked</i></div></div></div>
+          <div class="torrentMobileV2DetailHero"><span class="torrentMobileV2Poster"><img :src="selectedTorrent?.detailPosterUrl || torrentCinemaPoster(selectedTorrent) || torrentCinemaPosterSvg(torrentCinemaTitle(selectedTorrent))" alt=""/></span><div><span class="torrentMobileV3Eyebrow" x-text="torrentMediaKind(selectedTorrent)==='movie'?'Movie':'Series · '+(torrentMediaKind(selectedTorrent)==='anime'?'Anime':'TV')"></span><h2 x-text="selectedTorrent?.mediaTitle || selectedTorrent?.title || 'Torrent details'"></h2><div class="torrentMobileV3Chips"><i x-show="selectedTorrent?.year" x-text="selectedTorrent?.year"></i><i x-show="torrentDetailSeasonCount" x-text="torrentDetailSeasonCount+' seasons'"></i><i x-show="selectedTorrent?.rating" x-text="'TMDB '+(selectedTorrent?.rating||'')"></i><i>Jellyfin checked</i></div></div></div>
           <p class="torrentMobileV2Intro" x-text="selectedTorrent?.overview || selectedTorrent?.description || 'Choose exactly what you want. Atrium checks the release, subtitles and Jellyfin library before downloading.'"></p>
           <div class="torrentMobileV3Confirmed"><i>✓</i><span><strong x-text="torrentMediaKind(selectedTorrent)==='movie'?'Title confirmed':'Series confirmed'"></strong><small>English subtitles preferred · movies and specials excluded</small></span><b>Ready</b></div>
           <section class="torrentMobileV2Panel torrentMobileV3Content" x-show="['tv','anime'].includes(torrentMediaKind(selectedTorrent))">
@@ -1502,8 +1506,8 @@
             <div class="torrentEpisodeOverride" x-show="torrentEpisodeOverridePending" x-cloak><span><strong x-text="'Download '+(torrentEpisodeOverridePending?.code||'this episode')+' again?'"></strong><small>This episode is already in Jellyfin. A second copy may appear as another version.</small></span><div><button type="button" @click="torrentCancelEpisodeOverride()">Cancel</button><button type="button" class="confirm" @click="torrentConfirmEpisodeOverride()">Download again</button></div></div>
             <p class="torrentMobileV2PlanStatus" x-show="torrentSeasonPlanStatus" x-text="torrentSeasonPlanStatus"></p>
           </section>
-          <section class="torrentMobileV2Panel torrentMobileV3Plan"><header><span><small>2 · Choose matching</small><strong>How should Atrium match it?</strong></span><i>Selection stays fixed</i></header><button type="button" :class="{active:!mobileTorrentManualMode}" :aria-pressed="!mobileTorrentManualMode" @click="setTorrentManualMode(false)"><i class="torrentChoiceRadio"><b></b></i><span><strong>Best automatic match</strong><small>Correct title and episodes, English subtitles, healthy seeders.</small></span></button><button type="button" :class="{active:mobileTorrentManualMode}" :aria-pressed="mobileTorrentManualMode" @click="openSelectedManualTorrentSearch()"><i class="torrentChoiceRadio"><b></b></i><span><strong>Let me choose the source</strong><small>Search Pirate Bay directly and show every matching torrent.</small></span></button><article><header><span><strong x-text="alternativesLoading?'Finding the best release…':(selectedTorrent?.torrentTitle||selectedTorrent?.title||'No seeded match yet')"></strong><small x-text="[selectedTorrent?.size||(selectedTorrent?.size_bytes?fmtSize(selectedTorrent.size_bytes):''),(selectedTorrent?.seeders??0)+' seeders',torrentSubtitleLabel(selectedTorrent)].filter(Boolean).join(' · ')"></small></span><b x-text="hasValidMagnet(selectedTorrent)?'Verified':'Checking'"></b></header><div><i x-text="torrentMobileReleaseStatus()"></i><i>English subs preferred</i><i>Jellyfin naming ready</i></div></article><p class="torrentMobileV2Duplicate" x-show="torrentDuplicateStatus" x-text="torrentDuplicateStatus"></p></section>
-          <div class="torrentMobileV3Sticky"><span><strong x-text="torrentMobilePrimaryLabel()"></strong><small x-text="torrentPlanState()==='queued' ? '✓ Started · ' + (torrentLastQueued?.release || '') : (mobileTorrentManualMode && !manualTorrentSelectionKey ? 'Choose a source below' : [selectedTorrent?.torrentTitle || selectedTorrent?.title, ...torrentReleaseFacts().slice(0, 2)].filter(Boolean).join(' · '))"></small></span><button type="button" @click="torrentMobilePrimaryAction()" :disabled="alternativesLoading || torrentDuplicateLoading || torrentSeasonPlanLoading || torrentSeasonPlanQueuing || (mobileTorrentManualMode && !manualTorrentSelectionKey) || (selectedTorrent && !!_dl[dlKey(selectedTorrent)])" x-text="torrentMobilePrimaryLabel()"></button></div>
+          <section class="torrentMobileV2Panel torrentMobileV3Plan"><header><span><small>2 · Choose matching</small><strong>How should Atrium match it?</strong></span><i>Selection stays fixed</i></header><button type="button" :class="{active:!mobileTorrentManualMode}" :aria-pressed="!mobileTorrentManualMode" @click="setTorrentManualMode(false)"><i class="torrentChoiceRadio"><b></b></i><span><strong>Best automatic match</strong><small>Correct title and episodes, English subtitles, healthy seeders.</small></span></button><button type="button" :class="{active:mobileTorrentManualMode}" :aria-pressed="mobileTorrentManualMode" @click="openSelectedManualTorrentSearch()"><i class="torrentChoiceRadio"><b></b></i><span><strong>Let me choose the source</strong><small>Search Pirate Bay directly and show every matching torrent.</small></span></button><article><header><span><strong x-text="alternativesLoading?'Finding the best release…':(selectedTorrent?.torrentTitle||selectedTorrent?.title||'No seeded match yet')"></strong><small x-text="[selectedTorrent?.size||(selectedTorrent?.size_bytes?fmtSize(selectedTorrent.size_bytes):''),(selectedTorrent?.seeders??0)+' seeders',torrentSubtitleLabel(selectedTorrent)].filter(Boolean).join(' · ')"></small></span><b x-text="hasValidMagnet(selectedTorrent)?'Verified':(alternativesLoading?'Checking':'No match')"></b></header><div><i x-text="torrentMobileReleaseStatus()"></i><i>English subs preferred</i><i>Jellyfin naming ready</i></div></article><p class="torrentMobileV2Duplicate" x-show="torrentDuplicateStatus" x-text="torrentDuplicateStatus"></p></section>
+          <div class="torrentMobileV3Sticky"><span><strong x-text="torrentMobilePrimaryLabel()"></strong><small x-text="torrentPlanState()==='queued' ? '✓ Started · ' + (torrentLastQueued?.release || '') : (mobileTorrentManualMode && !manualTorrentSelectionKey ? 'Choose a source below' : [torrentRecommendedReleaseLabel(), ...torrentReleaseFacts().slice(0, 2)].filter(Boolean).join(' · '))"></small></span><button type="button" @click="torrentMobilePrimaryAction()" :disabled="alternativesLoading || torrentDuplicateLoading || torrentSeasonPlanLoading || torrentSeasonPlanQueuing || (mobileTorrentManualMode && !manualTorrentSelectionKey) || (selectedTorrent && !!_dl[dlKey(selectedTorrent)])" x-text="torrentMobilePrimaryLabel()"></button></div>
         </section>
 
         <section class="torrentMobileV2Subpage" x-show="mobileTorrentReviewOpen" x-cloak>
@@ -1520,7 +1524,7 @@
           <span class="chip blue" x-text="torrentCinemaQueueIssueTitle()"></span><h2 x-text="torrentCinemaQueueDetailItem()?.title || torrentCinemaQueueDetailItem()?.name || 'Torrent'"></h2><p x-text="torrentCinemaQueueIssueText()"></p>
           <section class="torrentMobileV2Panel"><header><span><strong>Transmission</strong><small x-text="torrentCinemaQueueMeta(torrentCinemaQueueDetailItem())"></small></span><i class="chip green">Connected</i></header><span class="torrentMobileV2Progress"><i :style="'width:'+Math.max(1,Number(torrentCinemaQueueDetailItem()?.progress||0))+'%'"></i></span></section>
           <div class="torrentMobileV2Stats"><span><strong x-text="torrentCinemaQueueSpeedLabel()"></strong><small>Speed</small></span><span><strong x-text="torrentCinemaQueueDetailItem()?.peers_connected ?? '—'"></strong><small>Peers</small></span><span><strong x-text="torrentProgressLabel(torrentCinemaQueueDetailItem()?.progress||0)"></strong><small>Done</small></span></div>
-          <div class="torrentMobileV2Actions"><button type="button" @click="resumeQueuedTorrent(torrentCinemaQueueDetailItem()?.id)" x-text="torrentCinemaQueueCanKickstart(torrentCinemaQueueDetailItem())?'Resume':'Check again'"></button><button type="button" class="primary" @click="$store.app.showTab('queue')">Open full queue</button></div>
+          <div class="torrentMobileV2Actions"><button type="button" x-show="!torrentImportProgress(torrentCinemaQueueDetailItem())" @click="resumeQueuedTorrent(torrentCinemaQueueDetailItem()?.id)" x-text="torrentCinemaQueueCanKickstart(torrentCinemaQueueDetailItem())?'Resume':'Check again'"></button><button type="button" class="primary" @click="$store.app.showTab('queue')">Open full queue</button></div>
         </section>
 
         <div class="torrentMobileV2Sheet" x-show="mobileTorrentSourcesOpen" x-cloak @click.self="mobileTorrentSourcesOpen=false"><section><header><span><small>Choose torrent</small><strong x-text="selectedTorrent?.mediaTitle || selectedTorrent?.title || 'Torrent sources'"></strong><p>Compare automatic matches or search every provider using your exact words.</p></span><button type="button" @click="mobileTorrentSourcesOpen=false">×</button></header><form class="torrentManualExact" @submit.prevent="searchManualTorrentCandidates(false)"><label><small>Exact torrent search</small><input x-model="manualTorrentQuery" :placeholder="torrentSearchQueryForMedia(selectedTorrent||{}) || 'Title, year, actor, group or quality'"/></label><button type="submit" :disabled="manualTorrentLoading"><span class="spinner sm" x-show="manualTorrentLoading"></span><span x-text="manualTorrentLoading?'Searching…':'Search all'"></span></button></form><div class="torrentManualProviders"><template x-for="provider in [{id:'all',label:'Every provider'},{id:'piratebay',label:'Pirate Bay'},{id:'1337x',label:'1337x'},{id:'nyaa',label:'Nyaa'}]" :key="'mobile-manual-provider-'+provider.id"><button type="button" :class="{active:manualTorrentSource===provider.id}" x-show="provider.id!=='nyaa'||torrentMediaKind(selectedTorrent)==='anime'" @click="manualTorrentSource=provider.id;manualTorrentResults=[]" x-text="provider.label"></button></template></div><p class="torrentManualStatus" x-show="manualTorrentStatus" x-text="manualTorrentStatus"></p><div class="torrentMobileV2Candidates"><template x-for="candidate in torrentSourcePickerRows()" :key="candidate._candidateKey"><button type="button" :class="{selected:dlKey(candidate)===dlKey(selectedTorrent)&&!!manualTorrentSelectionKey}" @click="useTorrentCandidate(candidate)"><span><strong x-text="candidate.title || candidate.torrentTitle"></strong><small x-text="[sourceLabel(candidate.source),torrentQualityLabel(candidate), candidate.size || (candidate.size_bytes?fmtSize(candidate.size_bytes):''), (candidate.seeders??0)+' seeders', torrentSubtitleLabel(candidate)].filter(Boolean).join(' · ')"></small></span><i class="chip" :class="dlKey(candidate)===dlKey(selectedTorrent)?'green':'blue'" x-text="dlKey(candidate)===dlKey(selectedTorrent)?'Selected':'Use'"></i></button></template><div class="torrentMobileV2Empty" x-show="!torrentSourcePickerRows().length && (alternativesLoading||manualTorrentLoading)">Searching sources…</div></div><button class="torrentManualMore" type="button" x-show="manualTorrentOpen&&manualTorrentHasMore" @click="searchManualTorrentCandidates(true)" :disabled="manualTorrentLoading">Load the next result page</button><div class="torrentMobileV2Actions"><button type="button" @click="showLowQualityTorrents=true; resolveSelectedTorrentCandidates(selectedTorrent,{replaceSelected:true})">Broaden automatic match</button><button type="button" @click="manualTorrentOpen=true;manualTorrentQuery=manualTorrentQuery||torrentSearchQueryForMedia(selectedTorrent||{})">Use exact search</button></div><footer class="torrentMobileSourceDownload" x-show="manualTorrentSelectionKey" x-cloak><span><strong x-text="torrentMobileDownloadSummaryTitle()"></strong><small x-text="torrentMobileDownloadSummaryMeta()"></small></span><button type="button" @click="mobileTorrentSourcesOpen=false; torrentMobilePrimaryAction()" :disabled="alternativesLoading||torrentDuplicateLoading||torrentSeasonPlanLoading||torrentSeasonPlanQueuing||(selectedTorrent&&!!_dl[dlKey(selectedTorrent)])" x-text="torrentMobileSourceDownloadLabel()"></button></footer></section></div>
@@ -1632,39 +1636,74 @@
 
               <dialog class="pmSeriesDialog" x-ref="seriesOptions" aria-labelledby="pmSeriesTitle"
                       @cancel.prevent="if (!wSeriesBusy) $el.close()" @click.self="if (!wSeriesBusy) $el.close()">
-                <div class="pmSeriesPanel">
-                  <header><h2 id="pmSeriesTitle" x-text="{menu:'Series options',identify:'Re-identify series',confirm:'Use this match?',delete:'Delete this series?'}[wSeriesMode]"></h2>
-                    <button type="button" class="pmWBtn glass" aria-label="Close" :disabled="wSeriesBusy" @click="$refs.seriesOptions.close()">×</button>
+                <div class="pmSeriesPanel" :class="'is-' + wSeriesMode">
+                  <header class="pmSeriesHead">
+                    <button type="button" class="pmSeriesIcon pmSeriesBack" aria-label="Back" x-show="wSeriesMode!=='menu'" :disabled="wSeriesBusy"
+                            @click="wSeriesError=''; wSeriesMode = wSeriesMode==='confirm' ? 'identify' : 'menu'"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+                    <img class="pmSeriesPoster" :src="wSeriesItem?.poster" alt="" x-show="wSeriesItem?.poster && wSeriesMode!=='delete'" @error="$el.style.display='none'">
+                    <div class="pmSeriesHeadText">
+                      <small x-text="{menu:'Series options',identify:'Re-identify',confirm:'Re-identify',delete:'Delete series'}[wSeriesMode]"></small>
+                      <h2 id="pmSeriesTitle" x-text="wSeriesMode==='delete' ? 'Delete this series?' : (wSeriesMode==='identify' ? 'Find the right match' : (wSeriesMode==='confirm' ? 'Use this match?' : wSeriesItem?.title))"></h2>
+                    </div>
+                    <button type="button" class="pmSeriesIcon" aria-label="Close" :disabled="wSeriesBusy" @click="$refs.seriesOptions.close()"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
                   </header>
-                  <div class="pmSeriesActions" x-show="wSeriesMode==='menu'">
-                    <button type="button" class="pmWBtn glass" @click="wSeriesMode='identify'">Re-identify series</button>
-                    <button type="button" class="pmWBtn glass pmSeriesDanger" @click="wSeriesMode='delete'">Delete series</button>
+
+                  <div class="pmSeriesMenu" x-show="wSeriesMode==='menu'">
+                    <button type="button" class="pmSeriesRow" @click="wSeriesMode='identify'">
+                      <span class="pmSeriesTile"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></span>
+                      <span><strong>Re-identify series</strong><small>Fix the wrong title, artwork or episode info</small></span>
+                      <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+                    </button>
+                    <button type="button" class="pmSeriesRow danger" @click="wSeriesMode='delete'">
+                      <span class="pmSeriesTile"><svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg></span>
+                      <span><strong>Delete series</strong><small>Remove every season and episode file</small></span>
+                      <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+                    </button>
                   </div>
+
                   <div x-show="wSeriesMode==='identify'">
-                    <form @submit.prevent="wSeriesSearch()">
+                    <form class="pmSeriesForm" @submit.prevent="wSeriesSearch()">
                       <label>Series name<input x-model="wSeriesName" maxlength="200" required></label>
-                      <label>Year (optional)<input x-model="wSeriesYear" maxlength="4" inputmode="numeric"></label>
-                      <button type="submit" class="pmWBtn white" :disabled="wSeriesBusy" x-text="wSeriesBusy ? 'Searching…' : 'Search'"></button>
+                      <label class="year">Year<input x-model="wSeriesYear" maxlength="4" inputmode="numeric" placeholder="Any"></label>
+                      <button type="submit" class="gsDlgBtn primary" :disabled="wSeriesBusy" x-text="wSeriesBusy ? 'Searching…' : 'Search'"></button>
                     </form>
                     <div class="pmSeriesResults">
                       <template x-for="match in (wSeriesResults || [])" :key="match.id">
-                        <button type="button" class="pmWBtn glass" @click="wSeriesChoice=match; wSeriesMode='confirm'">
-                          <strong x-text="match.name"></strong><small x-text="[match.year, match.provider].filter(Boolean).join(' · ')"></small>
-                          <small x-show="match.overview" x-text="match.overview"></small>
+                        <button type="button" class="pmSeriesRow" @click="wSeriesChoice=match; wSeriesMode='confirm'">
+                          <span><strong x-text="match.name"></strong><small x-text="[match.year, match.provider].filter(Boolean).join(' · ')"></small>
+                          <small class="ov" x-show="match.overview" x-text="match.overview"></small></span>
+                          <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
                         </button>
                       </template>
-                      <p x-show="wSeriesResults?.length===0">No matching series.</p>
+                      <p class="pmSeriesNote" x-show="wSeriesResults?.length===0">No matching series. Try a shorter name or leave the year empty.</p>
                     </div>
                   </div>
+
                   <div x-show="wSeriesMode==='confirm'">
-                    <p><strong x-text="wSeriesChoice?.name"></strong> will replace the current title, artwork, and metadata in Jellyfin.</p>
-                    <div class="pmSeriesActions"><button type="button" class="pmWBtn white" @click="wSeriesSubmit()" :disabled="wSeriesBusy" x-text="wSeriesBusy ? 'Updating…' : 'Use this match'"></button>
-                      <button type="button" class="pmWBtn glass" @click="wSeriesError=''; wSeriesMode='identify'" :disabled="wSeriesBusy">Back to matches</button></div>
+                    <p class="pmSeriesText"><strong x-text="wSeriesChoice?.name"></strong> will replace the current title, artwork and episode info in Jellyfin.</p>
+                    <div class="pmSeriesActions">
+                      <button type="button" class="gsDlgBtn" @click="wSeriesError=''; wSeriesMode='identify'" :disabled="wSeriesBusy">Back to matches</button>
+                      <button type="button" class="gsDlgBtn primary" @click="wSeriesSubmit()" :disabled="wSeriesBusy" x-text="wSeriesBusy ? 'Updating…' : 'Use this match'"></button>
+                    </div>
                   </div>
+
                   <div x-show="wSeriesMode==='delete'">
-                    <p>Delete <strong x-text="wSeriesItem?.title"></strong> and all its episodes from the server for everyone? This can’t be undone.</p>
-                    <div class="pmSeriesActions"><button type="button" class="pmWBtn glass pmSeriesDanger" @click="wSeriesSubmit(true)" :disabled="wSeriesBusy" x-text="wSeriesBusy ? 'Deleting…' : 'Delete series'"></button>
-                      <button type="button" class="pmWBtn glass" @click="$refs.seriesOptions.close()" :disabled="wSeriesBusy">Cancel</button></div>
+                    <div class="pmSeriesDoomed">
+                      <img :src="wSeriesItem?.poster" alt="" x-show="wSeriesItem?.poster" @error="$el.style.display='none'">
+                      <div>
+                        <strong x-text="wSeriesItem?.title"></strong>
+                        <small x-text="[wSeriesItem?.year, wTitle?.seasons?.length ? wTitle.seasons.length + (wTitle.seasons.length === 1 ? ' season' : ' seasons') : ''].filter(Boolean).join(' · ')"></small>
+                      </div>
+                    </div>
+                    <ul class="pmSeriesWarn">
+                      <li>Every episode file is deleted from the server</li>
+                      <li>It disappears from Watch for everyone</li>
+                      <li>This can’t be undone</li>
+                    </ul>
+                    <div class="pmSeriesActions">
+                      <button type="button" class="gsDlgBtn" @click="$refs.seriesOptions.close()" :disabled="wSeriesBusy">Cancel</button>
+                      <button type="button" class="gsDlgBtn danger" @click="wSeriesSubmit(true)" :disabled="wSeriesBusy"><span class="pmPControlSpin" x-show="wSeriesBusy"></span><span x-text="wSeriesBusy ? 'Deleting…' : 'Delete series'"></span></button>
+                    </div>
                   </div>
                   <p class="pmSeriesError" role="alert" x-show="wSeriesError" x-text="wSeriesError"></p>
                 </div>
@@ -1741,7 +1780,7 @@
               <div class="pmWatchHome" x-show="!wTitle && desktopTorrentSection==='home'">
                 <template x-if="wBillboard()">
                   <section class="pmBill">
-                    <img class="bd" :src="wBillboard().backdrop || wBillboard().poster" alt="">
+                    <img class="bd pmFadeImg" :src="wBillboard().backdrop || wBillboard().poster" alt="" fetchpriority="high" decoding="async" x-init="$el.complete && $el.classList.add('isLoaded')" @load="$el.classList.add('isLoaded')" @error="$el.classList.add('isLoaded')">
                     <div class="txt">
                       <small class="kick" x-text="(wBillboard().type === 'series' ? '● Series' : '● Movie') + ' · in your library'"></small>
                       <h1 x-text="wBillboard().title"></h1>
@@ -1868,7 +1907,7 @@
 
             <section class="torrentDesktopV3Detail" x-show="!$store.app.offlineMode && (desktopTorrentSection==='detail' && section==='detail' && selectedTorrent)" data-torrent-detail-panel x-cloak>
               <button class="torrentDesktopV3Back" type="button" @click="closeTorrentDesktopDetail()">← Back to <span x-text="desktopTorrentDetailReturn"></span></button>
-              <div class="torrentDesktopV3DetailHero"><span><img :src="torrentCinemaPoster(selectedTorrent)||torrentCinemaPosterSvg(torrentCinemaTitle(selectedTorrent))" alt=""/></span><div><span class="torrentDesktopV3Eyebrow" x-text="torrentMediaKind(selectedTorrent)==='movie'?'Movie':'Series · '+(torrentMediaKind(selectedTorrent)==='anime'?'Anime':'TV')"></span><h1 x-text="selectedTorrent?.mediaTitle||torrentCinemaTitle(selectedTorrent)"></h1><div class="torrentDesktopV3Chips"><i x-show="selectedTorrent?.year" x-text="selectedTorrent?.year"></i><i x-show="torrentDetailSeasonCount" x-text="torrentDetailSeasonCount+' seasons'"></i><i x-show="selectedTorrent?.rating" x-text="'TMDB '+selectedTorrent?.rating"></i><i>Jellyfin checked</i><i>English subtitles preferred</i></div><p x-text="selectedTorrent?.overview||selectedTorrent?.description||'Choose exactly what you want. Atrium checks releases and formats the result for Jellyfin.'"></p></div></div>
+              <div class="torrentDesktopV3DetailHero"><span><img :src="selectedTorrent?.detailPosterUrl||torrentCinemaPoster(selectedTorrent)||torrentCinemaPosterSvg(torrentCinemaTitle(selectedTorrent))" alt=""/></span><div><span class="torrentDesktopV3Eyebrow" x-text="torrentMediaKind(selectedTorrent)==='movie'?'Movie':'Series · '+(torrentMediaKind(selectedTorrent)==='anime'?'Anime':'TV')"></span><h1 x-text="selectedTorrent?.mediaTitle||torrentCinemaTitle(selectedTorrent)"></h1><div class="torrentDesktopV3Chips"><i x-show="selectedTorrent?.year" x-text="selectedTorrent?.year"></i><i x-show="torrentDetailSeasonCount" x-text="torrentDetailSeasonCount+' seasons'"></i><i x-show="selectedTorrent?.rating" x-text="'TMDB '+selectedTorrent?.rating"></i><i>Jellyfin checked</i><i>English subtitles preferred</i></div><p x-text="selectedTorrent?.overview||selectedTorrent?.description||'Choose exactly what you want. Atrium checks releases and formats the result for Jellyfin.'"></p></div></div>
               <div class="torrentDesktopV3DetailLayout">
                 <section>
                   <header class="torrentDesktopV3SectionHead"><div><small>What do you want?</small><h2 x-text="torrentMediaKind(selectedTorrent)==='movie'?'Release options':'Seasons, episodes and releases'"></h2></div><span class="torrentDesktopV3Status" x-text="torrentMobileReleaseStatus()"></span></header>
@@ -1878,7 +1917,7 @@
                   <div class="torrentDesktopV3Episodes" x-show="['episode','missing'].includes(mobileTorrentScope)"><template x-for="episode in torrentMobileEpisodeRows().slice(0,36)" :key="'torrent-v3-episode-'+episode.episode"><button type="button" :class="{future:episode.future,selected:episode.selected,owned:episode.inLibrary,ready:episode.ready,missing:episode.missing}" @click="torrentRequestEpisode(episode)"><strong x-text="'S'+String(Number(torrentDetailSeason)).padStart(2,'0')+'E'+String(episode.episode).padStart(2,'0')"></strong><small x-text="episode.future?'Not released':(episode.inLibrary?'In Jellyfin · download again':'Missing · download')"></small></button></template></div>
                   <div class="torrentEpisodeOverride desktop" x-show="torrentEpisodeOverridePending" x-cloak><span><strong x-text="'Download '+(torrentEpisodeOverridePending?.code||'this episode')+' again?'"></strong><small>This episode is already in Jellyfin. Confirm to intentionally add another version.</small></span><div><button type="button" @click="torrentCancelEpisodeOverride()">Cancel</button><button type="button" class="confirm" @click="torrentConfirmEpisodeOverride()">Download again</button></div></div>
                   <p class="torrentDesktopV3Mapping" x-show="torrentSeasonPlanStatus" x-text="torrentSeasonPlanStatus"></p>
-                  <section class="torrentDesktopV3SourcePanel" x-show="!desktopTorrentManualMode"><header><div><small>Recommended match</small><h3 x-text="selectedTorrent?.torrentTitle||selectedTorrent?.title||'Finding the best seeded release…'"></h3></div><i :class="hasValidMagnet(selectedTorrent)?'ok':'warn'" x-text="hasValidMagnet(selectedTorrent)?'Verified':'Checking'"></i></header><p x-text="[torrentQualityLabel(selectedTorrent),selectedTorrent?.size||(selectedTorrent?.size_bytes?fmtSize(selectedTorrent.size_bytes):''),(selectedTorrent?.seeders??0)+' seeders',sourceLabel(selectedTorrent?.source)].filter(Boolean).join(' · ')"></p><p class="bad" x-show="torrentDuplicateStatus" x-text="torrentDuplicateStatus"></p></section>
+                  <section class="torrentDesktopV3SourcePanel" x-show="!desktopTorrentManualMode"><header><div><small>Recommended match</small><h3 x-text="torrentRecommendedReleaseLabel()"></h3></div><i :class="hasValidMagnet(selectedTorrent)?'ok':'warn'" x-text="hasValidMagnet(selectedTorrent)?'Verified':(alternativesLoading?'Checking':'No match')"></i></header><p x-text="[torrentQualityLabel(selectedTorrent),selectedTorrent?.size||(selectedTorrent?.size_bytes?fmtSize(selectedTorrent.size_bytes):''),(selectedTorrent?.seeders??0)+' seeders',sourceLabel(selectedTorrent?.source)].filter(Boolean).join(' · ')"></p><p class="bad" x-show="torrentDuplicateStatus" x-text="torrentDuplicateStatus"></p></section>
                   <section class="torrentDesktopV3ManualWorkspace" x-show="desktopTorrentManualMode" x-cloak>
                     <header><div><small>Choose a release</small><h3>Every matching Pirate Bay torrent</h3><p>The title you selected is already filled in. Edit it only when you want a broader or more exact provider search.</p></div><i x-show="manualTorrentLoading"><span class="spinner sm"></span> Searching</i></header>
                     <form @submit.prevent="searchManualTorrentCandidates(false)"><input x-model="manualTorrentQuery" placeholder="Selected title, year, actor, group, language or quality"/><button type="submit" :disabled="manualTorrentLoading"><span x-text="manualTorrentLoading?'Searching…':'Search Pirate Bay'"></span></button></form>
@@ -1888,7 +1927,7 @@
                     <button class="torrentManualMore" type="button" x-show="manualTorrentHasMore" @click="searchManualTorrentCandidates(true)" :disabled="manualTorrentLoading">Load the next result page</button>
                   </section>
                 </section>
-                <aside class="torrentDesktopV3Plan"><span class="torrentDesktopV3Eyebrow">Download plan</span><h3>How should Atrium match it?</h3><button type="button" :class="{active:!desktopTorrentManualMode}" @click="setTorrentManualMode(false)"><i></i><span><strong>Best automatic match</strong><small>Correct title, selected episodes, English subtitles</small></span></button><button type="button" :class="{active:desktopTorrentManualMode}" @click="openSelectedManualTorrentSearch()"><i></i><span><strong>Let me choose the source</strong><small>Every release opens in the larger workspace</small></span></button><section class="torrentDesktopV3Release" :class="'is-'+torrentPlanState()" aria-live="polite"><small x-text="torrentManualModeActive() ? 'Your chosen release' : 'Atrium will download'"></small><strong x-text="torrentPlanState()==='pick' ? 'Pick a release on the left' : (torrentPlanState()==='checking' ? 'Finding the best release…' : (selectedTorrent?.torrentTitle||selectedTorrent?.title||'No release found yet'))"></strong><span class="torrentDesktopV3ReleaseFor" x-show="torrentPlanState()!=='pick'" x-text="'For ' + torrentReleaseScopeText()"></span><span class="torrentDesktopV3ReleaseFacts" x-show="['ready','starting','queued'].includes(torrentPlanState())"><template x-for="fact in torrentReleaseFacts()" :key="fact"><i x-text="fact"></i></template></span><p class="bad" x-show="torrentDuplicateStatus" x-text="torrentDuplicateStatus"></p></section><button class="torrentDesktopV3Download" type="button" x-show="torrentPlanState()!=='queued'" @click="torrentMobilePrimaryAction()" :disabled="['checking','starting','pick','none'].includes(torrentPlanState())||torrentSeasonPlanQueuing" x-text="torrentMobilePrimaryLabel()"></button><div class="torrentDesktopV3Started" x-show="torrentPlanState()==='queued'" x-cloak><span>✓</span><p><strong>Download started</strong><small x-text="torrentLastQueued?.release || ''"></small></p><button type="button" @click="$store.app.showTab('queue')">Open Downloads</button></div></aside>
+                <aside class="torrentDesktopV3Plan"><span class="torrentDesktopV3Eyebrow">Download plan</span><h3>How should Atrium match it?</h3><button type="button" :class="{active:!desktopTorrentManualMode}" @click="setTorrentManualMode(false)"><i></i><span><strong>Best automatic match</strong><small>Correct title, selected episodes, English subtitles</small></span></button><button type="button" :class="{active:desktopTorrentManualMode}" @click="openSelectedManualTorrentSearch()"><i></i><span><strong>Let me choose the source</strong><small>Every release opens in the larger workspace</small></span></button><section class="torrentDesktopV3Release" :class="'is-'+torrentPlanState()" aria-live="polite"><small x-text="torrentManualModeActive() ? 'Your chosen release' : 'Atrium will download'"></small><strong x-text="torrentPlanState()==='pick' ? 'Pick a release on the left' : (torrentPlanState()==='checking' ? 'Finding the best release…' : torrentRecommendedReleaseLabel())"></strong><span class="torrentDesktopV3ReleaseFor" x-show="torrentPlanState()!=='pick'" x-text="'For ' + torrentReleaseScopeText()"></span><span class="torrentDesktopV3ReleaseFacts" x-show="['ready','starting','queued'].includes(torrentPlanState())"><template x-for="fact in torrentReleaseFacts()" :key="fact"><i x-text="fact"></i></template></span><p class="bad" x-show="torrentDuplicateStatus" x-text="torrentDuplicateStatus"></p></section><button class="torrentDesktopV3Download" type="button" x-show="torrentPlanState()!=='queued'" @click="torrentMobilePrimaryAction()" :disabled="['checking','starting','pick','none'].includes(torrentPlanState())||torrentSeasonPlanQueuing" x-text="torrentMobilePrimaryLabel()"></button><div class="torrentDesktopV3Started" x-show="torrentPlanState()==='queued'" x-cloak><span>✓</span><p><strong>Download started</strong><small x-text="torrentLastQueued?.release || ''"></small></p><button type="button" @click="$store.app.showTab('queue')">Open Downloads</button></div></aside>
               </div>
             </section>
 
@@ -2537,7 +2576,7 @@
         </div>
 
         <div class="musicSongMenuBackdrop" x-show="songMenuOpen" x-cloak @pointerdown.self="closeSongMenu()">
-          <section class="musicSongMenu" :class="{desktop:songMenuDesktop}" :style="songMenuDesktop ? `left:${songMenuX}px;top:${songMenuY}px` : ''" role="menu" aria-label="Song actions">
+          <section class="musicSongMenu" :class="{desktop:songMenuDesktop}" x-effect="placeSongMenu($el, songMenuOpen, songMenuDesktop, songMenuX, songMenuY, songMenuItem)" role="menu" aria-label="Song actions">
             <header><span :style="$store.previewPlayer.artStyle(songMenuTarget||{})"></span><b><strong x-text="itemTitle(songMenuItem)||songMenuTarget?.title||'Song'"></strong><small x-text="itemSubtitle(songMenuItem)||songMenuTarget?.sub||'Music actions'"></small></b><button type="button" @click="closeSongMenu()">×</button></header>
             <nav>
               <button type="button" @click="songMenuPlayNow()"><svg viewBox="0 0 24 24"><path d="m9 6 10 6-10 6Z"/></svg><span><strong>Play now</strong><small>Replace the current playback</small></span></button>
@@ -3237,7 +3276,7 @@
                         <span class="spinner sm" x-show="isBusy('torrent-restore:' + item.id)" aria-hidden="true"></span>
                         <span x-text="isBusy('torrent-restore:' + item.id) ? 'Restoring…' : 'Restore'"></span>
                       </button>
-                      <button x-show="(item.ui_state || '').toLowerCase() === 'review' && (item.primary_action || 'review') === 'review'"
+                      <button x-show="!$store.queue.torrentImportProgress(item) && (item.ui_state || '').toLowerCase() === 'review' && (item.primary_action || 'review') === 'review'"
                               class="btn sm reviewBtn" @click="openReview(item)">Review</button>
                       <button x-show="(item.primary_action || '').toLowerCase() === 'cancel' || ['queued','downloading','finalising'].includes((item.status||'').toLowerCase())"
                               class="btn sm"
@@ -4397,7 +4436,7 @@
          x-show="ctxMenu.open"
          x-cloak
          @click.stop
-         :style="`left:${ctxMenu.x}px;top:${ctxMenu.y}px;`">
+         x-effect="ctxMenu.open && ctxMenu.item && placeCtxMenu($el, ctxMenu.x, ctxMenu.y)">
       <button class="fmContextItem" @click="ctxOpen(ctxMenu.item)" :disabled="!ctxMenu.item">
         <span>Open</span>
       </button>
@@ -6193,6 +6232,12 @@
                 <div class="lkSeg"><template x-for="m in [['soft','Soft'],['vivid','Vivid']]" :key="'lk-gm-'+m[0]"><button type="button" :class="{on: mode===m[0]}" @click="g && g.setMode(m[0]); mode=m[0]" x-text="m[1]"></button></template></div></div>
               <div class="lkGr" style="display:block"><div class="lkTt" style="margin-bottom:10px"><b>Wallpaper</b></div>
                 <div class="lkWalls"><template x-for="w in (g ? g.WALLPAPERS : [])" :key="'lk-wp-'+w[0]"><button type="button" :class="{on: wp===w[0]}" :style="'background-image:url(/img/glass/wp-'+w[0]+'.jpg)'" @click="g.setWallpaper(w[0]); wp=w[0]" :aria-pressed="wp===w[0]"><span x-text="w[1]"></span></button></template></div></div>
+            </div></div>
+            <div class="lkGl" x-data="{ fx: { ...(window.AtriumFX?.prefs || { sounds: 'all', haptics: true }) } }" @atrium:fx-prefs.window="fx = { ...$event.detail }"><h5>Sounds &amp; haptics</h5><div class="lkGb">
+              <div class="lkGr"><span class="lkTi orange"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></span><div class="lkTt"><b>Sounds</b><small>Soft tones for confirmations, problems and finished downloads. Silent while something is playing.</small></div>
+                <div class="lkSeg"><template x-for="m in [['all','All'],['alerts','Alerts only'],['off','Off']]" :key="'lk-fx-'+m[0]"><button type="button" :class="{on: fx.sounds===m[0]}" @click="window.AtriumFX?.setSounds(m[0])" x-text="m[1]"></button></template></div></div>
+              <div class="lkGr" x-show="window.AtriumFX?.hapticsAvailable()"><span class="lkTi green"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M3 9v6M21 9v6"/></svg></span><div class="lkTt"><b>Haptics</b><small>A light tap when something works or needs attention</small></div>
+                <button type="button" class="lkSw" :class="{on: fx.haptics}" role="switch" :aria-checked="fx.haptics" aria-label="Haptics" @click="window.AtriumFX?.setHaptics(!fx.haptics)"></button></div>
             </div></div>
           </div>
           <div class="lkOldPane" x-show="section==='account'">
@@ -9400,6 +9445,11 @@
            x-show="$store.app.notifPanelOpen" x-transition.opacity.scale.origin.top.right.duration.180ms>
     <header class="gsNotifHead">
       <strong>Notifications</strong>
+      <button type="button" class="gsNotifSound" x-data="{ on: (window.AtriumFX?.prefs.sounds || 'all') !== 'off' }" @atrium:fx-prefs.window="on = $event.detail.sounds !== 'off'"
+              :class="{ off: !on }" :aria-pressed="on" :aria-label="on ? 'Sounds on' : 'Sounds off'" :title="on ? 'Sounds on' : 'Sounds off'"
+              @click="window.AtriumFX?.setSounds(on ? 'off' : 'all')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path x-show="on" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path x-show="!on" d="m16 9 5 6M21 9l-5 6"/></svg>
+      </button>
       <button type="button" class="gsNotifLink" @click="$store.app.markNotificationsRead()" x-show="$store.app.notifUnreadCount()">Mark all read</button>
       <button type="button" class="gsNotifLink" @click="$store.app.clearNotifications()" x-show="!$store.app.notifUnreadCount() && $store.app.notifications.length">Clear</button>
     </header>
@@ -9615,7 +9665,7 @@
       <i class="buf" :style="'width:' + p.bufferedPct() + '%'"></i>
       <template x-for="m in p.markers()" :key="m.type + m.left"><i class="mark" :class="m.type" :style="'left:' + m.left + '%;width:' + m.width + '%'"></i></template>
       <b :style="'width:' + p.pct() + '%'"></b><em :style="'left:' + p.pct() + '%'"></em>
-      <span class="pmPBubble" :class="{ 'has-thumbnail': p.hover?.thumb }" x-show="p.timelinePreviews && p.hover" :style="{ '--seek-position': (p.hover?.left || 0) + '%' }"><i class="pmPThumb" x-show="p.hover?.thumb" :style="p.thumbStyle()"></i><span x-text="p.hover?.time"></span></span>
+      <span class="pmPBubble" :class="{ 'has-thumbnail': p.hover?.thumb }" x-show="p.hover && (p.hover.skip ? p.skipPreviews : p.timelinePreviews)" :style="{ '--seek-position': (p.hover?.left || 0) + '%' }"><i class="pmPThumb" x-show="p.hover?.thumb" :style="p.thumbStyle()"></i><span x-text="p.hover?.time"></span></span>
     </div>
     <div class="pmPCtl">
       <button type="button" class="pmPIcon" @click="p.toggle()" :aria-label="p.playbackPaused() ? 'Play' : 'Pause'" :aria-busy="p.controlBusy('playback') ? 'true' : 'false'">
@@ -9668,7 +9718,8 @@
     </div>
     <div class="col">
       <h6>Playback</h6>
-      <button type="button" role="switch" :disabled="p.playbackPreferencesLoading || p.playbackPreferencesSaving" :class="{ on: p.timelinePreviews }" :aria-checked="p.timelinePreviews" @click="p.setPlaybackPreference('timelinePreviews', !p.timelinePreviews)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Timeline previews</span></button>
+      <button type="button" role="switch" :disabled="p.playbackPreferencesLoading || p.playbackPreferencesSaving" :class="{ on: p.timelinePreviews }" :aria-checked="p.timelinePreviews" @click="p.setPlaybackPreference('timelinePreviews', !p.timelinePreviews)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Timeline hover previews</span></button>
+      <button type="button" role="switch" :disabled="p.playbackPreferencesLoading || p.playbackPreferencesSaving" :class="{ on: p.skipPreviews }" :aria-checked="p.skipPreviews" @click="p.setPlaybackPreference('skipPreviews', !p.skipPreviews)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Skip previews</span></button>
       <button type="button" role="switch" x-show="!p.local && !p.external" :disabled="p.playbackPreferencesLoading || p.playbackPreferencesSaving" :class="{ on: p.autoNextEpisode }" :aria-checked="p.autoNextEpisode" @click="p.setPlaybackPreference('autoNextEpisode', !p.autoNextEpisode)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Autoplay next episode</span></button>
       <button type="button" role="switch" x-show="!p.local && !p.external" :disabled="p.playbackPreferencesLoading || p.playbackPreferencesSaving" :class="{ on: p.autoSkipIntro }" :aria-checked="p.autoSkipIntro" @click="p.setPlaybackPreference('autoSkipIntro', !p.autoSkipIntro)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Automatically skip intros</span></button>
       <p role="status" x-show="p.playbackPreferencesError" x-text="p.playbackPreferencesError"></p>
@@ -9772,21 +9823,22 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script defer src="/js/api.js?v=796"></script>
+<script defer src="/js/feedback-fx.js?v=1"></script>
+<script defer src="/js/api.js?v=807"></script>
 <script defer src="/js/music-lyrics.js?v=763"></script>
 <script defer src="/js/offline.js?v=771"></script>
-<script defer src="/js/app.js?v=796"></script>
+<script defer src="/js/app.js?v=809"></script>
 <script defer src="/js/nav-history.js?v=771"></script>
-<script defer src="/js/views/activity.js?v=790"></script>
-<script defer src="/js/views/torrents.js?v=737"></script>
-<script defer src="/js/views/watch.js?v=795"></script>
-<script defer src="/js/watch-together.js?v=783"></script>
+<script defer src="/js/views/activity.js?v=806"></script>
+<script defer src="/js/views/torrents.js?v=797"></script>
+<script defer src="/js/views/watch.js?v=806"></script>
+<script defer src="/js/watch-together.js?v=805"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
-<script defer src="/js/views/queue.js?v=796"></script>
+<script defer src="/js/views/queue.js?v=807"></script>
 <script defer src="/js/views/podcasts.js?v=771"></script>
-<script defer src="/js/views/music-cinema.js?v=778"></script>
+<script defer src="/js/views/music-cinema.js?v=779"></script>
 <script defer src="/js/views/setup.js?v=689"></script>
-<script defer src="/js/views/files.js?v=764"></script>
+<script defer src="/js/views/files.js?v=765"></script>
 <script defer src="/js/views/env-settings.js?v=689"></script>
 <script defer src="/js/views/services.js?v=736"></script>
 <script defer src="/js/views/manga.js?v=723"></script>
@@ -9803,7 +9855,7 @@
 <script defer src="/js/youtube-profile.js?v=5"></script>
 <script defer src="/js/watch-youtube.js?v=793"></script>
 <script defer src="/js/music-player-motion.js?v=763"></script>
-<script defer src="/js/phone/pm3.js?v=796"></script>
+<script defer src="/js/phone/pm3.js?v=808"></script>
 <script defer src="/js/page-motion.js?v=716"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>

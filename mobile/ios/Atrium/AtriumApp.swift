@@ -1,3 +1,4 @@
+import AudioToolbox
 import AVFAudio
 import MediaPlayer
 import SwiftUI
@@ -481,6 +482,7 @@ private struct AtriumWebView: UIViewRepresentable {
         }
         config.userContentController.add(context.coordinator, name: "atriumJamNowPlaying")
         config.userContentController.add(context.coordinator, name: "atriumHaptics")
+        config.userContentController.add(context.coordinator, name: "atriumSound")
         config.userContentController.add(context.coordinator, name: "atriumAppearance")
         config.userContentController.add(context.coordinator, name: "atriumServerSettings")
         config.userContentController.add(context.coordinator, name: "atriumConnection")
@@ -597,8 +599,10 @@ private struct AtriumWebView: UIViewRepresentable {
                     }
                     jamNowPlaying?.update(payload)
                 }
-            } else if message.name == "atriumHaptics", message.body as? String == "selection" {
-                UISelectionFeedbackGenerator().selectionChanged()
+            } else if message.name == "atriumHaptics", let kind = message.body as? String {
+                AtriumFeedback.haptic(kind)
+            } else if message.name == "atriumSound", let name = message.body as? String {
+                AtriumFeedback.play(name)
             } else if message.name == "atriumAppearance", let value = message.body as? String, ["light", "dark"].contains(value) {
                 appearanceChanged(value == "light" ? .light : .dark)
                 if interfaceNavigation != nil { finishInterface(.ready) }
@@ -938,5 +942,37 @@ private final class AtriumJamNowPlaying {
                 self.didChange()
             }
         }.resume()
+    }
+}
+
+/// Haptics and short interface sounds requested by the web feedback layer
+/// (frontend/js/feedback-fx.js). Sounds are system sounds: they follow the
+/// silent switch and mix with, rather than interrupt, any audio playing.
+enum AtriumFeedback {
+    private static var sounds: [String: SystemSoundID] = [:]
+    private static let allowed: Set<String> = ["confirm", "warning", "error", "notify", "done"]
+
+    static func haptic(_ kind: String) {
+        switch kind {
+        case "selection": UISelectionFeedbackGenerator().selectionChanged()
+        case "success": UINotificationFeedbackGenerator().notificationOccurred(.success)
+        case "warning": UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        case "error": UINotificationFeedbackGenerator().notificationOccurred(.error)
+        case "light": UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        default: break
+        }
+    }
+
+    static func play(_ name: String) {
+        guard allowed.contains(name) else { return }
+        if let id = sounds[name] {
+            AudioServicesPlaySystemSound(id)
+            return
+        }
+        guard let url = Bundle.main.url(forResource: name, withExtension: "wav", subdirectory: "Web/sounds") else { return }
+        var id: SystemSoundID = 0
+        guard AudioServicesCreateSystemSoundID(url as CFURL, &id) == kAudioServicesNoError else { return }
+        sounds[name] = id
+        AudioServicesPlaySystemSound(id)
     }
 }

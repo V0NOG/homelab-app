@@ -312,3 +312,46 @@ html.gs-glass .modal .btn.primary { background: var(--fb-lens) !important; color
   .toast, .gsConfirm, html.gs-glass .modal .box { transition: none !important; animation: none !important; }
   .toastRingFill { animation: none; }
 }
+
+/* ── Inline feedback (js/feedback-fx.js) ─────────────────────────────────
+   Bubble above the pressed control, ring pulse around it, and the small
+   capsule ("HUD") for quick results with nothing on screen to point at. */
+.fxLayer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483000; }
+.fxLive { position: fixed; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+.fxRing { position: fixed; display: block; pointer-events: none; box-sizing: border-box; border: 1.5px solid rgba(48,209,88,.75); background: rgba(48,209,88,.10); }
+.fxRing.t-info { border-color: rgba(10,132,255,.7); background: rgba(10,132,255,.08); }
+.fxRing.t-warn { border-color: rgba(255,159,10,.8); background: rgba(255,159,10,.10); }
+.fxRing.t-bad { border-color: rgba(255,69,58,.8); background: rgba(255,69,58,.10); }
+.fxBubble, .fxHud {
+  position: fixed; display: inline-flex; align-items: center; gap: 8px;
+  max-width: min(320px, calc(100vw - 16px)); padding: 7px 13px 7px 7px; border-radius: 999px;
+  font: 600 13px/1.25 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif; letter-spacing: -.005em;
+  color: var(--fb-ink);
+  background: var(--fb-sheen), var(--fb-surface);
+  border: 1px solid var(--fb-edge);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.26), 0 12px 34px rgba(2,8,16,.38), 0 2px 8px rgba(2,8,16,.22);
+  -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
+  will-change: transform, opacity;
+}
+html[data-theme="light"] .fxBubble, html[data-theme="light"] .fxHud { box-shadow: inset 0 1px 1px rgba(255,255,255,.9), 0 12px 30px rgba(15,30,45,.18), 0 2px 8px rgba(15,30,45,.1); }
+.fxBubbleText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fxBubbleIcon {
+  flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  color: #fff; background: linear-gradient(160deg, #4cdc74, #22b34a); box-shadow: inset 0 1px 0 rgba(255,255,255,.35);
+}
+.fxBubbleIcon svg { width: 12px; height: 12px; }
+.t-info > .fxBubbleIcon { background: linear-gradient(160deg, #3d9bff, #0a6fe0); }
+.t-warn > .fxBubbleIcon { background: linear-gradient(160deg, #ffb340, #f08c00); }
+.t-bad > .fxBubbleIcon { background: linear-gradient(160deg, #ff6a5f, #e0352b); }
+.fxHud { left: 50%; transform: translateX(-50%); padding: 9px 16px 9px 9px; font-size: 13.5px; max-width: min(420px, calc(100vw - 32px)); }
+.fxHud .fxBubbleIcon { width: 24px; height: 24px; }
+
+/* Sounds toggle in the notification centre header. */
+.gsNotifSound { margin-left: auto; width: 30px; height: 30px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer; color: var(--fb-ink-2); background: var(--fb-surface-2); }
+.gsNotifSound:hover { color: var(--fb-ink); background: var(--fb-surface-3); }
+.gsNotifSound svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.gsNotifSound.off { color: var(--fb-ink-3); }
+.gsNotifSound ~ .gsNotifLink { margin-left: 0; }
+/* glass.css paints toasts with the always-dark shell tint; follow the
+   feedback surface so light theme gets light cards with dark text. */
+html.gs-glass .toast, html.gs-glass .toastMore { background: var(--fb-sheen), var(--fb-surface) !important; }

@@ -125,7 +125,8 @@ test('playback preferences follow the account across separate devices and ignore
   const other = await openHistoryPlayer(browser, 'guest');
   const autoIntro = page => page.getByRole('switch', { name: 'Automatically skip intros' });
   const nextEpisode = page => page.getByRole('switch', { name: 'Autoplay next episode' });
-  const previews = page => page.getByRole('switch', { name: 'Timeline previews' });
+  const previews = page => page.getByRole('switch', { name: 'Timeline hover previews' });
+  const skipPreviews = page => page.getByRole('switch', { name: 'Skip previews' });
   const openSettings = async ({ page }) => {
     await page.evaluate(async id => {
       const player = Alpine.store('player');
@@ -149,20 +150,25 @@ test('playback preferences follow the account across separate devices and ignore
     await expect(nextEpisode(desktop.page)).toHaveAttribute('aria-checked', 'false');
     await previews(desktop.page).click();
     await expect(previews(desktop.page)).toHaveAttribute('aria-checked', 'true');
+    await skipPreviews(desktop.page).click();
+    await expect(skipPreviews(desktop.page)).toHaveAttribute('aria-checked', 'true');
 
     await phone.page.evaluate(() => window.dispatchEvent(new Event('atrium:did-foreground')));
     await expect(autoIntro(phone.page)).toHaveAttribute('aria-checked', 'true');
     await expect(nextEpisode(phone.page)).toHaveAttribute('aria-checked', 'false');
     await expect(previews(phone.page)).toHaveAttribute('aria-checked', 'true');
+    await expect(skipPreviews(phone.page)).toHaveAttribute('aria-checked', 'true');
     await openSettings(tablet);
     await expect(autoIntro(tablet.page)).toHaveAttribute('aria-checked', 'true');
     await expect(nextEpisode(tablet.page)).toHaveAttribute('aria-checked', 'false');
     await expect(previews(tablet.page)).toHaveAttribute('aria-checked', 'true');
+    await expect(skipPreviews(tablet.page)).toHaveAttribute('aria-checked', 'true');
 
     await openSettings(other);
     await expect(autoIntro(other.page)).toHaveAttribute('aria-checked', 'false');
     await expect(nextEpisode(other.page)).toHaveAttribute('aria-checked', 'true');
     await expect(previews(other.page)).toHaveAttribute('aria-checked', 'false');
+    await expect(skipPreviews(other.page)).toHaveAttribute('aria-checked', 'false');
   } finally {
     await Promise.all([desktop, phone, tablet, other].map(device => device.context.close()));
   }
@@ -269,7 +275,7 @@ async function mountEpisode(page, backend, user) {
   }, episode);
 }
 
-test('timeline previews are off by default and can be enabled from playback settings', async ({ page }) => {
+test('timeline hover and skip previews can be switched independently', async ({ page }) => {
   const backend = server();
   await mountEpisode(page, backend, 'host');
   await page.evaluate(id => Alpine.store('player').play(id), episode);
@@ -277,28 +283,46 @@ test('timeline previews are off by default and can be enabled from playback sett
   const bar = page.getByRole('slider', { name: 'Seek', exact: true });
   const settings = page.getByRole('button', { name: 'Playback settings' });
   const preview = page.locator('.pmPBubble');
-  const showPreviews = page.getByRole('switch', { name: 'Timeline previews' });
+  const hoverPreviews = page.getByRole('switch', { name: 'Timeline hover previews' });
+  const skipPreviews = page.getByRole('switch', { name: 'Skip previews' });
   const box = await bar.boundingBox();
   const x = box.x + box.width / 2, y = box.y + box.height / 2;
   if (await page.evaluate(() => navigator.maxTouchPoints > 0)) await page.touchscreen.tap(x, y);
   else await page.mouse.click(x, y);
   await expect.poll(() => page.locator('video').evaluate(video => !video.seeking && video.currentTime > 59)).toBe(true);
+  const initial = await page.locator('video').evaluate(video => video.currentTime);
   await expect(preview).toBeHidden();
 
   await settings.click();
-  await expect(showPreviews).toHaveAttribute('aria-checked', 'false');
-  await showPreviews.click();
-  await expect(showPreviews).toHaveAttribute('aria-checked', 'true');
+  await expect(hoverPreviews).toHaveAttribute('aria-checked', 'false');
+  await expect(skipPreviews).toHaveAttribute('aria-checked', 'false');
+  await hoverPreviews.click();
+  await expect(hoverPreviews).toHaveAttribute('aria-checked', 'true');
   await settings.click();
   await bar.dispatchEvent('pointermove', { pointerType: 'mouse', clientX: x, clientY: y });
   await expect(preview).toBeVisible();
+  await bar.dispatchEvent('mouseleave');
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => page.locator('video').evaluate(video => !video.seeking && video.currentTime)).toBeCloseTo(initial + 5, 0);
+  await expect(preview).toBeHidden();
+  await page.getByRole('button', { name: 'Forward 10 seconds' }).click();
+  await expect.poll(() => page.locator('video').evaluate(video => !video.seeking && video.currentTime)).toBeCloseTo(initial + 15, 0);
+  await expect(preview).toBeHidden();
 
-  const reopened = await page.context().newPage();
-  await mountEpisode(reopened, backend, 'host');
-  await reopened.evaluate(id => Alpine.store('player').play(id), episode);
-  await reopened.getByRole('button', { name: 'Playback settings' }).click();
-  await expect(reopened.getByRole('switch', { name: 'Timeline previews' })).toHaveAttribute('aria-checked', 'true');
-  await reopened.close();
+  await settings.click();
+  await hoverPreviews.click();
+  await expect(hoverPreviews).toHaveAttribute('aria-checked', 'false');
+  await skipPreviews.click();
+  await expect(skipPreviews).toHaveAttribute('aria-checked', 'true');
+  await settings.click();
+  await bar.dispatchEvent('pointermove', { pointerType: 'mouse', clientX: x, clientY: y });
+  await expect(preview).toBeHidden();
+  await page.keyboard.press('ArrowLeft');
+  await expect(preview).toBeVisible();
+  await expect.poll(() => page.evaluate(() => Alpine.store('player').hover?.sec)).toBeCloseTo(initial + 10, 0);
+  await page.getByRole('button', { name: 'Back 10 seconds' }).click();
+  await expect(preview).toBeVisible();
+  await expect.poll(() => page.evaluate(() => Alpine.store('player').hover?.sec)).toBeCloseTo(initial, 0);
 });
 
 test('autoplay can stop the countdown without removing manual Next Episode', async ({ page }) => {
@@ -443,6 +467,45 @@ test('two viewers share movie, episode and YouTube controls; departure and host 
   await host.close(); await guest.close();
 });
 
+test('YouTube source rejection stays visible and player retry restarts timed-out room preparation', async ({browser}) => {
+  const backend = server();
+  const host = await browser.newPage(), guest = await browser.newPage();
+  try {
+    await mount(host, backend, 'host'); await mount(guest, backend, 'guest', 390);
+    await host.evaluate(id => Alpine.store('player').play(id), movie);
+    await expect.poll(() => host.locator('video').evaluate(v => v.readyState)).toBeGreaterThan(0);
+    await host.evaluate(() => Alpine.store('watchTogether').start());
+    await guest.evaluate(async () => {
+      const {items} = await API.watchTogetherRooms();
+      await Alpine.store('watchTogether').join(items[0].id);
+    });
+    await guest.evaluate(() => {
+      window.goodYoutube = API.ytPlay;
+      API.ytPlay = async () => { throw new Error('YouTube asked Atrium’s server to verify its connection.'); };
+    });
+    await host.evaluate(() => Alpine.store('watchTogether').select({kind:'youtube',id:'abcdefghijk',title:'YouTube'}));
+    await expect.poll(() => guest.evaluate(() => Alpine.store('watchTogether').syncStatus)).toContain('verify its connection');
+    await expect.poll(() => guest.evaluate(() => Alpine.store('watchTogether')._opening)).toBe(false);
+    // Advance only the local deadline; the retry must still send a room command.
+    await guest.evaluate(() => {
+      const w = Alpine.store('watchTogether');
+      w._prepareDeadline = performance.now() - 1;
+      w.tickPreparation();
+      API.ytPlay = goodYoutube;
+      Alpine.store('player').retry();
+    });
+    await expect.poll(() => guest.evaluate(() => Alpine.store('player').error)).toBe('');
+    await expect.poll(() => guest.locator('video').evaluate(v => !v.paused && v.readyState >= 3), {timeout:15000}).toBe(true);
+    await guest.evaluate(() => Alpine.store('watchTogether').command({position:35,playing:false}));
+    for (const page of [host, guest])
+      await expect.poll(() => page.locator('video').evaluate(v => v.paused && Math.abs(v.currentTime-35)<.75)).toBe(true);
+    // The same viewers can go back to Jellyfin with its existing controls.
+    await host.evaluate(id => Alpine.store('player').play(id), episode);
+    await expect.poll(() => guest.evaluate(() => Alpine.store('player').item?.id)).toBe(episode);
+    await expect.poll(() => guest.locator('video').evaluate(v => !v.paused), {timeout:15000}).toBe(true);
+  } finally { await host.close(); await guest.close(); }
+});
+
 test('autoplay refusal asks only that viewer to tap, without broadcasting a pause command', async ({browser}) => {
   const backend = server(), host = await browser.newPage(), guest = await browser.newPage();
   await mount(host, backend, 'host'); await mount(guest, backend, 'guest', 390);
@@ -517,22 +580,44 @@ test('weak Wi-Fi: real streamed video stalls, pauses both viewers, then resumes 
   const network = (user,settings) => fetch(fixtureURL+'/network/'+user,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings)});
   await network('host',{bytesPerSecond:2000000});
   await network('guest',{bytesPerSecond:slow});
-  for(const [page,user] of [[host,'host'],[guest,'guest']]) await page.evaluate(url => {
+  for(const [page,user] of [[host,'host'],[guest,'guest']]) await page.evaluate(({url,user}) => {
     window.fixtureMediaURL=url;window.fixtureMediaKind=url.includes('/hls/')?'hls':'file';window.syncSeeks=0;window.syncHistory=[];window.renderedFrames=0;
+    const play=API.watchPlay;
+    const timestamp=seconds=>`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}.000`;
+    const cues=Array.from({length:75},(_,i)=>`${timestamp(i*2)} --> ${timestamp(i*2+2)}\n${user} cue ${i}\n\n`);
+    API.watchPlay=async (...args)=>({
+      ...await play(...args),
+      subtitles:[{index:2,language:'eng',label:'Fixture captions',default:true,text:'WEBVTT\n\n'+cues.join('')}],
+    });
     const video=document.querySelector('video');
     const frame=()=>{renderedFrames++;video.requestVideoFrameCallback(frame);};
     video.requestVideoFrameCallback(frame);
     window.syncSnapshot=()=>{const v=document.querySelector('video'),w=Alpine.store('watchTogether');return {phase:w.session?.phase,generation:w.session?.syncGeneration,target:w.position(),intent:w.session?.intentPlaying,members:w.session?.members,ready:v.readyState,network:v.networkState,seeking:v.seeking,time:v.currentTime,paused:v.paused,ahead:w.bufferAhead(v),error:Alpine.store('player').error,remoteSeek:w._remoteSeek,aligned:w._alignedGeneration,frames:window.renderedFrames,decodedFrames:v.getVideoPlaybackQuality?.().totalVideoFrames,hidden:document.hidden};};
     setInterval(()=>{syncHistory.push(syncSnapshot());if(syncHistory.length>20)syncHistory.shift();},1000);
     document.querySelector('video').addEventListener('seeking',()=>window.syncSeeks++);
-  },process.env.ATRIUM_TEST_HLS ? fixtureURL+'/hls/'+user+'/index.m3u8' : fixtureURL+'/media.mp4?user='+user);
+  },{user,url:process.env.ATRIUM_TEST_HLS ? fixtureURL+'/hls/'+user+'/index.m3u8' : fixtureURL+'/media.mp4?user='+user});
+  const checkCaptions = async (minimumTime = 0) => {
+    await Promise.all([[host,'host'],[guest,'guest']].map(async ([page,user]) => {
+      await expect.poll(() => page.evaluate(({user,minimumTime}) => {
+        const p=Alpine.store('player'), v=p.video();
+        const time=v.currentTime-p.subDelay, cue=Math.floor(time/2);
+        const boundaryOffset=time-cue*2;
+        return v.currentTime >= minimumTime && !v.seeking && !v.paused && v.playbackRate > 0 &&
+          boundaryOffset > .15 && boundaryOffset < 1.85 &&
+          document.querySelector('.pmPCaption')?.textContent.trim() === `${user} cue ${cue}`;
+      },{user,minimumTime}),{timeout:8000,message:`${user} captions match the local media clock`}).toBe(true);
+    }));
+  };
   try {
     await host.evaluate(id=>Alpine.store('player').play(id),movie);
     await host.evaluate(()=>Alpine.store('watchTogether').start());
     const started=Date.now();
     await guest.evaluate(async()=>{const{items}=await API.watchTogetherRooms();await Alpine.store('watchTogether').join(items[0].id);});
     for(const page of [host,guest]) await expect.poll(()=>page.evaluate(()=>(!document.querySelector('video').paused && document.querySelector('video').playbackRate > 0)),{timeout:60000}).toBe(true);
-    expect(Date.now()-started).toBeLessThan(30000);
+    const startupMs = Date.now() - started;
+    expect(startupMs).toBeLessThan(30000);
+    await guest.evaluate(() => Alpine.store('player').nudgeSubDelay(.5));
+    await checkCaptions();
     const drift = async () => {
       const readings=await Promise.all([host,guest].map(p=>p.evaluate(()=>document.querySelector('video').currentTime)));
       return Math.abs(readings[0]-readings[1]);
@@ -575,8 +660,20 @@ test('weak Wi-Fi: real streamed video stalls, pauses both viewers, then resumes 
     if(hd) for(const p of [host,guest]) expect(await p.evaluate(()=>document.querySelector('video').videoHeight)).toBe(1080);
     for(const [i,page] of [host,guest].entries()) await expect.poll(async()=>await frameCount(page)-initialFrames[i],{timeout:10000,message:'Decoded video continues for viewer '+i}).toBeGreaterThan(10);
     expect(backend.commands.length).toBe(1); // only the host's start, never automatic corrections
-    console.log('Weak Wi-Fi maximum measured drift:', Math.max(...samples).toFixed(3), 'seconds');
-    await info.attach('wifi-measurements',{body:JSON.stringify({maxDriftSeconds:Math.max(...samples),samples,guestSeeks:await guest.evaluate(()=>syncSeeks)},null,2),contentType:'application/json'});
+    await checkCaptions(frozen+.2);
+    const skipTarget=await host.evaluate(() => {
+      const room=Alpine.store('watchTogether');
+      const target=room.position()+8;
+      Alpine.store('player').requestSeek(target);
+      return target;
+    });
+    await expect.poll(() => backend.commands.length).toBe(2);
+    await checkCaptions(skipTarget-.15);
+    await expect.poll(drift,{timeout:10000}).toBeLessThan(.35);
+    expect(await host.evaluate(() => Alpine.store('player').subDelay)).toBe(0);
+    expect(await guest.evaluate(() => Alpine.store('player').subDelay)).toBe(.5);
+    console.log('Weak Wi-Fi startup:', (startupMs / 1000).toFixed(1), 'seconds. Maximum measured drift:', Math.max(...samples).toFixed(3), 'seconds');
+    await info.attach('wifi-measurements',{body:JSON.stringify({startupMs,maxDriftSeconds:Math.max(...samples),samples,guestSeeks:await guest.evaluate(()=>syncSeeks)},null,2),contentType:'application/json'});
   } finally {
     const diagnostics=info.outputPath('buffering-diagnostics.json');
     fs.writeFileSync(diagnostics,JSON.stringify({commands:backend.commands,states:await Promise.all([host,guest].map(p=>p.evaluate(()=>({current:syncSnapshot(),history:syncHistory}))))},null,2));
@@ -1065,12 +1162,79 @@ test('an unready viewer times out and the host retry reopens only the failed str
     await expect.poll(()=>guest.evaluate(()=>Alpine.store('watchTogether').prepareTimedOut)).toBe(true);
     await host.evaluate(()=>Alpine.store('watchTogether').show());
     await host.getByRole('button',{name:'Try again together'}).first().click();
+    await expect.poll(()=>host.evaluate(()=>Alpine.store('watchTogether').session.intentPlaying)).toBe(true);
     await expect.poll(()=>guest.evaluate(()=>streamRequests)).toBe(2);
     for (const page of [host,guest]) await expect.poll(()=>page.evaluate(()=>{
       const v=document.querySelector('video');
       return !v.paused && v.playbackRate > 0 && !Alpine.store('player').error;
     })).toBe(true);
     expect(await host.evaluate(()=>Alpine.store('player')._attachSerial === hostAttachment)).toBe(true);
+  } finally {
+    await host.close();
+    await guest.close();
+  }
+});
+
+test('retry recovers a silently stalled viewer without reopening the healthy player', async ({browser}) => {
+  test.setTimeout(50000);
+  const backend = server();
+  const call = backend.call;
+  let conflictInjected = false;
+  const host = await browser.newPage();
+  const guest = await browser.newPage();
+  try {
+    await mount(host, backend, 'host');
+    await mount(guest, backend, 'guest', 390);
+    await guest.evaluate(() => {
+      const play = API.watchPlay;
+      const v = Alpine.store('player').video();
+      const buffered = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'buffered').get;
+      window.streamStarts = [];
+      API.watchPlay = async (id, body) => {
+        streamStarts.push(body.start_seconds);
+        return play(id, body);
+      };
+      Object.defineProperty(v, 'buffered', { configurable: true, get() {
+        return streamStarts.length === 1 ? {length:0} : buffered.call(this);
+      } });
+    });
+    await host.evaluate(async id => {
+      const player = Alpine.store('player');
+      await player.play(id, {start:36});
+      await Alpine.store('watchTogether').start();
+      window.hostAttachment = player._attachSerial;
+    }, movie);
+    await guest.locator('#browse').click();
+    await guest.getByRole('button', {name:/Host’s session/}).click();
+    await expect.poll(() => host.evaluate(() => Alpine.store('watchTogether').prepareTimedOut), {timeout:32500}).toBe(true);
+    await expect.poll(() => guest.evaluate(() => Alpine.store('watchTogether').prepareTimedOut)).toBe(true);
+    await expect.poll(() => host.evaluate(() => Alpine.store('watchTogether').session.prepareTimedOut)).toBe(true);
+    expect(await guest.evaluate(() => Alpine.store('player').error)).toBe('');
+    backend.call = (user, method, body) => {
+      if (!conflictInjected && user === 'host' && method === 'playback') {
+        conflictInjected = true;
+        return {error:'Preparation just timed out', status:409};
+      }
+      return call(user, method, body);
+    };
+    await host.evaluate(() => Alpine.store('watchTogether').show());
+    await host.getByRole('button', {name:'Try again together'}).first().click();
+    await expect.poll(() => host.evaluate(() => Alpine.store('watchTogether').session.intentPlaying)).toBe(true);
+    await expect.poll(() => guest.evaluate(() => {
+      const room = Alpine.store('watchTogether');
+      return {starts:streamStarts.length, phase:room.session.phase, connected:room.connected,
+        retry:!!room._retryMedia, hidden:document.hidden};
+    }), {timeout:10000}).toMatchObject({starts:2});
+    const starts = await guest.evaluate(() => streamStarts);
+    expect(conflictInjected).toBe(true);
+    expect(starts[1]).toBeGreaterThan(35);
+    for (const page of [host, guest]) {
+      await expect.poll(() => page.evaluate(() => {
+        const v = document.querySelector('video');
+        return !v.paused && v.playbackRate > 0 && v.currentTime > 37;
+      })).toBe(true);
+    }
+    expect(await host.evaluate(() => Alpine.store('player')._attachSerial)).toBe(await host.evaluate(() => hostAttachment));
   } finally {
     await host.close();
     await guest.close();
@@ -1158,6 +1322,113 @@ test('a large buffered timing slip realigns the viewer without pausing the room'
     return !v.paused && Math.abs(v.currentTime - w.position()) < .35;
   })).toBe(true);
   expect(await page.evaluate(() => Alpine.store('watchTogether').session.syncGeneration)).toBe(generation);
+});
+
+test('a WebKit viewer starts warm and catches up from a buffered two-second slip at one steady rate', async ({browser}) => {
+  test.setTimeout(50000);
+  const backend = server();
+  const host = await browser.newPage(), guest = await browser.newPage();
+  try {
+    await guest.addInitScript(() => Object.defineProperty(navigator, 'vendor', {value:'Apple Computer, Inc.'}));
+    await mount(host, backend, 'host');
+    await mount(guest, backend, 'guest', 390);
+    await guest.evaluate(() => {
+      const w = Alpine.store('watchTogether'), v = Alpine.store('player').video();
+      window.warmedAt = [];
+      setInterval(() => {
+        if (w.session?.phase === 'scheduled' && w.serverNow() < w.session.clockAt - .1 &&
+            !v.paused && v.playbackRate === 0) warmedAt.push(v.currentTime);
+      }, 25);
+    });
+    await host.evaluate(async id => {
+      await Alpine.store('player').play(id, {start:10});
+      await Alpine.store('watchTogether').start();
+    }, movie);
+    await guest.locator('#browse').click();
+    await guest.getByRole('button', {name:/Host’s session/}).click();
+    await expect.poll(() => guest.evaluate(() => {
+      const w = Alpine.store('watchTogether'), v = Alpine.store('player').video();
+      return w.session.phase === 'playing' && !v.paused &&
+        w.bufferAhead(v, v.currentTime - 2.1) > 10 && Math.abs(w.position() - v.currentTime) < .2;
+    })).toBe(true);
+    const warmedAt = await guest.evaluate(() => window.warmedAt);
+    expect(warmedAt.length).toBeGreaterThan(1);
+    expect(Math.max(...warmedAt) - Math.min(...warmedAt)).toBeLessThan(.05);
+    const generation = await guest.evaluate(() => {
+      const w = Alpine.store('watchTogether'), v = Alpine.store('player').video();
+      const clock = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
+      window.correctionSeeks = 0;
+      window.correctionRates = [];
+      v.addEventListener('ratechange', () => correctionRates.push(v.playbackRate));
+      Object.defineProperty(v, 'currentTime', {
+        get() { return clock.get.call(this) - 2.1; },
+        set(time) { window.correctionSeeks++; clock.set.call(this, time + 2.1); },
+      });
+      return w.session.syncGeneration;
+    });
+    await expect.poll(() => guest.evaluate(() => Alpine.store('player').video().playbackRate)).toBeGreaterThan(1.04);
+    await expect.poll(() => guest.evaluate(() => {
+      const w = Alpine.store('watchTogether'), v = Alpine.store('player').video();
+      return Math.abs(w.position() - v.currentTime);
+    }), {timeout:32000}).toBeLessThan(.25);
+    await expect.poll(() => guest.evaluate(() => Alpine.store('player').video().playbackRate)).toBe(1);
+    expect(await guest.evaluate(() => [...new Set(correctionRates)])).toEqual([1.08, 1]);
+    expect(await guest.evaluate(() => window.correctionSeeks)).toBe(0);
+    for (const page of [host, guest]) {
+      expect(await page.evaluate(() => ({
+        generation:Alpine.store('watchTogether').session.syncGeneration,
+        paused:Alpine.store('player').video().paused,
+      }))).toEqual({generation, paused:false});
+    }
+    expect(backend.commands).toHaveLength(1);
+  } finally {
+    await host.close();
+    await guest.close();
+  }
+});
+
+test('1080p Watch Together starts within budget and grows both forward buffers during playback', async ({browser}) => {
+  test.skip(process.env.ATRIUM_TEST_HD !== '1' || !process.env.ATRIUM_TEST_HLS, 'Requires the 150-second 1080p HLS fixture');
+  test.setTimeout(45000);
+  const backend = server();
+  const host = await browser.newPage(), guest = await browser.newPage();
+  const playback = page => page.evaluate(() => {
+    const w = Alpine.store('watchTogether'), v = Alpine.store('player').video();
+    return {playing:w.session?.phase === 'playing' && !v.paused && v.currentTime > .2,
+      height:v.videoHeight, ahead:w.bufferAhead(v), time:v.currentTime};
+  });
+  try {
+    for (const [page, user] of [[host, 'host'], [guest, 'guest']]) {
+      await mount(page, backend, user);
+      await fetch(fixtureURL + '/network/' + user, {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({bytesPerSecond:16000000}),
+      });
+      await page.evaluate(url => {
+        window.fixtureMediaURL = url;
+        window.fixtureMediaKind = 'hls';
+      }, fixtureURL + '/hls/' + user + '/index.m3u8');
+    }
+    const started = Date.now();
+    await host.evaluate(async id => {
+      await Alpine.store('player').play(id);
+      await Alpine.store('watchTogether').start();
+    }, movie);
+    await guest.evaluate(async () => {
+      const { items } = await API.watchTogetherRooms();
+      await Alpine.store('watchTogether').join(items[0].id);
+    });
+    await expect.poll(async () => (await Promise.all([playback(host), playback(guest)]))
+      .every(state => state.playing && state.height === 1080), {timeout:25000}).toBe(true);
+    const startupMs = Date.now() - started;
+    expect(startupMs).toBeLessThan(30000);
+    await expect.poll(async () => (await Promise.all([playback(host), playback(guest)]))
+      .every(state => state.playing && state.height === 1080 && state.ahead > 122), {timeout:25000}).toBe(true);
+    const reserves = (await Promise.all([playback(host), playback(guest)])).map(state => Number(state.ahead.toFixed(1)));
+    console.log('1080p two-viewer startup:', (startupMs/1000).toFixed(1), 'seconds. Forward reserves:', reserves, 'seconds');
+  } finally {
+    await host.close();
+    await guest.close();
+  }
 });
 
 test('Episodes and Next preserve each viewer’s audio and captions across changing track numbers', async ({ browser }) => {
@@ -1302,6 +1573,81 @@ test('Home and Watch resume with the saved tracks and the end restores a dismiss
   await dismiss();
   await expect(next).toBeHidden();
   expect(await page.evaluate(() => Alpine.store('player').ended)).toBe(true);
+});
+
+test('a foreign-language episode looks up missing English captions alongside existing tracks', async ({page}) => {
+  await mount(page, server(), 'host');
+  await page.evaluate(async id => {
+    const play = API.watchPlay;
+    const text = line => `WEBVTT\n\n00:00:00.000 --> 00:01:59.000\n${line}\n`;
+    const french = {index:2, language:'fra', label:'French', default:true, text:text('French fixture')};
+    const english = {index:3, language:'eng', label:'English', text:text('English fixture')};
+    window.requestedLanguage = '';
+    API.watchPlay = async (...args) => ({
+      ...await play(...args),
+      audio:[{index:1, language:'jpn', selected:true}], subtitles:[french], can_fetch_subtitles:false,
+    });
+    API.watchFetchSubtitles = async (_token, language) => {
+      window.requestedLanguage = language;
+      return {subtitles:[french, english]};
+    };
+    await Alpine.store('player').play(id);
+  }, movie);
+  await expect.poll(() => page.evaluate(() => window.requestedLanguage)).toBe('eng');
+  await expect(page.locator('.pmPCaption')).toHaveText('English fixture');
+  expect(await page.evaluate(() => Alpine.store('player').subtitles.map(track => track.language))).toEqual(['fra','eng']);
+});
+
+test('captions follow cue boundaries, seeks and local delay without player polling', async ({page,browserName}) => {
+  const nativeHls = browserName === 'webkit' && process.env.ATRIUM_TEST_MOBILE_GUEST && process.env.ATRIUM_TEST_HLS;
+  if (nativeHls) {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', {value:'iPhone Safari'}));
+  }
+  await mount(page, server(), 'host');
+  await useHlsFixture(page);
+  await page.evaluate(async id => {
+    const play = API.watchPlay;
+    API.watchPlay = async (...args) => ({
+      ...await play(...args),
+      subtitles: [{index:2, language:'eng', label:'Fixture captions', text:[
+        'WEBVTT', '', '00:00:01.500 --> 00:00:02.100', 'First line',
+        '', '00:00:03.500 --> 00:00:04.100', 'Second line', '',
+      ].join('\n')}],
+    });
+    const player = Alpine.store('player');
+    await player.play(id);
+    const video = player.video();
+    video.pause();
+    video.currentTime = 1;
+    for (const event of ['timeupdate', 'progress']) {
+      video.addEventListener(event, e => e.stopImmediatePropagation(), true);
+    }
+    await player.setSub(2);
+  }, movie);
+  const caption = page.locator('.pmPCaption');
+  await expect.poll(() => page.evaluate(() => Alpine.store('player')._captionClock?.readyState)).toBe(2);
+  if (nativeHls) {
+    expect(await page.evaluate(() => {
+      const player = Alpine.store('player');
+      return {height:player.video().videoHeight, native:!player._hls};
+    })).toEqual({height:1080, native:true});
+  }
+  await page.evaluate(() => Alpine.store('player').video().play());
+  await expect(caption).toHaveText('First line');
+  await expect(caption).toBeHidden();
+  await page.evaluate(() => {
+    const player = Alpine.store('player'), video = player.video();
+    video.pause();
+    video.currentTime = 3.65;
+  });
+  await expect(caption).toHaveText('Second line');
+  await page.evaluate(() => Alpine.store('player').nudgeSubDelay(.5));
+  await expect(caption).toBeHidden();
+  await page.evaluate(() => { Alpine.store('player').video().currentTime = 4.15; });
+  await expect(caption).toHaveText('Second line');
+  await page.evaluate(() => Alpine.store('player').setSub(-1));
+  await expect(caption).toBeHidden();
+  await expect(page.locator('video track[kind=metadata]')).toHaveCount(0);
 });
 
 test('audio and captions stay local while pause, resume and short skips are shared', async ({browser}) => {

@@ -366,11 +366,21 @@ async def _load_source(key: SourceKey, avoid: str = ""):
 
 async def _stream_source(key: SourceKey, fresh: bool = False, avoid: str = ""):
     if fresh or avoid:
-        _sources.pop(key, None)
+        _sources.pop(key[:3], None)
+        _sources.pop((*key[:3], True), None)
     cached = _sources.get(key)
     if cached and cached[0] > time.monotonic():
         _sources.move_to_end(key)
         return cached[1]
+    # Joining a room must not extract the same public video again just because
+    # solo playback used a different cache key. Only reuse validated HD media;
+    # an explicit retry still bypasses this, and SD never satisfies strict HD.
+    if len(key) == 4 and key[3] and not fresh and not avoid:
+        solo_key = key[:3]
+        solo = _sources.get(solo_key)
+        if solo and solo[0] > time.monotonic() and (solo[1][1][0].get("height") or 0) >= key[2]:
+            _sources.move_to_end(solo_key)
+            return solo[1]
     task_key = (key, avoid)
     task = _source_tasks.get(task_key)
     if task is None:

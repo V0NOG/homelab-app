@@ -46,6 +46,40 @@ window.PiMediaLoadScript = (src, globalName = '') => {
   return promise;
 };
 
+// Keeps a position:fixed popup menu fully on screen. It opens at (x, y), flips
+// above or left of the anchor when there is no room, clamps to the safe area
+// and scrolls itself when it is taller than the screen.
+window.atriumPlaceMenu = (el, x, y, { margin = 10 } = {}) => {
+  if (!el || !el.isConnected) return;
+  let probe = window.atriumPlaceMenu._probe;
+  if (!probe?.isConnected) {
+    probe = document.createElement('div');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+    document.body.appendChild(probe);
+    window.atriumPlaceMenu._probe = probe;
+  }
+  const safe = getComputedStyle(probe);
+  const inset = side => parseFloat(safe['padding' + side]) || 0;
+  const viewW = document.documentElement.clientWidth || window.innerWidth;
+  const viewH = window.innerHeight;
+  const minX = margin + inset('Left'), maxX = viewW - margin - inset('Right');
+  const minY = margin + inset('Top'), maxY = viewH - margin - inset('Bottom');
+  el.style.boxSizing = 'border-box';
+  el.style.maxHeight = Math.max(160, maxY - minY) + 'px';
+  el.style.overflowY = 'auto';
+  el.style.overscrollBehavior = 'contain';
+  const w = el.offsetWidth, h = el.offsetHeight;
+  let left = Number.isFinite(+x) ? +x : (viewW - w) / 2;
+  let top = Number.isFinite(+y) ? +y : (viewH - h) / 2;
+  if (left + w > maxX && left - w >= minX) left -= w;
+  if (top + h > maxY && top - h >= minY) top -= h;
+  left = Math.max(minX, Math.min(left, maxX - w));
+  top = Math.max(minY, Math.min(top, maxY - h));
+  el.style.left = Math.round(left) + 'px';
+  el.style.top = Math.round(top) + 'px';
+};
+
 window.PiMediaLoadEpubReader = async () => {
   await window.PiMediaLoadScript('/vendor/jszip-3.10.1.min.js', 'JSZip');
   await window.PiMediaLoadScript('/vendor/epub-0.3.93.min.js', 'ePub');
@@ -433,7 +467,7 @@ document.addEventListener('alpine:init', () => {
       if (wasOffline) {
         window.PiMediaOffline?.reconcileMusic?.();
         window.dispatchEvent(new CustomEvent('pimedia:offline-mode-change', { detail: { offline: false } }));
-        this.toast('Atrium is back online', 'ok');
+        this.toast('Atrium is back online', 'ok', { hud: true });
       }
     },
 
@@ -572,7 +606,6 @@ document.addEventListener('alpine:init', () => {
       this.showTab('activity');
       window.dispatchEvent(new CustomEvent('pimedia:auth-ready'));
       window.dispatchEvent(new CustomEvent('pimedia:activity-refresh'));
-      this.toast('Signed in', 'ok');
     },
 
     logout(reason = '') {
@@ -882,6 +915,18 @@ document.addEventListener('alpine:init', () => {
           return existing.id;
         }
       }
+      // Route through the feedback layer (js/feedback-fx.js): confirmations of
+      // something just pressed show on that control or as a small capsule;
+      // only background events, problems and actionable items become cards.
+      const fx = window.AtriumFX;
+      if (type === 'info' && fx?.looksLikeProblem(title + ' ' + detail)) type = 'warn';
+      const decision = fx ? fx.present(type, title, { ...opts, detail, actions, silent: opts.silent || opts.progress != null })
+        : { mode: 'banner', user: false };
+      this._lastToastMode = decision.mode;
+      if (decision.mode !== 'banner') {
+        if (opts.record === true) this.notify({ type, title, detail, route: opts.route || null, thumb: opts.thumb || '', read: true });
+        return 0;
+      }
       const id = Date.now() + Math.random();
       const t = { id, key: opts.key || '', title, detail, msg: title, type, actions, thumb: opts.thumb || '', progress: opts.progress ?? null, duration, sticky, show: false, paused: false, cycle: 0 };
       this._toasts.push(t);
@@ -891,7 +936,9 @@ document.addEventListener('alpine:init', () => {
       });
       this._armToast(id, duration, sticky);
       const record = opts.record ?? (type === 'bad' || type === 'warn' || actions.length > 0);
-      if (record) this.notify({ type, title, detail, route: opts.route || null, thumb: opts.thumb || '', read: type !== 'bad' && type !== 'warn' && !document.hidden });
+      // Something the person just did and is looking at counts as already read.
+      const seen = !document.hidden && (decision.user || (type !== 'bad' && type !== 'warn'));
+      if (record) this.notify({ type, title, detail, route: opts.route || null, thumb: opts.thumb || '', read: seen });
       return id;
     },
 
@@ -1602,6 +1649,22 @@ document.addEventListener('alpine:init', () => {
       if (['moved', 'completed', 'done'].includes(s) || lifecycle === 'moved') return 'moved';
       if (['ready', 'ready_for_review', 'staging_missing'].includes(s) || lifecycle === 'ready_for_review') return 'ready';
       return 'active';
+    },
+
+    torrentImportProgress(item) {
+      if (item?.status === 'moving' || item?.auto_move_phase === 'moving') {
+        if (item.move_file_total > 0) {
+          return { label: 'Moving to library…', message: `${item.move_file_count || 0} of ${item.move_file_total} files moved into your library.` };
+        }
+        return { label: 'Moving to library…', message: 'Atrium is moving the downloaded files into your library.' };
+      }
+      if (item?.auto_move_phase === 'checking' || item?.status === 'finalising') {
+        return { label: 'Checking files…', message: 'Atrium is checking the downloaded files and where they belong.' };
+      }
+      if (item?.auto_move_pending) {
+        return { label: 'Waiting to move', message: 'Download complete. Atrium will check the files for automatic import.' };
+      }
+      return null;
     },
 
     // Returns attention | review | active | queued | recent | idle.
@@ -2626,7 +2689,7 @@ document.addEventListener('alpine:init', () => {
           this.sleepMode = '';
           this.sleepAt = 0;
           this.playing = false;
-          try { Alpine.store('app').toast('Sleep timer ended at the end of the chapter', 'info', 5000); } catch {}
+          try { Alpine.store('app').toast('Sleep timer ended at the end of the chapter', 'info', { hud: true }); } catch {}
           return;
         }
         if (this.hasNext) this._nextFile();
@@ -3084,7 +3147,7 @@ document.addEventListener('alpine:init', () => {
           this.loading = false;
           this.playing = false;
           clearTimeout(this._loadTimer);
-          if (!jam?.session) { try { Alpine.store('app').toast('Tap Play to continue listening', 'info'); } catch {} }
+          if (!jam?.session) { try { Alpine.store('app').toast('Tap Play to continue listening', 'info', { hud: true }); } catch {} }
           return;
         }
         if (this._retryCurrent()) return;
@@ -3226,14 +3289,14 @@ document.addEventListener('alpine:init', () => {
           this._sleepChapterEnd = 0;
           this.sleepMode = '';
           try { a?.pause(); } catch {}
-          try { Alpine.store('app').toast('Sleep timer ended at the end of the chapter', 'info', 5000); } catch {}
+          try { Alpine.store('app').toast('Sleep timer ended at the end of the chapter', 'info', { hud: true }); } catch {}
         }
       }
       if (this.sleepAt && Date.now() >= this.sleepAt) {
         this.sleepAt = 0;
         this.sleepMode = '';
         try { a?.pause(); } catch {}
-        try { Alpine.store('app').toast('Sleep timer ended, playback paused', 'info', 5000); } catch {}
+        try { Alpine.store('app').toast('Sleep timer ended, playback paused', 'info', { hud: true }); } catch {}
       }
       const remaining = Math.max(0, this.duration - this.time);
       const music = this.item?.mediaKind !== 'audiobook' && this.item?.mediaKind !== 'video';

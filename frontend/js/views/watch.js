@@ -10,9 +10,11 @@
  */
 (() => {
   const HLS_SRC = '/vendor/hls-1.5.17.min.js';
+  const togetherBufferBytes = 96 * 1024 * 1024;
+  const togetherBufferSeconds = 150;
   const PREFS_KEY = 'pm_player_prefs';
   const PLAYBACK_PREFS_KEY = 'pm_account_playback_prefs';
-  const PLAYBACK_DEFAULTS = { timelinePreviews: false, autoNextEpisode: true, autoSkipIntro: false };
+  const PLAYBACK_DEFAULTS = { timelinePreviews: false, skipPreviews: false, autoNextEpisode: true, autoSkipIntro: false };
   const LOCAL_POS_KEY = 'pm_offline_video_positions';
   const NEXT_SPINNER_MIN_MS = 320;
   const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -77,9 +79,19 @@
       const [a, b] = lines[i].split('-->');
       const start = parseTime(a), end = parseTime(String(b).trim().split(/\s+/)[0]);
       const body = lines.slice(i + 1).join('\n').replace(/<[^>]+>/g, '').trim();
-      if (body && end > start) cues.push({ start, end, text: body });
+      if (body && Number.isFinite(start) && Number.isFinite(end) && end > start) cues.push({ start, end, text: body });
     }
     return cues.sort((x, y) => x.start - y.start);
+  }
+  function cueVtt(cues, delay) {
+    const timestamp = seconds => {
+      const ms = Math.round(Math.max(0, seconds) * 1000);
+      const hours = String(Math.floor(ms / 3600000)).padStart(2, '0');
+      return hours + new Date(ms % 3600000).toISOString().slice(13, 23);
+    };
+    return 'WEBVTT\n\n' + cues.filter(cue => cue.end + delay > 0).map(cue =>
+      `${timestamp(cue.start + delay)} --> ${timestamp(cue.end + delay)}\n${cue.text}\n\n`
+    ).join('');
   }
 
   function fmt(sec) {
@@ -568,12 +580,16 @@
             const audioUrl = data.background_audio_url || data.url;
             if (audioUrl) this.prepareBackgroundAudio(audioUrl);
           }
+          const audioLanguage = this.selectedAudio()?.language;
+          const subtitleLanguage = opts.subLanguage || readPrefs().subLang ||
+            (!opts.external && audioLanguage && !/^(eng|en(?:-|$))/i.test(audioLanguage) ? 'eng' : '');
+          const preference = data.subtitle_preference;
           if (opts.keepSub != null) this.setSub(opts.keepSub, false);
           else if (data.episode_subtitle_index != null) {
             this.setSub(data.episode_subtitle_index, false, true);
             if (data.subtitle_preference === null) this._resumeSubtitleIndex = -1;
           }
-          else this._autoSub(opts.subLanguage);
+          else this._autoSub(subtitleLanguage || undefined);
           const seriesId = this.item?.type === 'episode' ? this.item.series_id : '';
           if (seriesId) {
             const saved = data.episode_tracks || {};
@@ -587,10 +603,10 @@
             if (choices.subtitlePending) choices.subtitle = previous.subtitle;
             this._episodeTracks = choices;
           }
-          if (!this.subtitles.length && data.can_fetch_subtitles) {
-            const preference = Object.hasOwn(data, 'subtitle_preference')
-              ? data.subtitle_preference : data.episode_subtitle_index == null ? undefined : this._episodeTracks?.subtitle;
-            this._fetchMissingSubs(data.token, preference);
+          const wantedLanguage = preference?.language || subtitleLanguage || (data.can_fetch_subtitles ? 'eng' : '');
+          if (!opts.external && opts.keepSub == null && preference !== null && data.token &&
+              /^[a-z]{3}$/.test(wantedLanguage) && !this._preferredSub(wantedLanguage)) {
+            this._fetchMissingSubs(data.token, wantedLanguage, preference, !!(preference || subtitleLanguage));
           }
         } catch (e) {
           if (load !== this._loadSerial || this.closing) return;
@@ -663,6 +679,11 @@
       },
       canRetry() { return (!this.local || !!this._localRetry) && !this.external?.unavailable; },
       retry() {
+        const together = Alpine.store('watchTogether');
+        if (together?.session && together.prepareTimedOut) {
+          together.retryPreparation();
+          return;
+        }
         if (this.external) {
           this.play(this.item?.id, { item: this.item, start: this.current, external: this.external, fresh: true, avoidSource: this._youtubeSourceId });
           return;
@@ -702,7 +723,8 @@
         const fields = ['maxBufferLength', 'maxMaxBufferLength', 'maxBufferSize', 'backBufferLength'];
         if (enabled) {
           hls._atriumBufferDefaults ||= Object.fromEntries(fields.map(k => [k, hls.config[k]]));
-          Object.assign(hls.config, {maxBufferLength:90, maxMaxBufferLength:120, maxBufferSize:64*1024*1024, backBufferLength:15});
+          Object.assign(hls.config, {maxBufferLength:90, maxMaxBufferLength:togetherBufferSeconds,
+            maxBufferSize:togetherBufferBytes, backBufferLength:15});
         } else if (hls._atriumBufferDefaults) {
           Object.assign(hls.config, hls._atriumBufferDefaults); delete hls._atriumBufferDefaults;
         }
@@ -738,6 +760,18 @@
           const hls = new Hls({ startPosition: start > 0 ? start : -1, enableWorker: false, maxBufferLength: 40, backBufferLength: 60 });
           this._hls = hls;
           this.configureTogetherBuffer(!!Alpine.store('watchTogether')?.session);
+          hls.on(Hls.Events.FRAG_BUFFERED, (_event, {frag, stats}) => {
+            // A single media playlist may have no advertised bitrate. hls.js
+            // uses only maxBufferLength in that case, so estimate from chunks.
+            if (!hls._atriumBufferDefaults || hls.levels?.[hls.loadLevel]?.maxBitrate ||
+                frag.type !== 'main' || !Number.isFinite(frag.duration) || frag.duration <= 0 || !stats.loaded) return;
+            const bitrate = stats.loaded * 8 / frag.duration;
+            hls._atriumBitrate = hls._atriumBitrate ? .8 * hls._atriumBitrate + .2 * bitrate : bitrate;
+            if (!v.paused && v.playbackRate > 0) {
+              const seconds = Math.floor(togetherBufferBytes * 8 / hls._atriumBitrate);
+              hls.config.maxBufferLength = Math.max(90, Math.min(togetherBufferSeconds, seconds));
+            }
+          });
           hls.on(Hls.Events.ERROR, (_e, d) => {
             if (!d.fatal || attachment !== this._attachSerial) return;
             if (this.item?.type === 'youtube' && this.external) { this.recoverYoutube(); return; }
@@ -750,6 +784,7 @@
           hls.attachMedia(v);
         }
         this._playbackClock = v.currentTime;
+        if (recovery && this.cues.length) this.prepareCaptionClock();
         this.armYoutubeStall();
         this.observePlaybackFrame();
         if (Alpine.store('watchTogether')?.session || recovery && !recovery.resume) {
@@ -877,6 +912,7 @@
         }
         this.cancelPlaybackFrame();
         this.clearYoutubeStall();
+        this.clearCaptionClock();
         this.clearNativeCaptions();
         this._attachSerial++;
         const v = this.video();
@@ -935,6 +971,7 @@
         const request = this._subtitleRequest = (this._subtitleRequest || 0) + 1;
         this._resumeSubtitleIndex = null;
         this.subIndex = index;
+        this.clearCaptionClock();
         if (this.video()?.webkitDisplayingFullscreen) this.prepareNativeCaptions();
         this._nativeCaptionTracks?.forEach(({ element, track }) => {
           element.track.mode = track.index === index ? 'showing' : 'disabled';
@@ -960,6 +997,7 @@
           this.cues = parseVtt(text);
           if (!this.cues.length) throw new Error('No subtitle cues');
           this._resumeSubtitleIndex = index;
+          this.prepareCaptionClock();
           this._tickCaption();
           if (remember) this.rememberSubtitle(sub, request);
         } catch {
@@ -976,30 +1014,28 @@
         }
       },
 
-      // No subtitles on this title: ask the server to download the best match
-      // (Jellyfin's OpenSubtitles plugin). It is saved to the library, so the
-      // next play on any device (pios too) already has it.
-      async _fetchMissingSubs(token, trackChoice) {
-        if (this.subsFetching) return;
+      // Search only for the missing language. Keep a local choice made while
+      // the provider is still looking and expose any new track in the menu.
+      async _fetchMissingSubs(token, language, trackChoice, autoSelect) {
+        const request = this._subtitleRequest;
         this.subsFetching = true;
-        const p = readPrefs();
-        const wanted = trackChoice === undefined ? p.subLang : trackChoice?.language;
-        const language = /^[a-z]{3}$/.test(wanted || '') ? wanted : 'eng';
         try {
           const data = await API.watchFetchSubtitles(token, language);
           if (this.token !== token || !data?.subtitles?.length) return;
           this.subtitles = data.subtitles;
-          if (wanted && this.subIndex < 0) {
-            if (trackChoice === undefined) {
-              this._autoSub();
-              if (this.selectedSub() && this.item?.series_id && this._episodeTracks?.series_id === this.item.series_id) {
-                this._episodeTracks.subtitle = this.trackChoice(this.selectedSub());
+          const matches = this.subtitles.filter(s => s.language === language);
+          if (!matches.length) return;
+          if (autoSelect && request === this._subtitleRequest) {
+            const compatible = trackChoice ? matches.filter(s => !!s.forced === !!trackChoice.forced &&
+              (!trackChoice.role || s.role === trackChoice.role)) : [];
+            const match = trackChoice
+              ? compatible.find(s => !!s.hearing_impaired === !!trackChoice.hearing_impaired) || compatible[0]
+              : this._preferredSub(language);
+            if (match) {
+              this.setSub(match.index, false);
+              if (!trackChoice && this.item?.series_id === this._episodeTracks?.series_id && this._episodeTracks) {
+                this._episodeTracks.subtitle = this.trackChoice(match);
               }
-            } else {
-              const matches = this.subtitles.filter(s => s.language === language && !!s.forced === !!trackChoice.forced
-                && (!trackChoice.role || s.role === trackChoice.role));
-              const match = matches.find(s => !!s.hearing_impaired === !!trackChoice.hearing_impaired) || matches[0];
-              if (match) this.setSub(match.index, false);
             }
           }
           Alpine.store('app')?.toast?.('Subtitles found for this title.', 'ok');
@@ -1014,9 +1050,42 @@
         if (pick) this.setSub(pick.index);
       },
 
+      prepareCaptionClock() {
+        this.clearCaptionClock();
+        const video = this.video();
+        if (!video || !this.cues.length || !URL.createObjectURL) return;
+        // Let the media clock call us at cue boundaries, including after
+        // seeks and speed changes. Keep Atrium's own caption styling.
+        const element = document.createElement('track');
+        if (!element.track?.addEventListener) return;
+        element.kind = 'metadata';
+        element.src = URL.createObjectURL(new Blob([cueVtt(this.cues, this.subDelay)], {type:'text/vtt'}));
+        this._captionClock = element;
+        const refresh = () => { if (this._captionClock === element) this._tickCaption(); };
+        element.addEventListener('load', refresh);
+        element.track.addEventListener('cuechange', refresh);
+        video.append(element);
+        element.track.mode = 'hidden';
+      },
+
+      clearCaptionClock() {
+        const element = this._captionClock;
+        if (!element) return;
+        this._captionClock = null;
+        element.remove();
+        URL.revokeObjectURL(element.src);
+      },
+
       _tickCaption() {
-        if (!this.cues.length || this.video()?.webkitDisplayingFullscreen) { this.caption = ''; return; }
-        const t = (this.video()?.currentTime ?? this.current) - this.subDelay;
+        const video = this.video();
+        if (!this.cues.length || video?.webkitDisplayingFullscreen || video?.seeking) { this.caption = ''; return; }
+        const clock = this._captionClock;
+        const active = clock?.readyState === 2 ? clock.track.activeCues : null;
+        if (active?.length) {
+          this.caption = Array.from(active, cue => cue.text).join('\n');
+          return;
+        }
+        const t = (video?.currentTime ?? this.current) - this.subDelay;
         this.caption = this.cues.filter(cue => cue.start <= t && t < cue.end)
           .map(cue => cue.text).join('\n');
       },
@@ -1055,7 +1124,11 @@
         this.speed = s; const v = this.video(); if (v) v.playbackRate = s;
       },
       setSubSize(s) { this.subSize = s; const p = readPrefs(); p.subSize = s; writePrefs(p); },
-      nudgeSubDelay(d) { this.subDelay = Math.round((this.subDelay + d) * 10) / 10; this._tickCaption(); },
+      nudgeSubDelay(d) {
+        this.subDelay = Math.round((this.subDelay + d) * 10) / 10;
+        this.prepareCaptionClock();
+        this._tickCaption();
+      },
 
       beginAction(name, text) {
         clearTimeout(this._actionTimer);
@@ -1162,11 +1235,10 @@
         const position = room?.session ? room.controlPosition() : v.currentTime;
         const target = Math.max(0, Math.min((this.duration || v.duration || 0) - 1, position + d));
         this.requestSeek(target, d);
-        // Skipping with buttons or keys shows where it landed on the timeline.
         this.showSkip(target);
       },
       showSkip(sec) {
-        if (this.timelinePreviews && this.duration && !this.scrubbing) {
+        if (this.skipPreviews && this.duration && !this.scrubbing) {
           this.hover = { left: sec / this.duration * 100, time: fmt(sec), sec, thumb: this.thumbAt(sec), skip: true };
           clearTimeout(this._skipPreviewTimer);
           this._skipPreviewTimer = setTimeout(() => { if (this.hover?.skip) this.hover = null; }, 1100);
@@ -1257,7 +1329,7 @@
         if (this.timelinePreviews && e.pointerType === 'mouse' && !preview?.thumb?.frame) this.hover = preview;
         this.poke();
       },
-      scrubLeave() { if (!this.scrubbing) this.hover = null; },
+      scrubLeave() { if (!this.scrubbing && !this.hover?.skip) this.hover = null; },
       clearScrub() {
         this.scrubbing = false;
         this._scrubPointer = null;
@@ -1418,6 +1490,7 @@
         const v = this.video();
         this._seekToEnd = !this._finishingCredits && this.atMediaEnd(v);
         this._playbackClock = null;
+        this.caption = '';
       },
       onSeeked() {
         this.resetPlaybackClock();
@@ -1621,11 +1694,10 @@
         return account;
       },
       applyPlaybackPreferences(values) {
-        const previousPreviews = this.timelinePreviews;
         for (const [key, fallback] of Object.entries(PLAYBACK_DEFAULTS)) {
           this[key] = typeof values[key] === 'boolean' ? values[key] : fallback;
         }
-        if (previousPreviews && !this.timelinePreviews && !this.scrubbing) this.hover = null;
+        if (this.hover && !this.scrubbing && !(this.hover.skip ? this.skipPreviews : this.timelinePreviews)) this.hover = null;
       },
       playbackRequestCurrent(account, epoch) {
         return this._playbackEpoch === epoch && API.cacheIdentity?.(true) === account;
@@ -2193,7 +2265,15 @@
         API.watchArtCookie();
         this.wLoadHome();
         window.addEventListener('pimedia:watch-changed', () => this.wLoadHome(true));
+        // A saved Home is drawn first; swap in the refreshed copy when it lands.
+        window.addEventListener('pimedia:api-cache-updated', ({ detail }) => {
+          if (detail?.path === '/api/v1/watch/home') this.wLoadHome();
+        });
+        // Never hold the Home skeleton forever on a slow or silent server.
+        setTimeout(() => { this.wHomeSettled = true; }, 8000);
       },
+      // True once Home knows whether there is a billboard to show.
+      wHomeSettled: false,
       wInit() {
         API.watchArtCookie();
         this.wOfflineRefresh();
@@ -2231,6 +2311,7 @@
         }
       },
       async wLoadHome(force = false) {
+        if (Alpine.store('app')?.offlineMode) this.wHomeSettled = true;
         if (this.wHomeLoading || Alpine.store('app')?.offlineMode) return;
         this.wHomeLoading = true;
         this.wHomeError = '';
@@ -2239,7 +2320,7 @@
           this.wHome = await API.watchHome();
         } catch (e) {
           this.wHomeError = e?.message || 'Your library could not be loaded.';
-        } finally { this.wHomeLoading = false; }
+        } finally { this.wHomeLoading = false; this.wHomeSettled = true; }
       },
       async wLoadGrid(more = false) {
         if (Alpine.store('app')?.offlineMode) return;

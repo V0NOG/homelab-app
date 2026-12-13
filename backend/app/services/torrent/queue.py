@@ -250,6 +250,8 @@ def _primary_action(entry: dict[str, Any]) -> str:
         if entry.get("source_unavailable"):
             return "cancel"
         return "retry"
+    if status == "moving":
+        return "wait"
     if state == "active":
         return "cancel"
     if state == "done":
@@ -557,7 +559,9 @@ def _health_diagnostic(item: dict[str, Any]) -> dict[str, Any]:
         level = "warn"
         action = "review"
         reason = "Waiting for review"
-        if payload_files:
+        if item.get("move_interrupted"):
+            reason = "Move interrupted"
+        elif payload_files:
             detail = f"Atrium found {len(payload_files)} payload file{'s' if len(payload_files) != 1 else ''}. Approve the move destination to finish it."
         else:
             detail = detail or "The download looks complete, but payload files need review before moving."
@@ -586,6 +590,9 @@ def _health_diagnostic(item: dict[str, Any]) -> dict[str, Any]:
         action = "cancel" if item.get("source_unavailable") else "retry"
         reason = "No reachable torrent source" if item.get("source_unavailable") else "Failed"
         detail = detail or "Transmission or the import step reported a failure."
+    elif status == "moving":
+        action = "wait"
+        reason = "Moving to library"
     elif status == "finalising":
         level = "info"
         action = "wait"
@@ -1108,7 +1115,7 @@ async def auto_recover(options: Optional[dict[str, Any]] = None) -> dict[str, An
             counts["fixed"] += 1
 
     for qid, entry in items:
-        if is_user_paused(entry):
+        if is_user_paused(entry) or entry.get("move_interrupted"):
             continue
         status = str(entry.get("status") or "").lower()
         progress = float(entry.get("progress") or 0)
@@ -2357,13 +2364,57 @@ async def note_needs_review(qid: str, reason: str) -> None:
         _save_sync()
 
 
-async def mark_moving(qid: str) -> None:
+async def mark_moving(qid: str, total: int = 0) -> None:
     async with _lock:
         entry = _queue.get(qid)
         if entry:
+            entry["move_file_total"] = total
+            entry["move_file_count"] = 0
             _append_timeline_event(entry, "moving", "Moving", "Atrium is moving files into the library.", "info")
             _save_sync()
     await _update(qid, "moving", extra={"status_message": "Moving files into your library"})
+
+
+async def record_moved_file(qid: str, destination: str) -> None:
+    async with _lock:
+        entry = _queue.get(qid)
+        if not entry or entry.get("status") != "moving":
+            return
+        paths = entry.setdefault("moved_paths", [])
+        if destination not in paths:
+            paths.append(destination)
+        entry["move_file_count"] = int(entry.get("move_file_count") or 0) + 1
+        entry["updated_at"] = _now()
+        _save_sync()
+
+
+async def recover_interrupted_moves() -> int:
+    """Move workers are gone on startup. Expose the remaining payload for review."""
+    interrupted = [qid for qid, entry in _queue.items() if entry.get("status") == "moving"]
+    for qid in interrupted:
+        await recover_interrupted_move(qid)
+    return len(interrupted)
+
+
+async def recover_interrupted_move(qid: str) -> None:
+    entry = _queue.get(qid)
+    if not entry or not (entry.get("status") == "moving" or entry.get("move_interrupted")):
+        return
+    staging = entry.get("staging_dir")
+    payload = []
+    if staging:
+        root = Path(staging)
+        payload = _relative_payloads(root, await asyncio.to_thread(_payload_files, root))
+    message = ("The move stopped before it finished. Check the library and review the files still in staging."
+               if payload else "The move stopped before Atrium could confirm completion. Check the library for the files.")
+    async with _lock:
+        if _queue.get(qid) is not entry or not (entry.get("status") == "moving" or entry.get("move_interrupted")):
+            return
+        if entry.get("status") == "moving":
+            _append_timeline_event(entry, "move_interrupted", "Move interrupted", message, "warn")
+    await _update(qid, "ready_for_review" if payload else "staging_missing", extra={
+        "move_interrupted": True, "payload_files": payload, "status_message": message, "diagnostic": message,
+    })
 
 
 async def mark_move_failed(qid: str, errors: list[str]) -> None:
@@ -2389,6 +2440,7 @@ async def mark_moved(qid: str, final_destination_path: str, moved_paths: list[st
         entry["progress"] = 100.0
         entry["final_destination_path"] = final_destination_path
         entry["moved_paths"] = moved_paths
+        entry.pop("move_interrupted", None)
         entry["status_message"] = "Moved"
         entry["diagnostic"] = ""
         if errors:
@@ -2529,7 +2581,7 @@ async def reconcile_once() -> dict[str, int]:
 
     for qid, entry in items:
         status = entry.get("status") or ""
-        if status in _MOVED_STATUSES or status == "moving":
+        if status in _MOVED_STATUSES or status == "moving" or entry.get("move_interrupted"):
             continue
         if is_user_paused(entry):
             continue
@@ -2873,7 +2925,7 @@ async def poll_once() -> None:
     """Run one Transmission polling pass for active torrent queue entries."""
     async with _lock:
         active = [(qid, entry.copy()) for qid, entry in _queue.items()
-                  if entry.get("status") in _POLL_STATUSES and not is_user_paused(entry)]
+                  if entry.get("status") in _POLL_STATUSES and not entry.get("move_interrupted") and not is_user_paused(entry)]
 
     for qid, entry in active:
         try:

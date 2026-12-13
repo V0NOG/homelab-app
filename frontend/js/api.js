@@ -381,6 +381,17 @@ const API = (() => {
     const value = await pending;
     return value;
   }
+  // Remember a response so the next launch can draw it before the network answers.
+  async function getAndSave(p, options) {
+    const identity = cacheIdentity();
+    const value = await get(p, options);
+    if (cacheIdentity() === identity) writePersistent(p, value, identity);
+    return value;
+  }
+  function savedValue(p, maxAgeMs = 86400000) {
+    const row = readPersistent(p);
+    return row && Date.now() - row.ts < maxAgeMs ? row.value : null;
+  }
   const post = (p, b, options) => req('POST', p, b, options);
   const del  = (p, b, options) => req('DELETE', p, b, options);
   const put  = (p, b) => req('PUT', p, b);
@@ -874,13 +885,16 @@ const API = (() => {
     mangaCheckUpdates: () => post('/api/v1/manga/check-updates'),
 
     // Activity / dashboard
-    activityDashboard: () => get('/api/v1/activity/dashboard', { timeoutMs: 6000 }),
+    // Home paints the last saved dashboard at once, then replaces it.
+    activityDashboard: () => getAndSave('/api/v1/activity/dashboard', { timeoutMs: 6000 }),
+    savedActivityDashboard: () => savedValue('/api/v1/activity/dashboard'),
     activitySummary: () => get('/api/v1/activity/summary'),
     activityHomePreferences: () => get('/api/v1/activity/home-preferences', { timeoutMs: 4000 }),
     activityHomePreferencesSave: (body) => post('/api/v1/activity/home-preferences', body),
     activityTimeline: (limit = 80) => get(`/api/v1/activity/timeline?${qs({ limit })}`),
     activityAlerts: () => get('/api/v1/activity/alerts'),
-    activityServiceCards: () => get('/api/v1/activity/service-cards'),
+    activityServiceCards: () => getAndSave('/api/v1/activity/service-cards'),
+    savedActivityServiceCards: () => savedValue('/api/v1/activity/service-cards'),
     activityNeedsReview: () => get('/api/v1/activity/needs-review'),
     activityDismissAttention: (id) => post('/api/v1/activity/attention/dismiss', { id }),
     activityNotifications: (limit = 60) => get(`/api/v1/activity/notifications?${qs({ limit })}`),
@@ -928,7 +942,7 @@ const API = (() => {
       const t = token();
       if (t) document.cookie = `hl_image_token=${encodeURIComponent(t)}; Max-Age=86400; SameSite=Lax; Path=/api/v1/watch/img`;
     },
-    watchHome:        (fresh = false) => cachedGet('/api/v1/watch/home', { fresh, cacheMs: 30000, staleMs: 3600000, persistent: true }),
+    watchHome:        (fresh = false) => cachedGet('/api/v1/watch/home', { fresh, cacheMs: 30000, staleMs: 86400000, persistent: true }),
     watchResume:      () => get('/api/v1/watch/resume', { timeoutMs: 4500 }),
     watchLibrary:     (opts = {}) => get('/api/v1/watch/library?' + qs(opts)),
     watchSeriesRevision: () => get('/api/v1/watch/series-revision'),

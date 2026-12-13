@@ -2607,6 +2607,41 @@ def test_server_book_import_records_specific_review_reason(isolated_queue, monke
     assert (root / '01.mp3').exists()
 
 
+def test_restart_reports_interrupted_move_and_preserves_partial_library_import(isolated_queue, monkeypatch):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+    root = isolated_queue.staging_base_dir / "interrupted"
+    stranded = isolated_queue.staging_base_dir / "missing"
+    _payload(root, "Fixture S01E02.mkv")
+    _payload(isolated_queue.final_tv_dir, "Fixture S01E01.mkv")
+    _entry("interrupted", root, status="ready", category="anime", title="Fixture S01", completed_at=time.time())
+    _entry("missing", stranded, status="moving", category="anime", title="Missing", completed_at=time.time())
+    first_episode = str(isolated_queue.final_tv_dir / "Fixture S01E01.mkv")
+
+    async def restart():
+        await tq.mark_moving("interrupted", 2)
+        await tq.record_moved_file("interrupted", first_episode)
+        assert tq.get_item("interrupted")["move_file_count"] == 1
+        assert await tq.recover_interrupted_moves() == 2
+        assert await tq.recover_interrupted_moves() == 0
+        assert await torrents.auto_move_once() == 0
+
+    asyncio.run(restart())
+    with TestClient(app) as client:
+        rows = {item["id"]: item for item in client.get("/api/v1/torrents/queue").json()["queue"]}
+        partial = rows["interrupted"]
+        assert partial["status"] == "ready_for_review"
+        assert partial["payload_files"] == ["Fixture S01E02.mkv"]
+        assert partial["moved_paths"] == [first_episode]
+        assert partial["auto_move_pending"] is False
+        assert "stopped before it finished" in partial["review_reason"]
+        assert rows["missing"]["status"] == "staging_missing"
+        _payload(stranded, "Fixture S01E03.mkv")
+        assert client.post("/api/v1/torrents/queue/missing/retry").status_code == 200
+        assert tq.get_item("missing")["status"] == "ready_for_review"
+    assert Path(first_episode).is_file()
+    assert (root / "Fixture S01E02.mkv").is_file()
+
+
 def test_server_ebook_plan_preserves_deferred_delivery_and_rejects_multiple_editions():
     entry = {'id': 'ebook', 'category': 'books', 'kindle_requested': True}
     prep = {'suggested_dest': 'books', 'suggested_title': 'A Book', 'suggested_author': 'An Author',

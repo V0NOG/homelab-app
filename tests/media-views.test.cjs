@@ -13,8 +13,79 @@ function views(api = {}) {
   vm.runInContext(app.slice(app.indexOf("  Alpine.store('queue', {"), app.indexOf("  Alpine.store('offlineDownloads', {")), ctx);
   for (const name of ['books', 'queue', 'torrents']) vm.runInContext(fs.readFileSync(`frontend/js/views/${name}.js`, 'utf8'), ctx);
   stores.queue.poll = async () => {};
-  return { books: ctx.booksView(), downloads: ctx.queueView(), review: ctx.reviewModal(), stores };
+  return { books: ctx.booksView(), downloads: ctx.queueView(), review: ctx.reviewModal(), torrents: ctx.torrentsView(), stores };
 }
+
+test('Quick Download waits for its only release search and retains the full-size detail poster', async () => {
+  let resolveSearch;
+  const searches = [];
+  const posterUrl = 'https://image.tmdb.org/t/p/w780/fixture.jpg';
+  const { torrents, stores } = views({
+    torrentSearch(query) {
+      searches.push(query);
+      return new Promise(resolve => { resolveSearch = resolve; });
+    },
+    torrentMediaDetails: async () => ({ posterUrl }),
+  });
+  const warnings = [];
+  stores.app.toast = message => warnings.push(message);
+  let chosen;
+  torrents.torrentMobilePrimaryAction = async () => { chosen = torrents.selectedTorrent; return true; };
+  const download = torrents.torrentQuickDownload({ title: 'Fixture Movie', type: 'movie', tmdbId: 25, year: 2025, posterUrl: '/small' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(searches.length, 1);
+  assert.equal(warnings.length, 0);
+  assert.equal(chosen, undefined);
+  resolveSearch({ results: [{ title: 'Fixture Movie 2025 1080p', magnet: 'magnet:?fixture', seeders: 4 }] });
+  assert.equal(await download, true);
+  assert.equal(chosen.magnet, 'magnet:?fixture');
+  assert.equal(chosen.detailPosterUrl, posterUrl);
+  assert.equal(warnings.length, 0);
+});
+
+test('A season switch clears the old release and ignores results from a superseded season', async () => {
+  const first = { title: 'Fixture Show S01 1080p', magnet: 'magnet:?one', seeders: 12 };
+  let resolveTwo;
+  const pendingTwo = new Promise(resolve => { resolveTwo = resolve; });
+  const { torrents } = views({
+    torrentSearch: query => /S02/.test(query) ? pendingTwo : Promise.resolve({ results: [first] }),
+  });
+  torrents.selectedTorrent = { ...first, title: 'Fixture Show', torrentTitle: first.title, mediaTitle: 'Fixture Show', type: 'tv' };
+  torrents.torrentDetailSeasonCount = 3;
+  torrents.mobileTorrentScope = 'season';
+  torrents.results = [first];
+  const seasonTwo = torrents.selectTorrentDetailRelease('s:2');
+  assert.equal(torrents.hasValidMagnet(torrents.selectedTorrent), false);
+  assert.equal(torrents.torrentPlanState(), 'checking');
+  const seasonThree = torrents.selectTorrentDetailRelease('s:3');
+  await seasonThree;
+  assert.equal(torrents.torrentPlanState(), 'none');
+  assert.equal(torrents.torrentRecommendedReleaseLabel(), 'No matching release for Season 3');
+  resolveTwo({ results: [{ title: 'Fixture Show S02 1080p', magnet: 'magnet:?two', seeders: 20 }] });
+  await seasonTwo;
+  assert.equal(torrents.torrentRecommendedReleaseLabel(), 'No matching release for Season 3');
+  assert.equal(torrents.results.some(item => item.magnet), false);
+});
+
+test('Automatic imports stay in Transfers until the item actually needs review', () => {
+  const { torrents, downloads, stores } = views();
+  const ready = { id: 'movie', category: 'movies', status: 'ready', ui_state: 'review', queue_group: 'ready' };
+  for (const [phase, label] of [['waiting', 'Waiting to move'], ['checking', 'Checking files…'], ['moving', 'Moving to library…']]) {
+    const importing = { ...ready, auto_move_pending: true, auto_move_phase: phase };
+    stores.queue.torrentItems = [importing];
+    assert.equal(torrents.torrentCinemaReadyItems().length, 0);
+    assert.equal(torrents.torrentDesktopImportingItems().length, 1);
+    assert.equal(torrents.torrentMobileTransferItems()[0].id, ready.id);
+    assert.equal(downloads._unifiedTorrent(importing).statusLabel, label);
+    assert.equal(downloads._unifiedTorrent(importing).phase, 'active');
+  }
+  const review = { ...ready, review_reason: 'Multiple possible main videos' };
+  stores.queue.torrentItems = [review];
+  assert.equal(torrents.torrentCinemaReadyItems()[0].id, ready.id);
+  assert.equal(torrents.torrentMobileTransferItems().length, 0);
+  assert.equal(downloads._unifiedTorrent(review).message, review.review_reason);
+  assert.equal(downloads._unifiedTorrent(review).primary, 'Review');
+});
 test('Downloads and its badge include books and audiobooks, with consistent type/status filters', () => {
   const { downloads, stores } = views();
   const rows = [

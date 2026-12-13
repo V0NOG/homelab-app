@@ -296,3 +296,43 @@ async def test_strict_hd_never_reuses_sd_cache_or_falls_back_after_hd_failure(mo
     healthy[0]=True
     assert (await playback.open_session('yt-dlp','aqz-KE-bpKQ','viewer',strict=True))['height']==1080
     assert (await playback.open_session('yt-dlp','aqz-KE-bpKQ','viewer'))['height']==360
+
+
+@pytest.mark.asyncio
+async def test_room_reuses_recent_validated_hd_with_separate_viewer_sessions(monkeypatch):
+    from collections import OrderedDict
+    hd = {'height': 1080, 'protocol': 'https', 'vcodec': 'avc1.640028',
+          'acodec': 'mp4a.40.2', 'url': 'https://media.googlevideo.com/hd'}
+    calls = []
+
+    async def resolve(*args):
+        calls.append(args)
+        if len(calls) > 1:
+            raise HTTPException(502, 'YouTube verification required')
+        return {**hd, 'formats': [hd]}
+
+    async def prepare(info, formats):
+        return formats[0]['url'], False, {}, {}, {}
+
+    monkeypatch.setattr(playback, '_resolve', resolve)
+    monkeypatch.setattr(playback, '_prepare_source', prepare)
+    monkeypatch.setattr(playback, '_sources', OrderedDict())
+    monkeypatch.setattr(playback, '_source_tasks', {})
+    monkeypatch.setattr(playback, '_sessions', {})
+    host = await playback.open_session('yt-dlp', 'aqz-KE-bpKQ', 'host')
+    guest = await playback.open_session('yt-dlp', 'aqz-KE-bpKQ', 'guest', strict=True)
+    assert len(calls) == 1
+    assert guest['height'] == 1080
+    assert guest['token'] != host['token']
+    playback.close(host['token'], 'host')
+    assert playback.session(guest['token']).owner == 'guest'
+    key = ('yt-dlp', 'aqz-KE-bpKQ', 1080)
+    source = playback._sources[key][1]
+    # Explicit recovery must not keep handing back a known-failed source.
+    with pytest.raises(HTTPException):
+        await playback.open_session('yt-dlp', 'aqz-KE-bpKQ', 'guest', strict=True, fresh=True)
+    assert key not in playback._sources
+    # Nor may an expired solo cache mask a source failure.
+    playback._sources[key] = (time.monotonic() - 1, source)
+    with pytest.raises(HTTPException):
+        await playback.open_session('yt-dlp', 'aqz-KE-bpKQ', 'guest', strict=True)

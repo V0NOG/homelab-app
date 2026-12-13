@@ -454,12 +454,13 @@
     if (origOverlay) a.openSettingsOverlay = function (...args) { if (live()) { navTo('settings'); return undefined; } return origOverlay.apply(this, args); };
     if (origToast) a.toast = function (msg, type, duration, opts) {
       const id = origToast.call(this, msg, type, duration, opts);
-      if (live()) {
+      // Inline confirmations and capsules were already shown by the feedback layer.
+      if (live() && this._lastToastMode === 'banner') {
         const o = (duration && typeof duration === 'object') ? duration : (opts || {});
         const title = String(o.title || msg || ''), detail = String(o.title ? msg || o.detail || '' : o.detail || '');
         const acts = (Array.isArray(o.actions) ? o.actions : []).filter(x => x && x.label);
         const first = acts[0];
-        toast(title, { detail, art: o.thumb, ic: type === 'bad' || type === 'warn' ? 'warn' : type === 'ok' ? 'check' : 'bell', btn: first ? first.label : '', run: first ? () => { if (typeof first.run === 'function') first.run(); else routeToNative(first.route); } : null, long: type === 'bad' || type === 'warn' || !!first });
+        toast(title, { banner: true, detail, art: o.thumb, ic: type === 'bad' || type === 'warn' || window.AtriumFX?.looksLikeProblem(title) ? 'warn' : type === 'ok' ? 'check' : 'bell', btn: first ? first.label : '', run: first ? () => { if (typeof first.run === 'function') first.run(); else routeToNative(first.route); } : null, long: type === 'bad' || type === 'warn' || !!first });
       }
       return id;
     };
@@ -941,6 +942,17 @@
   }
   let toastTimer = 0;
   function toast(m, o = {}) {
+    // Quick confirmations show on the pressed control or as a capsule above
+    // the dock (js/feedback-fx.js); only real notifications use the banner,
+    // so a "Copied" can no longer push an important one off screen.
+    const fx = window.AtriumFX;
+    if (fx && !o.banner) {
+      const problem = o.ic === 'warn' || o.ic === 'wifix' || fx.looksLikeProblem(m + ' ' + (o.detail || ''));
+      const d = fx.present(problem ? 'warn' : 'ok', m, { detail: o.detail, actions: o.btn ? 1 : 0, thumb: o.art });
+      if (d.mode !== 'banner') return;
+      if (problem && (!o.ic || o.ic === 'check')) o = Object.assign({}, o, { ic: 'warn', long: true });
+    }
+    if (S.toast && S.toast.long && !o.long && S.toast.btn && !o.btn) return; // keep the actionable banner
     S.toast = Object.assign({ m }, o);
     render(true);
     clearTimeout(toastTimer);
@@ -2658,10 +2670,9 @@
     const p = pct(t.progress);
     const speed = t.download_rate ? `${(t.download_rate / 1048576).toFixed(1)} MB/s` : '';
     const eta = t.eta > 0 ? `about ${fmtDur(t.eta)} left` : '';
-    const importing = t.status === 'moving' || t.auto_move_pending;
-    const checking = t.status === 'finalising';
+    const importing = store('queue')?.torrentImportProgress(t);
     const transfer = `${Math.min(Number(t.progress) < 100 ? 99 : 100, p)}%`;
-    const s = importing ? 'Importing into your library' : checking ? 'Checking downloaded files'
+    const s = importing ? importing.label
       : st === 'active' ? [transfer, speed, eta].filter(Boolean).join(' · ')
       : st === 'paused' ? `Paused · ${p}%`
       : st === 'review' ? (t.review_reason || 'Downloaded · ready for review')
@@ -2773,6 +2784,14 @@
       ], { h: 'Style', f: 'Picked automatically from your phone. Change it if you prefer the other look.' });
       if (ios()) h += group([row({ t: 'Clear', s: 'More see-through. Looks best over artwork.', right: S.glass === 'clear' ? ic('check', 'tick') : '', act: 'glass:clear' }), row({ t: 'Tinted', s: 'More solid. Easier to read.', right: S.glass === 'tinted' ? ic('check', 'tick') : '', act: 'glass:tinted' })], { h: 'Liquid Glass' });
       h += group([row({ t: 'Big artwork at the top', s: 'On Home and Watch', toggle: S.homeV === 'billboard', act: 'homev' })]);
+      const fx = window.AtriumFX;
+      if (fx) {
+        const cur = fx.prefs.sounds;
+        const rows = [['all', 'All sounds', 'Confirmations, problems and finished downloads'], ['alerts', 'Alerts only', 'Finished downloads and problems'], ['off', 'Off', '']]
+          .map(([v, t, s]) => row({ t, s, right: cur === v ? ic('check', 'tick') : '', act: 'fxsound:' + v }));
+        if (fx.hapticsAvailable()) rows.push(row({ t: 'Haptics', s: 'A light tap when something works or needs attention', toggle: fx.prefs.haptics, act: 'fxhaptic' }));
+        h += group(rows, { h: 'Sounds & haptics', f: ios() ? 'Sounds follow the silent switch and stay quiet while something is playing.' : 'Sounds stay quiet while something is playing.' });
+      }
       h += group([row({ t: 'Dock shortcuts', chev: 1, go: 'dockshortcuts' })]);
       return h;
     },
@@ -3762,14 +3781,17 @@
         const t = findTorrent(p.id);
         if (!t) return empty({ ic: 'dl', t: 'This download is gone', s: 'It may have finished and been moved, or been removed.', b: btn('All downloads', { k: softK(), go: 'dl' }) });
         const st = String(t.ui_state || t.status || '');
+        const importing = store('queue')?.torrentImportProgress(t);
         const pr = pct(t.progress);
         let h = '';
-        if (st === 'review') h += banner({ k: 'info', ic: 'link', t: 'Finished. Confirm where it goes', s: 'Check the title and which files to keep, then Atrium files it into your library.', b: btn('Review', { sm: 1, go: 'review', p: { id: t.id, t: t.title || t.name || '' } }) });
+        if (importing) h += banner({ k: 'info', ic: 'dl', t: importing.label, s: importing.message });
+        else if (t.move_interrupted && t.status === 'staging_missing') h += banner({ k: 'warn', ic: 'warn', t: 'Move interrupted', s: t.review_reason || t.status_message, b: btn('Check again', { sm: 1, act: 'tq', p: { id: t.id, op: 'retry' } }) });
+        else if (st === 'review') h += banner({ k: 'info', ic: 'link', t: t.move_interrupted ? 'Move interrupted' : 'Finished. Confirm where it goes', s: t.review_reason || 'Check the title and which files to keep, then Atrium files it into your library.', b: btn('Review', { sm: 1, go: 'review', p: { id: t.id, t: t.title || t.name || '' } }) });
         if (st === 'failed') h += banner({ k: 'warn', ic: 'warn', t: 'This download failed', s: t.error || t.message || 'Retrying usually fixes it. If not, find another release.' });
         if (st === 'paused') h += banner({ k: 'info', ic: 'pause', t: 'Paused', s: 'This download stays paused until you resume it.', b: btn('Resume', { sm: 1, act: 'tq', p: { id: t.id, op: 'resume' } }) });
-        if (st === 'active' || st === 'paused') h += `<div class="pad">${bar(pr, { wavy: st === 'active' ? 1 : 0 })}<div class="dlst"><b>${pr}%</b><span>${esc([t.size ? `${fmtBytes(t.size * pr / 100)} of ${fmtBytes(t.size)}` : '', t.eta > 0 ? `about ${fmtDur(t.eta)} left` : ''].filter(Boolean).join(' · '))}</span></div></div>`;
+        if (!importing && (st === 'active' || st === 'paused')) h += `<div class="pad">${bar(pr, { wavy: st === 'active' ? 1 : 0 })}<div class="dlst"><b>${pr}%</b><span>${esc([t.size ? `${fmtBytes(t.size * pr / 100)} of ${fmtBytes(t.size)}` : '', t.eta > 0 ? `about ${fmtDur(t.eta)} left` : ''].filter(Boolean).join(' · '))}</span></div></div>`;
         h += group([
-          row({ t: 'Status', v: st === 'active' ? (t.status === 'queued' ? 'Waiting' : 'Downloading') : st === 'paused' ? 'Paused' : st === 'review' ? 'Needs review' : st === 'failed' ? 'Failed' : 'Done' }),
+          row({ t: 'Status', v: importing?.label || (st === 'active' ? (t.status === 'queued' ? 'Waiting' : 'Downloading') : st === 'paused' ? 'Paused' : st === 'review' ? 'Needs review' : st === 'failed' ? 'Failed' : 'Done') }),
           t.download_rate ? row({ t: 'Speed', v: `${(t.download_rate / 1048576).toFixed(1)} MB/s` }) : '',
           t.size ? row({ t: 'Size', v: fmtBytes(t.size) }) : '',
           t.category ? row({ t: 'Type', v: ({ movies: 'Movie', tv: 'TV', anime: 'Anime', music: 'Music', books: 'Book', ebooks: 'Book', audiobooks: 'Audiobook' })[t.category] || t.category }) : '',
@@ -3780,13 +3802,13 @@
         if (st === 'failed') actions.push(btn('Retry', { full: 1, ic: 'retry', act: 'tq', p: { id: t.id, op: 'retry' } }));
         if (canPause(t)) actions.push(btn('Pause download', { full: 1, ic: 'pause', k: softK(), act: 'tq', p: { id: t.id, op: 'pause' } }));
         if (st === 'paused') actions.push(btn('Resume download', { full: 1, ic: 'play', act: 'tq', p: { id: t.id, op: 'resume' } }));
-        if (st === 'active' || st === 'paused') actions.push(btn('Cancel download', { full: 1, k: softK(), act: 'tq', p: { id: t.id, op: 'cancel' } }));
-        if (st === 'failed' || st === 'active' || st === 'paused') actions.push(btn('Find another release', { full: 1, k: softK(), go: 'find', p: { q: String(t.media_title || t.title || '').replace(/\s+S\d+.*$/i, '') } }));
+        if (!importing && (st === 'active' || st === 'paused')) actions.push(btn('Cancel download', { full: 1, k: softK(), act: 'tq', p: { id: t.id, op: 'cancel' } }));
+        if (!importing && ['failed', 'active', 'paused'].includes(st)) actions.push(btn('Find another release', { full: 1, k: softK(), go: 'find', p: { q: String(t.media_title || t.title || '').replace(/\s+S\d+.*$/i, '') } }));
         if (admin()) actions.push(btn('Check what went wrong', { full: 1, k: softK(), act: 'tq', p: { id: t.id, op: 'doctor' } }));
         if (actions.length) h += `<div class="pad stack">${actions.join('')}</div>`;
         const doc = D['doctor:' + t.id];
         if (doc && doc.status === 'ok') h += group((doc.v.checks || []).map(c => row({ icon: c.ok ? 'ccheck' : 'warn', t: c.name || 'Check', s: c.message || (c.ok ? 'OK' : 'Problem') })), { h: doc.v.summary || 'Checks' });
-        h += group([row({ icon: 'trash', t: 'Remove from the list', danger: 1, sheet: 'tqdel', p: { id: t.id } })]);
+        if (!importing) h += group([row({ icon: 'trash', t: 'Remove from the list', danger: 1, sheet: 'tqdel', p: { id: t.id } })]);
         return h;
       });
     },
@@ -6197,6 +6219,8 @@
         });
         break;
       }
+      case 'fxsound': window.AtriumFX?.setSounds(v); render(true); break;
+      case 'fxhaptic': window.AtriumFX?.setHaptics(!window.AtriumFX.prefs.haptics); render(true); break;
       case 'homev': S.homeV = S.homeV === 'billboard' ? 'rows' : 'billboard'; LS.set('homeV', S.homeV); render(true); break;
       case 'dismisshint': a$?.dismissInstallHint?.(); render(true); break;
       case 'signout': closeSheet(); a$?.logout?.(); break;
