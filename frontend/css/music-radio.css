@@ -77,3 +77,9 @@ html[data-theme="light"] .musicRadioMode > button[aria-checked="true"] { color: 
   .musicRadioHero { grid-template-columns: 1fr; justify-items: start; }
   .musicRadioMode { width: 100%; }
 }
+
+/* Library/glass sheets mute every small/em in track rows; the badges keep their colour. */
+html.gs-glass .musicDesktopV2Tracks.musicRadioTracks > button > small.musicRadioBadge.new { color: var(--md-pink) !important; }
+html.gs-glass .musicDesktopV2Tracks.musicRadioTracks > button > small.musicRadioBadge.own { color: var(--md-green, #6ee7a7) !important; }
+html.gs-glass .musicDesktopV2Tracks.musicRadioTracks > button > small.musicRadioBadge { font-size: 11px !important; }
+.musicRadioCopy > p { color: color-mix(in srgb, var(--md-text, #fff) 68%, transparent); }

@@ -4637,7 +4637,8 @@
     return row({ ...art, cls: 'pmRecRow' + (on ? ' on' : ''), t: title,
       s: [artist, it.reason || album].filter(value => value && value !== title).join(' · '),
       act: 'recplay', p: { k, i },
-      right: `<span class="pmRecRight">${own ? '<span class="pmRecTag own">Yours</span>' : finding ? '<span class="pmRecTag">Finding…</span>' : '<span class="pmRecTag new">New</span>'}` +
+      // Made for you is all new songs, so the tag only appears on a radio.
+      right: `<span class="pmRecRight">${o.radio ? '' : own ? '<span class="pmRecTag own">Yours</span>' : finding ? '<span class="pmRecTag">Finding…</span>' : '<span class="pmRecTag new">New</span>'}` +
         (o.radio && !own ? `<button class="ib sm"${act('radiostart', { title, artist, album })} aria-label="Start radio from ${esc(title)}">${ic('radio')}</button>` : '') +
         (own ? '' : btn('Get', { sm: 1, k: softK(), act: 'findmusic', p: { q: query } })) + '</span>' });
   }
