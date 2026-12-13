@@ -7,7 +7,7 @@
   <meta name="application-name" content="Atrium" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Atrium" />
   <meta name="theme-color" content="#070A10" />
   <title>Atrium</title>
@@ -19,6 +19,10 @@
       const theme = preference === 'light' || (preference === 'system' && matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
       root.dataset.theme = theme;
       document.querySelector('meta[name="theme-color"]').content = theme === 'light' ? '#f2f2f7' : '#070A10';
+      // Home Screen app: black-translucent lets content scroll up under the
+      // status bar / Dynamic Island, but its clock text is always white, so
+      // the light theme keeps the default (light) status bar instead.
+      if (theme === 'light') document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content = 'default';
     } catch {}
   </script>
   <style>
@@ -78,7 +82,7 @@
   <link rel="stylesheet" href="/css/music-lyrics.css?v=764" />
   <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '796';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '810';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -9803,7 +9807,7 @@
 <script defer src="/js/youtube-profile.js?v=5"></script>
 <script defer src="/js/watch-youtube.js?v=793"></script>
 <script defer src="/js/music-player-motion.js?v=763"></script>
-<script defer src="/js/phone/pm3.js?v=796"></script>
+<script defer src="/js/phone/pm3.js?v=810"></script>
 <script defer src="/js/page-motion.js?v=716"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>
