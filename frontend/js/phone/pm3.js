@@ -2546,7 +2546,8 @@
           ? `<div class="qh">${(jam ? jam.session.shuffle : pp.shuffle) ? 'Shuffling the rest of the queue' : 'Continue playing'}</div><div class="ql">${rest.map(qrow).join('')}</div>`
           : recs.length ? '' : `<div class="qh">${pp.autoplay && pp.autoplayLoading ? 'Finding songs like this one…' : 'Nothing else is queued'}</div>`) +
         (jam?.session.autoplay && !recs.length ? `<div class="qh">Autoplay · similar songs</div><p class="jam-autoplay-status" role="status">${jam.session.autoplayEmpty && !pp.autoplayLoading ? 'No other playable songs in the host library yet' : 'Finding songs like this one…'}</p>` : '') +
-        (recs.length ? `<div class="qh">Autoplay · similar songs</div><div class="ql">${recs.map(qrow).join('')}</div>` : '') +
+        (!jam && pp.radio ? `<div class="qh">${esc(pp.radioLabel())}</div><div class="qradio${pp.radioMode === 'new' ? ' new' : ''}" role="radiogroup" aria-label="Songs the radio plays"><i aria-hidden="true"></i><button type="button" role="radio" aria-checked="${pp.radioMode !== 'new'}" class="${pp.radioMode !== 'new' ? 'on' : ''}"${B + act('radiomode', { m: 'mix' })}>Include my library</button><button type="button" role="radio" aria-checked="${pp.radioMode === 'new'}" class="${pp.radioMode === 'new' ? 'on' : ''}"${B + act('radiomode', { m: 'new' })}>New songs only</button></div>${!recs.length && pp.autoplayLoading ? '<div class="qh">Finding songs for your radio…</div>' : ''}` : '') +
+        (recs.length ? `${!jam && pp.radio ? '' : '<div class="qh">Autoplay · similar songs</div>'}<div class="ql">${recs.map(qrow).join('')}</div>` : '') +
         `</div></div>`;
     },
   };
@@ -5399,6 +5400,8 @@
         row({ icon: 'queue', t: inJam && S.ui.jamSongFeedbackId === `${p.k}:${p.i}` && S.ui.jamBusy === 'add' ? 'Adding to Jam…' : inJam ? 'Add to Jam queue' : 'Add to queue',
           s: inJam ? (S.ui.jamSongFeedbackId === `${p.k}:${p.i}` && S.ui.jamSongFeedback ? S.ui.jamSongFeedback : `Shared with ${jam.session.hostName}'s Jam`) : '',
           act: inJam ? 'jamfromsong' : 'enqueue', p: inJam ? p : Object.assign({ pos: 'end' }, p) }),
+        !inJam && !app()?.offlineMode ? row({ icon: 'sparkle', t: 'Start radio', s: store('previewPlayer')?.radioMode === 'new' ? 'Similar songs you don’t have yet' : 'Similar songs from your library and beyond', act: 'songradio', p }) : '',
+        !inJam && !app()?.offlineMode ? row({ t: 'Radio includes my library', s: 'Turn off to hear only songs you don’t have', toggle: store('previewPlayer')?.radioMode !== 'new', act: 'radiomode', p: Object.assign({ m: store('previewPlayer')?.radioMode === 'new' ? 'mix' : 'new' }, p) }) : '',
         !shared && !s.offline ? row({ icon: 'heart', t: s.starred ? 'Remove from favourites' : 'Add to favourites', act: 'songfavorite', p }) : '',
         s.albumId && !shared ? row({ icon: 'grid', t: 'Go to album', go: 'album', p: { id: s.albumId, name: s.album || '' } }) : '',
         !shared ? row({ icon: 'edit', t: 'Add to a playlist', sheet: 'addpl', p }) : '',
@@ -6462,6 +6465,20 @@
       case 'nplyrics': {
         const pp = store('previewPlayer');
         if (pp) pp.lyricsOpen = !pp.lyricsOpen;
+        render(true);
+        break;
+      }
+      case 'songradio': {
+        const s = (LISTS[p.k] || [])[+p.i];
+        closeSheet();
+        const pp = store('previewPlayer');
+        if (s && pp?.startRadio(trackTarget(s))) toast(pp.radioMode === 'new' ? 'Radio started · new songs only' : 'Radio started · with your library');
+        else toast('Radio is unavailable for this song');
+        render(true);
+        break;
+      }
+      case 'radiomode': {
+        store('previewPlayer')?.setRadioMode(p.m);
         render(true);
         break;
       }
