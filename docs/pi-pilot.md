@@ -5,7 +5,7 @@ Keep the Mac serving clients. Compare a wired two-Pi deployment against the same
 
 ## Recommendation
 
-Start with PiNAS serving files and PiMedia serving applications over wired gigabit. Both should connect to the same switch. Keep all existing features as acceptance criteria. Leave any unverified services on the Mac. The two Pi memory sizes, disk layout, link negotiation, live versions and concurrent playback mix are unknown. This is a feasibility study.
+Start with PiNAS serving files and PiMedia serving applications over wired gigabit. Both should connect to the same switch. Keep all existing features as acceptance criteria. Leave any unverified services on the Mac. The disk layout, link negotiation, live versions and concurrent playback mix are unknown. This is a feasibility study.
 
 ## Current state and dependencies
 
@@ -48,3 +48,19 @@ Keep databases, indexes, artwork, cache, thumbnail generation scratch and transc
 ## References
 
 [Pi 5 Ethernet](https://www.raspberrypi.com/news/introducing-raspberry-pi-5/) · [Jellyfin hardware guidance](https://jellyfin.org/docs/general/administration/hardware-selection/) · [SQLite WAL constraints](https://www.sqlite.org/wal.html)
+
+## Confirmed home layout · 13 December update
+
+All three iRasptek Pi 5 kits have 8 GB each and shipped with 64 GB Bookworm microSDs. Installed OS, card health, RAM in use and actual mounted storage still need checking. Preserve the third card before replacing Bookworm with Home Assistant OS. Dedicate that Pi to home automation. No production changes have been made.
+
+Entrance router → in-wall Ethernet → study ES208GP → PiNAS, PiMedia and Home Assistant. Four ports remain. Keep USB-C supplies. Use the same LAN for the initial test. The NAS and server exchange traffic locally. The projector path also crosses the study uplink and living-room Wi-Fi. Test from the projector itself, particularly if a wireless mesh hop is involved. No change to the ISP package is required for local playback.
+
+### First playback experiment
+
+1. On PiNAS run python3 ops/pi-pilot/formats.py /path/to/Movies --limit 30 with an existing trusted folder and ffprobe. Repeat with TV. This sequential convenience sample is not a census. The highest file average is not the peak bitrate. Validate actual playback on the device.
+2. On the Capsule 3 Laser test the same title on Auto and 1080p, original and alternate audio, captions off and on. Record direct play, remux, audio conversion or video conversion from Jellyfin, plus startup, stalls and CPU. Test one MP4 H.264/AAC baseline and common MKV, HEVC and multichannel examples if present.
+3. Atrium browser Watch currently gives 1080p a 10 Mbps limit and disables direct stream negotiation. Auto with no explicit audio selection can request direct play. Do not change global browser profiles. Compare wired playback with projector playback. If both direct play but only Wi-Fi stalls, investigate radio placement. If CPU spikes during conversion, prioritise native playback.
+4. Existing piTv Android TV app is a WebView. Preserve local changes and app.pios.tv. Add a native AndroidX Media3 player for Watch first. Authenticate via Atrium, negotiate device-specific codec, container, channel and HDR capabilities, keep range seeks and per-viewer progress. Select supported tracks and render text subtitles locally. Request remux or audio-only conversion where possible, retaining existing fallback. Verify decoder failures, remote control focus, resume, subtitles and session cleanup before enabling by default. Keep the existing web player for other clients. Do not expose NFS or Jellyfin credentials to the TV.
+5. Keep Home Assistant independent. Monitor free space and write rates on SD cards. Retain Immich ML and demanding conversions on the current host until tested. Only reconsider hardware if measured requirements cannot be met.
+
+[Android Media3 formats](https://developer.android.com/media/media3/exoplayer/supported-formats) · [Home Assistant OS](https://contributors.home-assistant.io/os/operating-system/raspberry-pi/)
