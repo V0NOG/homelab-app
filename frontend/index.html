@@ -62,7 +62,7 @@
   <link rel="icon" href="/icons/favicon-32.png?v=690" type="image/png" sizes="32x32" />
   <link rel="icon" href="/favicon.svg?v=690" type="image/svg+xml" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=690" />
-  <link rel="stylesheet" href="/css/app.css?v=764" />
+  <link rel="stylesheet" href="/css/app.css?v=765" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
   <link rel="stylesheet" href="/css/glass-sweep.css?v=764" />
   <link rel="stylesheet" href="/css/glass.css?v=764" />
@@ -2580,7 +2580,7 @@
         </div>
 
         <div class="musicSongMenuBackdrop" x-show="songMenuOpen" x-cloak @pointerdown.self="closeSongMenu()">
-          <section class="musicSongMenu" :class="{desktop:songMenuDesktop}" :style="songMenuDesktop ? `left:${songMenuX}px;top:${songMenuY}px` : ''" role="menu" aria-label="Song actions">
+          <section class="musicSongMenu" :class="{desktop:songMenuDesktop}" x-effect="placeSongMenu($el, songMenuOpen, songMenuDesktop, songMenuX, songMenuY, songMenuItem)" role="menu" aria-label="Song actions">
             <header><span :style="$store.previewPlayer.artStyle(songMenuTarget||{})"></span><b><strong x-text="itemTitle(songMenuItem)||songMenuTarget?.title||'Song'"></strong><small x-text="itemSubtitle(songMenuItem)||songMenuTarget?.sub||'Music actions'"></small></b><button type="button" @click="closeSongMenu()">×</button></header>
             <nav>
               <button type="button" @click="songMenuPlayNow()"><svg viewBox="0 0 24 24"><path d="m9 6 10 6-10 6Z"/></svg><span><strong>Play now</strong><small>Replace the current playback</small></span></button>
@@ -4440,7 +4440,7 @@
          x-show="ctxMenu.open"
          x-cloak
          @click.stop
-         :style="`left:${ctxMenu.x}px;top:${ctxMenu.y}px;`">
+         x-effect="ctxMenu.open && ctxMenu.item && placeCtxMenu($el, ctxMenu.x, ctxMenu.y)">
       <button class="fmContextItem" @click="ctxOpen(ctxMenu.item)" :disabled="!ctxMenu.item">
         <span>Open</span>
       </button>
@@ -9831,7 +9831,7 @@
 <script defer src="/js/api.js?v=807"></script>
 <script defer src="/js/music-lyrics.js?v=763"></script>
 <script defer src="/js/offline.js?v=771"></script>
-<script defer src="/js/app.js?v=808"></script>
+<script defer src="/js/app.js?v=809"></script>
 <script defer src="/js/nav-history.js?v=771"></script>
 <script defer src="/js/views/activity.js?v=806"></script>
 <script defer src="/js/views/torrents.js?v=797"></script>
@@ -9840,9 +9840,9 @@
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=807"></script>
 <script defer src="/js/views/podcasts.js?v=771"></script>
-<script defer src="/js/views/music-cinema.js?v=778"></script>
+<script defer src="/js/views/music-cinema.js?v=779"></script>
 <script defer src="/js/views/setup.js?v=689"></script>
-<script defer src="/js/views/files.js?v=764"></script>
+<script defer src="/js/views/files.js?v=765"></script>
 <script defer src="/js/views/env-settings.js?v=689"></script>
 <script defer src="/js/views/services.js?v=736"></script>
 <script defer src="/js/views/manga.js?v=723"></script>
