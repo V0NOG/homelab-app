@@ -204,22 +204,24 @@
 }
 .ios.under-nav .nav::before { opacity: 1; }
 
-/* In the iPhone app, fade the scrolling content itself at the screen edge. */
-.ios.native-ios > .nav::before,
-.ios.pwa.native-ios > .pwaStatus { display: none; }
-.ios.native-ios > .nav .glass {
+/* In the iPhone app and the Home Screen web app (black-translucent status bar),
+   content scrolls up under the status bar / Dynamic Island and fades at the
+   screen edge instead of sitting below an opaque band. */
+.ios:is(.native-ios, .pwa) > .nav::before,
+.ios.pwa > .pwaStatus { display: none; }
+.ios:is(.native-ios, .pwa) > .nav .glass {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   background: color-mix(in srgb, var(--page) 68%, transparent);
 }
-.ios.native-ios:not(.imm):not(.startpage) > .scroll { clip-path: none; }
-.ios.native-ios.under-nav:not(.hero[data-r="watch"]) > .scroll {
+.ios:is(.native-ios, .pwa):not(.imm):not(.startpage) > .scroll { clip-path: none; }
+.ios:is(.native-ios, .pwa).under-nav:not(.hero[data-r="watch"]) > .scroll {
   --top-scroll-fade: linear-gradient(to bottom, transparent, #000 calc(var(--sat) + 48px));
   -webkit-mask-image: var(--top-scroll-fade);
   mask-image: var(--top-scroll-fade);
 }
 /* Keep the full-bleed Watch artwork scrolling beneath a fixed, fading edge. */
-.ios.native-ios.hero[data-r="watch"] > .nav::before {
+.ios:is(.native-ios, .pwa).hero[data-r="watch"] > .nav::before {
   display: block;
   inset: 0 0 auto;
   height: calc(var(--sat) + 52px);
@@ -231,7 +233,7 @@
   opacity: var(--watch-edge-fade, 0);
   transition: none;
 }
-.ios.native-ios.hero[data-r="watch"] > .nav .nt {
+.ios:is(.native-ios, .pwa).hero[data-r="watch"] > .nav .nt {
   opacity: var(--watch-edge-fade, 0);
   transition: none;
 }
