@@ -46,6 +46,40 @@ window.PiMediaLoadScript = (src, globalName = '') => {
   return promise;
 };
 
+// Keeps a position:fixed popup menu fully on screen. It opens at (x, y), flips
+// above or left of the anchor when there is no room, clamps to the safe area
+// and scrolls itself when it is taller than the screen.
+window.atriumPlaceMenu = (el, x, y, { margin = 10 } = {}) => {
+  if (!el || !el.isConnected) return;
+  let probe = window.atriumPlaceMenu._probe;
+  if (!probe?.isConnected) {
+    probe = document.createElement('div');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+    document.body.appendChild(probe);
+    window.atriumPlaceMenu._probe = probe;
+  }
+  const safe = getComputedStyle(probe);
+  const inset = side => parseFloat(safe['padding' + side]) || 0;
+  const viewW = document.documentElement.clientWidth || window.innerWidth;
+  const viewH = window.innerHeight;
+  const minX = margin + inset('Left'), maxX = viewW - margin - inset('Right');
+  const minY = margin + inset('Top'), maxY = viewH - margin - inset('Bottom');
+  el.style.boxSizing = 'border-box';
+  el.style.maxHeight = Math.max(160, maxY - minY) + 'px';
+  el.style.overflowY = 'auto';
+  el.style.overscrollBehavior = 'contain';
+  const w = el.offsetWidth, h = el.offsetHeight;
+  let left = Number.isFinite(+x) ? +x : (viewW - w) / 2;
+  let top = Number.isFinite(+y) ? +y : (viewH - h) / 2;
+  if (left + w > maxX && left - w >= minX) left -= w;
+  if (top + h > maxY && top - h >= minY) top -= h;
+  left = Math.max(minX, Math.min(left, maxX - w));
+  top = Math.max(minY, Math.min(top, maxY - h));
+  el.style.left = Math.round(left) + 'px';
+  el.style.top = Math.round(top) + 'px';
+};
+
 window.PiMediaLoadEpubReader = async () => {
   await window.PiMediaLoadScript('/vendor/jszip-3.10.1.min.js', 'JSZip');
   await window.PiMediaLoadScript('/vendor/epub-0.3.93.min.js', 'ePub');

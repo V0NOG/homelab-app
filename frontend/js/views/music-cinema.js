@@ -944,11 +944,33 @@ function musicCinemaView() {
       this.songMenuItem = item;
       this.songMenuTarget = target;
       this.songMenuDesktop = desktop;
-      this.songMenuX = Math.max(12, Math.min(window.innerWidth - 292, Number(event?.clientX || window.innerWidth / 2)));
-      this.songMenuY = Math.max(12, Math.min(window.innerHeight - 390, Number(event?.clientY || window.innerHeight / 2)));
+      // Anchor at the pointer; keyboard/synthetic clicks have no pointer, so use
+      // the pressed control. placeSongMenu() then keeps the real menu on screen.
+      let x = Number(event?.clientX) || 0, y = Number(event?.clientY) || 0;
+      if ((!x && !y) && event?.currentTarget?.getBoundingClientRect) {
+        const rect = event.currentTarget.getBoundingClientRect();
+        x = rect.right; y = rect.bottom;
+      }
+      this.songMenuX = x || window.innerWidth / 2;
+      this.songMenuY = y || window.innerHeight / 2;
       this.songMenuOpen = true;
       this._songMenuSuppressClick = event?.type !== 'contextmenu';
       return true;
+    },
+
+    placeSongMenu(el, open, desktop) {
+      if (!el) return;
+      if (!open || !desktop) {
+        ['left', 'top', 'maxHeight', 'overflowY', 'overscrollBehavior', 'visibility', 'boxSizing'].forEach(key => { el.style[key] = ''; });
+        return;
+      }
+      const x = this.songMenuX, y = this.songMenuY;
+      el.style.visibility = 'hidden';
+      // Measure after Alpine has shown the menu and filled in its rows.
+      this.$nextTick(() => requestAnimationFrame(() => {
+        if (this.songMenuOpen && this.songMenuDesktop) window.atriumPlaceMenu?.(el, x, y);
+        el.style.visibility = '';
+      }));
     },
 
     closeSongMenu() {

@@ -996,20 +996,27 @@ function filesView() {
     openCtxMenu(item, idx, e) {
       e.preventDefault();
       e.stopPropagation();
-      const margin = 8, menuW = 204, menuH = 300;
       let x = e.clientX || 0, y = e.clientY || 0;
       if ((!x || !y) && e.currentTarget?.getBoundingClientRect) {
         const rect = e.currentTarget.getBoundingClientRect();
         x = rect.right;
         y = rect.top + rect.height;
       }
-      if (x + menuW > window.innerWidth  - margin) x = Math.max(margin, x - menuW);
-      if (y + menuH > window.innerHeight - margin) y = Math.max(margin, y - menuH);
+      // placeCtxMenu() measures the real menu and keeps it on screen.
       this.ctxMenu.open = true;
       this.ctxMenu.x    = x;
       this.ctxMenu.y    = y;
       this.ctxMenu.item = item;
       this.focusedIndex = idx;
+    },
+
+    placeCtxMenu(el, x, y) {
+      if (!el) return;
+      el.style.visibility = 'hidden';
+      this.$nextTick(() => requestAnimationFrame(() => {
+        if (this.ctxMenu.open) window.atriumPlaceMenu?.(el, x, y, { margin: 8 });
+        el.style.visibility = '';
+      }));
     },
 
     closeCtxMenu() {
