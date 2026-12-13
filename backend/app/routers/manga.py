@@ -94,7 +94,6 @@ def _allowed_image_host(hostname: str) -> bool:
         "storage.hivetoon.com",
         "asurascans.com",
         "mangakatana.com",
-        "comick.pictures",
         "anilist.co",
     )
     return any(host == suffix or host.endswith(f".{suffix}") for suffix in suffixes)
