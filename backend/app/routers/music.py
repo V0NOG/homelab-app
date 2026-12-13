@@ -762,6 +762,58 @@ async def music_recommendations_seed(req: Request):
     return JSONResponse(payload)
 
 
+@router.get("/radio")
+async def music_radio(req: Request, song_id: str = "", title: str = "", artist: str = "", album: str = "",
+                      library: bool = False, refresh: bool = False, limit: int = 40):
+    """Spotify-style "Start radio" from one song.
+
+    New songs (never in the viewer's library) always make up the station.
+    With library=true, similar songs the viewer already owns are mixed in
+    roughly one for one, so the radio plays straight away while previews load.
+    """
+    claims = require_auth(req)
+    limit = max(5, min(int(limit or 40), 60))
+    song_id = (song_id or "").strip()
+    seed = {"title": title.strip(), "artist": artist.strip(), "album": album.strip()}
+    owned: list[dict] = []
+    if song_id or seed["title"] or seed["artist"]:
+        nav_user, nav_pass = await nav.viewer_credentials(claims)
+        if song_id and not seed["artist"]:
+            resp = await nav._get("/rest/getSong.view", {"id": song_id}, user=nav_user, password=nav_pass, timeout=4.0)
+            raw = resp.get("song") if isinstance(resp, dict) else None
+            if isinstance(raw, dict):
+                song = nav._song_public(raw)
+                seed = {"title": song.get("title") or "", "artist": song.get("artist") or "", "album": song.get("album") or ""}
+        if library:
+            from app.services.music import autoplay
+            try:
+                similar = await autoplay.similar_songs(song_id, limit=max(5, limit // 2), exclude={song_id} if song_id else set(),
+                                                       title=seed["title"], artist=seed["artist"], album=seed["album"],
+                                                       user=nav_user, password=nav_pass)
+                owned = [{**row, "radioKind": "library"} for row in similar.get("items") or []]
+            except Exception:
+                logger.exception("radio library songs failed")
+    if not seed["artist"]:
+        raise HTTPException(status_code=400, detail="Choose a song with an artist to start a radio")
+    fresh = await recs.generate_radio(claims, seed, limit=limit if not library else max(5, limit - len(owned)), refresh=refresh)
+    new_items = [{**row, "radioKind": "new"} for row in fresh.get("items") or []]
+    items: list[dict] = []
+    # Interleave so a mixed station alternates library songs and new finds.
+    for i in range(max(len(owned), len(new_items))):
+        if i < len(new_items):
+            items.append(new_items[i])
+        if i < len(owned):
+            items.append(owned[i])
+    return JSONResponse({
+        "seed": {"id": song_id, **seed},
+        "includeLibrary": bool(library),
+        "items": items[:limit],
+        "newCount": len(new_items),
+        "libraryCount": len(owned),
+        "errors": fresh.get("errors") or [],
+    })
+
+
 @router.get("/recommendations/playlist/{playlist_id}")
 async def music_recommendations_playlist(req: Request, playlist_id: str, refresh: bool = False):
     claims = require_auth(req)

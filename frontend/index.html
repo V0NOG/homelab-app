@@ -78,6 +78,7 @@
   <link rel="stylesheet" href="/css/music-lyrics.css?v=764" />
   <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
+  <link rel="stylesheet" href="/css/music-radio.css?v=1" />
   <script>window.PIMEDIA_ASSET_VERSION = '808';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
@@ -2155,6 +2156,7 @@
               <button type="button" @click="songMenuPlayNow()"><svg viewBox="0 0 24 24"><path d="m9 6 10 6-10 6Z"/></svg><span><strong>Play now</strong><small>Replace the current playback</small></span></button>
               <button type="button" x-show="!$store.jam.session" @click="songMenuPlayNext()"><svg viewBox="0 0 24 24"><path d="m6 7 8 5-8 5ZM18 6v12"/></svg><span><strong>Play next</strong><small>Put it directly after this song</small></span></button>
               <button type="button" @click="songMenuAddQueue()"><svg viewBox="0 0 24 24"><path d="M5 6h10M5 11h10M5 16h6M18 14v7M14.5 17.5h7"/></svg><span><strong x-text="$store.jam.session ? 'Add to Jam queue' : 'Add to queue'"></strong><small x-text="$store.jam.session ? 'Shared with everyone in this Jam' : 'Append to this listening session'"></small></span></button>
+              <button type="button" x-show="!$store.app.offlineMode" @click="songMenuStartRadio()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg><span><strong>Start radio</strong><small>New songs like this one</small></span></button>
               <button type="button" x-show="songMenuItem?.id && !songMenuItem?.offline && !songMenuItem?.sharedPlaylistId" @click="toggleSongFavorite(songMenuItem)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 5.7a5.4 5.4 0 0 0-7.7 0L12 6.8l-1.1-1.1a5.4 5.4 0 0 0-7.7 7.7L12 22l8.8-8.6a5.4 5.4 0 0 0 0-7.7Z"/></svg><span><strong x-text="songMenuItem?.starred ? 'Remove from favourites' : 'Add to favourites'"></strong><small>Help shape your music recommendations</small></span></button>
               <button type="button" @click="songMenuAddPlaylist()"><svg viewBox="0 0 24 24"><path d="M5 6h9M5 11h9M5 16h6M19 13v8M15 17h8"/></svg><span><strong>Add to playlist</strong><small>Choose a Navidrome playlist</small></span></button><button type="button" :disabled="!!offlineMusicBusy" @click="songMenuToggleOffline()"><svg viewBox="0 0 24 24"><path d="M12 4v11m-4-4 4 4 4-4M5 20h14"/></svg><span><strong x-text="isMusicOffline(songMenuItem) ? 'Remove download' : 'Download'"></strong><small x-text="isMusicOffline(songMenuItem) ? 'Free up space on this device' : 'Keep it on this device for offline listening'"></small></span></button><button type="button" class="is-danger" x-show="songMenuCanRemove()" @click="songMenuRemoveFromLibrary()"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span><strong>Delete from library</strong><small>Remove the song and rescan Navidrome</small></span></button>
             </nav>
@@ -2174,7 +2176,7 @@
           <button class="musicDesktopV2Brand" type="button" @click="PiMediaGlass.openSwitcher($el)"><span><img src="/img/atrium-logo.png?v=690" alt=""></span><b><strong>Atrium</strong><small>MUSIC</small></b></button>
           <small class="musicDesktopV2SideLabel">Your music</small>
           <nav class="musicDesktopV2Nav">
-            <button x-show="!$store.app.offlineMode" type="button" :class="{active:section==='discover'||section==='detail'}" @click="setSection('discover')"><span><svg viewBox="0 0 24 24"><path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7Z"/></svg></span><b><strong>Home</strong><small>Made for you</small></b></button>
+            <button x-show="!$store.app.offlineMode" type="button" :class="{active:section==='discover'||section==='detail'||section==='radio'||section==='foryou'}" @click="setSection('discover')"><span><svg viewBox="0 0 24 24"><path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7Z"/></svg></span><b><strong>Home</strong><small>Made for you</small></b></button>
             <button type="button" :class="{active:section==='library'||section==='playlists'}" @click="setSection('library')"><span><svg viewBox="0 0 24 24"><path d="M4 5h4v14H4ZM10 5h4v14h-4ZM16 5l3-1 3 14-3 1Z"/></svg></span><b><strong>Library</strong><small>Songs, albums &amp; playlists</small></b></button>
             <button type="button" :class="{active:section==='podcasts'}" @click="setSection('podcasts')"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></svg></span><b><strong>Podcasts</strong></b></button>
           </nav>
@@ -2186,7 +2188,7 @@
 
         <div class="musicDesktopV2Workspace">
           <header class="musicDesktopV2Top">
-            <span><small>Atrium / Music</small><strong x-text="({discover:'Home',detail:'Home',search:'Search',library:'Library',playlists:'Library',repair:'Repair',podcasts:'Podcasts'})[section]||($store.app.offlineMode ? 'Library' : 'Music')"></strong></span>
+            <span><small>Atrium / Music</small><strong x-text="({discover:'Home',detail:'Home',radio:'Radio',foryou:'Made for you',search:'Search',library:'Library',playlists:'Library',repair:'Repair',podcasts:'Podcasts'})[section]||($store.app.offlineMode ? 'Library' : 'Music')"></strong></span>
             <div class="musicDesktopV2Global" x-show="!$store.app.offlineMode" @click.outside="if(suggestionsOwner==='desktop-top'){suggestionsOpen=false;suggestionsOwner=''}"><form @submit.prevent="section==='podcasts' ? podcast.search() : mobileSubmitSearch()"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><template x-if="section==='podcasts'"><input x-model="podcast.query" maxlength="120" placeholder="Search podcasts" aria-label="Search podcasts"/></template><template x-if="section!=='podcasts'"><input x-model="query" @focus="focusSearch('desktop-top')" @input="scheduleSuggestions('desktop-top')" placeholder="Search artist, album or song"/></template><button type="submit" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg></button></form><div x-show="section!=='podcasts' && suggestionsOpen && suggestionsOwner==='desktop-top' && query.trim().length>=2" x-cloak><template x-for="(item,index) in suggestions.slice(0,6)" :key="'desktop-suggestion-'+suggestionRowKey(item,index)"><button type="button" @click="openSeed(item); suggestionsOpen=false;suggestionsOwner=''"><span :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span><b><strong x-text="displayItemTitle(item)"></strong><small x-text="itemSubtitle(item)"></small></b><i x-text="item.type||'music'"></i></button></template><p x-show="suggestionsLoading">Finding music…</p></div></div>
             <nav><button type="button" @click="PiMediaGlass.openSwitcher($el)" title="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="$store.app.showTab('queue')" title="Downloads"><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14"/></svg><i x-show="queueCount()" x-text="queueCount()"></i></button><button type="button" @click="$store.app.openSettingsSection('music')" title="Music settings"><svg viewBox="0 0 24 24"><path d="M9.5 3.8 10 2h4l.5 1.8 1.7.7 1.8-.9 2.8 2.8-.9 1.8.7 1.7 1.9.6v4l-1.9.5-.7 1.7.9 1.8-2.8 2.8-1.8-.9-1.7.7L14 22h-4l-.5-1.9-1.7-.7-1.8.9-2.8-2.8.9-1.8-.7-1.7-1.9-.5v-4l1.9-.6.7-1.7-.9-1.8L6 3.6l1.8.9Z"/><circle cx="12" cy="12" r="3"/></svg></button></nav>
           </header>
@@ -2369,13 +2371,81 @@
                 <button type="button" x-show="$store.previewPlayer.active" @click="desktopPlayerOpen=true"><span :style="$store.previewPlayer.artStyle()"></span><b><small>Continue listening</small><strong x-text="API.musicSongTitle($store.previewPlayer.item?.title)"></strong></b><i class="pp"><svg viewBox="0 0 24 24"><path x-show="!$store.previewPlayer.playing" d="m9 7 9 5-9 5Z"/><path x-show="$store.previewPlayer.playing" d="M9 7v10M15 7v10"/></svg></i></button>
                 <template x-for="row in musicRecentAlbums($store.previewPlayer.active ? 5 : 6)" :key="'quick-'+row.key"><button type="button" @click="musicOpenCollection(row)"><span :style="coverStyle(row.item)" x-effect="observeMusicArtwork($el, row.item)"></span><b><strong x-text="row.label"></strong></b><i class="pp" @click.stop="musicOpenCollection(row); $nextTick(() => musicPlayList(musicAlbumTracks()))"><svg viewBox="0 0 24 24"><path d="m9 7 9 5-9 5Z"/></svg></i></button></template>
               </div>
-              <header class="musicDesktopV2SectionHead"><span><small x-text="'Made for '+($store.app.user?.display_name||$store.app.user?.username||'you')"></small><h2>Made for you</h2><p>New picks based on what you play. Nothing you already own.</p></span><button type="button" @click="refreshRecommendations()" :disabled="recommendationsLoading">Refresh</button></header>
+              <header class="musicDesktopV2SectionHead"><span><small x-text="'Made for '+($store.app.user?.display_name||$store.app.user?.username||'you')"></small><h2>Made for you</h2><p>New picks based on what you play. Nothing you already own.</p></span><span class="musicForYouHeadActions"><button type="button" @click="refreshRecommendations()" :disabled="recommendationsLoading">Refresh</button><button type="button" class="musicForYouOpen" @click="openForYou()" aria-label="Open all Made for you picks">See all<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></span></header>
               <div class="atrium-loading tiles" x-show="recommendationsLoading && !recommendationItems().length" x-cloak role="status" aria-label="Loading music recommendations"><template x-for="n in 6" :key="n"><span aria-hidden="true"><i></i><b></b></span></template></div>
               <div class="musicDesktopV2AlbumGrid pmMusicStrip"><template x-for="(item,index) in recommendationItems().slice(0,12)" :key="'desktop-rec-'+itemKey(item)+'-'+index"><button type="button" @pointerenter="queueArtworkResolution(item)" @click="openRecommendation(item)"><span :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span><strong x-text="displayItemTitle(item)"></strong><small x-text="itemSubtitle(item)"></small></button></template><p x-show="recommendationsLoading">Loading recommendations…</p><p class="musicDesktopV2Empty" x-show="!recommendationsLoading && !recommendationItems().length" x-text="recommendationStatus || 'No new picks yet. Play or star a few songs, then press Refresh.'"></p></div>
               <header class="musicDesktopV2SectionHead" x-show="musicRecentAlbums(1).length"><span><small>In your library</small><h2>Recently added</h2></span><button type="button" @click="setSection('library');desktopSetLibraryMode('albums')">See all</button></header>
               <div class="musicDesktopV2AlbumGrid pmMusicStrip"><template x-for="row in musicRecentAlbums(14)" :key="'recent-album-'+row.key"><button type="button" @click="musicOpenCollection(row)"><span :style="coverStyle(row.item)" x-effect="observeMusicArtwork($el, row.item)"></span><strong x-text="row.label"></strong><small x-text="row.artist || row.sub"></small></button></template></div>
               <header class="musicDesktopV2SectionHead"><span><small>Listen again</small><h2>Songs you added</h2></span><button type="button" @click="setSection('library')">Open library</button></header>
               <div class="musicDesktopV2Tracks"><template x-for="(item,index) in libraryItems.slice(0,6)" :key="'desktop-recent-'+itemKey(item)+'-'+index"><button type="button" :class="{active:libraryPreviewState(item)==='playing'}" @contextmenu.prevent="if(!$store.app.offlineMode) openSongMenu(item,$event,index)" @pointerdown="warmLibraryTrack(item);if(!$store.app.offlineMode) songMenuHoldStart($event,item,index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()) previewLibraryFile(item)"><i x-text="libraryPreviewState(item)==='playing'?'Ⅱ':index+1"></i><span :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span><b><strong x-text="displayItemTitle(item)"></strong><small x-text="itemArtist(item)"></small></b><em x-text="itemAlbum(item)"></em><small x-text="fmtDuration(item.duration||0)"></small><i x-show="!$store.app.offlineMode" class="gsRowMenu" role="button" tabindex="0" aria-label="Song options" @pointerdown.stop @click.stop="openSongMenu(item,$event,index)" @keydown.enter.stop.prevent="openSongMenu(item,$event,index)">•••</i></button></template></div>
+            </section>
+
+            <section class="musicRadioPage" x-show.important="!musicAlbum && !$store.app.offlineMode && section==='radio'" x-cloak>
+              <header class="musicRadioHero">
+                <span class="musicRadioCover" :style="radioSeedArt()"><i aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg></i></span>
+                <div class="musicRadioCopy">
+                  <small>Song radio</small>
+                  <h1 x-text="radioSeed?.title || 'Radio'"></h1>
+                  <p><span x-text="radioSeed?.artist ? 'Based on ' + radioSeed.artist : 'Based on this song'"></span><span x-show="radioItems.length" x-text="' · ' + radioItems.length + ' songs' + (radioReadyCount() < radioItems.length ? ' · ' + radioReadyCount() + ' ready' : '')"></span></p>
+                  <div class="musicRadioActions">
+                    <button type="button" class="musicRadioPlay" @click="playRadio()" :disabled="radioLoading || !radioItems.length" :aria-label="'Play radio'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 10 6-10 6Z"/></svg><span>Play radio</span></button>
+                    <div class="musicRadioMode" role="radiogroup" aria-label="Radio songs" :data-mode="radioIncludeLibrary ? 'mix' : 'new'">
+                      <i class="musicRadioModeThumb" aria-hidden="true"></i>
+                      <button type="button" role="radio" :aria-checked="!radioIncludeLibrary" @click="radioIncludeLibrary && radioToggleLibrary()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7Z"/></svg><span>New to me</span></button>
+                      <button type="button" role="radio" :aria-checked="radioIncludeLibrary" @click="!radioIncludeLibrary && radioToggleLibrary()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h4v14H4ZM10 5h4v14h-4ZM16 5l3-1 3 14-3 1Z"/></svg><span>Mix in my library</span></button>
+                    </div>
+                    <button type="button" class="musicRadioGhost" @click="loadRadio(true)" :disabled="radioLoading">New mix</button>
+                  </div>
+                  <p class="musicRadioHint" x-text="radioIncludeLibrary ? 'New finds alternate with similar songs you already own.' : 'Only songs that are not in your library yet.'"></p>
+                </div>
+              </header>
+              <div class="atrium-loading rows" x-show="radioLoading && !radioItems.length" x-cloak role="status" aria-label="Building your radio"><template x-for="n in 6" :key="n"><span aria-hidden="true"><i></i><b></b></span></template></div>
+              <p class="musicDesktopV2Empty" x-show="!radioLoading && radioStatus && !radioItems.length" x-text="radioStatus"></p>
+              <div class="musicDesktopV2Tracks musicRadioTracks" :class="{busy: radioLoading}">
+                <template x-for="(item,index) in radioItems" :key="'radio-'+(item.radioKind||'')+'-'+itemKey(item)+'-'+index">
+                  <button type="button" :class="{active: ['playing','paused','loading'].includes(radioItemState(item))}" @pointerenter="item.radioKind==='new' && queueArtworkResolution(item)" @click="playRadio(item)">
+                    <i :class="'state-'+radioItemState(item)" x-text="radioItemState(item)==='playing' ? 'Ⅱ' : radioItemState(item)==='loading' ? '…' : index+1"></i>
+                    <span :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span>
+                    <b><strong x-text="displayItemTitle(item)"></strong><small x-text="itemArtist(item)"></small></b>
+                    <em x-text="item.reason || itemAlbum(item)"></em>
+                    <small class="musicRadioBadge" :class="item.radioKind==='library' ? 'own' : 'new'" x-text="item.radioKind==='library' ? 'In library' : (radioItemState(item)==='finding' ? 'Finding…' : 'New')"></small>
+                    <i class="musicRadioGet" role="button" tabindex="0" x-show="item.radioKind==='new'" @click.stop="radioAddToLibrary(item)" @keydown.enter.stop.prevent="radioAddToLibrary(item)" aria-label="Get this song">Get</i>
+                  </button>
+                </template>
+              </div>
+            </section>
+
+            <section class="musicForYouPage" x-show.important="!musicAlbum && !$store.app.offlineMode && section==='foryou'" x-cloak>
+              <header class="musicRadioHero musicForYouHero">
+                <span class="musicRadioCover musicForYouCover" aria-hidden="true"><i><svg viewBox="0 0 24 24"><path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7Z"/></svg></i></span>
+                <div class="musicRadioCopy">
+                  <small x-text="'Made for '+($store.app.user?.display_name||$store.app.user?.username||'you')"></small>
+                  <h1>Made for you</h1>
+                  <p x-text="forYouItems().length ? forYouItems().length + ' songs you don’t have yet, picked from what you play, star and download.' : 'New songs picked from what you play. Nothing already in your library.'"></p>
+                  <div class="musicRadioActions">
+                    <button type="button" class="musicRadioPlay" @click="forYouItems()[0] && playForYou(forYouItems()[0])" :disabled="!forYouItems().length"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 10 6-10 6Z"/></svg><span>Play previews</span></button>
+                    <button type="button" class="musicRadioGhost" @click="refreshRecommendations()" :disabled="recommendationsLoading" x-text="recommendationsLoading ? 'Refreshing…' : 'Refresh picks'"></button>
+                  </div>
+                </div>
+              </header>
+              <nav class="musicForYouFilters" x-show="forYouSections().length > 1" aria-label="Filter picks">
+                <button type="button" :class="{active: forYouFilter==='all'}" @click="forYouFilter='all'">All</button>
+                <template x-for="sec in forYouSections()" :key="'foryou-filter-'+sec.key"><button type="button" :class="{active: forYouFilter===sec.key}" @click="forYouFilter=sec.key" x-text="sec.title"></button></template>
+              </nav>
+              <div class="atrium-loading rows" x-show="recommendationsLoading && !forYouItems().length" x-cloak role="status" aria-label="Loading picks"><template x-for="n in 6" :key="n"><span aria-hidden="true"><i></i><b></b></span></template></div>
+              <p class="musicDesktopV2Empty" x-show="!recommendationsLoading && !forYouItems().length" x-text="recommendationStatus || 'No new picks yet. Play or star a few songs, then press Refresh.'"></p>
+              <div class="musicDesktopV2Tracks musicRadioTracks">
+                <template x-for="(item,index) in forYouItems()" :key="'foryou-'+itemKey(item)+'-'+index">
+                  <button type="button" :class="{active: forYouItemState(item)!=='idle'}" @pointerenter="queueArtworkResolution(item)" @click="playForYou(item)">
+                    <i x-text="forYouItemState(item)==='playing' ? 'Ⅱ' : forYouItemState(item)==='loading' ? '…' : index+1"></i>
+                    <span :style="coverStyle(item)" x-effect="observeMusicArtwork($el, item)"></span>
+                    <b><strong x-text="displayItemTitle(item)"></strong><small x-text="itemArtist(item)"></small></b>
+                    <em x-text="item.reason || itemAlbum(item)"></em>
+                    <small class="musicRadioBadge radio" role="button" tabindex="0" @click.stop="startRadio(item)" @keydown.enter.stop.prevent="startRadio(item)" aria-label="Start radio from this song">Radio</small>
+                    <i class="musicRadioGet" role="button" tabindex="0" @click.stop="openRecommendation(item)" @keydown.enter.stop.prevent="openRecommendation(item)" aria-label="Get this song">Get</i>
+                  </button>
+                </template>
+              </div>
             </section>
 
             <section x-show.important="!musicAlbum && (!$store.app.offlineMode && (section==='search'))" x-cloak>
@@ -2582,6 +2652,7 @@
               <button type="button" @click="songMenuPlayNow()"><svg viewBox="0 0 24 24"><path d="m9 6 10 6-10 6Z"/></svg><span><strong>Play now</strong><small>Replace the current playback</small></span></button>
               <button type="button" x-show="!$store.jam.session" @click="songMenuPlayNext()"><svg viewBox="0 0 24 24"><path d="m6 7 8 5-8 5ZM18 6v12"/></svg><span><strong>Play next</strong><small>Put it directly after this song</small></span></button>
               <button type="button" @click="songMenuAddQueue()"><svg viewBox="0 0 24 24"><path d="M5 6h10M5 11h10M5 16h6M18 14v7M14.5 17.5h7"/></svg><span><strong x-text="$store.jam.session ? 'Add to Jam queue' : 'Add to queue'"></strong><small x-text="$store.jam.session ? 'Shared with everyone in this Jam' : 'Append to this listening session'"></small></span></button>
+              <button type="button" x-show="!$store.app.offlineMode" @click="songMenuStartRadio()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg><span><strong>Start radio</strong><small>New songs like this one</small></span></button>
               <button type="button" x-show="songMenuItem?.id && !songMenuItem?.offline && !songMenuItem?.sharedPlaylistId" @click="toggleSongFavorite(songMenuItem)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 5.7a5.4 5.4 0 0 0-7.7 0L12 6.8l-1.1-1.1a5.4 5.4 0 0 0-7.7 7.7L12 22l8.8-8.6a5.4 5.4 0 0 0 0-7.7Z"/></svg><span><strong x-text="songMenuItem?.starred ? 'Remove from favourites' : 'Add to favourites'"></strong><small>Help shape your music recommendations</small></span></button>
               <button type="button" @click="songMenuAddPlaylist()"><svg viewBox="0 0 24 24"><path d="M5 6h9M5 11h9M5 16h6M19 13v8M15 17h8"/></svg><span><strong>Add to playlist</strong><small>Choose a Navidrome playlist</small></span></button><button type="button" :disabled="!!offlineMusicBusy" @click="songMenuToggleOffline()"><svg viewBox="0 0 24 24"><path d="M12 4v11m-4-4 4 4 4-4M5 20h14"/></svg><span><strong x-text="isMusicOffline(songMenuItem) ? 'Remove download' : 'Download'"></strong><small x-text="isMusicOffline(songMenuItem) ? 'Free up space on this device' : 'Keep it on this device for offline listening'"></small></span></button><button type="button" class="is-danger" x-show="songMenuCanRemove()" @click="songMenuRemoveFromLibrary()"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span><strong>Delete from library</strong><small>Remove the song and rescan Navidrome</small></span></button>
             </nav>

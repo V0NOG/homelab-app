@@ -98,6 +98,7 @@ const ICONS = {
   photo: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m3.5 17 5-4.5 4 3.5 3-2.5 5 4"/>',
   cast: '<path d="M3.5 8V6.5a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H14"/><path d="M3.5 11.5a7 7 0 0 1 7 7M3.5 15a3.5 3.5 0 0 1 3.5 3.5"/><circle fill="currentColor" stroke="none" cx="4" cy="18" r="1"/>',
   pin: '<path d="M12 21v-6M7.5 15h9l-1.5-3.5V5.5h1.5v-2h-9v2H9v6Z"/>',
+  radio: '<circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/>',
   sparkle: '<path d="M12 3.5 13.8 9l5.7 2-5.7 2L12 18.5 10.2 13l-5.7-2 5.7-2Z"/>',
   swap: '<path d="M7 4.5 4 7.5l3 3M4 7.5h13M17 13.5l3 3-3 3M20 16.5H7"/>',
   stop: `<rect ${F} x="6" y="6" width="12" height="12" rx="2.2"/>`,

@@ -112,6 +112,15 @@ function musicCinemaView() {
     playlistPickerNewName: '',
     playlistPickerAdded: '',
     songMenuOpen: false,
+    radioSeed: null,
+    radioItems: [],
+    radioLoading: false,
+    radioStatus: '',
+    radioIncludeLibrary: (() => { try { return localStorage.getItem('hl_music_radio_library') === '1'; } catch { return false; } })(),
+    _radioSeq: 0,
+    _radioPollTimer: null,
+    _radioQueueKey: '',
+    forYouFilter: 'all',
     songMenuItem: null,
     songMenuTarget: null,
     songMenuX: 0,
@@ -311,7 +320,7 @@ function musicCinemaView() {
     setSection(section) {
       // On desktop, music transfers are part of the shared Downloads app.
       if (section === 'queue' && !window.matchMedia?.('(max-width: 760px)')?.matches) return Alpine.store('app')?.showTab?.('queue');
-      const next = ['discover', 'search', 'detail', 'queue', 'library', 'playlists', 'repair', 'podcasts'].includes(section) ? section : 'discover';
+      const next = ['discover', 'search', 'detail', 'queue', 'library', 'playlists', 'repair', 'podcasts', 'radio', 'foryou'].includes(section) ? section : 'discover';
       this.musicAlbum = null;
       const previous = this.section;
       if (next !== this.section && !this._suppressSectionHistory) {
@@ -1184,6 +1193,192 @@ function musicCinemaView() {
 
     refreshRecommendations() {
       return this.loadRecommendations(true);
+    },
+
+    // ── Song radio ("Start radio") ──────────────────────────────────────
+    // New songs like the seed from the recommendation provider, never ones
+    // the listener owns. The "Mix in my library" switch adds similar songs
+    // they already have, which also play instantly while previews resolve.
+    songMenuStartRadio() {
+      const item = this.songMenuItem || this.songMenuTarget;
+      this.closeSongMenu();
+      this.startRadio(item);
+    },
+
+    startRadio(item) {
+      if (!item) return;
+      const navId = String(item.source || item.provider || '').toLowerCase() === 'navidrome' ? String(item.id || '') : '';
+      const title = this.itemTitle(item) || item.title || '';
+      const artist = this.itemArtist(item) || item.artist || '';
+      if (!artist && !navId) {
+        Alpine.store('app').toast('This song has no artist to start a radio from', 'warn');
+        return;
+      }
+      this.radioSeed = { id: navId, title, artist, album: this.itemAlbum(item) || '', art: { ...item } };
+      this.radioItems = [];
+      this.setSection('radio');
+      this.loadRadio();
+    },
+
+    radioToggleLibrary() {
+      this.radioIncludeLibrary = !this.radioIncludeLibrary;
+      try { localStorage.setItem('hl_music_radio_library', this.radioIncludeLibrary ? '1' : '0'); } catch {}
+      this.loadRadio();
+    },
+
+    async loadRadio(refresh = false, poll = 0) {
+      const seed = this.radioSeed;
+      if (!seed) return;
+      const seq = poll ? this._radioSeq : ++this._radioSeq;
+      clearTimeout(this._radioPollTimer);
+      if (!poll) {
+        this.radioLoading = true;
+        this.radioStatus = this.radioIncludeLibrary ? 'Mixing new finds with songs you love…' : 'Finding songs you don’t have yet…';
+      }
+      try {
+        const data = await API.musicRadio(seed, this.radioIncludeLibrary, refresh);
+        if (seq !== this._radioSeq) return;
+        const before = new Set(this.radioPlayableTargets().map(target => target.key));
+        this.radioItems = data.items || [];
+        window.setTimeout(() => this.hydrateArtwork(this.radioItems.filter(item => item.radioKind === 'new').slice(0, 24)), 0);
+        this.radioTopUpQueue(before);
+        const pending = this.radioItems.filter(item => item.radioKind === 'new' && !this.radioTarget(item)
+          && ['pending', 'searching'].includes(item.preview?.status)).length;
+        const error = (data.errors || []).map(row => row.message).filter(Boolean)[0] || '';
+        this.radioStatus = this.radioItems.length ? '' : (error || 'No new songs found for this radio yet. Try another song.');
+        // Previews resolve in the background; pick them up for a short while.
+        if (pending && poll < 10) this._radioPollTimer = window.setTimeout(() => this.loadRadio(false, poll + 1), 4500);
+      } catch (error) {
+        if (seq !== this._radioSeq) return;
+        if (!poll) this.radioStatus = error.message || 'Could not start this radio';
+      } finally {
+        if (seq === this._radioSeq && !poll) this.radioLoading = false;
+      }
+    },
+
+    radioTarget(item) {
+      if (!item) return null;
+      const target = item.radioKind === 'library' ? this.previewLibraryTarget(item) : this.recommendationPreviewTarget(item);
+      if (!target) return null;
+      return { ...target, key: 'radio:' + target.key, radioNewOnly: !this.radioIncludeLibrary, reason: item.reason || '' };
+    },
+
+    radioPlayableTargets() {
+      return (this.radioItems || []).map(item => this.radioTarget(item)).filter(Boolean);
+    },
+
+    radioReadyCount() {
+      return this.radioPlayableTargets().length;
+    },
+
+    radioItemState(item) {
+      const target = this.radioTarget(item);
+      const player = Alpine.store('previewPlayer');
+      if (!target || player?.openKey !== target.key) return item?.preview?.status === 'searching' || item?.preview?.status === 'pending' ? 'finding' : 'idle';
+      if (player.loading) return 'loading';
+      return player.playing ? 'playing' : 'paused';
+    },
+
+    async playRadio(startItem = null) {
+      let start = startItem || this.radioItems.find(item => this.radioTarget(item)) || this.radioItems[0];
+      if (!start) return;
+      let target = this.radioTarget(start);
+      if (!target && start.radioKind === 'new') {
+        try {
+          const data = await API.musicRecommendationPreviewSearch(start.id);
+          start.preview = data.preview;
+          this.radioItems = [...this.radioItems];
+          target = this.radioTarget(start);
+        } catch {}
+      }
+      if (!target) {
+        Alpine.store('app').toast('No playable preview for this song yet', 'warn');
+        return;
+      }
+      const player = Alpine.store('previewPlayer');
+      if (player?.openKey === target.key) return player.toggle();
+      const targets = this.radioPlayableTargets();
+      const index = Math.max(0, targets.findIndex(row => row.key === target.key));
+      const queue = index >= 0 && targets[index]?.key === target.key ? targets.slice(index) : [target, ...targets];
+      this._radioQueueKey = queue[0].key;
+      player?.play(queue[0], queue);
+    },
+
+    // Previews found after the radio started join the end of its queue.
+    radioTopUpQueue(before) {
+      const player = Alpine.store('previewPlayer');
+      if (!this._radioQueueKey || !player?.queue?.some(row => row?.key === this._radioQueueKey)) return;
+      this.radioPlayableTargets().filter(target => !before.has(target.key)
+        && !player.queue.some(row => row?.key === target.key)).forEach(target => player.enqueue(target, 'end'));
+    },
+
+    radioAddToLibrary(item) {
+      if (!item) return;
+      this.openRecommendation(item);
+    },
+
+    radioSeedArt() {
+      return this.coverStyle(this.radioSeed?.art || {});
+    },
+
+    // ── Made for you page ───────────────────────────────────────────────
+    openForYou() {
+      this.forYouFilter = 'all';
+      this.setSection('foryou');
+      if (!this.recSections?.length && !this.recommendationsLoading) this.loadRecommendations(false);
+      window.setTimeout(() => this.hydrateArtwork(this.forYouItems().slice(0, 40)), 0);
+    },
+
+    forYouSections() {
+      const seen = new Set();
+      return API.musicDiscoverySections(this.recSections).map(section => ({
+        key: section.key,
+        title: section.title,
+        subtitle: section.subtitle || '',
+        items: (section.items || []).filter(item => {
+          if (String(item.type || 'track').toLowerCase() !== 'track') return false;
+          if (this.isInNavidrome(item) || this.libraryHasRecommendation(item)) return false;
+          const key = this.itemKey(item);
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        }),
+      })).filter(section => section.items.length);
+    },
+
+    forYouItems() {
+      const sections = this.forYouSections();
+      if (this.forYouFilter === 'all') return sections.flatMap(section => section.items);
+      return (sections.find(section => section.key === this.forYouFilter) || { items: [] }).items;
+    },
+
+    forYouItemState(item) {
+      const target = this.recommendationPreviewTarget(item);
+      const player = Alpine.store('previewPlayer');
+      if (!target || player?.openKey !== target.key) return 'idle';
+      if (player.loading) return 'loading';
+      return player.playing ? 'playing' : 'paused';
+    },
+
+    async playForYou(item) {
+      const player = Alpine.store('previewPlayer');
+      let target = this.recommendationPreviewTarget(item);
+      if (target && player?.openKey === target.key) return player.toggle();
+      if (!target) {
+        try {
+          const data = await API.musicRecommendationPreviewSearch(item.id);
+          item.preview = data.preview;
+          target = this.recommendationPreviewTarget(item);
+        } catch {}
+      }
+      if (!target) {
+        Alpine.store('app').toast('No playable preview for this song yet', 'warn');
+        return;
+      }
+      const rows = this.forYouItems();
+      const start = rows.findIndex(row => this.itemKey(row) === this.itemKey(item));
+      const queue = [target, ...rows.slice(start + 1).map(row => this.recommendationPreviewTarget(row)).filter(Boolean)];
+      player?.play(target, queue);
     },
 
     musicCarouselUpdate(selector) {

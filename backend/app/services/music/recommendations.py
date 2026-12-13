@@ -1327,6 +1327,96 @@ async def generate_from_seed(
     return payload
 
 
+async def generate_radio(
+    claims: dict[str, Any],
+    seed: dict[str, Any],
+    *,
+    limit: int = 30,
+    refresh: bool = False,
+) -> dict[str, Any]:
+    """Songs for a "Start radio" station that are NOT in this viewer's library.
+
+    Spotify-style: songs by the seed's artist, then top songs from related
+    artists, interleaved so no artist plays twice in a row. Every item passes
+    the same live library check as "Made for you", so a radio with the
+    library toggled off never plays something the listener already owns.
+    """
+    settings = _settings()
+    user_key = user_key_from_claims(claims)
+    artist = str(seed.get("artist") or "").strip()
+    track = str(seed.get("title") or seed.get("track") or "").strip()
+    album = str(seed.get("album") or "").strip()
+    limit = max(1, min(int(limit or 30), 50))
+    if not artist:
+        return {"sections": [], "items": [], "errors": [{"scope": "seed", "message": "This song has no artist to build a radio from"}]}
+    cache_key = f"{user_key}:radio:{song_key(artist, track)}"
+    now = time.time()
+    cached = _SEED_CACHE.get(cache_key)
+    if not refresh and cached and now - cached[0] < settings.music_recommendations_ttl_seconds:
+        payload = refresh_live_payload(cached[1])
+        payload["items"] = [item for section in payload["sections"] for item in section.get("items") or []]
+        remember_payload(user_key, payload)
+        schedule_preview_lookups(payload)
+        return payload
+
+    nav_user, nav_pass = await nav.viewer_credentials(claims)
+    rec_provider = provider()
+    errors: list[dict[str, str]] = []
+    if rec_provider.id == "none":
+        errors.append({"scope": "provider", "message": "External discovery provider is not configured"})
+    seed_ident = song_key(artist, track)
+    by_artist: list[list[dict[str, Any]]] = []
+    try:
+        own, related = await asyncio.gather(
+            rec_provider.get_recommended_tracks(artist, limit=10),
+            rec_provider.get_similar_artists(artist, limit=10),
+        )
+        related_rows = [row for row in related or [] if row.get("artist")][:10]
+        related_sets = await asyncio.gather(
+            *(rec_provider.get_recommended_tracks(row["artist"], limit=5) for row in related_rows),
+            return_exceptions=True,
+        )
+        title = track or artist
+        by_artist.append([_external_item(user_key, "track", row.get("artist") or artist, row.get("track") or "", "",
+                                         f"More from {artist}", rec_provider.id, "radio", row=row) for row in own or []])
+        for row, tracks in zip(related_rows, related_sets):
+            by_artist.append([_external_item(user_key, "track", t.get("artist") or row["artist"], t.get("track") or "", "",
+                                             f"Because you played {title}", rec_provider.id, "radio", row=t)
+                              for t in (tracks if isinstance(tracks, list) else [])])
+    except Exception as e:
+        logger.info("radio recommendations failed for %s/%s: %s", artist, track, e)
+        errors.append({"scope": "radio", "message": "Could not find new songs for this radio right now"})
+
+    # Round-robin: seed artist, related 1, related 2, ... then the next song
+    # from each. A station that is one artist's top ten is not a radio.
+    candidates: list[dict[str, Any]] = []
+    depth = max((len(rows) for rows in by_artist), default=0)
+    for i in range(depth):
+        for rows in by_artist:
+            if i < len(rows) and (rows[i].get("track") or {}).get("name"):
+                item = rows[i]
+                ident = song_key((item.get("artist") or {}).get("name") or "", (item.get("track") or {}).get("name") or "")
+                if ident != seed_ident:
+                    candidates.append(item)
+    missing = await _filter_missing_items(candidates, user=nav_user, password=nav_pass, limit=limit)
+    items = [item for item in (public_item(row) for row in missing)
+             if str((item.get("queueStatus") or {}).get("status") or "").upper() not in {"DONE", "IMPORTED", "COMPLETE", "COMPLETED"}]
+    payload = {
+        "enabled": True,
+        "cacheVersion": _CACHE_VERSION,
+        "generatedAt": now,
+        "provider": _provider_status(),
+        "seed": {"artist": artist, "track": track, "album": album},
+        "sections": [{"title": f"Radio: {track or artist}", "key": "radio", "group": "discover", "items": items}] if items else [],
+        "items": items,
+        "errors": errors,
+    }
+    _SEED_CACHE[cache_key] = (now, payload)
+    remember_payload(user_key, payload)
+    schedule_preview_lookups(payload)
+    return payload
+
+
 async def generate_from_playlist(
     claims: dict[str, Any],
     playlist: dict[str, Any],

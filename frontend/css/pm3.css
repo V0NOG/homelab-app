@@ -1562,3 +1562,29 @@ button.phoneNoticeCard:active { background: var(--fill); }
 .podcast-detail-notes { margin-top: 30px; padding-top: 24px; border-top: 1px solid var(--sep); }
 .podcast-detail-notes h2 { font-size: 20px; line-height: 1.3; margin: 0 0 14px; }
 .podcast-detail-notes p { color: var(--label2); font-size: 15px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Song radio + Made for you (music). */
+.pmRecIntro { margin: 0 16px 10px; color: var(--label2); font-size: 14px; line-height: 19px; }
+.pmRecRow.on .r1 { color: var(--pink, #ff2d55); }
+.pmRecRight { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.pmRecTag { padding: 2px 8px; border-radius: 999px; font-size: 11px; line-height: 16px; font-weight: 700; color: var(--label2); background: var(--fill, rgba(120,120,128,.16)); white-space: nowrap; }
+.pmRecTag.new { color: var(--pink, #ff2d55); background: color-mix(in srgb, var(--pink, #ff2d55) 14%, transparent); }
+.pmRecTag.own { color: var(--green, #34c759); background: color-mix(in srgb, var(--green, #34c759) 14%, transparent); }
+.pmRadioHero { position: relative; margin: 4px 16px 14px; padding: 18px 16px 16px; border-radius: 26px; overflow: hidden; isolation: isolate; text-align: center;
+  background: radial-gradient(circle at 50% -10%, color-mix(in srgb, var(--pink, #ff2d55) 30%, transparent), transparent 60%), var(--fill, rgba(120,120,128,.14)); }
+.pmRadioArt { position: relative; width: 132px; height: 132px; margin: 0 auto 12px; border-radius: 22px; background: linear-gradient(145deg, #ff2d55, #8f6bff) center / cover; box-shadow: 0 14px 34px rgba(0,0,0,.28); }
+.pmRadioArt > span { position: absolute; right: 8px; bottom: 8px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: #fff; font-size: 20px; background: rgba(15,8,14,.45); box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.pmRadioHero > small { display: block; color: var(--pink, #ff2d55); font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.pmRadioHero > h1 { margin: 4px 0 2px; font-size: 26px; line-height: 31px; font-weight: 800; letter-spacing: -.4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pmRadioHero > p { margin: 0; color: var(--label2); font-size: 14px; line-height: 19px; }
+.pmRadioHero > .pmRadioHint { margin: 8px 0 12px; font-size: 13px; }
+.pmRadioMode { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin-top: 14px; padding: 3px; border-radius: 999px; background: var(--fill2, rgba(120,120,128,.24)); }
+.pmRadioMode > i { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 999px; pointer-events: none;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--pink, #ff2d55) 85%, #fff 0%), color-mix(in srgb, var(--pink, #ff2d55) 60%, #8f6bff));
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--pink, #ff2d55) 35%, transparent), inset 0 1px 0 rgba(255,255,255,.3);
+  transition: transform .34s cubic-bezier(.3, 1.35, .45, 1), background .3s ease; }
+.pmRadioMode[data-mode="mix"] > i { transform: translateX(100%); background: linear-gradient(135deg, var(--green, #34c759), color-mix(in srgb, var(--green, #34c759) 55%, #0091ff)); box-shadow: 0 4px 14px color-mix(in srgb, var(--green, #34c759) 35%, transparent), inset 0 1px 0 rgba(255,255,255,.3); }
+.pmRadioMode > button { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; border-radius: 999px; color: var(--label2); font-size: 14px; font-weight: 700; transition: color .25s ease; }
+.pmRadioMode > button[aria-checked="true"] { color: #fff; }
+.pmRadioMode > button .ic { font-size: 16px; }
+@media (prefers-reduced-motion: reduce) { .pmRadioMode > i { transition: none; } }

@@ -2311,7 +2311,7 @@
     tab: 'music', root: true, large: 'Music', title: 'Music',
     body() {
       const offline = app()?.offlineMode;
-      const actions = group([row({ tile: ['plus', '#ff2d55'], t: 'Request music', s: 'Find a song or album and add it to your library', chev: 1, act: 'musicreq' }), row({ tile: ['sparkle', '#6155f5'], t: 'Discover', s: 'Recommendations made from what you play', chev: 1, go: 'discover' })]);
+      const actions = group([row({ tile: ['plus', '#ff2d55'], t: 'Request music', s: 'Find a song or album and add it to your library', chev: 1, act: 'musicreq' }), row({ tile: ['sparkle', '#6155f5'], t: 'Made for you', s: 'New songs you don’t have yet, from what you play', chev: 1, go: 'discover' })]);
       const lib = [['queue', 'Playlists', 'playlists'], ['grid', 'Albums', 'albums'], ['note', 'Songs', 'songs'], ['heart', 'Favourites', 'favorites'], ['get', 'Downloaded', 'downloaded']];
       lib.push(['mic', 'Podcasts', 'podcasts']);
       const shortcut = k => k === 'podcasts' ? { go: 'podcasts', p: offline ? { section: 'downloads' } : {} } : { go: 'musiclib', p: { kind: k } };
@@ -4598,32 +4598,104 @@
   };
 
   /* ---------- Discover ---------- */
+  // Recommendation items (Made for you, radio) as preview-player targets.
+  const recName = value => typeof value === 'string' ? value.trim() : String(value?.name || '').trim();
+  function recTarget(it, newOnly) {
+    if (!it) return null;
+    if (it.radioKind === 'library' && it.id) return { ...trackTarget(it), key: 'radio:pm3:' + it.id, radioNewOnly: !!newOnly };
+    const preview = it.preview || {};
+    const url = preview.url || preview.webpage_url || '';
+    if (preview.status !== 'available' || !url) return null;
+    const title = recName(it.track) || recName(it.title), artist = recName(it.artist), album = recName(it.album);
+    return { key: 'rec:' + (it.id || url), id: it.id || url, url, webpage_url: url, title, artist, album,
+      sub: [artist, album].filter(Boolean).join(' · '), artworkUrl: it.artworkUrl || preview.thumbnailUrl || '',
+      imageUrl: preview.thumbnailUrl || '', provider: preview.provider || 'youtube', duration: Number(preview.duration || 0) || 0,
+      musicCinemaRequest: true, recommendationId: it.id, radioNewOnly: !!newOnly,
+      sourceResult: { ...preview, title, artist } };
+  }
+  function recRow(it, k, i, o = {}) {
+    const title = recName(it.track) || recName(it.title) || recName(it.name);
+    if (!title) return '';
+    const artist = recName(it.artist), album = recName(it.album);
+    const own = it.radioKind === 'library';
+    const target = recTarget(it);
+    const pp = store('previewPlayer');
+    const on = !!target && pp?.openKey === target.key;
+    const finding = !own && !target && ['pending', 'searching'].includes(it.preview?.status);
+    const query = [...new Set([title, artist].filter(Boolean))].join(' ');
+    const song = { ...it, title, artist, artworkUrl: it.artworkUrl || it.coverUrl || '' };
+    const art = own ? { img: naviCover(it), imgc: 'sq', alt: title } : songImg(song);
+    return row({ ...art, cls: 'pmRecRow' + (on ? ' on' : ''), t: title,
+      s: [artist, it.reason || album].filter(value => value && value !== title).join(' · '),
+      act: 'recplay', p: { k, i },
+      right: `<span class="pmRecRight">${own ? '<span class="pmRecTag own">Yours</span>' : finding ? '<span class="pmRecTag">Finding…</span>' : '<span class="pmRecTag new">New</span>'}` +
+        (o.radio && !own ? `<button class="ib sm"${act('radiostart', { title, artist, album })} aria-label="Start radio from ${esc(title)}">${ic('radio')}</button>` : '') +
+        (own ? '' : btn('Get', { sm: 1, k: softK(), act: 'findmusic', p: { q: query } })) + '</span>' });
+  }
+
+  /* ---------- Discover (Made for you) ---------- */
   R.discover = {
-    tab: 'music', large: 'Discover', title: 'Discover',
+    tab: 'music', large: 'Made for you', title: 'Made for you',
     acts: () => [{ ic: 'retry', act: 'disrefresh', l: 'New picks' }],
     body() {
       need('disc', () => API.musicRecommendations({ timeoutMs: 45000 }), 600000);
       return gate(['disc'], 'list', 'recommendations', () => {
         const v = val('disc') || {};
-        const available = API.musicDiscoverySections(v.sections);
-        const personal = available.find(section => section.key === 'personal_discovery');
-        const secs = (personal ? [personal] : available).map(section => ({ ...section,
-          items: section.items.filter(item => !['album', 'artist'].includes(item.type)),
+        // Every discovery shelf, songs only, never one already in the library
+        // (the server checks the library; musicDiscoverySections drops
+        // anything that finished importing since).
+        const seen = new Set();
+        const secs = API.musicDiscoverySections(v.sections).map(section => ({ ...section,
+          items: section.items.filter(item => {
+            if (['album', 'artist'].includes(item.type)) return false;
+            if (seen.has(item.id)) return false;
+            seen.add(item.id);
+            return true;
+          }),
         })).filter(section => section.items.length);
         if (v.enabled === false) return empty({ ic: 'sparkle', t: 'Discover is disabled', s: 'Music recommendations are disabled on this server.' });
         if (!secs.length) return empty({ ic: 'sparkle', t: 'No picks yet', s: (v.provider && v.provider.message) || 'Listen to songs, add favourites or download music to get picks made for you.' });
-        return secs.map(sec => group(sec.items.slice(0, 12).map(it => {
-          const name = value => typeof value === 'string' ? value.trim() : String(value?.name || '').trim();
-          const artist = name(it.artist) || name(it.artistName);
-          const album = name(it.album);
-          const title = name(it.track) || name(it.title) || name(it.name) || album || artist;
-          if (!title) return '';
-          const song = { ...it, title, artist, artworkUrl: it.artworkUrl || it.coverUrl || it.imageUrl || '' };
-          const query = [...new Set([title, artist].filter(Boolean))].join(' ');
-          return row({ ...songImg(song), t: title, s: [artist, album].filter(value => value && value !== title).join(' · '),
-            right: btn('Get', { sm: 1, k: softK(), act: 'findmusic', p: { q: query } }) });
-        }), { h: sec.title, f: sec.subtitle || '', cls: 'flushl' })).join('');
+        const all = secs.flatMap(section => section.items);
+        LISTS.disc = all;
+        let n = 0;
+        const intro = `<p class="pmRecIntro">${all.length} songs you don’t have yet. Tap one to hear it, or start a radio from it.</p>`;
+        return intro + secs.map(sec => group(sec.items.map(it => recRow(it, 'disc', n++, { radio: true })), { h: sec.title, f: sec.subtitle || '', cls: 'flushl' })).join('');
       });
+    },
+  };
+
+  /* ---------- Song radio ---------- */
+  let radioPollTimer = null;
+  const radioLib = () => { try { return localStorage.getItem('hl_music_radio_library') === '1'; } catch { return false; } };
+  const radioKey = p => `radio:${radioLib() ? 1 : 0}:${p.id || ''}:${p.artist || ''}:${p.title || ''}`;
+  R.radio = {
+    tab: 'music', kind: 'detail', title: p => p.title ? 'Radio' : 'Song radio',
+    acts: p => [{ ic: 'retry', act: 'radiorefresh', p, l: 'New mix' }],
+    body(p) {
+      const lib = radioLib();
+      const key = radioKey(p);
+      need(key, () => API.musicRadio(p, lib, !!S.ui.radioFresh).finally(() => { S.ui.radioFresh = false; }), 10 * 60000);
+      const v = val(key);
+      const list = (v && v.items) || [];
+      LISTS.radio = list;
+      const ready = list.filter(it => recTarget(it)).length;
+      const pending = list.filter(it => it.radioKind !== 'library' && !recTarget(it) && ['pending', 'searching'].includes(it.preview?.status)).length;
+      clearTimeout(radioPollTimer);
+      if (pending && (S.ui.radioPolls || 0) < 10) radioPollTimer = setTimeout(() => {
+        if (cur()?.r !== 'radio') return;
+        S.ui.radioPolls = (S.ui.radioPolls || 0) + 1; refresh(key); render(true);
+      }, 4500);
+      const cover = list.find(it => it.radioKind === 'library') ? naviCover(list.find(it => it.radioKind === 'library')) : (list[0]?.artworkUrl || '');
+      const hero = `<div class="pmRadioHero"><div class="pmRadioArt"${cover ? ` style="background-image:url('${esc(cover)}')"` : ''}><span>${ic('radio')}</span></div>` +
+        `<small>Song radio</small><h1>${esc(p.title || p.artist || 'Radio')}</h1><p>${esc(p.artist ? 'Based on ' + p.artist : 'Based on this song')}${list.length ? ` · ${list.length} songs${ready < list.length ? ` · ${ready} ready` : ''}` : ''}</p>` +
+        `<div class="pmRadioMode" data-mode="${lib ? 'mix' : 'new'}" role="radiogroup" aria-label="Radio songs"><i aria-hidden="true"></i>` +
+        `<button role="radio" aria-checked="${!lib}"${act('radiomode', { v: 'new', ...p })}>${ic('sparkle')}<span>New to me</span></button>` +
+        `<button role="radio" aria-checked="${lib}"${act('radiomode', { v: 'mix', ...p })}>${ic('note')}<span>Mix in library</span></button></div>` +
+        `<p class="pmRadioHint">${lib ? 'New finds alternate with similar songs you already own.' : 'Only songs that are not in your library yet.'}</p>` +
+        btn('Play radio', { full: 1, ic: 'play', act: 'recplay', p: { k: 'radio', i: -1 }, dis: !list.length }) + '</div>';
+      if (!v) return hero + (D[key]?.status === 'error' ? errState('this radio') : skel('list'));
+      if (!list.length) return hero + empty({ ic: 'radio', t: 'No new songs yet', s: (v.errors || []).map(e => e.message)[0] || 'Try a radio from another song.' });
+      return hero + group(list.map((it, i) => recRow(it, 'radio', i)), { cls: 'flushl' });
     },
   };
 
@@ -5387,6 +5459,7 @@
         !shared ? row({ icon: 'search', t: 'Locate song', act: 'locatesong', p }) : '',
         row({ icon: 'play', t: inJam ? jam.canControl ? 'Play in Jam' : 'Suggest for Jam' : 'Play song', act: p.k?.startsWith('search') ? 'playsearch' : 'playlist', p }),
         !inJam ? row({ icon: 'next', t: 'Play next', act: 'enqueue', p: Object.assign({ pos: 'next' }, p) }) : '',
+        !app()?.offlineMode && !s.offline ? row({ icon: 'radio', t: 'Start radio', s: 'New songs like this one', act: 'radiostart', p }) : '',
         row({ icon: 'queue', t: inJam && S.ui.jamSongFeedbackId === `${p.k}:${p.i}` && S.ui.jamBusy === 'add' ? 'Adding to Jam…' : inJam ? 'Add to Jam queue' : 'Add to queue',
           s: inJam ? (S.ui.jamSongFeedbackId === `${p.k}:${p.i}` && S.ui.jamSongFeedback ? S.ui.jamSongFeedback : `Shared with ${jam.session.hostName}'s Jam`) : '',
           act: inJam ? 'jamfromsong' : 'enqueue', p: inJam ? p : Object.assign({ pos: 'end' }, p) }),
@@ -5984,6 +6057,51 @@
         break;
       }
       case 'reqact': API.activityRequestAction(p.id, p.a).then(() => { refresh('reqs'); render(true); toast(p.a === 'approve' ? 'Approved' : 'Declined'); }).catch(e => toast(e.message || "Couldn't update it")); break;
+      case 'radiostart': {
+        closeSheet();
+        const song = p.k != null ? (LISTS[p.k] || [])[+p.i] || {} : p;
+        const seed = { id: song.offline ? '' : (p.k != null ? String(song.id || '') : ''), title: songTitle(song.title) || song.title || '', artist: song.artist || '', album: API.musicAlbumName?.(song.album) || song.album || '' };
+        if (!seed.artist && !seed.id) { toast('This song has no artist to start a radio from'); break; }
+        S.ui.radioPolls = 0;
+        navTo('radio', seed);
+        break;
+      }
+      case 'radiomode': {
+        try { localStorage.setItem('hl_music_radio_library', p.v === 'mix' ? '1' : '0'); } catch {}
+        S.ui.radioPolls = 0;
+        render(true);
+        break;
+      }
+      case 'radiorefresh': {
+        S.ui.radioFresh = true; S.ui.radioPolls = 0;
+        delete D[radioKey(p)];
+        render(true);
+        break;
+      }
+      case 'recplay': {
+        const list = LISTS[p.k] || [];
+        const newOnly = p.k === 'radio' && !radioLib();
+        const pp = store('previewPlayer');
+        let index = +p.i;
+        if (index < 0) index = Math.max(0, list.findIndex(it => recTarget(it)));
+        const item = list[index];
+        if (!item || !pp) break;
+        const start = async () => {
+          let target = recTarget(item, newOnly);
+          if (!target && item.id && item.radioKind !== 'library') {
+            toast('Finding a preview…');
+            try { item.preview = (await API.musicRecommendationPreviewSearch(item.id)).preview; } catch {}
+            target = recTarget(item, newOnly);
+          }
+          if (!target) { toast('No playable preview for this song yet'); return; }
+          if (pp.openKey === target.key) { pp.toggle?.(); render(true); return; }
+          const rest = list.slice(index + 1).map(it => recTarget(it, newOnly)).filter(Boolean);
+          pp.play(target, [target, ...rest]);
+          render(true);
+        };
+        start();
+        break;
+      }
       case 'disrefresh': {
         const owner = API.cacheIdentity?.();
         const request = D.disc = { status: 'loading', t: Date.now() };

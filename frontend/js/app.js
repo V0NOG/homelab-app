@@ -2256,6 +2256,8 @@ document.addEventListener('alpine:init', () => {
     // offline copies and "Made for you" previews by title and artist.
     _autoplaySeed(item = this.item) {
       if (!item || ['audiobook', 'video', 'podcast'].includes(item.mediaKind)) return null;
+      // A "new songs only" radio must never top itself up from the library.
+      if (item.radioNewOnly) return null;
       const provider = String(item.provider || '');
       const src = item.sourceResult || item.selectedSnapshot || {};
       const title = String(item.track || src.title || src.track || item.title || '').trim();

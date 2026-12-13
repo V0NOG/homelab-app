@@ -766,6 +766,12 @@ const API = (() => {
       cachedGet('/api/v1/music/recommendations/seeds?' + qs({ q, limit }), { timeoutMs: 7000, cacheMs: 120000 }),
     musicRecommendationsFromSeed: (seed, refresh = false) =>
       post('/api/v1/music/recommendations/seed', { seed, refresh }),
+    // "Start radio": new songs like the seed, optionally mixed with similar
+    // songs from the listener's own library (library=1).
+    musicRadio: ({ id = '', title = '', artist = '', album = '' } = {}, library = false, refresh = false) => {
+      refreshImageCookie();
+      return get('/api/v1/music/radio?' + qs({ song_id: id, title, artist, album, library: library ? 1 : 0, refresh: refresh ? 1 : 0 }), { timeoutMs: 45000 });
+    },
     musicRecommendationsFromPlaylist: (playlistId, refresh = false) => {
       refreshImageCookie();
       return get(`/api/v1/music/recommendations/playlist/${encodeURIComponent(playlistId)}?refresh=${refresh ? 'true' : 'false'}`, { timeoutMs: 45000 });

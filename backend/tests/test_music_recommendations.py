@@ -889,3 +889,69 @@ def test_completed_import_wins_over_an_older_failed_request(personal_discovery):
     picks = personal_picks(asyncio.run(recs.generate({'sub':'alice'})))
     assert picks and all(row['track']['name'] != 'Owned Song' for row in picks)
     assert recs._VIEWER_REQUEST_INDEX.get() is None
+
+
+def test_radio_returns_only_missing_songs_interleaved_by_artist(monkeypatch):
+    class FakeProvider:
+        id = "fake"
+
+        async def get_recommended_tracks(self, artist, limit=8):
+            return [{"artist": artist, "track": f"{artist} song {i}"} for i in range(1, 4)]
+
+        async def get_similar_artists(self, artist, limit=8):
+            return [{"artist": "Chevelle"}, {"artist": "Deftones"}]
+
+    async def fake_library_match(item, user=None, password=None):
+        owned = item["track"]["name"] == "Deftones song 1"
+        return {"status": "in_library" if owned else "missing"}
+
+    async def fake_credentials(claims):
+        return ("viewer", "secret")
+
+    monkeypatch.setattr(recs, "provider", lambda: FakeProvider())
+    monkeypatch.setattr(recs, "library_match", fake_library_match)
+    monkeypatch.setattr(recs.nav, "viewer_credentials", fake_credentials)
+    monkeypatch.setattr(recs, "schedule_preview_lookups", lambda payload: None)
+    payload = asyncio.run(recs.generate_radio(
+        {"sub": "radio-tester"}, {"title": "Linkin Park song 1", "artist": "Linkin Park"}, refresh=True))
+    names = [item["track"]["name"] for item in payload["items"]]
+    assert "Linkin Park song 1" not in names  # the seed itself
+    assert "Deftones song 1" not in names  # already owned
+    assert names[:4] == ["Chevelle song 1", "Linkin Park song 2", "Chevelle song 2", "Deftones song 2"]
+    assert all(item["libraryStatus"] == "missing" for item in payload["items"])
+    # Preview lookups resolve radio items by id like any seed recommendation.
+    rec_id = payload["items"][0]["id"]
+    assert recs.find_item_for_user("radio-tester", {"sections": []}, rec_id)["id"] == rec_id
+
+
+def test_radio_route_mixes_library_songs_only_when_asked(monkeypatch):
+    from app.services.music import autoplay
+
+    async def fake_radio(claims, seed, *, limit=30, refresh=False):
+        return {"items": [{"id": f"new-{i}", "libraryStatus": "missing"} for i in range(3)], "errors": []}
+
+    async def fake_similar(song_id, **kwargs):
+        return {"items": [{"id": f"own-{i}", "source": "navidrome"} for i in range(3)]}
+
+    async def fake_credentials(claims):
+        return ("viewer", "secret")
+
+    class Req:
+        headers = {}
+
+    monkeypatch.setattr(music_router, "require_auth", lambda req: {"sub": "tester"})
+    monkeypatch.setattr(music_router.recs, "generate_radio", fake_radio)
+    monkeypatch.setattr(music_router.nav, "viewer_credentials", fake_credentials)
+    monkeypatch.setattr(autoplay, "similar_songs", fake_similar)
+
+    def call(library):
+        resp = asyncio.run(music_router.music_radio(Req(), song_id="", title="Numb", artist="Linkin Park", library=library))
+        import json
+        return json.loads(resp.body)
+
+    new_only = call(False)
+    assert [row["id"] for row in new_only["items"]] == ["new-0", "new-1", "new-2"]
+    assert new_only["libraryCount"] == 0
+    mixed = call(True)
+    assert [row["id"] for row in mixed["items"]][:4] == ["new-0", "own-0", "new-1", "own-1"]
+    assert {row["radioKind"] for row in mixed["items"]} == {"new", "library"}
