@@ -8,6 +8,7 @@ import logging
 import secrets
 import urllib.parse
 import time
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Optional
 
@@ -100,11 +101,37 @@ async def _get(path: str, params: Optional[dict] = None,
         async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
             r = await client.get(f"{_base()}{path}", params={**auth, **(params or {})})
         if r.status_code >= 400:
+            _note_failure(path)
             return {}
-        return r.json().get("subsonic-response", {})
+        body = r.json().get("subsonic-response", {})
+        if not isinstance(body, dict) or body.get("status") != "ok":
+            _note_failure(path)
+        return body
     except Exception as e:
         logger.debug("Navidrome GET %s failed: %s", path, e)
+        _note_failure(path)
         return {}
+
+
+# Callers that must not mistake "Navidrome did not answer" for "no match"
+# (keeping owned songs out of recommendations) watch failures with
+# track_failures(); every other caller keeps the forgiving {} result.
+_FAILURES: ContextVar[Optional[list]] = ContextVar("navidrome_failures", default=None)
+
+
+def _note_failure(path: str) -> None:
+    bucket = _FAILURES.get()
+    if bucket is not None:
+        bucket.append(path)
+
+
+def track_failures() -> tuple[list, Any]:
+    bucket: list = []
+    return bucket, _FAILURES.set(bucket)
+
+
+def stop_tracking_failures(token: Any) -> None:
+    _FAILURES.reset(token)
 
 
 async def _get_raw(path: str, params: Optional[dict] = None,

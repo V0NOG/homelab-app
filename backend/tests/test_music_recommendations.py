@@ -955,3 +955,24 @@ def test_radio_route_mixes_library_songs_only_when_asked(monkeypatch):
     mixed = call(True)
     assert [row["id"] for row in mixed["items"]][:4] == ["new-0", "own-0", "new-1", "own-1"]
     assert {row["radioKind"] for row in mixed["items"]} == {"new", "library"}
+
+
+def test_library_match_is_unknown_when_navidrome_fails(monkeypatch):
+    from app.services.media import navidrome
+
+    async def failing_search(query, song_count=25, user=None, password=None):
+        navidrome._note_failure("/rest/search3.view")
+        return []
+
+    async def empty_search(query, song_count=25, user=None, password=None):
+        return []
+
+    item = {"type": "track", "artist": {"name": "Eagles"}, "track": {"name": "Hotel California"}}
+    monkeypatch.setattr(recs.nav, "search_tracks", failing_search)
+    assert asyncio.run(recs.library_match(item))["status"] == "unknown"
+    # An unknown song is never offered as "new".
+    assert asyncio.run(recs._filter_missing_items([item], user="u", password="p")) == []
+    monkeypatch.setattr(recs.nav, "search_tracks", empty_search)
+    assert asyncio.run(recs.library_match(item))["status"] == "missing"
+    # Failures outside a tracked lookup are ignored.
+    navidrome._note_failure("/rest/ping.view")

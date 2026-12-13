@@ -466,7 +466,15 @@ async def library_match(item: dict[str, Any], user: str | None = None, password:
     if not artist and not track and not album:
         return {"status": "missing"}
     query = f"{artist} {track or album}".strip()
-    songs = await nav.search_tracks(query, song_count=25, user=user, password=password)
+    failures, token = nav.track_failures()
+    try:
+        songs = await nav.search_tracks(query, song_count=25, user=user, password=password)
+    finally:
+        nav.stop_tracking_failures(token)
+    if failures and not songs:
+        # A failed lookup is not proof the song is missing. Report "unknown"
+        # so discovery leaves it out instead of recommending an owned song.
+        return {"status": "unknown"}
     target_artist = identity_match_text(artist)
     target_track = identity_match_text(track, title=True)
     target_album = identity_match_text(album, title=True)
@@ -1030,7 +1038,7 @@ async def _discover_missing(
             return None
         async with match_sem:
             match = await library_match(item, user=nav_user, password=nav_pass)
-        if match["status"] == "missing" or (item.get("type") == "album" and match["status"] != "in_library"):
+        if match["status"] == "missing" or (item.get("type") == "album" and match["status"] == "partially_in_library"):
             item["libraryStatus"] = match["status"]
             if "tracksFound" in match:
                 item["partialAlbum"] = {"tracksFound": match["tracksFound"]}
