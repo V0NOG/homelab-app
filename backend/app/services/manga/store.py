@@ -183,10 +183,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         "INSERT OR IGNORE INTO manga_source_settings(source, enabled, priority, updated_at) VALUES('mangakatana', 1, 10, ?)",
         (now,),
     )
-    conn.execute(
-        "INSERT OR IGNORE INTO manga_source_settings(source, enabled, priority, updated_at) VALUES('comick', 1, 20, ?)",
-        (now,),
-    )
+    # Comick was removed (its chapters moved behind a Cloudflare challenge).
+    conn.execute("DELETE FROM manga_source_settings WHERE source = 'comick'")
     conn.execute(
         "INSERT OR IGNORE INTO manga_source_settings(source, enabled, priority, updated_at) VALUES('hivetoons', 1, 30, ?)",
         (now,),

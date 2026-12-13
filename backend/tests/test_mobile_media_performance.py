@@ -111,7 +111,7 @@ async def test_manga_image_proxy_reuses_warm_memory_and_disk_cache(monkeypatch, 
 
     monkeypatch.setattr(manga_router.httpx, "AsyncClient", FakeClient)
     monkeypatch.setattr(manga_router, "_host_is_public", public)
-    url = "https://meo.comick.pictures/test-cover.jpg"
+    url = "https://mangakatana.com/test-cover.jpg"
     first = await manga_router.manga_image_proxy(url)
     second = await manga_router.manga_image_proxy(url)
 

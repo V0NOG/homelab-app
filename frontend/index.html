@@ -7,7 +7,7 @@
   <meta name="application-name" content="Atrium" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Atrium" />
   <meta name="theme-color" content="#070A10" />
   <title>Atrium</title>
@@ -19,6 +19,10 @@
       const theme = preference === 'light' || (preference === 'system' && matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
       root.dataset.theme = theme;
       document.querySelector('meta[name="theme-color"]').content = theme === 'light' ? '#f2f2f7' : '#070A10';
+      // Home Screen app: black-translucent lets content scroll up under the
+      // status bar / Dynamic Island, but its clock text is always white, so
+      // the light theme keeps the default (light) status bar instead.
+      if (theme === 'light') document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content = 'default';
     } catch {}
   </script>
   <style>
@@ -79,7 +83,7 @@
   <link rel="stylesheet" href="/css/jam.css?v=763" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
   <link rel="stylesheet" href="/css/music-radio.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '809';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '811';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>
     [x-cloak] { display: none !important; }
@@ -9895,10 +9899,10 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/feedback-fx.js?v=1"></script>
-<script defer src="/js/api.js?v=807"></script>
+<script defer src="/js/api.js?v=811"></script>
 <script defer src="/js/music-lyrics.js?v=763"></script>
 <script defer src="/js/offline.js?v=771"></script>
-<script defer src="/js/app.js?v=809"></script>
+<script defer src="/js/app.js?v=811"></script>
 <script defer src="/js/nav-history.js?v=771"></script>
 <script defer src="/js/views/activity.js?v=806"></script>
 <script defer src="/js/views/torrents.js?v=797"></script>
@@ -9907,7 +9911,7 @@
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=807"></script>
 <script defer src="/js/views/podcasts.js?v=771"></script>
-<script defer src="/js/views/music-cinema.js?v=779"></script>
+<script defer src="/js/views/music-cinema.js?v=811"></script>
 <script defer src="/js/views/setup.js?v=689"></script>
 <script defer src="/js/views/files.js?v=765"></script>
 <script defer src="/js/views/env-settings.js?v=689"></script>
@@ -9921,12 +9925,12 @@
 <script defer src="/js/glass-select.js?v=1"></script>
 <script defer src="/js/glass-shell.js?v=736"></script>
 <script defer src="/js/feedback.js?v=1"></script>
-<script defer src="/js/phone/pm3-icons.js?v=3"></script>
+<script defer src="/js/phone/pm3-icons.js?v=4"></script>
 <script defer src="/js/youtube-recommendations.js?v=13"></script>
 <script defer src="/js/youtube-profile.js?v=5"></script>
 <script defer src="/js/watch-youtube.js?v=793"></script>
 <script defer src="/js/music-player-motion.js?v=763"></script>
-<script defer src="/js/phone/pm3.js?v=808"></script>
+<script defer src="/js/phone/pm3.js?v=811"></script>
 <script defer src="/js/page-motion.js?v=716"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>

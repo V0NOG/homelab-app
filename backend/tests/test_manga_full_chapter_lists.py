@@ -1,26 +1,6 @@
 import asyncio
 
-from app.services.manga.sources import comick, registry
-
-
-def test_comick_reads_every_chapter_page(monkeypatch):
-    calls = []
-
-    def fake_get(path, params=None):
-        calls.append(params["page"])
-        start = (params["page"] - 1) * params["limit"]
-        total = 650
-        rows = [
-            {"hid": f"h{n}", "chap": str(total - n)}
-            for n in range(start, min(start + params["limit"], total))
-        ]
-        return {"chapters": rows}
-
-    monkeypatch.setattr(comick, "_comick_get", fake_get)
-    chapters = asyncio.run(comick.ComickSource().get_chapters("series", limit=2000))
-    assert calls == [1, 2, 3]
-    assert len(chapters) == 650
-    assert chapters[-1].chapter == "1"
+from app.services.manga.sources import registry
 
 
 def test_merge_searches_other_sources_concurrently(monkeypatch):
