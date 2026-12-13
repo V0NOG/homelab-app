@@ -948,7 +948,7 @@
     const fx = window.AtriumFX;
     if (fx && !o.banner) {
       const problem = o.ic === 'warn' || o.ic === 'wifix' || fx.looksLikeProblem(m + ' ' + (o.detail || ''));
-      const d = fx.present(problem ? 'warn' : 'ok', m, { detail: o.detail, actions: o.btn ? 1 : 0, thumb: o.art });
+      const d = fx.present(problem ? 'warn' : 'ok', m, { detail: o.detail, actions: o.btn ? 1 : 0, thumb: o.art, sound: o.sound });
       if (d.mode !== 'banner') return;
       if (problem && (!o.ic || o.ic === 'check')) o = Object.assign({}, o, { ic: 'warn', long: true });
     }
@@ -2546,7 +2546,8 @@
           ? `<div class="qh">${(jam ? jam.session.shuffle : pp.shuffle) ? 'Shuffling the rest of the queue' : 'Continue playing'}</div><div class="ql">${rest.map(qrow).join('')}</div>`
           : recs.length ? '' : `<div class="qh">${pp.autoplay && pp.autoplayLoading ? 'Finding songs like this one…' : 'Nothing else is queued'}</div>`) +
         (jam?.session.autoplay && !recs.length ? `<div class="qh">Autoplay · similar songs</div><p class="jam-autoplay-status" role="status">${jam.session.autoplayEmpty && !pp.autoplayLoading ? 'No other playable songs in the host library yet' : 'Finding songs like this one…'}</p>` : '') +
-        (recs.length ? `<div class="qh">Autoplay · similar songs</div><div class="ql">${recs.map(qrow).join('')}</div>` : '') +
+        (!jam && pp.radio ? `<div class="qh">${esc(pp.radioLabel())}</div><div class="qradio${pp.radioMode === 'new' ? ' new' : ''}" role="radiogroup" aria-label="Songs the radio plays"><i aria-hidden="true"></i><button type="button" role="radio" aria-checked="${pp.radioMode !== 'new'}" class="${pp.radioMode !== 'new' ? 'on' : ''}"${B + act('radiomode', { m: 'mix' })}>Include my library</button><button type="button" role="radio" aria-checked="${pp.radioMode === 'new'}" class="${pp.radioMode === 'new' ? 'on' : ''}"${B + act('radiomode', { m: 'new' })}>New songs only</button></div>${!recs.length && pp.autoplayLoading ? '<div class="qh">Finding songs for your radio…</div>' : ''}` : '') +
+        (recs.length ? `${!jam && pp.radio ? '' : '<div class="qh">Autoplay · similar songs</div>'}<div class="ql">${recs.map(qrow).join('')}</div>` : '') +
         `</div></div>`;
     },
   };
@@ -2789,11 +2790,20 @@
         const cur = fx.prefs.sounds;
         const rows = [['all', 'All sounds', 'Confirmations, problems and finished downloads'], ['alerts', 'Alerts only', 'Finished downloads and problems'], ['off', 'Off', '']]
           .map(([v, t, s]) => row({ t, s, right: cur === v ? ic('check', 'tick') : '', act: 'fxsound:' + v }));
+        rows.push(row({ t: 'Hear the sounds', s: 'Each kind of notification has its own tone', chev: 1, go: 'fxsounds' }));
         if (fx.hapticsAvailable()) rows.push(row({ t: 'Haptics', s: 'A light tap when something works or needs attention', toggle: fx.prefs.haptics, act: 'fxhaptic' }));
         h += group(rows, { h: 'Sounds & haptics', f: ios() ? 'Sounds follow the silent switch and stay quiet while something is playing.' : 'Sounds stay quiet while something is playing.' });
       }
       h += group([row({ t: 'Dock shortcuts', chev: 1, go: 'dockshortcuts' })]);
       return h;
+    },
+  };
+  R.fxsounds = {
+    tab: 'any', large: 'Sounds', title: 'Sounds',
+    body() {
+      const list = window.AtriumFX?.SOUND_LABELS || [];
+      return group(list.map(([name, label]) => row({ icon: 'play', t: label, act: 'fxplay:' + name })),
+        { h: 'Tap to listen', f: ios() ? 'Sounds follow the silent switch. Turn the switch off to hear them.' : '' });
     },
   };
   R.dockshortcuts = {
@@ -5463,6 +5473,8 @@
         row({ icon: 'queue', t: inJam && S.ui.jamSongFeedbackId === `${p.k}:${p.i}` && S.ui.jamBusy === 'add' ? 'Adding to Jam…' : inJam ? 'Add to Jam queue' : 'Add to queue',
           s: inJam ? (S.ui.jamSongFeedbackId === `${p.k}:${p.i}` && S.ui.jamSongFeedback ? S.ui.jamSongFeedback : `Shared with ${jam.session.hostName}'s Jam`) : '',
           act: inJam ? 'jamfromsong' : 'enqueue', p: inJam ? p : Object.assign({ pos: 'end' }, p) }),
+        !inJam && !app()?.offlineMode ? row({ icon: 'sparkle', t: 'Start radio', s: store('previewPlayer')?.radioMode === 'new' ? 'Similar songs you don’t have yet' : 'Similar songs from your library and beyond', act: 'songradio', p }) : '',
+        !inJam && !app()?.offlineMode ? row({ t: 'Radio includes my library', s: 'Turn off to hear only songs you don’t have', toggle: store('previewPlayer')?.radioMode !== 'new', act: 'radiomode', p: Object.assign({ m: store('previewPlayer')?.radioMode === 'new' ? 'mix' : 'new' }, p) }) : '',
         !shared && !s.offline ? row({ icon: 'heart', t: s.starred ? 'Remove from favourites' : 'Add to favourites', act: 'songfavorite', p }) : '',
         s.albumId && !shared ? row({ icon: 'grid', t: 'Go to album', go: 'album', p: { id: s.albumId, name: s.album || '' } }) : '',
         !shared ? row({ icon: 'edit', t: 'Add to a playlist', sheet: 'addpl', p }) : '',
@@ -5867,7 +5879,7 @@
               it.book_activity = { ...it.book_activity, kindle_users: [...(it.book_activity?.kindle_users || []), { username: user.username }] };
               API.invalidateCache?.('/api/v1/books/recently-added');
             }
-            toast(r.failed?.length ? `Sent to ${(r.kindle_emails || []).length}, ${r.failed.length} failed: ${r.failed[0].error}` : 'Sent. It shows up on your Kindle in a few minutes');
+            toast(r.failed?.length ? `Sent to ${(r.kindle_emails || []).length}, ${r.failed.length} failed: ${r.failed[0].error}` : 'Sent. It shows up on your Kindle in a few minutes', { sound: 'sent' });
           })
           .catch(e => toast(e.status === 503 ? 'Send to Kindle isn’t set up on this server yet. The admin needs to add the email (SMTP) settings.' : (e.message || "Couldn't send to Kindle")))
           .finally(() => { delete S.ui[key]; render(true); });
@@ -5878,7 +5890,7 @@
         if (!it) break;
         toast('Sending to Kobo…');
         API.bookSendToKobo(it.path || it.rel, it.title, p.d ? { device_id: p.d } : {})
-          .then(() => toast('Sent. Open the Kobo browser page to receive it'))
+          .then(() => toast('Sent. Open the Kobo browser page to receive it', { sound: 'sent' }))
           .catch(e => toast(e.message || "Couldn't send to Kobo"));
         break;
       }
@@ -6337,6 +6349,7 @@
         });
         break;
       }
+      case 'fxplay': window.AtriumFX?.play(v, { force: true }); break;
       case 'fxsound': window.AtriumFX?.setSounds(v); render(true); break;
       case 'fxhaptic': window.AtriumFX?.setHaptics(!window.AtriumFX.prefs.haptics); render(true); break;
       case 'homev': S.homeV = S.homeV === 'billboard' ? 'rows' : 'billboard'; LS.set('homeV', S.homeV); render(true); break;
@@ -6570,6 +6583,20 @@
       case 'nplyrics': {
         const pp = store('previewPlayer');
         if (pp) pp.lyricsOpen = !pp.lyricsOpen;
+        render(true);
+        break;
+      }
+      case 'songradio': {
+        const s = (LISTS[p.k] || [])[+p.i];
+        closeSheet();
+        const pp = store('previewPlayer');
+        if (s && pp?.startRadio(trackTarget(s))) toast(pp.radioMode === 'new' ? 'Radio started · new songs only' : 'Radio started · with your library');
+        else toast('Radio is unavailable for this song');
+        render(true);
+        break;
+      }
+      case 'radiomode': {
+        store('previewPlayer')?.setRadioMode(p.m);
         render(true);
         break;
       }

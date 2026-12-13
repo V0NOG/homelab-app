@@ -43,6 +43,7 @@ from app.services.music import duplicates as music_dupes
 from app.services.music import worker as music_worker
 from app.services.music import recommendations as recs
 from app.services.music import catalog, podcasts
+from app.services.music import radio as music_radio
 from app.services.music import csv_import
 from app.services.music import dedup as music_dedup
 from app.services.music import slskd, ytdlp

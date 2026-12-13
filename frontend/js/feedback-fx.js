@@ -306,8 +306,12 @@
   }
 
   /* ── Sounds ──────────────────────────────────────────────────────────── */
-  const SOUNDS = ['confirm', 'warning', 'error', 'notify', 'done'];
-  const ALERT_SOUNDS = new Set(['error', 'notify', 'done']);
+  // Generic tones, then one per kind of good news (opts.sound on a toast):
+  // video = movie/TV/YouTube ready, music = songs imported, book = books and
+  // audiobooks, offline = saved to this device, sent = delivered to Kindle/Kobo.
+  const SOUNDS = ['confirm', 'warning', 'error', 'notify', 'done', 'video', 'music', 'book', 'offline', 'sent'];
+  const KIND_SOUNDS = new Set(['video', 'music', 'book', 'offline', 'sent']);
+  const ALERT_SOUNDS = new Set(['error', 'notify', 'done', 'video', 'music', 'book', 'offline']);
   let ctx = null, gain = null;
   const buffers = {};
   let lastAt = 0, lastName = '', idleTimer = 0;
@@ -388,16 +392,17 @@
   }
 
   /* ── Cues (sound + haptic) per decision ──────────────────────────────── */
-  function cue(decision, type) {
+  function cue(decision, type, sound = '') {
     const tone = toneOf(type);
+    const kind = (tone === 'ok' || tone === 'info') && KIND_SOUNDS.has(sound) ? sound : '';
     if (decision.mode === 'banner' && !decision.user) {
-      play(tone === 'bad' ? 'error' : tone === 'warn' ? 'warning' : tone === 'ok' ? 'done' : 'notify');
+      play(kind || (tone === 'bad' ? 'error' : tone === 'warn' ? 'warning' : tone === 'ok' ? 'done' : 'notify'));
       haptic(tone === 'bad' ? 'error' : tone === 'warn' ? 'warning' : 'light');
       return;
     }
     if (tone === 'bad') { play('error'); haptic('error'); return; }
     if (tone === 'warn') { play('warning'); haptic('warning'); return; }
-    play('confirm');
+    play(kind || 'confirm');
     haptic('success');
   }
 
@@ -407,7 +412,7 @@
   function present(type, title, opts = {}) {
     const text = String(title || '');
     const d = decide(type, opts, text);
-    if (!opts.silent) cue(d, type);
+    if (!opts.silent) cue(d, type, opts.sound);
     if (d.mode === 'banner' && d.el && (type === 'bad' || type === 'warn') && !RMQ.matches) shake(d.el);
     if (d.mode === 'inline') showInline(d.el, type, text);
     else if (d.mode === 'hud') showHud(type, text);
@@ -430,8 +435,12 @@
     window.dispatchEvent(new CustomEvent('atrium:fx-prefs', { detail: { ...prefs } }));
   }
 
+  const SOUND_LABELS = [['video', 'Movies & TV ready'], ['music', 'Music imported'], ['book', 'Books & audiobooks ready'],
+    ['offline', 'Saved to this device'], ['sent', 'Sent to Kindle or Kobo'], ['done', 'Other downloads done'],
+    ['notify', 'General notice'], ['confirm', 'Something worked'], ['warning', 'Needs attention'], ['error', 'Something failed']];
+
   window.AtriumFX = {
-    prefs,
+    prefs, SOUND_LABELS,
     present, decide, cue, play, haptic,
     inline: (el, type, text) => { if (visible(el)) { cue({ mode: 'inline', user: true }, type); showInline(el, type, text); return true; } return false; },
     hud: (type, text) => { cue({ mode: 'hud', user: true }, type); showHud(type, text); },

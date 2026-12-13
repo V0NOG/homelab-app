@@ -1513,7 +1513,7 @@ document.addEventListener('alpine:init', () => {
           this.notify({ type: 'ok', title, detail, route: { tab: 'queue' } });
           if (bridge) bridge.postMessage({ id: 'music-import-summary', title, detail });
           else this.showBrowserNotification(title, detail, { tag: 'music-import-summary', silent: true });
-        } else this.toast(detail, 'ok', { title, record: true, key: 'music-import-summary', route: { tab: 'queue' } });
+        } else this.toast(detail, 'ok', { title, record: true, key: 'music-import-summary', route: { tab: 'queue' }, sound: 'music' });
       }, 12000);
     },
 
@@ -1536,6 +1536,15 @@ document.addEventListener('alpine:init', () => {
         try { localStorage.setItem(snapshotKey, JSON.stringify(pending)); } catch {}
       }
 
+      // Each kind of good news has its own tone (js/feedback-fx.js).
+      const soundFor = (item, kind) => {
+        if (kind === 'music') return 'music';
+        if (kind === 'video') return 'video';
+        const category = String(item?.category || item?.media_type || '').toLowerCase();
+        if (item?.workflow_owner === 'books' || /book|audio/.test(category)) return 'book';
+        if (/music|album/.test(category)) return 'music';
+        return /movie|film|tv|show|series|anime|video/.test(category) ? 'video' : '';
+      };
       const notify = (item, kind, title, body, nativeTitle, tone = /attention|failed/i.test(title) ? 'bad' : /review/i.test(title) ? 'warn' : 'ok') => {
         const key = this._queueNotificationKey(item, kind);
         const state = this._queueNotificationState(item, kind);
@@ -1552,7 +1561,7 @@ document.addEventListener('alpine:init', () => {
           return;
         }
         const action = tone === 'warn' ? 'Review' : tone === 'bad' ? 'Open' : 'View';
-        this.toast(body, tone, { title, thumb, record: true, route, actions: [{ label: action, primary: tone === 'warn', route }] });
+        this.toast(body, tone, { title, thumb, record: true, route, sound: soundFor(item, kind), actions: [{ label: action, primary: tone === 'warn', route }] });
       };
 
       const username = String(this.user?.username || owner).toLowerCase();
@@ -1866,7 +1875,7 @@ document.addEventListener('alpine:init', () => {
         : `${rows.length - failed} downloads ready offline${failed ? ` · ${failed} failed` : ''}`;
       const app = Alpine.store('app');
       app?.notify?.({ title, detail, type: failed ? 'warn' : 'ok', route: { tab: 'queue', deviceLocal: true } });
-      if (!document.hidden) app?.toast?.(detail, failed ? 'warn' : 'ok', 5000, { title, key: 'offline-summary', record: false });
+      if (!document.hidden) app?.toast?.(detail, failed ? 'warn' : 'ok', 5000, { title, key: 'offline-summary', record: false, sound: 'offline' });
       else if (window.webkit?.messageHandlers?.atriumNotifications) {
         window.webkit.messageHandlers.atriumNotifications.postMessage({ id: 'offline-summary', title, detail: detail.slice(0, 180), offline: '1' });
       } else app?.showBrowserNotification?.(title, detail, { tag: 'offline-summary', silent: true });
@@ -2064,6 +2073,11 @@ document.addEventListener('alpine:init', () => {
     // library songs like the one playing. On unless the user turns it off.
     autoplay: (() => { try { return localStorage.getItem('hl_music_autoplay') !== 'off'; } catch { return true; } })(),
     autoplayLoading: false,
+    // Radio started from a song menu. mode "mix" mixes library songs with new
+    // songs the listener does not own; "new" plays only songs they do not own.
+    radio: null,
+    radioMode: (() => { try { return localStorage.getItem('hl_music_radio_mode') === 'new' ? 'new' : 'mix'; } catch { return 'mix'; } })(),
+    _radioStarting: false,
     _autoplayFor: '',
     _autoplayPromise: null,
     _audioEl: null,
@@ -2199,6 +2213,9 @@ document.addEventListener('alpine:init', () => {
         this.toggle();
         return;
       }
+      // Playing from any other list ends a radio; moving through the radio's
+      // own queue passes this.queue back in and keeps it.
+      if (this.radio && !this._radioStarting && queue !== this.queue && item?.radioId !== this.radio.id) this.radio = null;
       const normalised = {
         ...item,
         key,
@@ -2274,7 +2291,46 @@ document.addEventListener('alpine:init', () => {
       this._maybeAutoplay();
     },
 
+    startRadio(target, mode = this.radioMode) {
+      if (!target || !(target.url || target.webpage_url || target.streamUrl)) return false;
+      const id = 'radio-' + Date.now().toString(36);
+      const nextMode = mode === 'new' ? 'new' : 'mix';
+      this.radio = { id, mode: nextMode, title: API.musicSongTitle?.(target.title) || target.title || 'this song', artist: target.artist || '' };
+      // A radio keeps going even when queue autoplay is switched off; this
+      // does not change the saved autoplay setting.
+      this.autoplay = true;
+      const first = { ...target, radioId: id };
+      const key = first.key || first.id || first.url || '';
+      if (key && key === this.openKey && this.active) {
+        if (this.item) this.item = { ...this.item, radioId: id };
+        this.queue = (this.queue || []).filter(row => row?.key === this.openKey);
+        this._autoplayFor = '';
+        this._maybeAutoplay(true);
+      } else {
+        this._radioStarting = true;
+        try { this.play(first, [first]); } finally { this._radioStarting = false; }
+      }
+      return true;
+    },
+
+    setRadioMode(mode) {
+      const next = mode === 'new' ? 'new' : 'mix';
+      this.radioMode = next;
+      try { localStorage.setItem('hl_music_radio_mode', next); } catch {}
+      if (!this.radio || this.radio.mode === next) return;
+      this.radio = { ...this.radio, mode: next };
+      this.queue = (this.queue || []).filter(row => !row?.autoplay || row.key === this.openKey);
+      this._autoplayFor = '';
+      this._maybeAutoplay(true);
+    },
+
+    radioLabel() {
+      if (!this.radio) return '';
+      return 'Radio · ' + this.radio.title;
+    },
+
     toggleAutoplay() {
+      if (this.autoplay && this.radio) this.radio = null;
       this.autoplay = !this.autoplay;
       try { localStorage.setItem('hl_music_autoplay', this.autoplay ? 'on' : 'off'); } catch {}
       if (this.autoplay) { this._autoplayFor = ''; this._maybeAutoplay(); }
@@ -2316,6 +2372,8 @@ document.addEventListener('alpine:init', () => {
       const forKey = this.openKey;
       this._autoplayFor = forKey;
       const exclude = this.queue.filter(row => row?.provider === 'navidrome').map(row => String(row.id || '')).filter(Boolean);
+      const radio = this.radio;
+      if (radio) this.queue.forEach(row => { if (row?.recommendationId) exclude.push(String(row.recommendationId)); });
       this.autoplayLoading = true;
       const distinct = rows => {
         const identities = new Set(this.queue.map(row => this._musicIdentity(row)).filter(Boolean));
@@ -2344,11 +2402,16 @@ document.addEventListener('alpine:init', () => {
         }
         return picks;
       };
-      const request = (offline ? localPicks() : Promise.resolve().then(() => API.naviSimilar?.(seed.id, 20, exclude, seed))
+      const radioRows = res => (res?.items || []).map(row => row?.kind === 'new' ? { ...row, id: row.recommendationId } : row);
+      const request = (offline ? localPicks() : Promise.resolve().then(() => radio
+        ? API.musicRadio?.(seed, radio.mode, exclude, 12).then(res => ({ items: radioRows(res) }))
+        : API.naviSimilar?.(seed.id, 20, exclude, seed))
         .catch(() => null).then(async res => {
           if (this.openKey !== forKey || !this.autoplay) return [];
           const related = distinct(res?.items);
           if (related.length) return related;
+          // A "new songs only" radio must never fall back to library songs.
+          if (radio?.mode === 'new') return [];
           // The recommendation service may have no new picks, especially
           // with a small library. Continue with another local song.
           const library = await API.naviSongs?.(160);
@@ -2358,14 +2421,29 @@ document.addEventListener('alpine:init', () => {
           for (const row of rows) if (offline) [row.url, row.artworkUrl].filter(Boolean).forEach(url => URL.revokeObjectURL(url));
           return false;
         }
+        const radioId = this.radio && this.radio.id === radio?.id ? radio.id : '';
         const picks = distinct(rows).map(s => {
           if (offline) return s;
+          if (s.kind === 'new') {
+            const preview = s.preview || {};
+            const url = preview.url || '';
+            return {
+              key: 'radio-new:' + s.recommendationId, id: s.recommendationId, recommendationId: s.recommendationId,
+              title: s.title || 'Song', sub: [s.artist, s.album].filter(Boolean).join(' · '), artist: s.artist || '', album: s.album || '',
+              url, webpage_url: url, provider: preview.provider || 'youtube',
+              artworkUrl: s.artworkUrl || preview.thumbnailUrl || '', imageUrl: preview.thumbnailUrl || '',
+              duration: Number(s.duration || preview.duration || 0) || 0, autoplay: true, radioId, isNew: true,
+              reason: s.reason || 'New for you', musicCinemaRequest: true,
+              selectedSnapshot: { type: 'track', id: s.recommendationId, artist: { name: s.artist || '' }, track: { name: s.title || '' }, album: { name: s.album || '' }, artworkUrl: s.artworkUrl || '', preview },
+              sourceResult: { ...preview, title: s.title || '', artist: s.artist || '' },
+            };
+          }
           const cover = s.coverArt ? API.naviCoverUrl(s.coverArt) : (s.coverUrl || '');
           const streamUrl = API.naviTrackStreamUrl(s.id);
           return {
             key: 'radio:' + s.id, id: s.id, title: s.title || 'Song', sub: [s.artist, s.album].filter(Boolean).join(' · '),
             artist: s.artist || '', album: s.album || '', url: streamUrl, streamUrl, provider: 'navidrome',
-            artworkUrl: cover, coverUrl: cover, duration: s.duration || 0, autoplay: true, reason: s.reason || 'Recommended',
+            artworkUrl: cover, coverUrl: cover, duration: s.duration || 0, autoplay: true, radioId, reason: s.reason || 'Recommended',
             sourceResult: { ...s },
           };
         });

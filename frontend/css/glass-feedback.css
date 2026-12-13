@@ -355,3 +355,9 @@ html[data-theme="light"] .fxBubble, html[data-theme="light"] .fxHud { box-shadow
 /* glass.css paints toasts with the always-dark shell tint; follow the
    feedback surface so light theme gets light cards with dark text. */
 html.gs-glass .toast, html.gs-glass .toastMore { background: var(--fb-sheen), var(--fb-surface) !important; }
+
+/* Settings: preview each notification sound. */
+.fxSoundChips { display: flex; flex-wrap: wrap; gap: 8px; }
+.fxSoundChips button { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px 0 10px; border-radius: 999px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; color: var(--fb-ink); background: var(--fb-surface-2); border: 1px solid var(--fb-line); }
+.fxSoundChips button:hover { background: var(--fb-surface-3); border-color: var(--fb-edge); }
+.fxSoundChips svg { width: 11px; height: 11px; fill: currentColor; opacity: .8; }
