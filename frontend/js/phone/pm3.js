@@ -948,7 +948,7 @@
     const fx = window.AtriumFX;
     if (fx && !o.banner) {
       const problem = o.ic === 'warn' || o.ic === 'wifix' || fx.looksLikeProblem(m + ' ' + (o.detail || ''));
-      const d = fx.present(problem ? 'warn' : 'ok', m, { detail: o.detail, actions: o.btn ? 1 : 0, thumb: o.art });
+      const d = fx.present(problem ? 'warn' : 'ok', m, { detail: o.detail, actions: o.btn ? 1 : 0, thumb: o.art, sound: o.sound });
       if (d.mode !== 'banner') return;
       if (problem && (!o.ic || o.ic === 'check')) o = Object.assign({}, o, { ic: 'warn', long: true });
     }
@@ -2789,11 +2789,20 @@
         const cur = fx.prefs.sounds;
         const rows = [['all', 'All sounds', 'Confirmations, problems and finished downloads'], ['alerts', 'Alerts only', 'Finished downloads and problems'], ['off', 'Off', '']]
           .map(([v, t, s]) => row({ t, s, right: cur === v ? ic('check', 'tick') : '', act: 'fxsound:' + v }));
+        rows.push(row({ t: 'Hear the sounds', s: 'Each kind of notification has its own tone', chev: 1, go: 'fxsounds' }));
         if (fx.hapticsAvailable()) rows.push(row({ t: 'Haptics', s: 'A light tap when something works or needs attention', toggle: fx.prefs.haptics, act: 'fxhaptic' }));
         h += group(rows, { h: 'Sounds & haptics', f: ios() ? 'Sounds follow the silent switch and stay quiet while something is playing.' : 'Sounds stay quiet while something is playing.' });
       }
       h += group([row({ t: 'Dock shortcuts', chev: 1, go: 'dockshortcuts' })]);
       return h;
+    },
+  };
+  R.fxsounds = {
+    tab: 'any', large: 'Sounds', title: 'Sounds',
+    body() {
+      const list = window.AtriumFX?.SOUND_LABELS || [];
+      return group(list.map(([name, label]) => row({ icon: 'play', t: label, act: 'fxplay:' + name })),
+        { h: 'Tap to listen', f: ios() ? 'Sounds follow the silent switch. Turn the switch off to hear them.' : '' });
     },
   };
   R.dockshortcuts = {
@@ -5794,7 +5803,7 @@
               it.book_activity = { ...it.book_activity, kindle_users: [...(it.book_activity?.kindle_users || []), { username: user.username }] };
               API.invalidateCache?.('/api/v1/books/recently-added');
             }
-            toast(r.failed?.length ? `Sent to ${(r.kindle_emails || []).length}, ${r.failed.length} failed: ${r.failed[0].error}` : 'Sent. It shows up on your Kindle in a few minutes');
+            toast(r.failed?.length ? `Sent to ${(r.kindle_emails || []).length}, ${r.failed.length} failed: ${r.failed[0].error}` : 'Sent. It shows up on your Kindle in a few minutes', { sound: 'sent' });
           })
           .catch(e => toast(e.status === 503 ? 'Send to Kindle isn’t set up on this server yet. The admin needs to add the email (SMTP) settings.' : (e.message || "Couldn't send to Kindle")))
           .finally(() => { delete S.ui[key]; render(true); });
@@ -5805,7 +5814,7 @@
         if (!it) break;
         toast('Sending to Kobo…');
         API.bookSendToKobo(it.path || it.rel, it.title, p.d ? { device_id: p.d } : {})
-          .then(() => toast('Sent. Open the Kobo browser page to receive it'))
+          .then(() => toast('Sent. Open the Kobo browser page to receive it', { sound: 'sent' }))
           .catch(e => toast(e.message || "Couldn't send to Kobo"));
         break;
       }
@@ -6219,6 +6228,7 @@
         });
         break;
       }
+      case 'fxplay': window.AtriumFX?.play(v, { force: true }); break;
       case 'fxsound': window.AtriumFX?.setSounds(v); render(true); break;
       case 'fxhaptic': window.AtriumFX?.setHaptics(!window.AtriumFX.prefs.haptics); render(true); break;
       case 'homev': S.homeV = S.homeV === 'billboard' ? 'rows' : 'billboard'; LS.set('homeV', S.homeV); render(true); break;

@@ -1513,7 +1513,7 @@ document.addEventListener('alpine:init', () => {
           this.notify({ type: 'ok', title, detail, route: { tab: 'queue' } });
           if (bridge) bridge.postMessage({ id: 'music-import-summary', title, detail });
           else this.showBrowserNotification(title, detail, { tag: 'music-import-summary', silent: true });
-        } else this.toast(detail, 'ok', { title, record: true, key: 'music-import-summary', route: { tab: 'queue' } });
+        } else this.toast(detail, 'ok', { title, record: true, key: 'music-import-summary', route: { tab: 'queue' }, sound: 'music' });
       }, 12000);
     },
 
@@ -1536,6 +1536,15 @@ document.addEventListener('alpine:init', () => {
         try { localStorage.setItem(snapshotKey, JSON.stringify(pending)); } catch {}
       }
 
+      // Each kind of good news has its own tone (js/feedback-fx.js).
+      const soundFor = (item, kind) => {
+        if (kind === 'music') return 'music';
+        if (kind === 'video') return 'video';
+        const category = String(item?.category || item?.media_type || '').toLowerCase();
+        if (item?.workflow_owner === 'books' || /book|audio/.test(category)) return 'book';
+        if (/music|album/.test(category)) return 'music';
+        return /movie|film|tv|show|series|anime|video/.test(category) ? 'video' : '';
+      };
       const notify = (item, kind, title, body, nativeTitle, tone = /attention|failed/i.test(title) ? 'bad' : /review/i.test(title) ? 'warn' : 'ok') => {
         const key = this._queueNotificationKey(item, kind);
         const state = this._queueNotificationState(item, kind);
@@ -1552,7 +1561,7 @@ document.addEventListener('alpine:init', () => {
           return;
         }
         const action = tone === 'warn' ? 'Review' : tone === 'bad' ? 'Open' : 'View';
-        this.toast(body, tone, { title, thumb, record: true, route, actions: [{ label: action, primary: tone === 'warn', route }] });
+        this.toast(body, tone, { title, thumb, record: true, route, sound: soundFor(item, kind), actions: [{ label: action, primary: tone === 'warn', route }] });
       };
 
       const username = String(this.user?.username || owner).toLowerCase();
@@ -1866,7 +1875,7 @@ document.addEventListener('alpine:init', () => {
         : `${rows.length - failed} downloads ready offline${failed ? ` · ${failed} failed` : ''}`;
       const app = Alpine.store('app');
       app?.notify?.({ title, detail, type: failed ? 'warn' : 'ok', route: { tab: 'queue', deviceLocal: true } });
-      if (!document.hidden) app?.toast?.(detail, failed ? 'warn' : 'ok', 5000, { title, key: 'offline-summary', record: false });
+      if (!document.hidden) app?.toast?.(detail, failed ? 'warn' : 'ok', 5000, { title, key: 'offline-summary', record: false, sound: 'offline' });
       else if (window.webkit?.messageHandlers?.atriumNotifications) {
         window.webkit.messageHandlers.atriumNotifications.postMessage({ id: 'offline-summary', title, detail: detail.slice(0, 180), offline: '1' });
       } else app?.showBrowserNotification?.(title, detail, { tag: 'offline-summary', silent: true });

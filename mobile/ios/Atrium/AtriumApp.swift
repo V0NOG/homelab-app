@@ -950,7 +950,7 @@ private final class AtriumJamNowPlaying {
 /// silent switch and mix with, rather than interrupt, any audio playing.
 enum AtriumFeedback {
     private static var sounds: [String: SystemSoundID] = [:]
-    private static let allowed: Set<String> = ["confirm", "warning", "error", "notify", "done"]
+    private static let allowed: Set<String> = ["confirm", "warning", "error", "notify", "done", "video", "music", "book", "offline", "sent"]
 
     static func haptic(_ kind: String) {
         switch kind {

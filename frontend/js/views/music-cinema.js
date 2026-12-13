@@ -608,7 +608,7 @@ function musicCinemaView() {
             : `Downloading ${this.itemTitle(source)}…`;
         });
         await this.loadOfflineMusic();
-        Alpine.store('app').toast(`${this.itemTitle(source)} is ready offline`, 'ok', 5000);
+        Alpine.store('app').toast(`${this.itemTitle(source)} is ready offline`, 'ok', 5000, { sound: 'offline' });
         return true;
       } catch (error) {
         this.offlineMusicStatus = error.message || 'Could not download this song.';

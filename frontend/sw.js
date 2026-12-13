@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v827';
+const CACHE_NAME = 'pimedia-shell-v828';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v6';
 const ARTWORK_MAX_ENTRIES = 900;
@@ -76,6 +76,11 @@ const STATIC_ASSETS = [
   '/sounds/error.wav',
   '/sounds/notify.wav',
   '/sounds/done.wav',
+  '/sounds/video.wav',
+  '/sounds/music.wav',
+  '/sounds/book.wav',
+  '/sounds/offline.wav',
+  '/sounds/sent.wav',
   '/js/page-motion.js',
   '/js/motion.js',
   '/js/remote-playback.js',

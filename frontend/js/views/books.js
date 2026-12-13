@@ -559,7 +559,7 @@ function booksView() {
           }
         } catch { /* the local copy still succeeds if activity tracking is offline */ }
         Alpine.store('offlineDownloads')?.complete(jobId, { title: item.name || item.filename || 'Book', subtitle: 'Saved offline' });
-        Alpine.store('app').toast(`Saved offline: ${item.name || item.filename || 'Book'}`, 'ok', 5000);
+        Alpine.store('app').toast(`Saved offline: ${item.name || item.filename || 'Book'}`, 'ok', 5000, { sound: 'offline' });
         return this.offlineBooks.find(book => book.rel === item.rel || book.path === item.rel || book.id === this.bookOfflineKey(item)) || null;
       } catch (e) {
         Alpine.store('offlineDownloads')?.fail(jobId, e.message || 'Could not save book offline', { title: item.name || item.filename || 'Book' });
@@ -4868,7 +4868,7 @@ function booksView() {
         });
         await this._loadOfflineAudiobooks();
         downloads?.complete(jobId, { title, subtitle: 'Ready offline' });
-        Alpine.store('app').toast(`${title} is ready offline`, 'ok', 6000);
+        Alpine.store('app').toast(`${title} is ready offline`, 'ok', 6000, { sound: 'offline' });
       } catch (e) {
         downloads?.fail(jobId, e.message || 'Could not download this audiobook', { title });
         Alpine.store('app').toast(e.message || 'Could not download this audiobook', 'bad', 8000);
@@ -6724,7 +6724,7 @@ function booksView() {
           const title = this.bookTitle(item) || item.title || item.name || 'book';
           const sentTo = res.kindle_email || (Array.isArray(res.kindle_emails) && res.kindle_emails[0]) || target;
           this.bookDeliveryStatus = count > 1 ? `Sent to ${count} Kindle addresses.` : `Sent to ${sentTo}.`;
-          Alpine.store('app').toast(count > 1 ? `Sent “${title}” to ${count} Kindles` : `Sent “${title}” to ${sentTo}`, 'ok', 5000);
+          Alpine.store('app').toast(count > 1 ? `Sent “${title}” to ${count} Kindles` : `Sent “${title}” to ${sentTo}`, 'ok', 5000, { sound: 'sent' });
         }
         await this._loadRecentlyAdded().catch(() => {});
         return failed === 0;
@@ -6819,7 +6819,7 @@ function booksView() {
       if (waiting) msg.push(`${waiting} waiting for receiver`);
       if (failed.length) msg.push(`${failed.length} failed`);
       const tone = failed.length ? 'warn' : (waiting && !ready ? 'info' : 'ok');
-      Alpine.store('app').toast(msg.join(' · ') || 'Sent to Kobo', tone, 6000);
+      Alpine.store('app').toast(msg.join(' · ') || 'Sent to Kobo', tone, 6000, { sound: 'sent' });
     },
 
     async sendToKobo(item, opts = {}) {
