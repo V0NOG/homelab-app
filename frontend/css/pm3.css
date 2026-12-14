@@ -215,13 +215,15 @@
   background: color-mix(in srgb, var(--page) 68%, transparent);
 }
 .ios:is(.native-ios, .pwa):not(.imm):not(.startpage) > .scroll { clip-path: none; }
-.ios:is(.native-ios, .pwa).under-nav:not(.hero[data-r="watch"]) > .scroll {
+/* The Home Screen web app (.pwa) has no fade: content scrolls straight up
+   through the status bar / Dynamic Island area with nothing over it. */
+.ios.native-ios.under-nav:not(.hero[data-r="watch"]) > .scroll {
   --top-scroll-fade: linear-gradient(to bottom, transparent, #000 calc(var(--sat) + 48px));
   -webkit-mask-image: var(--top-scroll-fade);
   mask-image: var(--top-scroll-fade);
 }
 /* Keep the full-bleed Watch artwork scrolling beneath a fixed, fading edge. */
-.ios:is(.native-ios, .pwa).hero[data-r="watch"] > .nav::before {
+.ios.native-ios.hero[data-r="watch"] > .nav::before {
   display: block;
   inset: 0 0 auto;
   height: calc(var(--sat) + 52px);
