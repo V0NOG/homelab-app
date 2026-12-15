@@ -1,0 +1,442 @@
+{
+  "baseline_ref": "203e944",
+  "equivalent": true,
+  "medians": {
+    "baseline": {
+      "fresh": {
+        "stat_calls": 12127,
+        "loop_stat_calls": 27,
+        "elapsed_ms": 790.87,
+        "python_peak_bytes": 5094322,
+        "heartbeat_max_delay_ms": 47.16
+      },
+      "done": {
+        "stat_calls": 18103,
+        "loop_stat_calls": 6003,
+        "elapsed_ms": 8326.12,
+        "python_peak_bytes": 3121122,
+        "heartbeat_max_delay_ms": 7680.91
+      },
+      "retry": {
+        "stat_calls": 18103,
+        "loop_stat_calls": 6003,
+        "elapsed_ms": 7109.61,
+        "python_peak_bytes": 3110659,
+        "heartbeat_max_delay_ms": 6641.7
+      }
+    },
+    "current": {
+      "fresh": {
+        "stat_calls": 152,
+        "loop_stat_calls": 1,
+        "elapsed_ms": 49.28,
+        "python_peak_bytes": 565134,
+        "heartbeat_max_delay_ms": 6.02
+      },
+      "done": {
+        "stat_calls": 18150,
+        "loop_stat_calls": 1,
+        "elapsed_ms": 8181.98,
+        "python_peak_bytes": 77351,
+        "heartbeat_max_delay_ms": 121.28
+      },
+      "retry": {
+        "stat_calls": 18150,
+        "loop_stat_calls": 1,
+        "elapsed_ms": 7973.69,
+        "python_peak_bytes": 77552,
+        "heartbeat_max_delay_ms": 47.16
+      }
+    }
+  },
+  "runs": {
+    "baseline": [
+      {
+        "files": 6000,
+        "revision_delay_seconds": 0.0002,
+        "samples": [
+          {
+            "mode": "fresh",
+            "result": {
+              "checked": 12,
+              "updated": 0,
+              "scan_requested": false
+            },
+            "selected": [
+              "0000/000000.mp3",
+              "0000/000001.mp3",
+              "0000/000002.mp3",
+              "0000/000003.mp3",
+              "0000/000004.mp3",
+              "0000/000005.mp3",
+              "0000/000006.mp3",
+              "0000/000007.mp3",
+              "0000/000008.mp3",
+              "0000/000009.mp3",
+              "0000/000010.mp3",
+              "0000/000011.mp3"
+            ],
+            "stat_calls": 12127,
+            "loop_stat_calls": 27,
+            "elapsed_ms": 834.81,
+            "python_peak_bytes": 5094645,
+            "heartbeat_max_delay_ms": 47.16,
+            "process_maxrss_kib_linux": 55952
+          },
+          {
+            "mode": "done",
+            "result": {
+              "checked": 0,
+              "updated": 0,
+              "scan_requested": false
+            },
+            "selected": [],
+            "stat_calls": 18103,
+            "loop_stat_calls": 6003,
+            "elapsed_ms": 7089.12,
+            "python_peak_bytes": 3121002,
+            "heartbeat_max_delay_ms": 6678.62,
+            "process_maxrss_kib_linux": 59788
+          },
+          {
+            "mode": "retry",
+            "result": {
+              "checked": 0,
+              "updated": 0,
+              "scan_requested": false
+            },
+            "selected": [],
+            "stat_calls": 18103,
+            "loop_stat_calls": 6003,
+            "elapsed_ms": 7285.46,
+            "python_peak_bytes": 3110507,
+            "heartbeat_max_delay_ms": 6906.41,
+            "process_maxrss_kib_linux": 60400
+          }
+        ]
+      },
+      {
+        "files": 6000,
+        "revision_delay_seconds": 0.0002,
+        "samples": [
+          {
+            "mode": "fresh",
+            "result": {
+              "checked": 12,
+              "updated": 0,
+              "scan_requested": false
+            },
+            "selected": [
+              "0000/000000.mp3",
+              "0000/000001.mp3",
+              "0000/000002.mp3",
+              "0000/000003.mp3",
+              "0000/000004.mp3",
+              "0000/000005.mp3",
+              "0000/000006.mp3",
+              "0000/000007.mp3",
+              "0000/000008.mp3",
+              "0000/000009.mp3",
+              "0000/000010.mp3",
+              "0000/000011.mp3"
+            ],
+            "stat_calls": 12127,
+            "loop_stat_calls": 27,
+            "elapsed_ms": 790.87,
+            "python_peak_bytes": 5094322,
+            "heartbeat_max_delay_ms": 51.31,
+            "process_maxrss_kib_linux": 55676
+          },
+          {
+            "mode": "done",
+            "result": {
+              "checked": 0,
+              "updated": 0,
+              "scan_requested": false
+            },
+            "selected": [],
+            "stat_calls": 18103,
+            "loop_stat_calls": 6003,
+            "elapsed_ms": 8540.71,
+            "python_peak_bytes": 3121474,
+            "heartbeat_max_delay_ms": 7680.91,
+            "process_maxrss_kib_linux": 60088
+          },
+          {
+            "mode": "retry",
+            "result": {
+              "checked": 0,
+              "updated": 0,
+              "scan_requested": false
+            },
+            "selected": [],
+            "stat_calls": 18103,
+            "loop_stat_calls": 6003,
+            "elapsed_ms": 7109.61,
+            "python_peak_bytes": 3110659,
+            "heartbeat_max_delay_ms": 6641.7,
+            "process_maxrss_kib_linux": 61112
+          }
+        ]
+      },
+      {
+        "files": 6000,
+        "revision_delay_seconds": 0.0002,
+        "samples": [
+          {
+            "mode": "fresh",
+            "result": {
+              "checked": 12,
+              "updated": 0,
+              "scan_requested": false
+            },
+            "selected": [
+              "0000/000000.mp3",
+              "0000/000001.mp3",
+              "0000/000002.mp3",
+              "0000/000003.mp3",
+              "0000/000004.mp3",
+              "0000/000005.mp3",
+              "0000/000006.mp3",
+              "0000/000007.mp3",
+              "0000/000008.mp3",
+              "0000/000009.mp3",
+              "0000/000010.mp3",
+              "0000/000011.mp3"
+            ],
+            "stat_calls": 12127,
+            "loop_stat_calls": 27,
+            "elapsed_ms": 465.59,
+            "python_peak_bytes": 5092949,
+            "heartbeat_max_delay_ms": 42.22,
+            "process_maxrss_kib_linux": 55932
+          },
+          {
+            "mode": "done",
+            "result": {
+              "checked": 0,
+              "updated": 0,
+              "scan_requested": false
+            },
+            "selected": [],
+            "stat_calls": 18103,
+            "loop_stat_calls": 6003,
+            "elapsed_ms": 8326.12,
+            "python_peak_bytes": 3121122,
+            "heartbeat_max_delay_ms": 7809.76,
+            "process_maxrss_kib_linux": 60464
+          },
+          {
+            "mode": "retry",
+            "result": {
+              "checked": 0,
+              "updated": 0,
+              "scan_requested": false
+            },
+            "selected": [],
+            "stat_calls": 18103,
+            "loop_stat_calls": 6003,
+            "elapsed_ms": 6677.21,
+            "python_peak_bytes": 3110995,
+            "heartbeat_max_delay_ms": 6361.53,
+            "process_maxrss_kib_linux": 61488
+          }
+        ]
+      }
+    ],
+    "current": [
+      {
+        "files": 6000,
+        "revision_delay_seconds": 0.0002,
+        "samples": [
+          {
+            "mode": "fresh",
+            "result": {
+              "checked": 12,
+              "updated": 0,
+              "scan_requested": false
+            },
+            "selected": [
+              "0000/000000.mp3",
+              "0000/000001.mp3",
+              "0000/000002.mp3",
+              "0000/000003.mp3",
+              "0000/000004.mp3",
+              "0000/000005.mp3",
+              "0000/000006.mp3",
+              "0000/000007.mp3",
+              "0000/000008.mp3",
+              "0000/000009.mp3",
+              "0000/000010.mp3",
+              "0000/000011.mp3"
+            ],
+            "stat_calls": 152,
+            "loop_stat_calls": 1,
+            "elapsed_ms": 90.83,
+            "python_peak_bytes": 565134,
+            "heartbeat_max_delay_ms": 30.79,
+            "process_maxrss_kib_linux": 46676
+          },
+          {
+            "mode": "done",
+            "result": {
+              "checked": 0,
+              "updated": 0,
+              "scan_requested": false
+            },
+            "selected": [],
+            "stat_calls": 18150,
+            "loop_stat_calls": 1,
+            "elapsed_ms": 8181.98,
+            "python_peak_bytes": 77285,
+            "heartbeat_max_delay_ms": 121.28,
+            "process_maxrss_kib_linux": 47708
+          },
+          {
+            "mode": "retry",
+            "result": {
+              "checked": 0,
+              "updated": 0,
+              "scan_requested": false
+            },
+            "selected": [],
+            "stat_calls": 18150,
+            "loop_stat_calls": 1,
+            "elapsed_ms": 7973.69,
+            "python_peak_bytes": 77552,
+            "heartbeat_max_delay_ms": 47.16,
+            "process_maxrss_kib_linux": 47708
+          }
+        ]
+      },
+      {
+        "files": 6000,
+        "revision_delay_seconds": 0.0002,
+        "samples": [
+          {
+            "mode": "fresh",
+            "result": {
+              "checked": 12,
+              "updated": 0,
+              "scan_requested": false
+            },
+            "selected": [
+              "0000/000000.mp3",
+              "0000/000001.mp3",
+              "0000/000002.mp3",
+              "0000/000003.mp3",
+              "0000/000004.mp3",
+              "0000/000005.mp3",
+              "0000/000006.mp3",
+              "0000/000007.mp3",
+              "0000/000008.mp3",
+              "0000/000009.mp3",
+              "0000/000010.mp3",
+              "0000/000011.mp3"
+            ],
+            "stat_calls": 152,
+            "loop_stat_calls": 1,
+            "elapsed_ms": 45.93,
+            "python_peak_bytes": 565134,
+            "heartbeat_max_delay_ms": 5.19,
+            "process_maxrss_kib_linux": 46636
+          },
+          {
+            "mode": "done",
+            "result": {
+              "checked": 0,
+              "updated": 0,
+              "scan_requested": false
+            },
+            "selected": [],
+            "stat_calls": 18150,
+            "loop_stat_calls": 1,
+            "elapsed_ms": 18550.37,
+            "python_peak_bytes": 114013,
+            "heartbeat_max_delay_ms": 619.1,
+            "process_maxrss_kib_linux": 47788
+          },
+          {
+            "mode": "retry",
+            "result": {
+              "checked": 0,
+              "updated": 0,
+              "scan_requested": false
+            },
+            "selected": [],
+            "stat_calls": 18150,
+            "loop_stat_calls": 1,
+            "elapsed_ms": 13197.93,
+            "python_peak_bytes": 91124,
+            "heartbeat_max_delay_ms": 416.68,
+            "process_maxrss_kib_linux": 47788
+          }
+        ]
+      },
+      {
+        "files": 6000,
+        "revision_delay_seconds": 0.0002,
+        "samples": [
+          {
+            "mode": "fresh",
+            "result": {
+              "checked": 12,
+              "updated": 0,
+              "scan_requested": false
+            },
+            "selected": [
+              "0000/000000.mp3",
+              "0000/000001.mp3",
+              "0000/000002.mp3",
+              "0000/000003.mp3",
+              "0000/000004.mp3",
+              "0000/000005.mp3",
+              "0000/000006.mp3",
+              "0000/000007.mp3",
+              "0000/000008.mp3",
+              "0000/000009.mp3",
+              "0000/000010.mp3",
+              "0000/000011.mp3"
+            ],
+            "stat_calls": 152,
+            "loop_stat_calls": 1,
+            "elapsed_ms": 49.28,
+            "python_peak_bytes": 565134,
+            "heartbeat_max_delay_ms": 6.02,
+            "process_maxrss_kib_linux": 46636
+          },
+          {
+            "mode": "done",
+            "result": {
+              "checked": 0,
+              "updated": 0,
+              "scan_requested": false
+            },
+            "selected": [],
+            "stat_calls": 18150,
+            "loop_stat_calls": 1,
+            "elapsed_ms": 6860.86,
+            "python_peak_bytes": 77351,
+            "heartbeat_max_delay_ms": 5.27,
+            "process_maxrss_kib_linux": 47788
+          },
+          {
+            "mode": "retry",
+            "result": {
+              "checked": 0,
+              "updated": 0,
+              "scan_requested": false
+            },
+            "selected": [],
+            "stat_calls": 18150,
+            "loop_stat_calls": 1,
+            "elapsed_ms": 7305.62,
+            "python_peak_bytes": 72334,
+            "heartbeat_max_delay_ms": 25.7,
+            "process_maxrss_kib_linux": 47788
+          }
+        ]
+      }
+    ]
+  }
+}

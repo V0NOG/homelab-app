@@ -70,6 +70,42 @@ def library_files(root: Path):
                 yield path
 
 
+def pending_batch(paths, limit: int) -> tuple[list[tuple[Path, str]], bool]:
+    pending = []
+    with closing(connect()) as db:
+        for _ in range(128):
+            if len(pending) >= limit:
+                break
+            path = next(paths, None)
+            if path is None:
+                return pending, True
+            try:
+                before = revision(path)
+            except OSError:
+                continue
+            saved = db.execute("SELECT revision,status,retry_at FROM tracks WHERE path=?", (str(path),)).fetchone()
+            if saved and saved[0] == before and (saved[1] == 'done' or saved[2] > time.time()):
+                continue
+            pending.append((path, before))
+    return pending, False
+
+
+async def pending_tracks(limit: int):
+    if limit <= 0:
+        return
+    remaining = limit
+    for root in await asyncio.to_thread(roots):
+        paths = library_files(root)
+        exhausted = False
+        while remaining and not exhausted:
+            batch, exhausted = await asyncio.to_thread(pending_batch, paths, remaining)
+            for path, before in batch:
+                yield root, path, before
+                remaining -= 1
+        if not remaining:
+            break
+
+
 def valid_artwork(data: bytes | None) -> bytes | None:
     if not data or len(data) > 12_000_000:
         return None
@@ -237,7 +273,7 @@ def persist(path: Path, root: Path, expected: str, metadata: dict, match: dict, 
 
 
 async def enrich(path: Path, root: Path, before_write=None) -> dict:
-    expected = revision(path)
+    expected = await asyncio.to_thread(revision, path)
     current = await asyncio.to_thread(tagger._read_audio_metadata, path)
     artist, title = await asyncio.to_thread(tagger._read_artist_title, path) if path.suffix.lower() == '.mp3' else (current['artist'], current['title'])
     # The video cleaner must not turn a live/remix recording into a studio one.
@@ -288,39 +324,28 @@ async def sync_once(limit: int = 12, *, pause: float = 3.1) -> dict[str, int | b
     async with _GATE:
         checked = updated = 0
         with closing(connect()) as db:
-            for root in roots():
-                paths = await asyncio.to_thread(lambda: list(library_files(root)))
-                for path in paths:
-                    if checked >= limit:
-                        break
-                    try:
-                        before = revision(path)
-                        saved = db.execute("SELECT revision,status,retry_at FROM tracks WHERE path=?", (str(path),)).fetchone()
-                        if saved and saved[0] == before and (saved[1] == 'done' or saved[2] > time.time()):
-                            continue
-                        if checked and pause:
-                            await asyncio.sleep(pause)
-                        checked += 1
-                        def prepare_scan():
-                            db.execute("INSERT OR REPLACE INTO state VALUES ('scan_pending','1')")
-                            db.commit()
-                        result = await enrich(path, root, prepare_scan)
-                        after = revision(path)
-                        updated += bool(result.get('updated'))
-                        retry = time.time() + (30 * 86400 if result['status'] == 'review' else 6 * 3600)
-                        db.execute("INSERT OR REPLACE INTO tracks VALUES (?,?,?,?,?)", (str(path), after, result['status'], retry, json.dumps(result)))
-                        if result.get('updated'):
-                            db.execute("INSERT OR REPLACE INTO state VALUES ('scan_pending','1')")
+            async for root, path, before in pending_tracks(limit):
+                try:
+                    if checked and pause:
+                        await asyncio.sleep(pause)
+                    checked += 1
+                    def prepare_scan():
+                        db.execute("INSERT OR REPLACE INTO state VALUES ('scan_pending','1')")
                         db.commit()
-                    except FileNotFoundError:
-                        continue
-                    except Exception as exc:
-                        # Counts/reasons only; library titles do not enter operational logs.
-                        logger.warning("Library metadata repair deferred: %s", type(exc).__name__)
-                        db.execute("INSERT OR REPLACE INTO tracks VALUES (?,?,?,?,?)", (str(path), before, "retry", time.time() + 6 * 3600, json.dumps({"reason": type(exc).__name__})))
-                        db.commit()
-                if checked >= limit:
-                    break
+                    result = await enrich(path, root, prepare_scan)
+                    after = await asyncio.to_thread(revision, path)
+                    updated += bool(result.get('updated'))
+                    retry = time.time() + (30 * 86400 if result['status'] == 'review' else 6 * 3600)
+                    db.execute("INSERT OR REPLACE INTO tracks VALUES (?,?,?,?,?)", (str(path), after, result['status'], retry, json.dumps(result)))
+                    if result.get('updated'):
+                        db.execute("INSERT OR REPLACE INTO state VALUES ('scan_pending','1')")
+                    db.commit()
+                except FileNotFoundError:
+                    continue
+                except Exception as exc:
+                    logger.warning("Library metadata repair deferred: %s", type(exc).__name__)
+                    db.execute("INSERT OR REPLACE INTO tracks VALUES (?,?,?,?,?)", (str(path), before, "retry", time.time() + 6 * 3600, json.dumps({"reason": type(exc).__name__})))
+                    db.commit()
             pending = db.execute("SELECT value FROM state WHERE key='scan_pending'").fetchone()
             scanned = False
             if pending and pending[0] == '1':

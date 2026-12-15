@@ -3,6 +3,19 @@
 
 Keep the Mac serving clients. Compare a wired two-Pi deployment against the same Mac release using copied state and read-only media before moving any users. Do not buy hardware on estimated RAM figures.
 
+## 14 December implementation update
+
+The local ARM64 Docker runner is now available in [ops/pi-pilot](../ops/pi-pilot/README.md).
+The full backend suite passes: 834 tests. Bounded off-loop metadata selection
+reduces fresh-library stat calls by 98.7% in the synthetic comparison and removes
+multi-second loop blocking on completed libraries. Full traversal still occurs
+when nothing needs repair; cooldown-pass elapsed time increased in the sample.
+See [measurements](performance/pi-metadata-scan.md),
+[backend/storage audit](pi-backend-audit.md),
+[playback contract and Claude gap review](pi-playback-contract.md), and
+[current status](DEVELOPMENT_STATUS.md). Physical Pi/NFS/projector gates remain open.
+No production changes were made.
+
 ## Recommendation
 
 Start with PiNAS serving files and PiMedia serving applications over wired gigabit. Both should connect to the same switch. Keep all existing features as acceptance criteria. Leave any unverified services on the Mac. The disk layout, link negotiation, live versions and concurrent playback mix are unknown. This is a feasibility study.
@@ -26,7 +39,7 @@ Keep databases, indexes, artwork, cache, thumbnail generation scratch and transc
 
 - Book scans now filter extensions first, take one stat snapshot per candidate and keep a bounded newest-first selection for positive limits. Audiobooks check viewer visibility before stat and reuse the same snapshot. A file removed mid-scan can remain listed until refresh. Streaming must still check access and existence.
 - Storage refresh counts top-level entries during recursive traversal, moves filesystem probes off the event loop and limits concurrent category walks from six to two. The daily cache remains. Measure total refresh time because the lower concurrency can slow it. Traversal still touches nested files.
-- From the isolated branch root run python3 ops/pi-pilot/compare.py with baseline commit 500ea6e available. Synthetic local fixture of 100 folders with 2,000 EPUBs, 2,000 MP3s and 2,000 images. Identical output at 500 books and 120 audiobooks. Path.stat calls fell from 8,603 to 2,002 and 10,103 to 2,002 respectively. This does not measure NFS RPCs, service RAM or playback speed.
+- Use the isolated `compare.py --baseline-source` invocation in [the runner README](../ops/pi-pilot/README.md), with baseline commit `500ea6e` available for the host export. A bare host invocation needs backend imports/dependencies and is not the reproduction command. Synthetic local fixture of 100 folders with 2,000 EPUBs, 2,000 MP3s and 2,000 images. Identical output at 500 books and 120 audiobooks. Previously recorded Path.stat calls fell from 8,603 to 2,002 and 10,103 to 2,002 respectively; counts depend on Python version. This does not measure NFS RPCs, service RAM or playback speed.
 - 149 of 150 focused tests passed including four new checks. Rerun test_stream_proxy_reuses_connections_without_sharing_request_state where loopback binding is allowed. No service deployed.
 
 ## Measurement sequence

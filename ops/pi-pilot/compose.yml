@@ -1,0 +1,30 @@
+name: atrium-pi-pilot
+services:
+  tests:
+    image: atrium-pi-pilot-tests:local
+    build:
+      context: ../..
+      dockerfile: ops/pi-pilot/Dockerfile
+      args:
+        PILOT_BASE: ${PILOT_BASE:-pimedia-mac:pwa-nofade-web815}
+    network_mode: none
+    read_only: true
+    cpus: 2
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    pids_limit: 128
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - ../../:/workspace:ro
+    tmpfs:
+      - /tmp:rw,exec,size=768m,mode=1777
+      - /home/von:rw,size=64m,mode=1777
+      - /mnt/media:rw,size=64m,mode=1777
+    environment:
+      APP_USER_DATA_DIR: /tmp/pilot/user-data
+      MUSICREQ_BASE_DIR: /tmp/pilot/music-requests
+      SEARCH_JOBS_DIR: /tmp/pilot/search-jobs
+      MUSIC_METADATA_SYNC_ENABLED: "false"
+      JWT_SECRET: synthetic-pilot-only-not-a-real-credential
+      TORRENT_API_KEY: synthetic-pilot-only

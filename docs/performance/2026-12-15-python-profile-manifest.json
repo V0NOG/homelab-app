@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-15",
+  "command": "docker compose -f ops/pi-pilot/compose.yml run --rm --pull never --no-deps tests ops/pi-pilot/profile_metadata.py --suite > docs/performance/2026-12-15-python-profile.json 2> docs/performance/2026-12-15-python-profile.log",
+  "branch": "codex/pi-pilot",
+  "head": "203e9442ca25159973d5b522ce602f92b3898ac8",
+  "image_id": "sha256:47d1f25ce00f878e928c28f76f2601f5eb7a251d8996e8d17a47722dbe491d3b",
+  "source_sha256": {
+    "backend/app/routers/watch.py": "a9667bc2f3bf1ce29facfd0b6eb34ef2683fc5dfe7643cfd19b837ed996ff860",
+    "backend/app/services/music/library_metadata.py": "d290a477c8e74d0f57db2971d6aee7cd1f1b177149bdf1a130b6172841c889df",
+    "ops/pi-pilot/profile_metadata.py": "5b013fe22ab5bdd7baf77b4ab788ce56e77bdde44aa1553a9118bbc94da55b61",
+    "ops/pi-pilot/compose.yml": "d7f2e9d11ebcbce2d594e265deae63ff01eb341e9a4856891f23089f507028b8"
+  },
+  "scope": "Synthetic temporary local data only; no live services, devices, deployments, pushes or paid API calls."
+}

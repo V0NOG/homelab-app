@@ -1,8 +1,14 @@
-import subprocess,tempfile,tracemalloc
+import argparse,subprocess,tempfile,tracemalloc
 from pathlib import Path
+parser = argparse.ArgumentParser(description='Compare synthetic book/audiobook scans.')
+parser.add_argument('--baseline-source', type=Path,
+                    help='Trusted baseline library_scan.py exported from Git; avoids Git inside the runner')
+args = parser.parse_args()
 src='backend/app/services/media/library_scan.py'
 old,new={},{}
-exec(subprocess.check_output(['git','show','500ea6e:'+src]),old)
+baseline = (args.baseline_source.read_bytes() if args.baseline_source else
+            subprocess.check_output(['git','show','500ea6e:'+src]))
+exec(baseline,old)
 exec(Path(src).read_text(),new)
 with tempfile.TemporaryDirectory() as d:
  root=Path(d)

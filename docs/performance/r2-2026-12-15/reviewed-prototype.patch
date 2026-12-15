@@ -1,0 +1,217 @@
+--- a/backend/app/services/music/library_metadata.py	2026-12-14 05:41:34.732061551 +0000
++++ b/backend/app/services/music/library_metadata.py	2026-12-14 17:26:21.413001499 +0000
+@@ -17,6 +17,7 @@
+ import sqlite3
+ import subprocess
+ import tempfile
++import threading
+ import time
+ from pathlib import Path
+ 
+@@ -39,20 +40,33 @@
+     return get_settings().app_user_data_dir / "_system" / "music-metadata"
+ 
+ 
+-def connect() -> sqlite3.Connection:
++def connect(check_same_thread: bool = True) -> sqlite3.Connection:
+     folder = state_dir()
+     folder.mkdir(parents=True, exist_ok=True)
+-    db = sqlite3.connect(folder / "progress.sqlite3")
++    db = sqlite3.connect(folder / "progress.sqlite3", check_same_thread=check_same_thread)
+     db.execute("CREATE TABLE IF NOT EXISTS tracks (path TEXT PRIMARY KEY, revision TEXT, status TEXT, retry_at REAL, detail TEXT)")
+     db.execute("CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT)")
+     return db
+ 
+ 
+-def revision(path: Path) -> str:
+-    info = path.stat()
++def _revision_text(info: os.stat_result) -> str:
+     return f"{_SCHEMA}:{info.st_dev}:{info.st_ino}:{info.st_size}:{info.st_mtime_ns}:{info.st_nlink}"
+ 
+ 
++def revision(path: Path) -> str:
++    # Always a fresh stat: callers use it to detect changes after a write.
++    return _revision_text(path.stat())
++
++
++class _ScannedPath(type(Path())):
++    """A library path that carries the lstat taken while listing its folder.
++
++    Only the selection pass reads the cached stat (one syscall per file instead of
++    three); everything else, including ``revision``, still stats the file fresh.
++    """
++    __slots__ = ("_scan_stat",)
++
++
+ def roots() -> list[Path]:
+     settings = get_settings()
+     values = [getattr(settings, name, None) for name in ("final_music_dir", "music_private_root")]
+@@ -62,31 +76,70 @@
+ 
+ def library_files(root: Path):
+     # Do not descend through directory symlinks or temporary import/repair folders.
+-    for folder, dirs, names in os.walk(root, followlinks=False):
+-        dirs[:] = sorted(name for name in dirs if not name.startswith('.') and not (Path(folder) / name).is_symlink())
+-        for name in sorted(names):
+-            path = Path(folder) / name
+-            if path.suffix.lower() in FORMATS and not path.is_symlink() and path.is_file():
+-                yield path
++    # Same order as the former os.walk: a folder's files (sorted), then its subfolders (sorted).
++    # DirEntry type checks use d_type, so only the lstat for each audio file is a syscall.
++    stack = [os.fspath(root)]
++    while stack:
++        folder = stack.pop()
++        try:
++            with os.scandir(folder) as listing:
++                entries = sorted(listing, key=lambda item: item.name)
++        except OSError:
++            continue
++        folders = []
++        for entry in entries:
++            try:
++                if entry.is_dir(follow_symlinks=False):
++                    if not entry.name.startswith('.'):
++                        folders.append(entry.path)
++                    continue
++                if not entry.is_file(follow_symlinks=False) or os.path.splitext(entry.name)[1].lower() not in FORMATS:
++                    continue
++                path = _ScannedPath(entry.path)
++                path._scan_stat = entry.stat(follow_symlinks=False)
++            except OSError:
++                continue
++            yield path
++        stack.extend(reversed(folders))
+ 
+ 
+ def pending_batch(paths, limit: int) -> tuple[list[tuple[Path, str]], bool]:
++    """Select up to ``limit`` tracks, reading at most 128 paths.
++
++    Traversal stays bounded by the remaining budget: each round reads only as many paths as
++    tracks are still needed, then looks them all up with one query instead of one per file.
++    """
+     pending = []
++    consumed = 0
+     with closing(connect()) as db:
+-        for _ in range(128):
+-            if len(pending) >= limit:
+-                break
+-            path = next(paths, None)
++        while consumed < 128 and len(pending) < limit:
++            candidates = []
++            for _ in range(min(limit - len(pending), 128 - consumed)):
++                path = next(paths, None)
++                if path is None:
++                    break
++                consumed += 1
++                try:
++                    cached = getattr(path, "_scan_stat", None)
++                    before = _revision_text(cached) if cached is not None else revision(path)
++                except OSError:
++                    continue
++                candidates.append((path, before))
++            else:
++                path = True  # the round read its full quota; the iterator may have more
++            if candidates:
++                keys = [str(candidate) for candidate, _ in candidates]
++                marks = ",".join("?" * len(keys))
++                saved = {row[0]: row[1:] for row in db.execute(
++                    f"SELECT path,revision,status,retry_at FROM tracks WHERE path IN ({marks})", keys)}
++                now = time.time()
++                for (candidate, before), key in zip(candidates, keys):
++                    row = saved.get(key)
++                    if row and row[0] == before and (row[1] == 'done' or row[2] > now):
++                        continue
++                    pending.append((candidate, before))
+             if path is None:
+                 return pending, True
+-            try:
+-                before = revision(path)
+-            except OSError:
+-                continue
+-            saved = db.execute("SELECT revision,status,retry_at FROM tracks WHERE path=?", (str(path),)).fetchone()
+-            if saved and saved[0] == before and (saved[1] == 'done' or saved[2] > time.time()):
+-                continue
+-            pending.append((path, before))
+     return pending, False
+ 
+ 
+@@ -323,40 +376,66 @@
+     from app.services.media import navidrome
+     async with _GATE:
+         checked = updated = 0
+-        with closing(connect()) as db:
++        # SQLite work runs in worker threads so a slow disk or a locked journal never stalls the
++        # event loop. Calls are awaited one at a time; the lock also covers a cancelled caller
++        # whose worker thread is still finishing when the connection is closed.
++        guard = threading.Lock()
++
++        def locked(function, *args):
++            with guard:
++                return function(*args)
++
++        db = await asyncio.to_thread(locked, connect, False)
++        try:
++            def mark_scan():
++                db.execute("INSERT OR REPLACE INTO state VALUES ('scan_pending','1')")
++
++            def record(path, saved_revision, status, retry, detail, scan):
++                db.execute("INSERT OR REPLACE INTO tracks VALUES (?,?,?,?,?)", (str(path), saved_revision, status, retry, detail))
++                if scan:
++                    mark_scan()
++                db.commit()
++
+             async for root, path, before in pending_tracks(limit):
+                 try:
+                     if checked and pause:
+                         await asyncio.sleep(pause)
+                     checked += 1
+                     def prepare_scan():
+-                        db.execute("INSERT OR REPLACE INTO state VALUES ('scan_pending','1')")
+-                        db.commit()
++                        # Synchronous by contract: recovery intent must be durable before any audio bytes change.
++                        with guard:
++                            mark_scan()
++                            db.commit()
+                     result = await enrich(path, root, prepare_scan)
+                     after = await asyncio.to_thread(revision, path)
+                     updated += bool(result.get('updated'))
+                     retry = time.time() + (30 * 86400 if result['status'] == 'review' else 6 * 3600)
+-                    db.execute("INSERT OR REPLACE INTO tracks VALUES (?,?,?,?,?)", (str(path), after, result['status'], retry, json.dumps(result)))
+-                    if result.get('updated'):
+-                        db.execute("INSERT OR REPLACE INTO state VALUES ('scan_pending','1')")
+-                    db.commit()
++                    await asyncio.to_thread(locked, record, path, after, result['status'], retry, json.dumps(result), bool(result.get('updated')))
+                 except FileNotFoundError:
+                     continue
+                 except Exception as exc:
+                     logger.warning("Library metadata repair deferred: %s", type(exc).__name__)
+-                    db.execute("INSERT OR REPLACE INTO tracks VALUES (?,?,?,?,?)", (str(path), before, "retry", time.time() + 6 * 3600, json.dumps({"reason": type(exc).__name__})))
+-                    db.commit()
+-            pending = db.execute("SELECT value FROM state WHERE key='scan_pending'").fetchone()
++                    await asyncio.to_thread(locked, record, path, before, "retry", time.time() + 6 * 3600, json.dumps({"reason": type(exc).__name__}), False)
++
++            def scan_pending():
++                row = db.execute("SELECT value FROM state WHERE key='scan_pending'").fetchone()
++                return bool(row and row[0] == '1')
++
++            def clear_scan():
++                db.execute("INSERT OR REPLACE INTO state VALUES ('scan_pending','0')")
++                db.commit()
++
+             scanned = False
+-            if pending and pending[0] == '1':
++            if await asyncio.to_thread(locked, scan_pending):
+                 navidrome.invalidate_cover_cache()
+                 scanned = await navidrome.start_scan()
+                 if scanned:
+                     from app.services import events
+                     events.publish("music.changed", {"reason": "persistent-metadata"})
+-                    db.execute("INSERT OR REPLACE INTO state VALUES ('scan_pending','0')")
+-            db.commit()
++                    await asyncio.to_thread(locked, clear_scan)
+             return {"checked": checked, "updated": updated, "scan_requested": scanned}
++        finally:
++            await asyncio.shield(asyncio.to_thread(locked, db.close))
+ 
+ 
+ async def sync_loop() -> None:

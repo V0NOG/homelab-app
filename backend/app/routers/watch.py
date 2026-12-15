@@ -37,7 +37,7 @@ import anyio
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 from starlette.background import BackgroundTask
 from starlette.types import Receive, Scope, Send
 
@@ -49,6 +49,7 @@ from app.services import events, watch_together
 from app.services.media import jellyfin as jf
 from app.services.media import subtitles as subtitle_matching
 from app.services.media import tmdb
+from app.services.media.playback_profile import NativeCapabilities
 
 logger = logging.getLogger("routers.watch")
 
@@ -1166,10 +1167,11 @@ def _streamed_audio(source: dict) -> Optional[int]:
 
 
 async def _playback_info(uid: str, item_id: str, media_source_id: str, *, direct: bool,
-                         audio: Optional[int], bitrate: Optional[int]) -> dict:
-    profile = dict(BROWSER_DEVICE_PROFILE)
+                         audio: Optional[int], bitrate: Optional[int],
+                         client: Optional[NativeCapabilities] = None) -> dict:
+    profile = client.device_profile(BROWSER_DEVICE_PROFILE) if client else dict(BROWSER_DEVICE_PROFILE)
     if bitrate:
-        profile["MaxStreamingBitrate"] = bitrate
+        profile["MaxStreamingBitrate"] = min(bitrate, profile["MaxStreamingBitrate"])
     status, data = await _post(f"/Items/{item_id}/PlaybackInfo", {
         "UserId": uid,
         "MediaSourceId": media_source_id,
@@ -1181,7 +1183,7 @@ async def _playback_info(uid: str, item_id: str, media_source_id: str, *, direct
         "EnableTranscoding": True,
         "AllowVideoStreamCopy": True,
         "AllowAudioStreamCopy": True,
-        "MaxStreamingBitrate": bitrate or profile["MaxStreamingBitrate"],
+        "MaxStreamingBitrate": profile["MaxStreamingBitrate"],
         "DeviceProfile": profile,
     }, UserId=uid)
     if status >= 400 or not isinstance(data, dict):
@@ -1271,6 +1273,12 @@ async def watch_play(item_id: str, req: Request):
     if not _configured():
         raise HTTPException(status_code=503, detail="Jellyfin is not configured")
     body = await _json_body(req)
+    native = None
+    if "client" in body:
+        try:
+            native = NativeCapabilities.model_validate(body["client"])
+        except ValidationError:
+            raise HTTPException(status_code=422, detail="Invalid Watch client capabilities") from None
     audio = body.get("audio_index")
     audio = int(audio) if isinstance(audio, (int, str)) and str(audio).lstrip("-").isdigit() else None
     quality = str(body.get("quality") or "auto")
@@ -1317,9 +1325,11 @@ async def watch_play(item_id: str, req: Request):
     # A browser plays a file's first audio track only; any other track (chosen,
     # or Jellyfin's default for this user) needs a stream that carries it.
     payload = await _playback_info(uid, item_id, media_source_id, direct=audio is None and bitrate is None,
-                                   audio=audio, bitrate=bitrate)
+                                   audio=audio, bitrate=bitrate, **({"client": native} if native else {}))
     sources = [s for s in payload.get("MediaSources") or [] if isinstance(s, dict)]
     direct = next((s for s in sources if s.get("SupportsDirectPlay")), None)
+    if native and (audio is not None or bitrate is not None):
+        direct = None
     candidate = direct or next((s for s in sources if s.get("TranscodingUrl")), {})
     indexes = [s["Index"] for s in _audio_streams(candidate)]
     selected = (indexes[0] if indexes else None) if direct else _streamed_audio(candidate)
@@ -1333,7 +1343,11 @@ async def watch_play(item_id: str, req: Request):
         wanted = direct.get("DefaultAudioStreamIndex")
     if wanted in indexes and wanted != selected:
         allow_direct = bitrate is None and wanted == indexes[0]
-        payload = await _playback_info(uid, item_id, media_source_id, direct=allow_direct, audio=wanted, bitrate=bitrate)
+        # Keep a native re-negotiation on the source whose tracks we inspected.
+        if native:
+            media_source_id = str(candidate.get("Id") or media_source_id)
+        payload = await _playback_info(uid, item_id, media_source_id, direct=allow_direct, audio=wanted, bitrate=bitrate,
+                                       **({"client": native} if native else {}))
         sources = [s for s in payload.get("MediaSources") or [] if isinstance(s, dict)]
         direct = next((s for s in sources if s.get("SupportsDirectPlay")), None) if allow_direct else None
     play_session_id = str(payload.get("PlaySessionId") or uuid.uuid4().hex)
@@ -1376,7 +1390,9 @@ async def watch_play(item_id: str, req: Request):
     )
     trickplay = _trickplay(row, session.media_source_id) or _trickplay(row, media_source_id)
     session.trickplay_width = trickplay["width"] if trickplay else None
-    session.encoding = _shareable_encoding(session, source)
+    # Browser room sharing predates capability negotiation. Do not adopt another
+    # client's encode until room compatibility includes its device constraints.
+    session.encoding = _shareable_encoding(session, source) if native is None else None
     # PlaybackInfo and the library access check both ran with this viewer's ID.
     # Recheck membership after those calls; the room may have changed meanwhile.
     if room_id and watch_together.shares_library_title(room_id, claims, item_id):
@@ -1418,6 +1434,13 @@ async def watch_play(item_id: str, req: Request):
         "next": await _next_episode(uid, row),
         "quality": quality,
         "episode_tracks": episode_tracks,
+        **({"playback": {
+            "client": "android-media3",
+            "method": "direct_play" if session_kind == "file" else "hls",
+            "reason": "jellyfin_direct_play" if session_kind == "file" else "jellyfin_hls_fallback",
+            "switches_audio_in_file": False,
+            "subtitle_delivery": "external_vtt",
+        }} if native else {}),
         **carried_subtitle,
     })
 

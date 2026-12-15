@@ -1,0 +1,17 @@
+{
+  "source_head": "203e9442ca25159973d5b522ce602f92b3898ac8",
+  "branch": "codex/pi-pilot",
+  "shared_source_changed": false,
+  "runner_copy": "/private/tmp/atrium-r2-validation-20261215",
+  "sha256": {
+    "baseline_module": "d290a477c8e74d0f57db2971d6aee7cd1f1b177149bdf1a130b6172841c889df",
+    "candidate_module": "5f3e3c80ea6bf2b8491474a20e599f4481f503cb0023e9c6746d825c22dae3ce",
+    "harness": "5b013fe22ab5bdd7baf77b4ab788ce56e77bdde44aa1553a9118bbc94da55b61",
+    "prototype": "d340f9c63c50c9cc7a0cac8867b15f1965d288a67821fa5319884a938b67ef04"
+  },
+  "commands": [
+    "docker compose -f /private/tmp/atrium-r2-validation-20261215/ops/pi-pilot/compose.yml run --rm --pull never --no-deps tests -m pytest -p no:cacheprovider -o asyncio_default_fixture_loop_scope=function backend/tests",
+    "docker compose -f /private/tmp/atrium-r2-validation-20261215/ops/pi-pilot/compose.yml run --rm --pull never --no-deps tests check_open_cancellation.py",
+    "docker compose -f /private/tmp/atrium-r2-validation-20261215/ops/pi-pilot/compose.yml run --rm --pull never --no-deps tests ops/pi-pilot/profile_metadata.py --suite"
+  ]
+}
